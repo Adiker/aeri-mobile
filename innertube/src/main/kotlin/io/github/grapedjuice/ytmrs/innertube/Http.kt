@@ -1,0 +1,55 @@
+package io.github.grapedjuice.ytmrs.innertube
+
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * The shared HTTP client's settings: quick to give up connecting, patient while reading. HTTP/2
+ * connections are pinged every 10 s, so one that died with the network (Wi-Fi off and on, a
+ * switch to mobile data) is noticed in seconds rather than after minutes of timeouts.
+ */
+fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(5, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    .writeTimeout(10, TimeUnit.SECONDS)
+    .pingInterval(10, TimeUnit.SECONDS)
+    .build()
+
+/**
+ * Drops every pooled connection: call when the network changes, since a connection opened on
+ * the old network can hang until it times out. Calls in flight on them fail at once and are retried.
+ */
+fun OkHttpClient.evictConnections() {
+    connectionPool.evictAll()
+}
+
+/** Runs the call on OkHttp's own threads; cancelling the coroutine cancels the request. */
+suspend fun Call.await(timeoutMs: Long? = null): Response {
+    if (timeoutMs != null) timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+    return suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onResponse(call: Call, response: Response) {
+                cont.resume(response) { _, _, _ -> response.close() }
+            }
+
+            override fun onFailure(call: Call, e: IOException) {
+                if (!cont.isCancelled) cont.resumeWithException(e)
+            }
+        })
+    }
+}
+
+/** Text between the first [start] and the next [end] after it. */
+fun between(s: String, start: String, end: String): String? {
+    val i = s.indexOf(start).takeIf { it >= 0 }?.plus(start.length) ?: return null
+    val j = s.indexOf(end, i).takeIf { it >= 0 } ?: return null
+    return s.substring(i, j)
+}

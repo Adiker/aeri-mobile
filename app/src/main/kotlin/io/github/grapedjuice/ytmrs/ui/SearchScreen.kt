@@ -1,0 +1,484 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.SearchResults
+import io.github.grapedjuice.ytmrs.innertube.Target
+import io.github.grapedjuice.ytmrs.player.PlayerController
+import kotlinx.coroutines.flow.StateFlow
+import io.github.grapedjuice.ytmrs.player.PlayerState
+
+@Composable
+fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, list: LazyListState) {
+    val results by model.results.collectAsState()
+    val suggestions by model.suggestions.collectAsState()
+    val recent by model.recent.collectAsState()
+    // The field's text lives with the results, so both come back after a page or another tab.
+    val field = model.searchField
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // After a search the field takes focus only from a touch (or Clear). A hardware key leaves
+    // touch mode, and the window then hands focus to its first focusable: the field, which
+    // brings the keyboard straight back.
+    var fieldFocusable by remember { mutableStateOf(true) }
+
+    // Suggestions follow the text however it changes: typing, a keyboard's composition, pasting.
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect { model.type(it) }
+    }
+
+    // The query last searched: while the field still holds it, the results show even if
+    // the field keeps focus (as it does after a hardware keyboard's Enter).
+    val searched by model.searched.collectAsState()
+    val filter by model.filter.collectAsState()
+    val filtered by model.filtered.collectAsState()
+    val filteredFlow: StateFlow<Load<Paged<Unit, *>>>? = remember(filtered) {
+        when (val f = filtered) {
+            is Filtered.Tracks -> f.source.state
+            is Filtered.Cards -> f.source.state
+            null -> null
+        }
+    }
+    val filteredLoad = filteredFlow?.collectAsState()?.value
+    val hideExplicit = LocalHideExplicit.current
+
+    // Back from the results clears them; the query goes with them, so the field and the page
+    // below it agree.
+    val hadResults = remember { booleanArrayOf(false) }
+    LaunchedEffect(searched) {
+        if (searched == null && hadResults[0] && field.text.isNotEmpty()) field.clearText()
+        hadResults[0] = searched != null
+    }
+
+    val view = LocalView.current
+    val hideScope = rememberCoroutineScope()
+    fun submit(q: String) {
+        if (q.isBlank()) return
+        if (field.text.toString() != q) field.setTextAndPlaceCursorAtEnd(q)
+        model.search(q)
+        fieldFocusable = false
+        keyboard?.hide()
+        focusManager.clearFocus(force = true)
+        // A hardware key's Enter is still being handled here: hide the keyboard again once that is over.
+        hideScope.launch {
+            delay(120)
+            focusManager.clearFocus(force = true)
+            view.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
+        }
+    }
+
+    val ui = LocalUi.current
+    val density = LocalDensity.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var titleHeight by remember { mutableIntStateOf(0) }
+    // The field rides under the title and then stays, 4 below the status bar, as the title scrolls away.
+    val stuckPx = with(density) { (statusTop + 4.dp).toPx() }
+    val fieldTop by remember {
+        derivedStateOf {
+            val natural = if (list.firstVisibleItemIndex == 0) titleHeight - list.firstVisibleItemScrollOffset.toFloat() else Float.NEGATIVE_INFINITY
+            maxOf(natural, stuckPx)
+        }
+    }
+    val stuck by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset.toFloat() >= titleHeight - stuckPx } }
+    var recentOpen by rememberSaveable { mutableStateOf(false) }
+
+    val browse = rememberBrowse(model)
+    // More of a filtered list as its end comes near.
+    val paged = (filteredLoad as? Load.Ready)?.value
+    LoadMoreAtEnd(list, filter != SearchFilter.All && paged != null && paged.token != null && !paged.busy && !paged.failed) {
+        when (val f = filtered) {
+            is Filtered.Tracks -> f.source.more()
+            is Filtered.Cards -> f.source.more()
+            null -> {}
+        }
+    }
+
+    // Suggestions for typed text not searched yet (focused or not: after a suggestion's page and
+    // Back they still show under it, so the page matches the field); the results once searched;
+    // recent searches otherwise.
+    val typing = field.text.isNotBlank() && field.text.toString() != searched
+    Box(Modifier.fillMaxSize()) {
+        // Results cascade in as they arrive.
+        val resultCascade = rememberCascade((results as? Load.Ready)?.value)
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding(), contentPadding = dockPadding()) {
+            item(key = "title") {
+                Text(
+                    stringResource(R.string.search_title),
+                    color = Ytm.text,
+                    fontSize = 32.sp,
+                    lineHeight = 1.1.em,
+                    letterSpacing = (-0.035).em,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.onSizeChanged { titleHeight = it.height }.statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+                )
+            }
+            // Room for the field, drawn over the list.
+            item(key = "field") { Spacer(Modifier.height(48.dp + 8.dp)) }
+            when {
+                typing -> suggestionItems(suggestions.takeIf { it.query.isNotBlank() }, onTerm = ::submit, onFill = { t ->
+                    field.setTextAndPlaceCursorAtEnd("$t ")
+                }, onHit = { c ->
+                    val route = routeFor(c)
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                    when {
+                        c.target is Target.Song -> openCard(c, ui, null)
+                        route != null -> ui.go(route)
+                        else -> submit(c.title)
+                    }
+                }, onHitMenu = { c ->
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                    ui.openCardMenu(c)
+                })
+                searched != null && field.text.isNotEmpty() -> {
+                    item(key = "chips") { FilterChips(filter, model::setFilter) }
+                    if (filter == SearchFilter.All) {
+                        when (val r = results) {
+                            is Load.Loading -> item { Loading() }
+                            is Load.Failed -> item { Failed(r.message, onRetry = model::retrySearch) }
+                            is Load.Ready -> resultItems(Explicit.search(r.value, hideExplicit), state.mediaId, ui, resultCascade)
+                            null -> {}
+                        }
+                    } else {
+                        val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, Explicit.items(v.items, hideExplicit), v.token, v.busy, v.failed)) } ?: filteredLoad
+                        filteredItems(shownLoad, state.mediaId, ui, onRetry = model::retrySearch)
+                    }
+                }
+                else -> {
+                    recentItems(recent, recentOpen, onToggle = { recentOpen = !recentOpen }, onSearch = ::submit, onForget = model::forget, onForgetAll = model::forgetAll)
+                    browseItems(browse, ui)
+                }
+            }
+        }
+        // Once the field sticks, the page's color fills the band above it, so the title scrolling
+        // away never shows between the status bar and the field.
+        val band by animateFloatAsState(if (stuck) 1f else 0f, LocalMotion.current.fadeTween(220, ColorEase), label = "band")
+        if (band > 0f) {
+            val theme = Ytm.theme
+            Box(
+                Modifier.fillMaxWidth().height(statusTop + 4.dp + 24.dp).graphicsLayer { alpha = band }
+                    .tokenBackground(theme) { it.bg },
+            )
+        }
+        SearchField(
+            state = field,
+            stuck = stuck,
+            onSearch = { submit(field.text.toString()) },
+            onClear = {
+                field.clearText()
+                model.clearResults()
+                fieldFocusable = true
+                focus.requestFocus()
+            },
+            modifier = Modifier
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            fieldFocusable = true
+                        }
+                    }
+                }
+                .focusProperties { canFocus = fieldFocusable }
+                .focusRequester(focus),
+            outer = Modifier.graphicsLayer { translationY = fieldTop },
+        )
+    }
+}
+
+@Composable
+private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> Unit, onClear: () -> Unit, modifier: Modifier, outer: Modifier) {
+    val motion = LocalMotion.current
+    // Once the page scrolls under it, the field turns solid and casts the mockup's shadow (0 10 26 -12).
+    val lift by animateFloatAsState(if (stuck) 1f else 0f, motion.fadeTween(220, ColorEase), label = "fieldLift")
+    val shape = RoundedCornerShape(24.dp)
+    val base = Ytm.search
+    val solid = Ytm.menu
+    Row(
+        outer.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp)
+            .dropShadow(shape) {
+                radius = 26.dp.toPx()
+                spread = (-12).dp.toPx()
+                offset = Offset(0f, 10.dp.toPx())
+                color = Color.Black.copy(alpha = 0.5f)
+                alpha = lift
+            }
+            .blockPointers()
+            .clip(shape)
+            .drawBehind { drawRect(lerp(base, solid, lift)) }
+            .border(1.dp, Ytm.line, shape)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            val scope = rememberCoroutineScope()
+            val hint = stringResource(R.string.search_hint)
+            if (state.text.isEmpty()) {
+                // The field itself carries the words for accessibility (below): this is only drawn.
+                Text(hint, color = Ytm.dim, fontSize = 15.sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            }
+            BasicTextField(
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = TextStyle(color = Ytm.text, fontSize = 15.sp),
+                cursorBrush = SolidColor(Ytm.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                onKeyboardAction = { onSearch() },
+                // A hardware keyboard's Enter searches too.
+                modifier = modifier.fillMaxWidth().semantics { contentDescription = hint }.onPreviewKeyEvent {
+                    val enter = it.key == Key.Enter || it.key == Key.NumPadEnter
+                    // After the key event is done, or clearing focus inside it does not stick.
+                    if (enter && it.type == KeyEventType.KeyUp) scope.launch { onSearch() }
+                    enter
+                },
+            )
+        }
+        if (state.text.isNotEmpty()) {
+            IconButton(Icons.Close, stringResource(R.string.clear_search), onClick = onClear, size = 40.dp, iconSize = 20.dp)
+        }
+    }
+}
+
+private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> Unit, onFill: (String) -> Unit, onHit: (Card) -> Unit, onHitMenu: (Card) -> Unit) {
+    if (s == null) return
+    items(s.terms) { t ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onTerm(t.text) }.padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(t.text, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton(Icons.Fill, stringResource(R.string.use_suggestion), onClick = { onFill(t.text) }, size = 40.dp, iconSize = 18.dp)
+        }
+    }
+    items(s.hits) { c ->
+        Row(
+            // A long press opens its menu (a song's, or an album's or artist's), as everywhere else.
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).combinedClickable(onLongClick = { onHitMenu(c) }) { onHit(c) }.padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Cover(c.thumbs, 48.dp, Modifier.size(48.dp), if (c.round) CircleShape else RoundedCornerShape(10.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.title, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(cardLine(c, withKind = true), color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private const val RECENT_SHOWN = 4
+
+private fun LazyListScope.recentItems(
+    recent: List<String>,
+    showAll: Boolean,
+    onToggle: () -> Unit,
+    onSearch: (String) -> Unit,
+    onForget: (String) -> Unit,
+    onForgetAll: () -> Unit,
+) {
+    if (recent.isEmpty()) return
+    item {
+        SectionTitle(stringResource(R.string.recent_searches), Modifier.padding(top = 4.dp, bottom = 4.dp), size = 16.sp) {
+            // The mockup's small "more" pill.
+            PillButton(stringResource(R.string.clear_all), onForgetAll, background = Ytm.surface, padding = 12.dp, fontSize = 12.5.sp)
+        }
+    }
+    items(if (showAll) recent else recent.take(RECENT_SHOWN), key = { "recent-$it" }) { q ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSearch(q) }.padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.History, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(q, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton(Icons.Close, stringResource(R.string.remove_recent), onClick = { onForget(q) }, size = 40.dp, iconSize = 18.dp)
+        }
+    }
+    if (recent.size > RECENT_SHOWN) {
+        item(key = "recent-more") {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 36.dp).minTouchTarget().clickable(onClick = onToggle).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(if (showAll) R.string.show_less else R.string.see_all), color = Ytm.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(2.dp))
+                Icon(Icons.ChevronDown, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (showAll) 180f else 0f })
+            }
+        }
+    }
+}
+
+private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui, cascade: Cascade) {
+    val player = ui.player
+    var block = 0
+    fun next(): Modifier = Modifier.cascade(cascade, block++)
+    if (r.isEmpty) {
+        item {
+            Text(
+                stringResource(R.string.no_results),
+                color = Ytm.dim,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(32.dp),
+            )
+        }
+        return
+    }
+    r.top?.let { top -> val m = next(); item { Box(m) { TopResult(top, onLongClick = { ui.openCardMenu(top) }) { openCard(top, ui, null) } } } }
+    if (r.songs.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.songs), m.padding(top = 16.dp, bottom = 4.dp)) }
+        items(r.songs.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+    }
+    if (r.artists.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.artists), m.padding(top = 20.dp, bottom = 10.dp)) }
+        item { Box(m) { CardRow(r.artists, withKind = true) { c, o -> openCard(c, ui, o) } } }
+    }
+    if (r.albums.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.albums), m.padding(top = 20.dp, bottom = 10.dp)) }
+        item { Box(m) { CardRow(r.albums, withKind = true) { c, o -> openCard(c, ui, o) } } }
+    }
+    if (r.playlists.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.playlists), m.padding(top = 20.dp, bottom = 10.dp)) }
+        item { Box(m) { CardRow(r.playlists, withKind = true) { c, o -> openCard(c, ui, o) } } }
+    }
+    if (r.videos.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.videos), m.padding(top = 20.dp, bottom = 4.dp)) }
+        items(r.videos.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+    }
+}
+
+/** The hero result: an artist the query names, else the first song. */
+@Composable
+private fun TopResult(c: Card, onLongClick: () -> Unit, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    val label = kindWord(c.kind) ?: stringResource(
+        when (c.target) {
+            is Target.Artist -> R.string.kind_artist
+            is Target.Album -> R.string.kind_album
+            is Target.Playlist -> R.string.kind_playlist
+            is Target.Song -> R.string.kind_song
+        },
+    )
+    Box(Modifier.padding(16.dp).fillMaxWidth().height(200.dp).clip(shape).background(Ytm.surface).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
+        // A wide card: a dark frame drawn into a square cover would show as bars at its sides.
+        CoverPx(c.thumbs, coverPx(windowWidth() - 32.dp), Modifier.fillMaxSize(), shape, trimEdges = true)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.46f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                Text(label.uppercase(LocalConfiguration.current.locales[0]), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(c.title, color = Color.White, fontSize = 26.sp, lineHeight = 1.05.em, letterSpacing = (-0.035).em, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (c.detail.isNotEmpty()) {
+                Text(c.detail, color = Color.White.copy(alpha = 0.86f), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (c.target is Target.Song) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(18.dp).size(48.dp).clip(CircleShape).background(Ytm.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Play, contentDescription = stringResource(R.string.play), tint = Ytm.onAccent, modifier = Modifier.size(24.dp))
+            }
+        }
+    }
+}

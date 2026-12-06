@@ -1,0 +1,105 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import io.github.grapedjuice.ytmrs.innertube.LyricLine
+import io.github.grapedjuice.ytmrs.innertube.LyricWord
+import io.github.grapedjuice.ytmrs.innertube.Lyrics
+import io.github.grapedjuice.ytmrs.innertube.LyricsSync
+import java.util.Locale
+import kotlin.math.abs
+
+/** The timing math of the Lyrics screen: which line and word are sung, and the offset. Pure. */
+object LyricsTiming {
+    /** A line counts as started this much before its time, so it lights as it is sung, not after. */
+    const val LEAD_MS = 50L
+    const val MAX_OFFSET_MS = 3000
+    const val OFFSET_STEP_MS = 100
+
+    /** Where the lyrics are at: the player's position plus the song's offset (positive: words come earlier). */
+    fun position(playerMs: Long, offsetMs: Int): Long = playerMs + offsetMs
+
+    /** The index of the line sung at [posMs]: the last one that has started, or -1 before the first. */
+    fun lineAt(lines: List<LyricLine>, posMs: Long): Int {
+        var lo = 0
+        var hi = lines.size - 1
+        var found = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lines[mid].startMs <= posMs + LEAD_MS) {
+                found = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return found
+    }
+
+    /** How much of [word] is sung at [posMs], 0 to 1. */
+    fun wordProgress(word: LyricWord, posMs: Long): Float {
+        val len = word.endMs - word.startMs
+        if (len <= 0) return if (posMs >= word.startMs) 1f else 0f
+        return ((posMs - word.startMs).toFloat() / len).coerceIn(0f, 1f)
+    }
+
+    /** The index of the word being sung in [words] (the last that has started), or -1. */
+    fun wordAt(words: List<LyricWord>, posMs: Long): Int {
+        var found = -1
+        for (i in words.indices) if (words[i].startMs <= posMs) found = i else break
+        return found
+    }
+
+    /** [ms] moved by [steps] of 100 ms, kept within ±3 s. */
+    fun nudge(ms: Int, steps: Int): Int = (ms + steps * OFFSET_STEP_MS).coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
+
+    /** The offset as the options sheet writes it: "+0.3 s", "−1.2 s", "0.0 s". */
+    fun offsetLabel(ms: Int): String {
+        val sign = when {
+            ms > 0 -> "+"
+            ms < 0 -> "−"
+            else -> ""
+        }
+        return sign + String.format(Locale.US, "%.1f s", abs(ms) / 1000f)
+    }
+
+    /**
+     * How the lyrics are drawn: word by word only when the source times words and the person
+     * wants it ([wordSync]); line by line when lines are timed; otherwise as plain text.
+     */
+    fun shownSync(lyrics: Lyrics, wordSync: Boolean): LyricsSync = when (lyrics.sync) {
+        LyricsSync.Word -> if (wordSync) LyricsSync.Word else LyricsSync.Line
+        LyricsSync.Line -> LyricsSync.Line
+        LyricsSync.None -> LyricsSync.None
+    }
+
+    /** A line's words as drawn: the main voice's, in order; background vocals are left out. */
+    fun mainWords(line: LyricLine): List<LyricWord> = line.words.filter { !it.background }
+
+    /** The text a line shows: its words joined as they were timed, or its own text. */
+    fun lineText(line: LyricLine): String {
+        val words = mainWords(line)
+        return if (words.isEmpty()) line.text else words.joinToString("") { it.text }.trim().ifEmpty { line.text }
+    }
+
+    /**
+     * Where each main word sits in [lineText]: start and end character offsets, in order.
+     * Leading spaces trimmed off the line shift every word left by as many characters.
+     */
+    fun wordRanges(line: LyricLine): List<IntRange> {
+        val words = mainWords(line)
+        if (words.isEmpty()) return emptyList()
+        val joined = words.joinToString("") { it.text }
+        val lead = joined.length - joined.trimStart().length
+        val out = ArrayList<IntRange>(words.size)
+        var at = 0
+        for (w in words) {
+            val start = at
+            at += w.text.length
+            // The word's letters, without the space it carries after it.
+            val text = w.text.trimEnd()
+            val s = (start - lead).coerceAtLeast(0)
+            val e = (start + text.length - lead).coerceAtLeast(s)
+            out += s until e
+        }
+        return out
+    }
+}

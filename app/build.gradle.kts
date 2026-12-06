@@ -1,0 +1,103 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// Keep in step with the desktop app's version.
+val appVersion = "0.4.1"
+
+// 0.4.1 is 401, 1.12.3 is 11203: each part below 100, and a later version always counts higher.
+val appVersionCode: Int = appVersion.substringBefore('-').split('.').map { it.toInt() }
+    .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+
+// A real release key, when keystore.properties (never committed) says where it is. See README.md.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+android {
+    namespace = "io.github.grapedjuice.ytmrs"
+    // The NDK the :solver module builds with: also strips its library when the APK is packed.
+    ndkVersion = "27.3.13750724"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "io.github.grapedjuice.ytmrs"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = appVersionCode
+        versionName = appVersion
+    }
+
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The release key from keystore.properties when there is one; otherwise the debug
+            // key, so the build still installs for testing (not for publishing).
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Compose ships one small native library; phones only need the 64-bit ARM copy.
+            // Kept for size: on other ABIs (x86_64 emulators, Chrome OS) Compose falls back to
+            // its non-native path, so lint's ChromeOsAbiSupport warning is expected.
+            ndk { abiFilters += "arm64-v8a" }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    // The app's text is English only: leave out the libraries' strings in other languages.
+    androidResources {
+        localeFilters += "en"
+    }
+
+    packaging {
+        // Native libraries go in compressed (QuickJS: about 780 KB, 380 KB packed) and are
+        // unpacked at install, which costs the APK less than storing them page-aligned.
+        jniLibs.useLegacyPackaging = true
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Only used by a debugger attached to coroutines, and by Kotlin reflection, which the app does not use.
+        resources.excludes += "DebugProbesKt.bin"
+        resources.excludes += "kotlin/**.kotlin_builtins"
+    }
+}
+
+dependencies {
+    implementation(project(":player"))
+    implementation(project(":innertube"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+
+    testImplementation(libs.junit)
+}

@@ -1,0 +1,189 @@
+package io.github.grapedjuice.ytmrs.player
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.media3.common.util.BitmapLoader
+import androidx.media3.common.util.UnstableApi
+import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.PlayerScript
+import io.github.grapedjuice.ytmrs.innertube.StreamResolver
+import io.github.grapedjuice.ytmrs.innertube.WebCache
+import io.github.grapedjuice.ytmrs.innertube.YtLocale
+import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
+import io.github.grapedjuice.ytmrs.innertube.Session
+import io.github.grapedjuice.ytmrs.innertube.Want
+import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import io.github.grapedjuice.ytmrs.innertube.evictConnections
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The process-wide API client, stream resolver and HTTP client, shared by the UI and the
+ * playback service so both use one connection pool and one visitor ID.
+ */
+class YtmServices private constructor(context: Context) {
+    val http: OkHttpClient = defaultHttpClient()
+    val api: InnerTube = InnerTube(http, FileCache { File(context.filesDir, "ytmapi.json") })
+
+    /** The player script's current version, solved with in QuickJS: for the signed-in clients whose URLs need it. */
+    val scripts: PlayerScript = PlayerScript(http, QuickJsSolver(context))
+    val resolver: StreamResolver = StreamResolver(api, scripts = scripts)
+    val queueSettings: QueueSettings = QueueSettings(context)
+    val playbackPrefs: PlaybackPrefs = PlaybackPrefs(context)
+
+    /** What played on this phone. */
+    val history: History = History { File(context.filesDir, "history.json") }
+
+    /** Songs downloaded for offline play. */
+    val offline: Offline = Offline(context, this)
+
+    /** The signed-in session's encrypted file. */
+    val vault: SessionVault = SessionVault(context)
+
+    /** Done once the saved session (if any) is read and in use: wait for it before the first API call. */
+    val accountLoaded = CompletableDeferred<Unit>()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    /** Each resolved song's loudness against YouTube's target, in dB (for normalization). */
+    val loudness = ConcurrentHashMap<String, Float>()
+
+    private val _networkReturns = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Counts up each time a network becomes the default one (at start, and when it comes back): images that failed load again. */
+    val networkReturns: kotlinx.coroutines.flow.StateFlow<Int> = _networkReturns
+
+    private val _online = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /** Whether there is a default network (downloaded songs still play without one). */
+    val online: kotlinx.coroutines.flow.StateFlow<Boolean> = _online
+
+    private val _waitingForNetwork = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Playback is held up by the network and goes on by itself once it is back (set by the playback service). */
+    val waitingForNetwork: kotlinx.coroutines.flow.StateFlow<Boolean> = _waitingForNetwork
+
+    internal fun setWaitingForNetwork(on: Boolean) {
+        _waitingForNetwork.value = on
+    }
+
+    /** Called on the playback thread when a song's loudness becomes known. */
+    @Volatile var onLoudness: ((String) -> Unit)? = null
+
+    /** Runs on the main thread; the playback service attaches its player. */
+    val sleepTimer: SleepTimer = run {
+        val main = Handler(Looper.getMainLooper())
+        SleepTimer(now = { SystemClock.elapsedRealtime() }) { delay, block ->
+            val r = Runnable(block)
+            main.postDelayed(r, delay)
+            ({ main.removeCallbacks(r) })
+        }
+    }
+
+    init {
+        watchNetwork(context)
+        val l = context.resources.configuration.locales[0]
+        api.locale = YtLocale.fromSystem(l.language, l.country, l.script)
+        // Cookies Google replaced go to the vault at once (one write at a time, in order). A save
+        // that comes after a sign-out (or a newer session) is dropped, so the file stays gone.
+        api.onSessionUpdated = { s -> scope.launch { if (api.account === s) vault.save(s) } }
+        scope.launch {
+            try {
+                api.account = vault.load()
+            } finally {
+                accountLoaded.complete(Unit)
+            }
+        }
+        // The downloads' files are read from disk once, before a song asks whether it is one.
+        scope.launch { offline.cache }
+        // The download manager lives on the main thread.
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { playbackPrefs.wifiOnly.collect { offline.setWifiOnly(it) } }
+        scope.launch {
+            playbackPrefs.quality.collect { q -> resolver.want = if (q == Quality.Saver) Want.Saver else Want.Play }
+        }
+    }
+
+    /**
+     * Connections opened on a network that went away hang until they time out: drop them
+     * whenever the default network comes, goes or changes, so the next request opens a fresh one.
+     */
+    private fun watchNetwork(context: Context) {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        _online.value = cm.activeNetwork != null
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            private var last: android.net.Network? = null
+
+            override fun onAvailable(network: android.net.Network) {
+                if (network != last) http.evictConnections()
+                last = network
+                _online.value = true
+                _networkReturns.value++
+            }
+
+            override fun onLost(network: android.net.Network) {
+                http.evictConnections()
+                // The default network gone with none in its place (another one is announced by onAvailable).
+                if (network == last) {
+                    last = null
+                    _online.value = false
+                }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+        } catch (_: RuntimeException) {
+            // Too many callbacks already: the app goes on without knowing.
+        }
+    }
+
+    /** Signs in with [s] (saved first); false when it could not be saved. */
+    suspend fun signIn(s: Session): Boolean = withContext(scope.coroutineContext) {
+        val saved = vault.save(s)
+        api.account = s
+        api.signedOutSeen = false
+        saved
+    }
+
+    /** Signs out: the session and its file go. */
+    suspend fun signOut() = withContext(scope.coroutineContext) {
+        api.account = null
+        api.signedOutSeen = false
+        vault.clear()
+    }
+
+    /** The cache file, found only when first read (off the main thread, from an API call). */
+    private class FileCache(path: () -> File) : WebCache {
+        private val file by lazy(path)
+        override fun load(): String? = runCatching { file.readText() }.getOrNull()
+        override fun save(value: String) {
+            try {
+                file.writeText(value)
+            } catch (_: java.io.IOException) {
+            }
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: YtmServices? = null
+
+        /**
+         * Makes the media session's cover loader from the plain network one, when the app has
+         * its own (set before any service starts). Null: covers load straight from the network.
+         */
+        @UnstableApi
+        @Volatile var artworkLoader: ((Context, BitmapLoader) -> BitmapLoader)? = null
+
+        fun get(context: Context): YtmServices = instance ?: synchronized(this) {
+            instance ?: YtmServices(context.applicationContext).also { instance = it }
+        }
+    }
+}

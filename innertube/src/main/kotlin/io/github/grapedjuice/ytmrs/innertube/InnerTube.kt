@@ -1,0 +1,734 @@
+package io.github.grapedjuice.ytmrs.innertube
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.TimeZone
+
+/** Where the scraped client version and visitor ID are kept between launches. */
+interface WebCache {
+    fun load(): String?
+    fun save(value: String)
+}
+
+/** An InnerTube request was answered with an HTTP error. */
+class ApiError(val status: Int, val msg: String) : IOException(if (msg.isEmpty()) "HTTP $status" else "HTTP $status: $msg")
+
+/** A signed-in request without a session, or cookies YouTube does not see as signed in. */
+class NotSignedIn : IOException("not signed in")
+
+/** Google has signed the session out (password change, "sign out everywhere", or a copy it took for stolen). */
+class Revoked : IOException("Google signed this session out")
+
+/** music.youtube.com answers with its "not available in your area" page. */
+class Unavailable : IOException("YouTube Music isn't available in your region")
+
+/**
+ * The YouTube Music API as music.youtube.com itself calls it (the WEB_REMIX client),
+ * signed out: request context, headers, visitor ID and client version, retries, and the
+ * pages built on it (home, search, suggestions, radio).
+ */
+class InnerTube(
+    val http: OkHttpClient = defaultHttpClient(),
+    private val cache: WebCache? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** Language and country of the answers (not of the player, which is always English). */
+    @Volatile var locale: YtLocale = YtLocale.ENGLISH
+
+    /** Restricted Mode. */
+    @Volatile var restricted: Boolean = false
+
+    /**
+     * The signed-in session, or null signed out. While there is one, every request here goes
+     * signed in. The stream clients in [PlayerApi] stay anonymous, except to retry a song
+     * they refused signed out ([StreamResolver]).
+     */
+    @Volatile var account: Session? = null
+
+    /** Called with the session whenever Google replaced some of its cookies, so it can be saved. */
+    @Volatile var onSessionUpdated: ((Session) -> Unit)? = null
+
+    /** Set when a signed-in request was answered as signed out: Google may have revoked the session. */
+    @Volatile var signedOutSeen: Boolean = false
+
+    @Serializable
+    private data class Web(val version: String, val visitorData: String, val at: Long)
+
+    private val webLock = Mutex()
+    private var web: Web? = null
+    private var cacheRead = false
+    private var failedAt = 0L
+    @Volatile private var unavailable = false
+
+    /** The cached client version and visitor ID, read from music.youtube.com when missing, a day old, or [fresh]. */
+    private suspend fun web(fresh: Boolean): Web = webLock.withLock {
+        if (!cacheRead) {
+            cacheRead = true
+            web = cache?.load()?.let { runCatching { json.decodeFromString<Web>(it) }.getOrNull() }
+        }
+        val now = clock() / 1000
+        val current = web
+        val stale = current == null || fresh || now - current.at > REFRESH_S || current.visitorData.isEmpty()
+        val backingOff = now - failedAt < 30
+        if (stale && !backingOff) {
+            try {
+                val w = readWeb()
+                web = w
+                unavailable = false
+                cache?.save(json.encodeToString(Web.serializer(), w))
+            } catch (e: Unavailable) {
+                unavailable = true
+            } catch (e: IOException) {
+                failedAt = now
+            }
+        }
+        web ?: Web(FALLBACK_VERSION, "", 0)
+    }
+
+    private suspend fun readWeb(): Web {
+        val req = Request.Builder()
+            .url(ORIGIN)
+            .header("User-Agent", WEB_UA)
+            .header("Cookie", CONSENT)
+            .build()
+        http.newCall(req).await(20_000).use { resp ->
+            if (!resp.isSuccessful) throw ApiError(resp.code, "")
+            // The visitor ID also arrives as a cookie; the page's ytcfg has it too.
+            val cookie = resp.headers("Set-Cookie").firstNotNullOfOrNull { c ->
+                c.takeIf { it.startsWith("__Secure-YEC=") }?.removePrefix("__Secure-YEC=")?.substringBefore(';')?.takeIf { it.isNotEmpty() }
+            }
+            val html = resp.body.string()
+            // The full page carries its region; the "not available" one is a short stub.
+            if (!html.contains("\"INNERTUBE_CONTEXT_GL\"") && html.length < 100_000) throw Unavailable()
+            val visitor = cookie ?: between(html, "\"VISITOR_DATA\":\"", "\"") ?: throw IOException("no visitor data on the page")
+            val version = between(html, "\"INNERTUBE_CLIENT_VERSION\":\"", "\"")
+                ?: between(html, "\"INNERTUBE_CONTEXT_CLIENT_VERSION\":\"", "\"")
+                ?: FALLBACK_VERSION
+            return Web(version, visitor, clock() / 1000)
+        }
+    }
+
+    /** An anonymous visitor ID (the player clients need one too). */
+    suspend fun visitorData(fresh: Boolean = false): String =
+        web(fresh).visitorData.ifEmpty { throw IOException("couldn't get a YouTube visitor ID") }
+
+    /**
+     * POST [body] to `/youtubei/v1/<endpoint>` with the WEB_REMIX context. [hl] overrides the
+     * language for this request only. Refused requests are sent again, as the website's are.
+     */
+    suspend fun call(endpoint: String, body: JsonObject, hl: String? = null): JsonObject = callAs(endpoint, body, hl, account)
+
+    /** Like [call], but only signed in: fails with [NotSignedIn] when there is no session. */
+    suspend fun callSignedIn(endpoint: String, body: JsonObject): JsonObject =
+        callAs(endpoint, body, null, account ?: throw NotSignedIn())
+
+    private suspend fun callAs(endpoint: String, body: JsonObject, hl: String?, session: Session?): JsonObject {
+        try {
+            return callOnce(endpoint, body, hl, fresh = false, session)
+        } catch (e: IOException) {
+            if (!retryable(e)) throw e
+            var last: IOException = e
+            for ((i, wait) in RETRY_WAITS.withIndex()) {
+                // Re-read music.youtube.com only when the request looks stale (400), or for the last try.
+                val fresh = (last as? ApiError)?.status == 400 || i == RETRY_WAITS.lastIndex
+                delay(wait + clock() % 300)
+                try {
+                    return callOnce(endpoint, body, hl, fresh && session == null, session)
+                } catch (e: IOException) {
+                    if (!retryable(e)) throw e
+                    last = e
+                }
+            }
+            throw last
+        }
+    }
+
+    private suspend fun callOnce(endpoint: String, body: JsonObject, hl: String?, fresh: Boolean, asked: Session?): JsonObject {
+        val w0 = web(fresh)
+        if (unavailable) throw Unavailable()
+        // The current cookies (another request may have taken new ones since), as the channel asked for.
+        val session = asked?.let { a -> account?.takeIf { it.sessionIndex == a.sessionIndex }?.copy(pageId = a.pageId) ?: a }
+        // Signed in, the account's own visitor ID, as the site sends.
+        val w = session?.visitorData?.let { w0.copy(visitorData = it) } ?: w0
+        val loc = locale
+        val tz = TimeZone.getDefault()
+        val payload = JsonObject(
+            body + ("context" to buildJsonObject {
+                putJsonObject("client") {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", w.version)
+                    put("platform", "DESKTOP")
+                    put("originalUrl", ORIGIN)
+                    put("visitorData", w.visitorData)
+                    put("hl", hl ?: loc.hl)
+                    put("gl", loc.gl)
+                    put("timeZone", tz.id)
+                    put("utcOffsetMinutes", tz.getOffset(clock()) / 60_000)
+                }
+                putJsonObject("request") { put("useSsl", true) }
+                putJsonObject("user") {
+                    put("lockedSafetyMode", false)
+                    if (restricted) put("enableSafetyMode", true)
+                }
+            }),
+        )
+        val req = Request.Builder()
+            .url("$ORIGIN/youtubei/v1/$endpoint?prettyPrint=false")
+            .header("User-Agent", WEB_UA)
+            .header("Origin", ORIGIN)
+            .header("X-Origin", ORIGIN)
+            .header("Referer", ORIGIN)
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", w.version)
+            .apply {
+                if (w.visitorData.isNotEmpty()) header("X-Goog-Visitor-Id", w.visitorData)
+                if (session == null) header("Cookie", CONSENT) else sign(this, session, ORIGIN)
+            }
+            .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).await(15_000).use { resp ->
+            if (session != null) keep(resp.headers("Set-Cookie"))
+            val text = resp.body.string()
+            if (!resp.isSuccessful) {
+                val msg = runCatching { json.parseToJsonElement(text)["error"]["message"].str }.getOrNull()
+                throw ApiError(resp.code, msg.orEmpty())
+            }
+            val v = json.parseToJsonElement(text).jsonObject
+            if (session != null && AccountParse.loggedOut(v)) signedOutSeen = true
+            return v
+        }
+    }
+
+    private fun sign(b: Request.Builder, session: Session, origin: String) {
+        for ((k, v) in session.headers(origin, clock() / 1000)) b.header(k, v)
+    }
+
+    /** Takes in the cookies Google replaced while answering, and has the session saved. */
+    private fun keep(setCookies: List<String>) {
+        if (setCookies.isEmpty()) return
+        synchronized(this) {
+            val cur = account ?: return
+            val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val next = cur.updated(setCookies, year) ?: return
+            account = next
+            onSessionUpdated?.invoke(next)
+        }
+    }
+
+    // ------------------------------------------------------------------ the signed-in account
+
+    /**
+     * Checks [cookie] with YouTube and reads which account slot and channel it is for, and its
+     * visitor ID. Throws [NotSignedIn] when YouTube does not see a signed-in session in it.
+     */
+    suspend fun sessionFromCookie(cookie: String): Session {
+        val req = Request.Builder()
+            .url("https://www.youtube.com/results?search_query=")
+            .header("User-Agent", WEB_UA)
+            .header("Cookie", cookie)
+            .build()
+        http.newCall(req).await(15_000).use { resp ->
+            if (!resp.isSuccessful) throw ApiError(resp.code, "")
+            return Session.fromPage(cookie, resp.body.string()) ?: throw NotSignedIn()
+        }
+    }
+
+    /** The account's (or its channel's) name, photo and handle. */
+    suspend fun accountInfo(): AccountInfo =
+        AccountParse.accountMenu(callSignedIn("account/account_menu", buildJsonObject {})) ?: throw IOException("no account header")
+
+    /** The channels the app can act as, the Google account's own first, asked as that account. */
+    suspend fun channels(): List<Channel> {
+        val own = (account ?: throw NotSignedIn()).copy(pageId = null)
+        return AccountParse.channels(callAs("account/accounts_list", buildJsonObject {}, null, own))
+    }
+
+    /**
+     * Asks Google for fresh session cookies, as an open YouTube tab does every few minutes,
+     * and keeps them. Throws [Revoked] when Google no longer knows the session.
+     */
+    suspend fun rotateCookies() {
+        val s = account ?: return
+        val req = Request.Builder()
+            .url("https://accounts.youtube.com/RotateCookies")
+            .header("User-Agent", WEB_UA)
+            .header("Origin", "https://accounts.youtube.com")
+            .header("Cookie", s.cookie)
+            .post("[000,\"-0000000000000000000\"]".toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).await(15_000).use { resp ->
+            if (resp.code == 401) throw Revoked()
+            if (!resp.isSuccessful) throw ApiError(resp.code, "")
+            keep(resp.headers("Set-Cookie"))
+        }
+    }
+
+    // ------------------------------------------------------------------ library (signed in)
+
+    private suspend fun allCards(first: CardPage, more: suspend (String) -> CardPage): List<Card> {
+        val cards = first.cards.toMutableList()
+        var token = first.continuation
+        var pages = 0
+        while (token != null && pages < MAX_PLAYLIST_PAGES) {
+            pages++
+            // A later page failing keeps the pages already loaded.
+            val page = try { more(token) } catch (e: IOException) { break }
+            if (page.cards.isEmpty()) break
+            cards += page.cards
+            token = page.continuation
+        }
+        return cards
+    }
+
+    private suspend fun saved(token: String): List<Card> = allCards(AccountParse.savedFirst(callSignedIn("browse", buildJsonObject { put("continuation", token) }))) { t ->
+        AccountParse.gridMore(callSignedIn("browse", buildJsonObject { put("continuation", t) }))
+    }
+
+    /** The playlists saved to the library, most recently active first. */
+    suspend fun savedPlaylists(): List<Card> = saved("4qmFsgIrEhdGRW11c2ljX2xpa2VkX3BsYXlsaXN0cxoQZ2dNR0tnUUlBQkFCb0FZQg%3D%3D")
+
+    /** The albums saved to the library. */
+    suspend fun savedAlbums(): List<Card> = saved("4qmFsgIoEhRGRW11c2ljX2xpa2VkX2FsYnVtcxoQZ2dNR0tnUUlBQkFCb0FZQg%3D%3D")
+
+    /** The artists the account subscribes to. */
+    suspend fun subscribedArtists(): List<Card> =
+        allCards(AccountParse.artistsFirst(callSignedIn("browse", buildJsonObject { put("browseId", "FEmusic_library_corpus_artists") }))) { t ->
+            AccountParse.shelfMore(callSignedIn("browse", buildJsonObject { put("continuation", t) }))
+        }
+
+    /** Recently played on the account, newest first. */
+    suspend fun history(): List<Track> = AccountParse.history(
+        callSignedIn("browse", buildJsonObject {
+            put("browseId", "FEmusic_history")
+            put("params", "oggECgIIAQ%3D%3D")
+        }),
+    )
+
+    /** The songs the account uploaded (Library › Uploads), every page of them. */
+    suspend fun uploads(): List<Track> {
+        val v = callSignedIn("browse", buildJsonObject { put("browseId", Uploads.TRACKS) })
+        val shelf = Uploads.shelf(v) ?: return emptyList()
+        return Uploads.rows(shelf) + moreUploads(Parse.continuation(shelf))
+    }
+
+    /** The songs after [first] on a page of uploads, up to [Uploads.MAX_PAGES] pages more. */
+    private suspend fun moreUploads(first: String?): List<Track> {
+        val tracks = mutableListOf<Track>()
+        var token = first
+        var pages = 0
+        while (token != null && pages < Uploads.MAX_PAGES) {
+            pages++
+            val page = Uploads.more(callSignedIn("browse", buildJsonObject { put("continuation", token) }))
+            tracks += page.tracks
+            token = page.continuation.takeIf { it != token }
+        }
+        return tracks
+    }
+
+    /** Deletes an upload from the account, by its [Track.uploadEntity]. */
+    suspend fun deleteUpload(entityId: String) {
+        write("music/delete_privately_owned_entity", Uploads.deleteBody(entityId))
+    }
+
+    /** One of your uploaded albums: only the account sees it, so it is asked for as the account. */
+    private suspend fun uploadedAlbum(id: String): AlbumPage {
+        val (a, token) = Uploads.album(callSignedIn("browse", buildJsonObject { put("browseId", id) }), id)
+            ?: throw IOException("YouTube Music returned an empty album")
+        val self = Link(a.title, id)
+        val tracks = a.tracks + moreUploads(token).map { Uploads.albumSong(it, a.thumbs, a.artists, self) }
+        return a.copy(tracks = tracks, durationSec = tracks.sumOf { it.duration ?: 0 })
+    }
+
+    /** One of your uploads' artists: your songs by them. */
+    private suspend fun uploadedArtist(id: String): ArtistPage {
+        val (page, token) = Uploads.artist(callSignedIn("browse", buildJsonObject { put("browseId", id) }), id)
+            ?: throw IOException("YouTube Music returned an empty artist page")
+        return page.copy(topSongs = page.topSongs + moreUploads(token))
+    }
+
+    // ------------------------------------------------------------------ changes (signed in)
+
+    private suspend fun write(endpoint: String, body: JsonObject): JsonObject {
+        val v = callSignedIn(endpoint, body)
+        if (!AccountParse.succeeded(v)) throw IOException("YouTube Music rejected the change")
+        return v
+    }
+
+    private fun videoTarget(videoId: String) = buildJsonObject { putJsonObject("target") { put("videoId", videoId) } }
+
+    /** Likes a song, or takes the like (or a dislike) away. */
+    suspend fun setLike(videoId: String, like: Boolean) {
+        write(if (like) "like/like" else "like/removelike", videoTarget(videoId))
+    }
+
+    suspend fun dislike(videoId: String) {
+        write("like/dislike", videoTarget(videoId))
+    }
+
+    /** A new private playlist named [title], holding [videoIds]: its id. */
+    suspend fun createPlaylist(title: String, videoIds: List<String> = emptyList()): String {
+        // YouTube Music errors out on titles containing these.
+        val clean = title.filter { it != '<' && it != '>' }
+        val v = write("playlist/create", buildJsonObject {
+            put("title", clean)
+            put("description", "")
+            put("privacyStatus", "PRIVATE")
+            if (videoIds.isNotEmpty()) put("videoIds", JsonArray(videoIds.map { JsonPrimitive(it) }))
+        })
+        return AccountParse.createdPlaylist(v) ?: throw IOException("YouTube Music did not return a playlist")
+    }
+
+    /** Adds songs to a playlist, leaving out the ones it has already. */
+    suspend fun addToPlaylist(playlistId: String, videoIds: List<String>) {
+        write("browse/edit_playlist", buildJsonObject {
+            put("playlistId", playlistId.removePrefix("VL"))
+            put("actions", JsonArray(videoIds.map { id ->
+                buildJsonObject {
+                    put("action", "ACTION_ADD_VIDEO")
+                    put("addedVideoId", id)
+                    put("dedupeOption", "DEDUPE_OPTION_DROP_DUPLICATE")
+                }
+            }))
+        })
+    }
+
+    /** Subscribes to an artist's channel, or unsubscribes. */
+    suspend fun setSubscribed(channelId: String, on: Boolean) {
+        write(if (on) "subscription/subscribe" else "subscription/unsubscribe", buildJsonObject {
+            put("channelIds", JsonArray(listOf(JsonPrimitive(channelId))))
+        })
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    /** Home, or with [params] the feed of one of its mood chips. */
+    suspend fun home(params: String? = null): HomePage = Parse.home(
+        call("browse", buildJsonObject {
+            put("browseId", "FEmusic_home")
+            if (params != null) put("params", params)
+        }),
+    )
+
+    suspend fun homeMore(token: String): HomePage = Parse.homeMore(call("browse", buildJsonObject { put("continuation", token) }))
+
+    /** Search terms for [input], and the songs, artists and albums it most likely means. */
+    suspend fun searchSuggestions(input: String): Pair<List<Suggestion>, List<Card>> {
+        val v = call("music/get_search_suggestions", buildJsonObject { put("input", input) })
+        return Parse.suggestions(v) to Parse.suggestedHits(v)
+    }
+
+    enum class Filter(val params: String) {
+        Songs("EgWKAQIIAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
+        Albums("EgWKAQIYAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
+        Artists("EgWKAQIgAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
+        Playlists("EgeKAQQoADgBahIQAxAEEAkQDhAKEAUQERAQEBU%3D"),
+        Videos("EgWKAQIQAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
+    }
+
+    private suspend fun search(query: String, filter: Filter): JsonObject = call("search", buildJsonObject {
+        put("query", query)
+        put("params", filter.params)
+    })
+
+    suspend fun searchSongs(query: String): SearchPage = Parse.trackPage(search(query, Filter.Songs))
+
+    suspend fun searchVideos(query: String): SearchPage = Parse.trackPage(search(query, Filter.Videos))
+
+    /** The page after [token] of a song or video search. */
+    suspend fun searchMore(token: String): SearchPage = Parse.trackPage(call("search", buildJsonObject { put("continuation", token) }))
+
+    /** Albums, artists or playlists for [query]. */
+    suspend fun searchCards(query: String, filter: Filter): List<Card> = Parse.cardRows(search(query, filter))
+
+    /** Every kind at once, one filtered search each, as the desktop app shows them. */
+    suspend fun search(query: String): SearchResults = coroutineScope {
+        val songs = async { searchSongs(query).tracks }
+        val albums = async { runCatching { searchCards(query, Filter.Albums) }.getOrDefault(emptyList()) }
+        val artists = async { runCatching { searchCards(query, Filter.Artists) }.getOrDefault(emptyList()) }
+        val playlists = async { runCatching { searchCards(query, Filter.Playlists) }.getOrDefault(emptyList()) }
+        val videos = async { runCatching { searchVideos(query).tracks }.getOrDefault(emptyList()) }
+        SearchResults(query, songs.await(), albums.await(), artists.await(), playlists.await(), videos.await())
+    }
+
+    /** A song's radio, as YouTube Music's own autoplay continues it: at least [limit] songs when it has them. */
+    suspend fun radio(videoId: String, limit: Int = 25): List<Track> {
+        val v = call("next", buildJsonObject {
+            put("playlistId", "RDAMVM$videoId")
+            put("params", "wAEB8gECeAE%3D")
+            put("enablePersistentPlaylistPanel", true)
+            put("isAudioOnly", true)
+            put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
+        })
+        val (first, firstToken) = Parse.panelPage(Parse.watchNextPanel(v))
+        val items = first.toMutableList()
+        var token = firstToken
+        var pages = 0
+        // A radio never ends; stop after a few pages even when it holds fewer than [limit] songs.
+        while (Parse.radioTracks(items).size < limit && pages < MAX_RADIO_PAGES) {
+            pages++
+            val t = token ?: break
+            val more = call("next", buildJsonObject {
+                put("continuation", t)
+                put("enablePersistentPlaylistPanel", true)
+                put("isAudioOnly", true)
+            })
+            val (page, next) = Parse.panelPage(more["continuationContents"]["playlistPanelContinuation"])
+            if (page.isEmpty()) break
+            items += page
+            token = next
+        }
+        return Parse.radioTracks(items)
+    }
+
+    /**
+     * A playlist or mix as the player queues it (`next` with its id): up to [limit] songs.
+     * Mixes ("RD...") are endless; they take the list-mix parameters.
+     */
+    suspend fun queue(playlistId: String, limit: Int = 100): List<Track> {
+        val v = call("next", buildJsonObject {
+            put("playlistId", playlistId)
+            if (playlistId.startsWith("RD")) put("params", "wAEB")
+            put("enablePersistentPlaylistPanel", true)
+            put("isAudioOnly", true)
+        })
+        val (first, firstToken) = Parse.panelPage(Parse.watchNextPanel(v))
+        val items = first.toMutableList()
+        var token = firstToken
+        while (items.size < limit) {
+            val t = token ?: break
+            val more = call("next", buildJsonObject {
+                put("continuation", t)
+                put("enablePersistentPlaylistPanel", true)
+                put("isAudioOnly", true)
+            })
+            val (page, next) = Parse.panelPage(more["continuationContents"]["playlistPanelContinuation"])
+            if (page.isEmpty()) break
+            items += page
+            token = next
+        }
+        return items.take(limit).map { it.first }
+    }
+
+    // ------------------------------------------------------------------ search, by kind
+
+    /** One page of songs or videos for [query], with the token for the next. */
+    suspend fun searchTracks(query: String, filter: Filter): SearchPage {
+        require(filter == Filter.Songs || filter == Filter.Videos) { "$filter is not a list of tracks" }
+        return Parse.trackPage(search(query, filter))
+    }
+
+    /** The first page of albums, artists or playlists for [query], with the token for the next. */
+    suspend fun searchCardPage(query: String, filter: Filter): CardPage {
+        val v = search(query, filter)
+        val (rows, token) = Parse.searchPageRows(v)
+        return CardPage(rows.mapNotNull { Parse.listCard(it["musicResponsiveListItemRenderer"]) }, token)
+    }
+
+    /** The page after [token] of an albums, artists or playlists search. */
+    suspend fun searchCardsMore(token: String): CardPage {
+        val (rows, next) = Parse.searchPageRows(call("search", buildJsonObject { put("continuation", token) }))
+        return CardPage(rows.mapNotNull { Parse.listCard(it["musicResponsiveListItemRenderer"]) }, next)
+    }
+
+    // ------------------------------------------------------------------ album, playlist, artist
+
+    /** An album, single or EP by its `MPRE...` browse id. */
+    suspend fun album(browseId: String): AlbumPage =
+        if (Uploads.isAlbum(browseId)) uploadedAlbum(browseId) else PageParse.album(call("browse", buildJsonObject { put("browseId", browseId) }), browseId)
+            ?: throw IOException("YouTube Music returned an empty album")
+
+    /** The first page of a playlist (an `RD...` mix too); more with [playlistMore]. */
+    suspend fun playlistStart(id: String): PlaylistPage {
+        val plain = id.removePrefix("VL")
+        // Podcast shows ("MPSP...") are browsed by their own id.
+        val browseId = if (id.startsWith("MPSP")) id else "VL$plain"
+        return PageParse.playlist(call("browse", buildJsonObject { put("browseId", browseId) }), plain)
+            ?: throw IOException("YouTube Music returned an empty playlist")
+    }
+
+    /** The page of a playlist after [token]. */
+    suspend fun playlistMore(token: String): TrackPage =
+        PageParse.playlistMore(call("browse", buildJsonObject { put("continuation", token) }))
+
+    /**
+     * A playlist with all its tracks: pages are loaded until none is left, up to [MAX_PLAYLIST_PAGES]
+     * pages, or for a mix (endless) until the header's count or 500 tracks.
+     */
+    suspend fun playlist(id: String): PlaylistPage {
+        val first = playlistStart(id)
+        val mix = first.id.startsWith("RD")
+        val cap = if (mix) minOf(first.count ?: 500L, 500L).toInt() else Int.MAX_VALUE
+        val tracks = first.tracks.toMutableList()
+        var token = first.continuation
+        var pages = 0
+        val seen = tracks.mapTo(HashSet()) { it.id }
+        while (token != null && tracks.size < cap && pages < MAX_PLAYLIST_PAGES) {
+            pages++
+            val page = playlistMore(token)
+            val fresh = PlaylistPaging.fresh(page.tracks, seen)
+            // A page with nothing new (the list again from the top) ends it.
+            if (fresh.isEmpty()) {
+                token = null
+                break
+            }
+            tracks += fresh
+            token = page.continuation.takeIf { it != token }
+            if (first.count != null && tracks.size >= first.count) token = null
+        }
+        return first.copy(
+            tracks = tracks,
+            durationSec = tracks.sumOf { it.duration ?: 0 },
+            count = first.count ?: tracks.size.toLong(),
+            continuation = token,
+        )
+    }
+
+    /** An artist's page by channel id (`UC...`). */
+    suspend fun artist(channelId: String): ArtistPage =
+        if (Uploads.isArtist(channelId)) uploadedArtist(channelId) else PageParse.artist(call("browse", buildJsonObject { put("browseId", channelId) }), channelId)
+            ?: throw IOException("YouTube Music returned an empty artist page")
+
+    /** The albums behind an artist shelf's "More" ([BrowseRef] from [ArtistShelf.more]); [token] asks for a later page. */
+    suspend fun artistReleases(more: BrowseRef, artist: Link? = null, token: String? = null): CardPage =
+        PageParse.releases(
+            call("browse", buildJsonObject {
+                put("browseId", more.browseId)
+                more.params?.let { put("params", it) }
+                if (token != null) put("continuation", token)
+            }),
+            artist,
+        )
+
+    // ------------------------------------------------------------------ up next, lyrics
+
+    /**
+     * The queue page of a song: [videoId] alone is the song and its autoplay; with [playlistId]
+     * (an album, a playlist or a radio) and its [params] it is that list from the song on.
+     */
+    suspend fun next(videoId: String, playlistId: String? = null, params: String? = null): UpNext =
+        PageParse.upNext(
+            call("next", buildJsonObject {
+                put("videoId", videoId)
+                if (playlistId != null) put("playlistId", playlistId)
+                if (params != null) put("params", params)
+                put("isAudioOnly", true)
+                put("enablePersistentPlaylistPanel", true)
+            }),
+        )
+
+    /** More of a queue: the token of [UpNext.continuation] or [UpNextPage.continuation]. */
+    suspend fun nextMore(token: String): UpNextPage =
+        PageParse.upNextMore(
+            call("next", buildJsonObject {
+                put("continuation", token)
+                put("enablePersistentPlaylistPanel", true)
+                put("isAudioOnly", true)
+            }),
+        )
+
+    /**
+     * What YouTube Music's own Lyrics tab shows for [videoId]: plain text, licensed, with its
+     * source line. [lyricsId] is [UpNext.lyricsId] when the caller has it already. Null: none.
+     */
+    suspend fun youtubeLyrics(videoId: String, lyricsId: String? = null): Lyrics? {
+        val id = lyricsId
+            ?: PageParse.tabIds(call("next", buildJsonObject { put("videoId", videoId) })).firstOrNull { it.startsWith("MPLY") }
+            ?: return null
+        val (text, source) = PageParse.lyricsTab(call("browse", buildJsonObject { put("browseId", id) })) ?: return null
+        return Lyrics(LyricsParse.plain(text), LyricsSync.None, LyricsProvider.YoutubePlain, source = source)
+    }
+
+    // ------------------------------------------------------------------ browse
+
+    /** Any browse page by id and params: a shelf's "More", Related, a mood's page. */
+    suspend fun browse(browseId: String, params: String? = null): BrowsePage =
+        PageParse.browsePage(
+            call("browse", buildJsonObject {
+                put("browseId", browseId)
+                if (params != null) put("params", params)
+            }),
+        )
+
+    /** The page of shelves after [token]. */
+    suspend fun browseMore(token: String): BrowsePage =
+        PageParse.browsePage(call("browse", buildJsonObject { put("continuation", token) }))
+
+    /** Moods & genres: its groups of mood buttons. */
+    suspend fun moods(): List<MoodGroup> =
+        PageParse.moods(call("browse", buildJsonObject { put("browseId", "FEmusic_moods_and_genres") }))
+
+    /** A mood's or genre's page, by the [Mood.params] of its button. */
+    suspend fun mood(params: String): BrowsePage =
+        PageParse.browsePage(
+            call("browse", buildJsonObject {
+                put("browseId", "FEmusic_moods_and_genres_category")
+                put("params", params)
+            }),
+        )
+
+    /** The charts of [country] (a `gl` code; the locale's by default), or the global ones where it has none. */
+    suspend fun charts(country: String? = null): Charts = PageParse.charts(
+        call("browse", buildJsonObject {
+            put("browseId", "FEmusic_charts")
+            put("params", "sgYPRkVtdXNpY19leHBsb3Jl")
+            putJsonObject("formData") { put("selectedValues", JsonArray(listOf(JsonPrimitive(country ?: locale.gl)))) }
+        }),
+    )
+
+    /** New albums and singles. */
+    suspend fun newReleases(): List<Card> =
+        PageParse.gridPage(call("browse", buildJsonObject { put("browseId", "FEmusic_new_releases_albums") })).cards
+
+    companion object {
+        const val BASE_URL = "https://music.youtube.com/youtubei/v1/"
+        const val ORIGIN = "https://music.youtube.com"
+        const val WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+
+        /** Accepts YouTube's cookie consent, so anonymous requests get content, not a consent page. */
+        const val CONSENT = "SOCS=CAISAiAD"
+
+        /** Used until the live version is read from music.youtube.com. */
+        const val FALLBACK_VERSION = "1.20261006.10.00"
+
+        /** The most continuation pages [radio] asks for. */
+        const val MAX_RADIO_PAGES = 5
+
+        /** The most pages [playlist] loads: an endless mix would otherwise never stop. */
+        const val MAX_PLAYLIST_PAGES = 50
+
+        private const val REFRESH_S = 24 * 3600L
+        private val RETRY_WAITS = listOf(500L, 1_500L, 3_000L)
+        private val JSON_TYPE = "application/json".toMediaType()
+
+        /** Responses carry far more fields than we read, so unknown keys are skipped. */
+        val json: Json = Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+
+        /** Refusals YouTube takes back a moment later, and timeouts. Other connection failures are not retried. */
+        fun retryable(e: IOException): Boolean = when (e) {
+            is ApiError -> e.status == 400 || e.status == 403 || e.status == 429 || e.status >= 500
+            is InterruptedIOException -> true
+            else -> false
+        }
+    }
+}

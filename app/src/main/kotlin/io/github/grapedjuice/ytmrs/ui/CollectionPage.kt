@@ -1,0 +1,619 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Shelf
+import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import io.github.grapedjuice.ytmrs.player.DownloadState
+import io.github.grapedjuice.ytmrs.player.DownloadStatus
+import io.github.grapedjuice.ytmrs.player.PlaySource
+import io.github.grapedjuice.ytmrs.player.SourceKind
+import io.github.grapedjuice.ytmrs.player.toTrack
+
+/**
+ * A list the user can change: swipe a song away, or drag its grip to move it. [remove] gets
+ * the row's place and its song; the song is what counts, as the list may have changed since.
+ */
+class Editing(val remove: (index: Int, track: Track) -> Unit, val move: ((from: Int, to: Int) -> Unit)?)
+
+/** A list that can be downloaded whole: its id ([listId], null for the phone's own) and how to get every song. */
+class Downloadable(val listId: String?, val all: suspend () -> List<Track>?)
+
+/** What a collection page shows, whichever kind it is. */
+data class Collection(
+    val title: String,
+    val thumbs: List<Thumb>,
+    /** The people under the title: an album's artists, a playlist's owners. */
+    val by: List<Link>,
+    val meta: String,
+    val description: String?,
+    val tracks: List<Track>,
+    val numbered: Boolean,
+    val more: List<Shelf>,
+    val source: PlaySource,
+    /** A mix to start for Radio, when the page links one. */
+    val radio: String?,
+    /** Null for what lives only on the phone. */
+    val shareUrl: String?,
+    /** The first artist's photo, drawn small and round before their name. */
+    val byThumbs: List<Thumb> = emptyList(),
+    /** Drawn instead of the cover (Liked songs' heart). */
+    val art: (@Composable (Modifier) -> Unit)? = null,
+    val editing: Editing? = null,
+    /** More rows for the page's menu (Rename, Delete). */
+    val extra: List<Action> = emptyList(),
+    /** Shown when there are no songs. */
+    val empty: String? = null,
+    /** Null for what can't be downloaded (a mix, uploads). */
+    val download: Downloadable? = null,
+    /** With no cover of its own, the page takes its color from the first song's. */
+    val tintFromSongs: Boolean = false,
+)
+
+/** An album, single or EP. */
+@Composable
+fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
+    val src = remember(route.id) { model.pages.album(route.id) }
+    val load by src.state.collectAsState()
+    val page = (load as? Load.Ready)?.value
+    val kindWord = page?.let { kindWord(it.kind) }
+    val songs = page?.let { pluralString(R.plurals.songs_count, it.trackCount, it.trackCount) }
+    val minutes = page?.let { durationWords(it.durationSec) }
+    val uploaded = io.github.grapedjuice.ytmrs.innertube.Uploads.isAlbum(route.id)
+    val c = page?.let { p ->
+        Collection(
+            title = p.title,
+            thumbs = p.thumbs,
+            by = p.artists,
+            meta = listOfNotNull(kindWord, p.year?.toString(), songs, minutes).joinToString(" · "),
+            description = p.description,
+            tracks = p.tracks,
+            numbered = true,
+            more = p.more,
+            source = PlaySource(SourceKind.Album, p.title, route.id),
+            radio = p.mix?.playlistId,
+            // Only the account sees an uploaded album: nothing to share.
+            shareUrl = if (uploaded) null else p.playlistId?.let { "https://music.youtube.com/playlist?list=$it" } ?: "https://music.youtube.com/browse/${route.id}",
+            byThumbs = p.artistThumbs,
+            download = Downloadable(route.id) { p.tracks },
+        )
+    }
+    CollectionScreen(
+        entry, route.title.orEmpty(), route.thumbs, c, load,
+        hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { src.load() },
+    )
+}
+
+/** A playlist or mix, loaded a page at a time as it is scrolled. */
+@Composable
+fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
+    val src = remember(route.id) { model.pages.playlist(route.id) }
+    val load by src.state.collectAsState()
+    val paged = (load as? Load.Ready)?.value
+    val count = paged?.let { (it.head.count ?: it.items.size.toLong()).toInt() }
+    val songs = count?.let { pluralString(R.plurals.songs_count, it, it) }
+    // The length only once every song is loaded: a total of the first pages would grow as it scrolls.
+    val minutes = paged?.takeIf { it.token == null }?.let { p -> p.items.sumOf { it.duration ?: 0 }.takeIf { it > 0 }?.let { durationWords(it) } }
+    val playlistWord = stringResource(R.string.kind_playlist)
+    val c = paged?.let { p ->
+        val h = p.head
+        Collection(
+            title = h.title,
+            thumbs = h.thumbs,
+            by = h.owners,
+            meta = listOfNotNull(playlistWord, songs, minutes).joinToString(" · "),
+            description = h.description,
+            tracks = p.items,
+            numbered = false,
+            more = emptyList(),
+            source = PlaySource(SourceKind.Playlist, h.title, route.id),
+            radio = "RDAMPL${route.id}",
+            shareUrl = "https://music.youtube.com/playlist?list=${route.id}",
+            // A mix has no end: not one to download.
+            download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
+        )
+    }
+    CollectionScreen(
+        entry, route.title.orEmpty(), route.thumbs, c, load,
+        hasMore = paged?.token != null, failedMore = paged?.failed == true, busy = paged?.busy == true,
+        onMore = { src.more() }, onRetry = { src.load() },
+    )
+}
+
+@Composable
+fun CollectionScreen(
+    entry: Entry,
+    knownTitle: String,
+    knownThumbs: List<Thumb>,
+    given: Collection?,
+    load: Load<*>,
+    hasMore: Boolean,
+    failedMore: Boolean,
+    busy: Boolean,
+    onMore: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val ui = LocalUi.current
+    val hideExplicit = LocalHideExplicit.current
+    // "Hide explicit" leaves them out, except from a list being edited (where every row counts).
+    val c = remember(given, hideExplicit) { given?.let { if (hideExplicit && it.editing == null) it.copy(tracks = it.tracks.filter { t -> !t.explicit }) else it } }
+    // Every song hidden by it: the page says so instead of showing nothing.
+    val allHidden = if (given != null && given.editing == null && !hasMore) Explicit.allHidden(given.tracks, hideExplicit) else 0
+    val hiddenText = if (allHidden > 0) pluralString(R.plurals.all_explicit_hidden, allHidden, allHidden) else null
+    val thumbs = c?.thumbs?.takeIf { it.isNotEmpty() } ?: knownThumbs
+    // The card's own cover first (already loaded), so the page's color is known at once.
+    val tintFrom = coverUrl(knownThumbs.ifEmpty { thumbs }.ifEmpty { if (c?.tintFromSongs == true) c.tracks.firstOrNull { it.thumbs.isNotEmpty() }?.thumbs.orEmpty() else emptyList() }, 256)
+    YtmTheme(rememberCoverTokens(tintFrom, whileLoading = Ytm.theme.to)) {
+        val list = rememberLazyListState()
+        val state by ui.player.state.collectAsState()
+        // The song playing, to mark its row: by its id, or the same song under another id.
+        val queue by ui.player.queue.collectAsState()
+        val nowItem = queue.current?.item
+        val now = remember(nowItem) { nowItem?.toTrack() }
+        val playingAt = remember(c?.tracks, now) { playingIndex(c?.tracks.orEmpty(), now) }
+        val title = c?.title ?: knownTitle
+        val playAnchor = remember { Anchor() }
+        val titleAnchor = remember { Anchor() }
+        val density = LocalDensity.current
+        val barPx = with(density) { (statusTop() + 52.dp).toPx() }
+        val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
+        val collapsed by remember { derivedStateOf { list.headerScroll() > (titleAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
+        val theme = Ytm.theme
+        val reorder = remember { Reorder() }
+        val playable = c != null && c.tracks.isNotEmpty()
+        val play = { shuffle: Boolean ->
+            val tracks = c?.tracks.orEmpty()
+            if (tracks.isNotEmpty()) ui.player.play(if (shuffle) tracks.shuffled() else tracks, 0, c!!.source)
+        }
+        val radio = {
+            val cc = c
+            if (cc != null) startRadio(ui, cc.radio, cc.tracks.firstOrNull(), cc.title)
+        }
+        Box(
+            Modifier.fillMaxSize().backdrop(theme).drawBehind {
+                val y = list.headerScroll().coerceAtMost(size.height)
+                translate(top = -y) { ownTint(theme, 620.dp.toPx()) }
+            },
+        ) {
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+                item(key = "header") {
+                    Header(entry, title, thumbs, c, list, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
+                }
+                when {
+                    c != null -> {
+                        val ed = c.editing
+                        if (ed != null) {
+                            editableRows(c, ed, state.mediaId, reorder)
+                        } else {
+                            items(c.tracks.size, key = { "t$it" }) { i ->
+                                val t = c.tracks[i]
+                                val isNow = i == playingAt
+                                SongRow(
+                                    t, isNow,
+                                    onClick = { ui.player.play(c.tracks, i, c.source) },
+                                    lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
+                                    sub = if (c.numbered) linkedText(t.artistLine, t.artists) else null,
+                                    menuTrack = if (isNow && now != null) now else t,
+                                )
+                            }
+                        }
+                        val emptyText = hiddenText ?: c.empty
+                        if (c.tracks.isEmpty() && emptyText != null) {
+                            item(key = "empty") {
+                                Text(emptyText, color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp))
+                            }
+                        }
+                        if (busy) item(key = "busy") { Loading(rows = 2) }
+                        if (failedMore) item(key = "retry") { Failed(R.string.error_generic, onRetry = onMore) }
+                        c.description?.takeIf { it.isNotBlank() }?.let { d -> item(key = "desc") { Description(d) } }
+                        for (s in c.more) shelfItems(s, state.mediaId)
+                    }
+                    load is Load.Failed -> item(key = "failed") { Failed(load.message, onRetry = onRetry) }
+                    else -> item(key = "loading") { Loading() }
+                }
+            }
+            LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)
+            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc, play, radio)) } })
+            FloatingPlay(fplay && playable, stringResource(R.string.play), onClick = { play(false) })
+        }
+    }
+}
+
+/** Starts a mix: the page's own one when it has it, else the first song's radio. */
+private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {
+    if (mix != null) {
+        ui.radioFrom(mix, name, first)
+    } else if (first != null) {
+        ui.player.play(first)
+    }
+}
+
+/**
+ * The page's ⋮ menu: the same rows as a card's long press (Play, Shuffle, Start radio, Play
+ * next, Add to queue, Download, Go to artist, Share), then the page's own ([Collection.extra]).
+ */
+private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio: () -> Unit): ActionMenu {
+    val any = c.tracks.isNotEmpty()
+    return ActionMenu(
+        title = c.title,
+        subtitle = c.by.joinToString(", ") { it.name },
+        thumbs = c.thumbs,
+        round = false,
+        actions = listOfNotNull(
+            Action(Icons.Play, ui.string(R.string.play), enabled = any) { play(false) },
+            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { play(true) },
+            Action(Icons.Radio, ui.string(R.string.start_radio)) { radio() },
+            Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = true) },
+            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
+            c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
+            c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
+                Action(Icons.User, ui.string(R.string.go_to_artist)) { routeFor(a)?.let { ui.go(it) } }
+            },
+            c.shareUrl?.let { url -> Action(Icons.Share, ui.string(R.string.share)) { ui.shareLink(c.title, url) } },
+        ) + c.extra,
+    )
+}
+
+@Composable
+private fun Header(
+    entry: Entry,
+    title: String,
+    thumbs: List<Thumb>,
+    c: Collection?,
+    list: LazyListState,
+    playAnchor: Anchor,
+    titleAnchor: Anchor,
+    /** There are songs to play (none when Hide explicit hides them all). */
+    playable: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onRadio: () -> Unit,
+) {
+    val ui = LocalUi.current
+    val top = statusTop()
+    Column(
+        Modifier.fillMaxWidth().padding(top = top + 52.dp).onPlaced {
+            playAnchor.item = it
+            titleAnchor.item = it
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val shape = RoundedCornerShape(24.dp)
+        Box(
+            Modifier.size(248.dp)
+                .graphicsLayer {
+                    // Pushed up and shrunk as the page scrolls, fading out as the title passes.
+                    val y = list.headerScroll().coerceAtMost(2000f)
+                    val t = (y / 320.dp.toPx()).coerceIn(0f, 1f)
+                    translationY = y * 0.32f
+                    val s = 1f - 0.22f * t
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    alpha = 1f - ((y - 30.dp.toPx()) / 170.dp.toPx()).coerceIn(0f, 1f)
+                }
+                .dropShadow(shape, Shadow(radius = 56.dp, spread = (-24).dp, color = Color.Black.copy(alpha = 0.7f), offset = DpOffset(0.dp, 30.dp))),
+        ) {
+            val art = c?.art
+            if (art != null) {
+                art(Modifier.fillMaxSize().clip(shape))
+            } else {
+                // The row's and the card's small covers under the large one (already loaded), so it
+                // never shows empty: the upper layers stay clear until their own image is decoded.
+                CoverPx(thumbs, 256, Modifier.fillMaxSize(), shape)
+                CoverPx(thumbs, 544, Modifier.fillMaxSize(), shape, overlay = true)
+                CoverPx(thumbs, 1200, Modifier.fillMaxSize(), shape, overlay = true)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            title, color = Ytm.text, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.1.em,
+            textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp).onPlaced { titleAnchor.target = it },
+        )
+        val by = c?.by.orEmpty()
+        if (by.isNotEmpty()) {
+            val first = by.firstOrNull { routeFor(it) != null }
+            Row(
+                Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp).clip(RoundedCornerShape(16.dp))
+                    .then(if (first != null && by.size == 1) Modifier.clickable { routeFor(first)?.let { ui.go(it) } } else Modifier)
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val face = c?.byThumbs.orEmpty()
+                if (face.isNotEmpty()) {
+                    Cover(face, 24.dp, Modifier.size(24.dp), CircleShape)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    linkedText(by.joinToString(", ") { it.name }, by, Ytm.text),
+                    color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!c?.meta.isNullOrEmpty()) {
+            Text(c.meta, color = Ytm.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, start = 16.dp, end = 16.dp), textAlign = TextAlign.Center)
+        }
+        if (c?.download != null) {
+            val p = listDownload(c)
+            val notMet by LocalUi.current.offline.notMet.collectAsState()
+            val waiting = io.github.grapedjuice.ytmrs.player.Offline.waitingText(notMet)
+            if (p.active > 0) {
+                Text(
+                    if (waiting != null) stringResource(waiting) else stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active),
+                    color = Ytm.accent, style = tight(12.5.sp, FontWeight.Bold),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PlayPill(enabled = playable, modifier = Modifier.onPlaced { playAnchor.target = it }, onClick = onPlay)
+            Spacer(Modifier.weight(1f))
+            c?.download?.let { DownloadButton(c, it) }
+            IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = playable)
+            IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
+        }
+    }
+}
+
+/** How far a list's download is: songs on the phone, songs still to come, and songs in the list. */
+private class ListDownload(val done: Int, val active: Int, val total: Int, val ids: List<String>) {
+    val all: Boolean get() = total > 0 && done == total
+}
+
+@Composable
+private fun listDownload(c: Collection): ListDownload {
+    val ui = LocalUi.current
+    val states by ui.offline.states.collectAsState()
+    val entries by ui.offline.index.entries.collectAsState()
+    val listId = c.download?.listId
+    // The rows loaded so far, and every song asked for with this list (also those further down).
+    val ids = remember(c.tracks, entries, listId) {
+        val asked = if (listId == null) emptyList() else entries.filter { it.listId == listId }.map { it.id }
+        (c.tracks.map { it.id } + asked).distinct()
+    }
+    var done = 0
+    var active = 0
+    for (id in ids) {
+        when (states[id]?.status) {
+            DownloadStatus.Done -> done++
+            DownloadStatus.Queued, DownloadStatus.Downloading -> active++
+            else -> {}
+        }
+    }
+    return ListDownload(done, active, ids.size, ids)
+}
+
+/**
+ * A list's download button: the arrow; while songs download, a ring filling up (tap to stop
+ * them); once all of them are on the phone, the check in the accent (tap to remove them).
+ */
+@Composable
+private fun DownloadButton(c: Collection, d: Downloadable) {
+    val ui = LocalUi.current
+    val p = listDownload(c)
+    // What it is now, and what a tap does.
+    val label = when {
+        p.active > 0 -> stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active)
+        p.all -> stringResource(R.string.all_downloaded)
+        else -> stringResource(R.string.download)
+    }
+    val action = when {
+        p.active > 0 -> stringResource(R.string.cancel_download)
+        p.all -> stringResource(R.string.remove_downloads)
+        else -> label
+    }
+    Box(
+        Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(enabled = c.tracks.isNotEmpty(), onClickLabel = action) {
+            when {
+                p.active > 0 -> ui.cancelDownloads(p.ids)
+                p.all -> ui.removeDownloads(p.ids, c.title)
+                else -> ui.downloadAll(d.listId, d.all)
+            }
+        }.semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            p.active > 0 -> DownloadMark(DownloadState(DownloadStatus.Downloading, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
+            p.all -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            else -> Icon(Icons.Download, contentDescription = null, tint = if (c.tracks.isNotEmpty()) Ytm.text else Ytm.text.copy(alpha = 0.38f), modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** The big Play: a 48 pill in the accent with its soft glow. */
+@Composable
+fun PlayPill(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    // Disabled (nothing to play) it dims, as a disabled icon button does, and loses its glow.
+    Row(
+        modifier
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .then(if (enabled) Modifier.dropShadow(shape, Shadow(radius = 24.dp, spread = (-14).dp, color = Ytm.accent.copy(alpha = 0.6f), offset = DpOffset(0.dp, 12.dp))) else Modifier)
+            .heightIn(min = 48.dp).clip(shape).background(Ytm.accent)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = 18.dp, end = 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Play, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.play), color = Ytm.onAccent, style = tight(15.sp, FontWeight.ExtraBold))
+    }
+}
+
+/** The page's description: three lines, and all of it on a tap. */
+@Composable
+fun Description(text: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var overflows by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(RoundedCornerShape(16.dp))
+            .background(Ytm.surface).clickable(enabled = overflows || open) { open = !open }.padding(14.dp),
+    ) {
+        Text(
+            text, color = Ytm.dim, fontSize = 13.5.sp, lineHeight = 1.45.em,
+            maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!open) overflows = it.hasVisualOverflow },
+        )
+        if (overflows || open) {
+            Text(
+                stringResource(if (open) R.string.show_less else R.string.more), color = Ytm.text,
+                style = tight(13.sp, FontWeight.Bold), modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+/** "1 hr 5 min" or "36 min". */
+@Composable
+fun durationWords(seconds: Int): String {
+    val min = (seconds + 30) / 60
+    return if (min >= 60) stringResource(R.string.duration_hr_min, min / 60, min % 60) else stringResource(R.string.duration_min, min)
+}
+
+@Composable
+fun pluralString(id: Int, count: Int, vararg args: Any): String =
+    androidx.compose.ui.res.pluralStringResource(id, count, *args)
+
+/** Which song is being dragged by its grip, and how far. */
+@androidx.compose.runtime.Stable
+class Reorder {
+    var lifted by androidx.compose.runtime.mutableIntStateOf(-1)
+    var dy by androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    fun target(rowPx: Float, count: Int): Int = if (lifted >= 0) (lifted + kotlin.math.round(dy / rowPx).toInt()).coerceIn(0, count - 1) else -1
+}
+
+/** A list's songs that can be swiped away (with Undo) and moved by their grips. */
+private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Collection, ed: Editing, playing: String?, r: Reorder) {
+    val keys = stableTrackKeys(c.tracks)
+    items(c.tracks.size, key = { keys[it] }) { i ->
+        val ui = LocalUi.current
+        val t = c.tracks[i]
+        val motion = LocalMotion.current
+        val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
+        val target = r.target(rowPx, c.tracks.size)
+        val shift = when {
+            r.lifted < 0 || i == r.lifted -> 0f
+            target > r.lifted && i in (r.lifted + 1)..target -> -rowPx
+            target < r.lifted && i in target until r.lifted -> rowPx
+            else -> 0f
+        }
+        val shiftAnim by androidx.compose.animation.core.animateFloatAsState(shift, motion.moveTween(220), label = "rowShift")
+        val isLifted = i == r.lifted
+        Box(
+            Modifier.animateItem(fadeInSpec = null, placementSpec = if (r.lifted >= 0) null else motion.moveTween(260), fadeOutSpec = null)
+                .zIndex(if (isLifted) 5f else 0f)
+                .graphicsLayer {
+                    translationY = if (isLifted) r.dy else shiftAnim
+                    val s = if (isLifted) 1.02f else 1f
+                    scaleX = s
+                    scaleY = s
+                },
+        ) {
+            SongRow(
+                t, t.id == playing,
+                onClick = { ui.player.play(c.tracks, i, c.source) },
+                onRemove = { ed.remove(i, t) },
+                grip = ed.move?.let { move -> Grip(keys[i]) {
+                    detectDragGestures(
+                        onDragStart = { r.lifted = i; r.dy = 0f },
+                        onDrag = { ch, d -> ch.consume(); r.dy += d.y },
+                        onDragEnd = {
+                            val from = r.lifted
+                            val to = r.target(rowPx, c.tracks.size)
+                            r.lifted = -1
+                            r.dy = 0f
+                            if (from >= 0 && to != from) move(from, to)
+                        },
+                        onDragCancel = { r.lifted = -1; r.dy = 0f },
+                    )
+                } },
+            )
+        }
+    }
+}
+
+/**
+ * Which of [tracks] is [current] (the song playing), or -1: the same id, else the same song under
+ * another id, as an artist's mix plays a song's video in place of the album's track: the same
+ * title and the same first artist, letter case and edge spaces aside.
+ */
+internal fun playingIndex(tracks: List<Track>, current: Track?): Int {
+    if (current == null) return -1
+    val exact = tracks.indexOfFirst { it.id == current.id }
+    if (exact >= 0) return exact
+    fun key(s: String?) = s?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    val title = key(current.title) ?: return -1
+    val artist = key(current.artists.firstOrNull()?.name) ?: return -1
+    return tracks.indexOfFirst { key(it.title) == title && key(it.artists.firstOrNull()?.name) == artist }
+}
+
+/** Keys that stay with a song as the list changes: its id, and which copy of it this is. */
+private fun stableTrackKeys(tracks: List<Track>): List<String> {
+    val seen = HashMap<String, Int>()
+    return tracks.map { t ->
+        val n = seen.getOrDefault(t.id, 0)
+        seen[t.id] = n + 1
+        "e-${t.id}-$n"
+    }
+}

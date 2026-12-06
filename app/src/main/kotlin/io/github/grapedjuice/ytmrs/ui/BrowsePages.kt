@@ -1,0 +1,164 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.player.PlaySource
+import io.github.grapedjuice.ytmrs.player.SourceKind
+
+/**
+ * A page with a plain big title (no cover): the glass header over it, the title pill once the
+ * title scrolls away. [tokens] tints it (a mood's color), else it keeps the app's.
+ */
+@Composable
+private fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.() -> Unit) {
+    val ui = LocalUi.current
+    YtmTheme(tokens ?: Ytm.theme.to) {
+        val list = rememberLazyListState()
+        val anchor = remember { Anchor() }
+        val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
+        val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
+        val collapsed by remember { derivedStateOf { list.headerScroll() > (anchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        Box(Modifier.fillMaxSize().backdrop(Ytm.theme)) {
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+                item(key = "title") {
+                    Column(Modifier.fillMaxWidth().padding(top = statusTop() + 52.dp).onPlaced { anchor.item = it }) {
+                        PageTitle(title, Modifier.onPlaced { anchor.target = it })
+                    }
+                }
+                content()
+            }
+            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = null, float = false)
+        }
+    }
+}
+
+/** A mood's or genre's page, in its own color. */
+@Composable
+fun MoodPage(route: Route.Mood, model: AppModel) {
+    val src = remember(route.params) { model.pages.mood(route.params) }
+    ShelvesPage(route.title, remember(route.color) { Palette.tokensFor(Color(route.color)) }, src)
+}
+
+/** Any page of shelves behind a "More". */
+@Composable
+fun BrowseShelvesPage(route: Route.Browse, model: AppModel) {
+    val src = remember(route.ref) { model.pages.browse(route.ref) }
+    ShelvesPage(route.title, null, src)
+}
+
+@Composable
+private fun ShelvesPage(title: String, tokens: Tokens?, src: PagedSource<io.github.grapedjuice.ytmrs.innertube.BrowsePage, io.github.grapedjuice.ytmrs.innertube.Shelf>) {
+    val ui = LocalUi.current
+    val load by src.state.collectAsState()
+    val state by ui.player.state.collectAsState()
+    val p = (load as? Load.Ready)?.value
+    TitledPage(p?.head?.title?.takeIf { it.isNotBlank() } ?: title, tokens) {
+        when (val l = load) {
+            is Load.Ready -> {
+                l.value.items.forEachIndexed { i, s -> shelfItems(s, state.mediaId, top = if (i == 0) 8.dp else 24.dp) }
+                if (l.value.token != null) item(key = "more") {
+                    // The next shelves load as this comes into view.
+                    androidx.compose.runtime.LaunchedEffect(l.value.items.size) { src.more() }
+                    if (l.value.busy) Loading(rows = 2) else Spacer(Modifier.height(1.dp))
+                }
+            }
+            is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
+            Load.Loading -> item { Loading() }
+        }
+    }
+}
+
+/** An artist's albums or singles, as a grid that loads more as it is scrolled. */
+@Composable
+fun ReleasesPage(route: Route.Releases, model: AppModel) {
+    val src = remember(route.ref) { model.pages.releases(route.ref, route.artist) }
+    val load by src.state.collectAsState()
+    TitledPage(route.title, null) {
+        when (val l = load) {
+            is Load.Ready -> {
+                cardGrid(l.value.items, "r")
+                if (l.value.token != null && !l.value.failed) item(key = "more") {
+                    androidx.compose.runtime.LaunchedEffect(l.value.items.size) { src.more() }
+                    if (l.value.busy) Loading(rows = 2) else Spacer(Modifier.height(1.dp))
+                }
+            }
+            is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
+            Load.Loading -> item { Loading() }
+        }
+    }
+}
+
+/** Cards already loaded, as a grid (New releases' "More"). */
+@Composable
+fun CardsPage(route: Route.Cards) {
+    TitledPage(route.title, null) { cardGrid(route.cards, "c") }
+}
+
+/** The charts: the top songs, then the chart playlists, artists and albums. */
+@Composable
+fun ChartsPage(model: AppModel) {
+    val ui = LocalUi.current
+    val src = remember { model.pages.charts() }
+    val load by src.state.collectAsState()
+    val state by ui.player.state.collectAsState()
+    val title = stringResource(R.string.charts)
+    TitledPage(title, null) {
+        when (val l = load) {
+            is Load.Ready -> {
+                val c = l.value
+                if (c.playlists.isNotEmpty()) {
+                    item(key = "pl") { CardRow(c.playlists) { card, o -> openCard(card, ui, o) } }
+                }
+                if (c.top.isNotEmpty()) {
+                    item(key = "top-t") { SectionTitle(ui.string(R.string.top_songs), Modifier.padding(top = 24.dp, bottom = 10.dp)) }
+                    val source = PlaySource(SourceKind.Songs, title)
+                    items(c.top.size, key = { "top$it" }) { i ->
+                        val t = c.top[i]
+                        SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(c.top, i, source) }, lead = Lead.Number(i + 1))
+                    }
+                }
+                cardShelf("artists", ui.string(R.string.top_artists), c.artists, ui)
+                cardShelf("albums", ui.string(R.string.albums), c.albums, ui)
+            }
+            is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
+            Load.Loading -> item { Loading() }
+        }
+    }
+}
+
+private fun LazyListScope.cardShelf(key: String, title: String, cards: List<Card>, ui: Ui) {
+    if (cards.isEmpty()) return
+    item(key = "$key-t") { SectionTitle(title, Modifier.padding(top = 24.dp, bottom = 10.dp)) }
+    item(key = key) { CardRow(cards) { c, o -> openCard(c, ui, o) } }
+}
+
+/** A card filling a grid cell. */
+@Composable
+fun GridCard(card: Card, modifier: Modifier, onClick: (Origin?) -> Unit) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
+        CardItem(card, withKind = false, width = maxWidth, onClick = onClick)
+    }
+}

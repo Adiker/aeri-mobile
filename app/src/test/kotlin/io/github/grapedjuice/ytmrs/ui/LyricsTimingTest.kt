@@ -1,0 +1,100 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import io.github.grapedjuice.ytmrs.innertube.LyricLine
+import io.github.grapedjuice.ytmrs.innertube.LyricWord
+import io.github.grapedjuice.ytmrs.innertube.Lyrics
+import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
+import io.github.grapedjuice.ytmrs.innertube.LyricsSync
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LyricsTimingTest {
+    private val lines = listOf(
+        LyricLine(1000, 3000, "one"),
+        LyricLine(3000, 6000, "two"),
+        LyricLine(6000, 9000, "three"),
+    )
+
+    @Test
+    fun lineAtFindsTheLastStartedLine() {
+        assertEquals(-1, LyricsTiming.lineAt(lines, 0))
+        assertEquals(-1, LyricsTiming.lineAt(lines, 900))
+        // A line counts 50 ms early.
+        assertEquals(0, LyricsTiming.lineAt(lines, 950))
+        assertEquals(0, LyricsTiming.lineAt(lines, 2949))
+        assertEquals(1, LyricsTiming.lineAt(lines, 2950))
+        assertEquals(2, LyricsTiming.lineAt(lines, 60_000))
+        assertEquals(-1, LyricsTiming.lineAt(emptyList(), 5000))
+    }
+
+    @Test
+    fun offsetMovesTheLyricsAgainstThePlayer() {
+        // A positive offset brings the words earlier: at 2.6 s with +0.4 s, line two is sung.
+        val pos = LyricsTiming.position(2600, 400)
+        assertEquals(3000, pos)
+        assertEquals(1, LyricsTiming.lineAt(lines, pos))
+        assertEquals(0, LyricsTiming.lineAt(lines, LyricsTiming.position(3200, -400)))
+    }
+
+    @Test
+    fun nudgeStepsAndClamps() {
+        assertEquals(100, LyricsTiming.nudge(0, 1))
+        assertEquals(-200, LyricsTiming.nudge(0, -2))
+        assertEquals(3000, LyricsTiming.nudge(2950, 1))
+        assertEquals(-3000, LyricsTiming.nudge(-3000, -1))
+    }
+
+    @Test
+    fun offsetLabel() {
+        assertEquals("0.0 s", LyricsTiming.offsetLabel(0))
+        assertEquals("+0.3 s", LyricsTiming.offsetLabel(300))
+        assertEquals("−1.2 s", LyricsTiming.offsetLabel(-1200))
+    }
+
+    private val words = listOf(
+        LyricWord(1000, 1400, "Hel"),
+        LyricWord(1400, 1800, "lo "),
+        LyricWord(1800, 1900, "(ooh) ", background = true),
+        LyricWord(2000, 2600, "world"),
+    )
+    private val wordLine = LyricLine(1000, 2600, "Hello world", words)
+
+    @Test
+    fun wordSelectionAndProgress() {
+        val main = LyricsTiming.mainWords(wordLine)
+        assertEquals(3, main.size)
+        assertEquals(-1, LyricsTiming.wordAt(main, 999))
+        assertEquals(0, LyricsTiming.wordAt(main, 1000))
+        assertEquals(1, LyricsTiming.wordAt(main, 1500))
+        assertEquals(2, LyricsTiming.wordAt(main, 5000))
+        assertEquals(0.5f, LyricsTiming.wordProgress(main[0], 1200), 0.001f)
+        assertEquals(0f, LyricsTiming.wordProgress(main[2], 1500), 0f)
+        assertEquals(1f, LyricsTiming.wordProgress(main[2], 9000), 0f)
+        assertEquals(1f, LyricsTiming.wordProgress(LyricWord(10, 10, "x"), 10), 0f)
+    }
+
+    @Test
+    fun wordRangesPointIntoTheLineText() {
+        val text = LyricsTiming.lineText(wordLine)
+        assertEquals("Hello world", text)
+        val r = LyricsTiming.wordRanges(wordLine)
+        assertEquals(listOf(0 until 3, 3 until 5, 6 until 11), r)
+        assertEquals("world", text.substring(r[2].first, r[2].last + 1))
+    }
+
+    @Test
+    fun leadingSpacesShiftTheRanges() {
+        val l = LyricLine(0, 1000, "a b", listOf(LyricWord(0, 500, " a "), LyricWord(500, 1000, "b")))
+        assertEquals("a b", LyricsTiming.lineText(l))
+        assertEquals(listOf(0 until 1, 2 until 3), LyricsTiming.wordRanges(l))
+    }
+
+    @Test
+    fun shownSyncFollowsTheSourceAndTheOption() {
+        fun lyrics(sync: LyricsSync) = Lyrics(lines, sync, LyricsProvider.LrclibSynced)
+        assertEquals(LyricsSync.Word, LyricsTiming.shownSync(lyrics(LyricsSync.Word), wordSync = true))
+        assertEquals(LyricsSync.Line, LyricsTiming.shownSync(lyrics(LyricsSync.Word), wordSync = false))
+        assertEquals(LyricsSync.Line, LyricsTiming.shownSync(lyrics(LyricsSync.Line), wordSync = true))
+        assertEquals(LyricsSync.None, LyricsTiming.shownSync(lyrics(LyricsSync.None), wordSync = true))
+    }
+}

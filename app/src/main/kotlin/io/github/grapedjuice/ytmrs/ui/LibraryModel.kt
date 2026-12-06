@@ -1,0 +1,317 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import android.content.Context
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.player.YtmServices
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The signed-in account's library, each part loaded on its own (one failing leaves the others). */
+data class RemoteLibrary(
+    val liked: Load<List<Track>> = Load.Loading,
+    val playlists: Load<List<Card>> = Load.Loading,
+    val albums: Load<List<Card>> = Load.Loading,
+    val artists: Load<List<Card>> = Load.Loading,
+    val history: Load<List<Track>> = Load.Loading,
+)
+
+/**
+ * Loads the five parts of the account's library side by side into [into]. Each part is set
+ * once its own load is done, on the library as it is then: a part that finished first is not
+ * put back to loading by one that finishes later.
+ */
+internal suspend fun loadRemoteParts(
+    into: MutableStateFlow<RemoteLibrary>,
+    liked: suspend () -> Load<List<Track>>,
+    playlists: suspend () -> Load<List<Card>>,
+    albums: suspend () -> Load<List<Card>>,
+    artists: suspend () -> Load<List<Card>>,
+    history: suspend () -> Load<List<Track>>,
+) = coroutineScope {
+    launch { val l = liked(); into.update { it.copy(liked = l) } }
+    launch { val l = playlists(); into.update { it.copy(playlists = l) } }
+    launch { val l = albums(); into.update { it.copy(albums = l) } }
+    launch { val l = artists(); into.update { it.copy(artists = l) } }
+    launch { val l = history(); into.update { it.copy(history = l) } }
+}
+
+/** Where a song can be added: a playlist on the phone or on the account. */
+data class PlaylistChoice(val id: String, val name: String, val local: Boolean)
+
+/**
+ * The library both ways: on the phone while signed out (likes, history, playlists), the
+ * account's while signed in. Likes, dislikes and "Add to playlist" go to the account when
+ * signed in, else stay on the phone.
+ */
+class LibraryModel(
+    context: Context,
+    private val services: YtmServices,
+    private val account: AccountModel,
+    private val scope: CoroutineScope,
+) {
+    private val app = context.applicationContext
+    private val api = services.api
+    val local = LocalLibrary(context)
+    val playlists = LocalPlaylists(context)
+    val history: StateFlow<List<Track>> = services.history.tracks
+
+    private val _remote = MutableStateFlow(RemoteLibrary())
+    val remote: StateFlow<RemoteLibrary> = _remote.asStateFlow()
+    private var remoteJob: Job? = null
+    private var remoteLoaded = false
+
+    val signedIn: Boolean get() = account.signedIn
+
+    /** The account's uploaded songs: null until Library › Uploads is first opened. */
+    private val _uploads = MutableStateFlow<Load<List<Track>>?>(null)
+    val uploads: StateFlow<Load<List<Track>>?> = _uploads.asStateFlow()
+    private var uploadsJob: Job? = null
+
+    /** Songs liked on the account, as far as this run knows (the Liked list, and likes made here). */
+    private val remoteLiked = MutableStateFlow<Set<String>>(emptySet())
+    private val remoteDisliked = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The liked song ids to show: the account's while signed in, else the phone's. */
+    val liked: StateFlow<Set<String>> = combine(account.state, local.liked, remoteLiked) { s, l, r ->
+        if (s is AccountState.SignedIn) r else l
+    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    val disliked: StateFlow<Set<String>> = combine(account.state, local.disliked, remoteDisliked) { s, l, r ->
+        if (s is AccountState.SignedIn) r else l
+    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    init {
+        // Another account or channel: its library is another one.
+        scope.launch {
+            account.epoch.drop(1).collect {
+                remoteJob?.cancel()
+                remoteLoaded = false
+                _remote.value = RemoteLibrary()
+                remoteLiked.value = emptySet()
+                remoteDisliked.value = emptySet()
+                uploadsJob?.cancel()
+                _uploads.value = null
+                if (account.signedIn) loadRemote()
+            }
+        }
+        scope.launch {
+            account.state.collect { s -> if (s is AccountState.SignedIn && !remoteLoaded) loadRemote() }
+        }
+    }
+
+    private suspend fun <T> io(block: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.IO, block)
+
+    private suspend fun <T> loadOf(block: suspend () -> T): Load<T> = try {
+        Load.Ready(io { block() })
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Load.Failed(AppModel.messageFor(e))
+    }
+
+    /** Loads (or reloads) the account's library. */
+    fun loadRemote() {
+        if (!account.signedIn) return
+        remoteLoaded = true
+        remoteJob?.cancel()
+        _remote.value = RemoteLibrary()
+        remoteJob = scope.launch {
+            loadRemoteParts(
+                _remote,
+                liked = {
+                    val l = loadOf { api.playlist("LM").tracks }
+                    (l as? Load.Ready)?.let { r -> remoteLiked.update { it + r.value.map { t -> t.id } } }
+                    l
+                },
+                playlists = { loadOf { api.savedPlaylists() } },
+                albums = { loadOf { api.savedAlbums() } },
+                artists = { loadOf { api.subscribedArtists() } },
+                history = { loadOf { api.history() } },
+            )
+        }
+    }
+
+    /** Loads the uploads the first time they are asked for, or again with [again]. */
+    fun loadUploads(again: Boolean = false) {
+        if (!account.signedIn) return
+        if (!again && _uploads.value != null) return
+        uploadsJob?.cancel()
+        _uploads.value = Load.Loading
+        uploadsJob = scope.launch { _uploads.value = loadOf { api.uploads() } }
+    }
+
+    /** Deletes the upload [videoId] (its entity [entityId]) from the account; [done] hears whether it went. */
+    fun deleteUpload(videoId: String, entityId: String, done: (Boolean) -> Unit) {
+        scope.launch {
+            val ok = try {
+                io { api.deleteUpload(entityId) }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) {
+                _uploads.update { l -> (l as? Load.Ready)?.let { r -> Load.Ready(r.value.filter { it.id != videoId }) } ?: l }
+            }
+            done(ok)
+        }
+    }
+
+    /** Fills in the titles of likes an older version kept as bare ids. */
+    fun fillOldLikes() {
+        val ids = local.bareIds.take(50)
+        if (ids.isEmpty()) return
+        scope.launch {
+            for (id in ids) {
+                val t = try {
+                    io { api.next(id).let { n -> n.tracks.getOrNull(n.selected) ?: n.tracks.firstOrNull { it.id == id } } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (t != null && t.id == id) local.fill(t)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ ratings
+
+    /** Likes or unlikes [t]; returns whether it is liked now. [onError] hears a failed account change. */
+    fun toggleLike(t: Track, onError: (Int) -> Unit): Boolean {
+        if (!account.signedIn) return local.toggleLike(t)
+        val on = t.id !in remoteLiked.value
+        setRemote(t.id, liked = on, disliked = if (on) false else null)
+        scope.launch {
+            try {
+                io { api.setLike(t.id, on) }
+                _remote.update { lib ->
+                    val r = lib.liked as? Load.Ready ?: return@update lib
+                    val list = if (on) listOf(t) + r.value.filter { it.id != t.id } else r.value.filter { it.id != t.id }
+                    lib.copy(liked = Load.Ready(list))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setRemote(t.id, liked = !on, disliked = null)
+                onError(AppModel.messageFor(e))
+            }
+        }
+        return on
+    }
+
+    /** Dislikes [t] or takes the dislike back; whether it is disliked now. */
+    fun toggleDislike(t: Track, onError: (Int) -> Unit): Boolean {
+        if (!account.signedIn) return local.toggleDislike(t.id)
+        val on = t.id !in remoteDisliked.value
+        val wasLiked = t.id in remoteLiked.value
+        setRemote(t.id, liked = if (on) false else null, disliked = on)
+        scope.launch {
+            try {
+                io { if (on) api.dislike(t.id) else api.setLike(t.id, false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setRemote(t.id, liked = wasLiked, disliked = !on)
+                onError(AppModel.messageFor(e))
+            }
+        }
+        return on
+    }
+
+    private fun setRemote(id: String, liked: Boolean?, disliked: Boolean?) {
+        liked?.let { remoteLiked.value = if (it) remoteLiked.value + id else remoteLiked.value - id }
+        disliked?.let { remoteDisliked.value = if (it) remoteDisliked.value + id else remoteDisliked.value - id }
+    }
+
+    // ------------------------------------------------------------------ playlists
+
+    /** The playlists a song can go into: the account's while signed in, else the phone's. */
+    fun choices(): List<PlaylistChoice> = if (account.signedIn) {
+        (_remote.value.playlists as? Load.Ready)?.value.orEmpty()
+            .mapNotNull { c -> (c.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.let { PlaylistChoice(it.id, c.title, false) } }
+            // Liked Music and the like are not edited by hand.
+            .filter { it.id != "LM" && !it.id.startsWith("RD") && it.id != "SE" }
+    } else {
+        playlists.all.value.map { PlaylistChoice(it.id, it.name, true) }
+    }
+
+    /** Adds [t] to [to]; [done] gets the toast's words. */
+    fun addTo(to: PlaylistChoice, t: Track, done: (String) -> Unit) {
+        if (to.local) {
+            val added = playlists.add(to.id, t)
+            done(app.getString(if (added) R.string.toast_added_to_playlist else R.string.toast_already_in_playlist, to.name))
+            return
+        }
+        scope.launch {
+            try {
+                io { api.addToPlaylist(to.id, listOf(t.id)) }
+                done(app.getString(R.string.toast_added_to_playlist, to.name))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                done(app.getString(AppModel.messageFor(e)))
+            }
+        }
+    }
+
+    /** A new playlist named [name] holding [t] (when given), on the account or the phone. */
+    fun createWith(name: String, t: Track?, done: (String) -> Unit) {
+        if (PlaylistOps.cleanName(name).isEmpty()) return
+        if (!account.signedIn) {
+            playlists.create(name, listOfNotNull(t))
+            done(app.getString(R.string.toast_playlist_created, PlaylistOps.cleanName(name)))
+            return
+        }
+        scope.launch {
+            try {
+                io { api.createPlaylist(PlaylistOps.cleanName(name), listOfNotNull(t?.id)) }
+                done(app.getString(R.string.toast_playlist_created, PlaylistOps.cleanName(name)))
+                // The new one shows in the list once YouTube Music has it.
+                val fresh = loadOf { api.savedPlaylists() }
+                _remote.update { it.copy(playlists = fresh) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                done(app.getString(AppModel.messageFor(e)))
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ artists
+
+    private val subs = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /** Subscriptions changed in this run, by channel id (the page's own state is used otherwise). */
+    val subscriptions: StateFlow<Map<String, Boolean>> = subs.asStateFlow()
+
+    fun setSubscribed(channelId: String, on: Boolean, onError: (Int) -> Unit) {
+        val before = subs.value[channelId]
+        subs.value = subs.value + (channelId to on)
+        scope.launch {
+            try {
+                io { api.setSubscribed(channelId, on) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                subs.value = if (before == null) subs.value - channelId else subs.value + (channelId to before)
+                onError(AppModel.messageFor(e))
+            }
+        }
+    }
+}
