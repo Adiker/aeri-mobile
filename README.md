@@ -12,6 +12,20 @@ You need JDK 17 or newer and the Android SDK (platform 37 and NDK 27.3.13750724)
 
 The release build is signed with the key named in `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword). Without that file it falls back to the debug key, so it installs for testing but is not meant for publishing.
 
+## Releasing
+
+1. Set `appVersion` in `app/build.gradle.kts` to the new version and commit it.
+2. Push a tag named for it, such as `v0.4.2`. The Release workflow builds the signed APK and creates a draft release with the APK, a SHA-256 checksum, and a build provenance attestation while the repository is public.
+3. Review the draft, add the release notes, and publish it.
+
+The build fails unless these repository secrets are set: `ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Create a keystore with:
+
+    keytool -genkeypair -v -keystore release.jks -alias release -keyalg RSA -keysize 4096 -validity 10000
+
+Encode the keystore for `ANDROID_KEYSTORE_BASE64` with `base64 -w0 release.jks`, or in PowerShell with `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))`.
+
+Running the workflow by hand from the Actions tab does a dry run: it builds and checks the APK and keeps it as a workflow artifact, but creates no release.
+
 ## Modules
 
 - `app`: the Compose user interface and the app itself

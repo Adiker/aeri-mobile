@@ -51,8 +51,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // The release key from keystore.properties when there is one; otherwise the debug
-            // key, so the build still installs for testing (not for publishing).
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // key, so the build still installs for testing (not for publishing). The release
+            // workflow sets REQUIRE_RELEASE_KEY, which turns that fallback into an error.
+            signingConfig = signingConfigs.findByName("release") ?: run {
+                check(System.getenv("REQUIRE_RELEASE_KEY").isNullOrEmpty()) {
+                    "REQUIRE_RELEASE_KEY is set but keystore.properties has no storeFile: not signing with the debug key."
+                }
+                signingConfigs.getByName("debug")
+            }
             // Compose ships one small native library; phones only need the 64-bit ARM copy.
             // Kept for size: on other ABIs (x86_64 emulators, Chrome OS) Compose falls back to
             // its non-native path, so lint's ChromeOsAbiSupport warning is expected.
