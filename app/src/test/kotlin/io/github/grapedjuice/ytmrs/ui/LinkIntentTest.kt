@@ -14,12 +14,10 @@ class LinkIntentTest {
     }
 
     @Test
-    fun jamLinksOldAndNewAreReadInAText() {
+    fun jamLinksAreReadInAText() {
         for (text in listOf(
             "aeri://jam/ABC234",
             "join me: https://aerimusic.app/jam/?c=abc234.",
-            "ytm-rs://jam/ABC234",
-            "https://grapedjuice.github.io/ytm-rs/jam/?c=abc234",
         )) {
             assertEquals(text, AppLink.Jam("ABC234"), AppLinks.parse(text))
         }

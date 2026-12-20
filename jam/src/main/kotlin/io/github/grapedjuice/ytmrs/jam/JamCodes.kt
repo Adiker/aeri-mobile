@@ -15,11 +15,11 @@ object JamCodes {
 
     private const val LINK = "https://aerimusic.app/jam/?c="
 
-    /** The website's jam page; the second is where it was before, in links shared then. */
-    private val SITE_PATHS = setOf("aerimusic.app/jam", "grapedjuice.github.io/ytm-rs/jam")
+    /** The website's jam page. */
+    private const val SITE_PATH = "aerimusic.app/jam"
 
-    /** The app's link schemes; the second is the one from before. */
-    private val SCHEMES = setOf("aeri", "ytm-rs")
+    /** The app's link scheme. */
+    private const val SCHEME = "aeri"
 
     /** The link that opens the app (through the website) on the room. */
     fun shareLink(code: String): String = LINK + code
@@ -51,7 +51,7 @@ object JamCodes {
 
     /**
      * The room code in a link, if it is a jam link: `aeri://jam/CODE[/]`, `aeri://jam/?c=CODE`
-     * (any case), or the https share link with `?c=CODE`, and the same from older versions. Opening one only fills the code in.
+     * (any case), or the https share link with `?c=CODE`. Opening one only fills the code in.
      */
     fun fromLink(link: String): String? {
         val arg = link.trim().trim('"')
@@ -59,7 +59,7 @@ object JamCodes {
         if (sep < 0) return null
         val scheme = arg.substring(0, sep)
         val rest = arg.substring(sep + 3).substringBefore('#')
-        if (scheme.lowercase() in SCHEMES) {
+        if (scheme.equals(SCHEME, ignoreCase = true)) {
             val path = rest.substringBefore('?').trimEnd('/')
             val query = if ('?' in rest) rest.substringAfter('?') else ""
             val host = path.substringBefore('/')
@@ -72,7 +72,7 @@ object JamCodes {
             if ('?' !in rest) return null
             val lower = rest.substringBefore('?').lowercase()
             val path = lower.trimEnd('/').removeSuffix("/index.html")
-            if (path !in SITE_PATHS) return null
+            if (path != SITE_PATH) return null
             return queryParam(rest.substringAfter('?'), "c")?.let(::normalize)
         }
         return null

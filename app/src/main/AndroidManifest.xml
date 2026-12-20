@@ -31,21 +31,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="aeri" />
-                <data android:scheme="ytm-rs" />
                 <data android:host="jam" />
             </intent-filter>
-            <!-- The share link, and where the site was before; not verified, so Android may offer a choice. -->
+            <!-- The share link; not verified, so Android may offer a choice. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="aerimusic.app" android:pathPrefix="/jam" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="grapedjuice.github.io" android:pathPrefix="/ytm-rs/jam" />
             </intent-filter>
             <!--
               Links to YouTube Music and YouTube. None of them is verified, so the app only
