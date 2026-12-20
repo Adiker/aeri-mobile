@@ -20,8 +20,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 
-/** One song of a saved queue, and why it was there. */
-data class SavedItem(val track: Track, val origin: Origin)
+/** One song of a saved queue, and why it was there ([mixed]: Smart shuffle put it in). */
+data class SavedItem(val track: Track, val origin: Origin, val mixed: Boolean = false)
 
 /**
  * The queue as it was last saved: its songs, the one playing ([index]) and how far into it
@@ -48,6 +48,9 @@ data class SavedQueue(
         val added = (index + 1 until items.size).takeWhile { items[it].origin == Origin.User }
         return QueueShuffleOrder.startOrder(items.size, index, added)
     }
+
+    /** Whether it may come back: not when it stopped on a song that is hidden now. */
+    fun allowed(hideExplicit: Boolean): Boolean = !(hideExplicit && items.getOrNull(index)?.track?.explicit == true)
 }
 
 /** A [SavedQueue] as JSON and back. */
@@ -85,6 +88,7 @@ object QueueJson {
                         buildJsonObject {
                             put("track", TrackJson.encode(i.track))
                             put("origin", i.origin.name)
+                            if (i.mixed) put("mixed", true)
                         }
                     },
                 ),
@@ -98,7 +102,7 @@ object QueueJson {
         val items = raw.mapNotNull { e ->
             val t = TrackJson.decode(e["track"]) ?: return@mapNotNull null
             val origin = Origin.entries.firstOrNull { it.name == e["origin"].str } ?: Origin.Context
-            SavedItem(t, origin)
+            SavedItem(t, origin, e["mixed"].bool ?: false)
         }
         if (items.isEmpty()) return null
         val source = v["source"].let { s ->

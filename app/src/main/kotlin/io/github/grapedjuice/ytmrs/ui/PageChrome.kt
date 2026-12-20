@@ -161,7 +161,8 @@ fun GlassButton(icon: ImageVector, description: String, onClick: () -> Unit, gla
 /**
  * The page's floating top: never an opaque bar. Back and More float as glass circles, the
  * status bar gets its wash once the page scrolls ([scrolled]), and the title shows as a
- * small glass pill once the page's own big title has scrolled away ([collapsed]). Over a cover
+ * small glass pill once the page's own big title has scrolled away ([collapsed]); the wash
+ * then reaches under the pill, so no row reads beside it. Over a cover
  * or a photo ([float]) the buttons keep their glass from the start; else it comes with the wash.
  */
 @Composable
@@ -180,6 +181,17 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                 drawRect(Brush.verticalGradient(0f to bg, 0.52f to bg, 0.72f to bg.copy(alpha = 0.7f), 1f to bg.copy(alpha = 0f)))
             },
     )
+    if (pillA > 0f) {
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 52.dp + 24.dp)
+                .graphicsLayer { alpha = pillA }
+                .drawBehind {
+                    val bg = theme.color { it.bg }
+                    val under = (top + 44.dp).toPx() / size.height
+                    drawRect(Brush.verticalGradient(0f to bg, under to bg.copy(alpha = 0.97f), 1f to bg.copy(alpha = 0f)))
+                },
+        )
+    }
     Row(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = top).height(52.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -70,6 +70,9 @@ import io.github.grapedjuice.ytmrs.player.toTrack
  */
 class Editing(val remove: (index: Int, track: Track) -> Unit, val move: ((from: Int, to: Int) -> Unit)?)
 
+/** Saving an album or someone else's playlist to the library: whether it is saved now, and what a tap does. */
+class SaveToggle(val saved: Boolean, val toggle: () -> Unit)
+
 /** A list that can be downloaded whole: its id ([listId], null for the phone's own) and how to get every song. */
 class Downloadable(val listId: String?, val all: suspend () -> List<Track>?)
 
@@ -102,6 +105,8 @@ data class Collection(
     val download: Downloadable? = null,
     /** With no cover of its own, the page takes its color from the first song's. */
     val tintFromSongs: Boolean = false,
+    /** Null where saving does not apply (signed out, your own playlist, a mix). */
+    val save: SaveToggle? = null,
 )
 
 /** An album, single or EP. */
@@ -114,6 +119,9 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
     val songs = page?.let { pluralString(R.plurals.songs_count, it.trackCount, it.trackCount) }
     val minutes = page?.let { durationWords(it.durationSec) }
     val uploaded = io.github.grapedjuice.ytmrs.innertube.Uploads.isAlbum(route.id)
+    val ui = LocalUi.current
+    val remote by ui.library.remote.collectAsState()
+    val saved = if (uploaded) null else ui.editor.saved(io.github.grapedjuice.ytmrs.innertube.Target.Album(route.id), remote)
     val c = page?.let { p ->
         Collection(
             title = p.title,
@@ -130,6 +138,8 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
             shareUrl = if (uploaded) null else p.playlistId?.let { "https://music.youtube.com/playlist?list=$it" } ?: "https://music.youtube.com/browse/${route.id}",
             byThumbs = p.artistThumbs,
             download = Downloadable(route.id) { p.tracks },
+            // Saved by the album's own playlist; an album the page gives none for cannot be.
+            save = if (saved != null && p.playlistId != null) SaveToggle(saved) { ui.saveAlbum(route.id, p, !saved) } else null,
         )
     }
     CollectionScreen(
@@ -149,8 +159,18 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
     // The length only once every song is loaded: a total of the first pages would grow as it scrolls.
     val minutes = paged?.takeIf { it.token == null }?.let { p -> p.items.sumOf { it.duration ?: 0 }.takeIf { it > 0 }?.let { durationWords(it) } }
     val playlistWord = stringResource(R.string.kind_playlist)
+    val ui = LocalUi.current
+    val remote by ui.library.remote.collectAsState()
+    val signedIn = ui.library.signedIn
     val c = paged?.let { p ->
         val h = p.head
+        // One of the account's own playlists (not Liked Music or a mix): its songs can be taken out and moved, and it renamed or deleted.
+        val own = signedIn && h.owned && PlaylistEditor.editable(route.id)
+        val saved = if (signedIn && !h.owned && PlaylistEditor.editable(route.id) && !io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) {
+            ui.editor.saved(io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), remote)
+        } else {
+            null
+        }
         Collection(
             title = h.title,
             thumbs = h.thumbs,
@@ -165,6 +185,25 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             shareUrl = "https://music.youtube.com/playlist?list=${route.id}",
             // A mix has no end: not one to download.
             download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
+            editing = if (own) {
+                Editing(
+                    remove = { _, t -> ui.removeFromPlaylist(route.id, h.title, t) },
+                    // Moving needs the whole list: where the end is, and the song after the place it goes.
+                    move = if (p.token == null) { from, to -> ui.editor.move(route.id, from, to) { ui.toast(ui.string(it)) } } else null,
+                )
+            } else {
+                null
+            },
+            extra = if (own) {
+                listOf(
+                    Action(Icons.Pencil, ui.string(R.string.edit_playlist)) { ui.editPlaylist(route.id, h.title, h.description.orEmpty()) },
+                    Action(Icons.Trash, ui.string(R.string.delete_playlist)) { ui.deletePlaylist(route.id, h.title) },
+                )
+            } else {
+                emptyList()
+            },
+            empty = if (own) ui.string(R.string.playlist_empty) else null,
+            save = saved?.let { sv -> SaveToggle(sv) { ui.savePlaylist(route.id, h.title, h.thumbs, h.owners.firstOrNull()?.name.orEmpty(), !sv) } },
         )
     }
     CollectionScreen(
@@ -218,7 +257,7 @@ fun CollectionScreen(
         val playable = c != null && c.tracks.isNotEmpty()
         val play = { shuffle: Boolean ->
             val tracks = c?.tracks.orEmpty()
-            if (tracks.isNotEmpty()) ui.player.play(if (shuffle) tracks.shuffled() else tracks, 0, c!!.source)
+            if (tracks.isNotEmpty()) ui.player.playAll(if (shuffle) tracks.shuffled() else tracks, c!!.source)
         }
         val radio = {
             val cc = c
@@ -279,7 +318,7 @@ private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {
     if (mix != null) {
         ui.radioFrom(mix, name, first)
     } else if (first != null) {
-        ui.player.play(first)
+        ui.player.startRadio(first)
     }
 }
 
@@ -301,6 +340,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
             Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
+            c.save?.let { sv -> Action(Icons.Library, ui.string(if (sv.saved) R.string.remove_from_library else R.string.save_to_library)) { sv.toggle() } },
             c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
                 Action(Icons.User, ui.string(R.string.go_to_artist)) { routeFor(a)?.let { ui.go(it) } }
             },
@@ -408,10 +448,23 @@ private fun Header(
         ) {
             PlayPill(enabled = playable, modifier = Modifier.onPlaced { playAnchor.target = it }, onClick = onPlay)
             Spacer(Modifier.weight(1f))
+            c?.save?.let { SaveButton(it) }
             c?.download?.let { DownloadButton(c, it) }
             IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = playable)
             IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
         }
+    }
+}
+
+/** Save to library: the library mark, in the accent once the album or playlist is saved (tap to remove it). */
+@Composable
+private fun SaveButton(save: SaveToggle) {
+    val label = stringResource(if (save.saved) R.string.remove_from_library else R.string.save_to_library)
+    Box(
+        Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(onClickLabel = label, onClick = save.toggle).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Library, contentDescription = null, tint = if (save.saved) Ytm.accent else Ytm.text, modifier = Modifier.size(22.dp))
     }
 }
 

@@ -72,6 +72,29 @@ enum class Want {
 
     /** The smallest: low-rate Opus, else HE-AAC (for saving mobile data). */
     Saver,
+
+    /** The smallest AAC: HE-AAC (about 48 kbps), else the usual AAC. */
+    AacSaver,
+
+    /** Premium's 256 kbps: Opus (774), else AAC (141), else what [Play] takes. */
+    High,
+
+    /** Premium's 256 kbps AAC (141), else what [Aac] takes. */
+    HighAac,
+
+    /** Premium's 256 kbps Opus (774), else [Play]'s Opus (251), else AAC. */
+    HighOpus;
+
+    /** Asks for the 256 kbps streams only an account with Premium gets. */
+    val high: Boolean get() = this == High || this == HighAac || this == HighOpus
+
+    /** What the same choice takes without them: where [high] falls back to. */
+    val standard: Want
+        get() = when (this) {
+            High, HighOpus -> Play
+            HighAac -> Aac
+            else -> this
+        }
 }
 
 /** The player will not play this video: [status] is LOGIN_REQUIRED, UNPLAYABLE, ERROR and so on. */
@@ -228,8 +251,8 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
             put("racyCheckOk", true)
         }
 
-        /** The Opus (WebM) itags: 249 about 50 kbps, 250 about 70, 251 about 130. */
-        val OPUS = setOf(249, 250, 251)
+        /** The Opus (WebM) itags: 249 about 50 kbps, 250 about 70, 251 about 130, 774 about 256 (Premium). */
+        val OPUS = setOf(249, 250, 251, 774)
 
         fun formats(resp: JsonElement?): List<JsonElement> = resp["streamingData"]["adaptiveFormats"].items
 
@@ -239,16 +262,23 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
             return audioStream(resp, f, url, userAgent)
         }
 
+        /** The itags [want] takes, best first. */
+        fun itagsFor(want: Want): List<Int> = when (want) {
+            Want.Aac -> listOf(140, 139)
+            Want.AacSaver -> listOf(139, 140)
+            Want.Saver -> listOf(250, 249, 139, 251, 140)
+            Want.Play -> listOf(251, 140, 139)
+            Want.High -> listOf(774, 141, 251, 140, 139)
+            Want.HighAac -> listOf(141, 140, 139)
+            Want.HighOpus -> listOf(774, 251, 141, 140, 139)
+        }
+
         /**
          * The first format in [want]'s order with a known size whose [link] reads, and that
          * link: a plain URL, or one whose challenges are still to be solved.
          */
         fun <T : Any> pickFormat(resp: JsonElement?, want: Want, link: (JsonElement) -> T?): Pair<JsonElement, T>? {
-            val itags = when (want) {
-                Want.Aac -> listOf(140, 139)
-                Want.Saver -> listOf(250, 249, 139, 251, 140)
-                Want.Play -> listOf(251, 140, 139)
-            }
+            val itags = itagsFor(want)
             val formats = formats(resp)
             return itags.firstNotNullOfOrNull { itag ->
                 val f = audioFormat(formats, itag) ?: return@firstNotNullOfOrNull null

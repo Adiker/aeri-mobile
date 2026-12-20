@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,7 +103,9 @@ import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The song shown and its lyrics: the set every source gave, the ones picked, and the song's own settings. */
 class SongLyrics(
@@ -112,7 +115,10 @@ class SongLyrics(
     val prefs: SongLyricsPrefs,
     val options: LyricsOptions,
     val retry: () -> Unit,
-)
+) {
+    /** How much the lyrics are shifted, in ms: this song's own offset and the global one. */
+    val offsetMs: Int get() = prefs.offsetMs + options.globalOffsetMs
+}
 
 /** The current song's lyrics, fetched (off the main thread) once Now Playing is up. */
 @Composable
@@ -121,12 +127,31 @@ fun rememberSongLyrics(ui: Ui, queue: QueueView): SongLyrics? {
     val track = remember(item?.mediaId) { item?.toTrack() } ?: return null
     var attempt by remember { mutableIntStateOf(0) }
     val flow = remember(track.id, attempt) { ui.lyrics.forSong(track) }
+    val open = ui.lyricsOpen
+    LaunchedEffect(flow, open) {
+        ui.lyrics.look(
+            track,
+            settled = { delay(LyricsTiming.askAfter(open, ui.player.positionMs())) },
+            // Without a length the timed lyrics are not found: one that is about to play tells it soon.
+            length = {
+                val playing = ui.player.state.value.let { it.mediaId == track.id && it.playWhenReady }
+                withTimeoutOrNull(if (playing) LENGTH_WAIT_MS else 1L) {
+                    ui.player.state.first { it.mediaId == track.id && it.durationMs > 0 }.durationMs.let { (it / 1000).toInt() }
+                }
+            },
+        )
+    }
     val load by flow.collectAsState()
     val songs by ui.lyrics.songs.collectAsState()
     val options by ui.lyrics.options.collectAsState()
     val prefs = songs[track.id] ?: SongLyricsPrefs()
     val set = (load as? Load.Ready)?.value
-    val lyrics = remember(set, prefs.source) { set?.let { ui.lyrics.pick(it, track.id) } }
+    val picked = remember(set, prefs.source) { set?.let { ui.lyrics.pick(it, track.id) } }
+    // With Translation on, each line gets its translation into the chosen language once it arrives.
+    val lyrics by produceState(picked, picked, options.translation, options.target) {
+        value = picked
+        if (picked != null && options.translation) value = ui.lyrics.withTranslation(picked, track.id, options.target)
+    }
     return SongLyrics(track, load, lyrics, prefs, options) { attempt++ }
 }
 
@@ -134,7 +159,7 @@ fun rememberSongLyrics(ui: Ui, queue: QueueView): SongLyrics? {
 @Composable
 private fun lyricsClock(ui: Ui, state: PlayerState, run: Boolean): () -> Long {
     var pos by remember { mutableLongStateOf(ui.player.positionMs()) }
-    LaunchedEffect(run, state.mediaId, state.isPlaying) {
+    LaunchedEffect(run, state.mediaId, state.isPlaying, state.jumps) {
         pos = ui.player.positionMs()
         while (run) withFrameMillis { pos = ui.player.positionMs() }
     }
@@ -143,6 +168,9 @@ private fun lyricsClock(ui: Ui, state: PlayerState, run: Boolean): () -> Long {
 
 private val ScrollEase = CubicBezierEasing(0.86f, 0f, 0.2f, 1f)
 private const val RESUME_MS = 5000L
+
+/** How long a lookup waits for a song's length when its track does not say. */
+private const val LENGTH_WAIT_MS = 15_000L
 
 /**
  * The Lyrics screen inside Now Playing: the sung line held at 37% of the view, word by word
@@ -159,7 +187,7 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
     val playing = state.isPlaying && shown
     val clock = lyricsClock(ui, state, playing && sync != LyricsSync.None)
-    val offset = song?.prefs?.offsetMs ?: 0
+    val offset = song?.offsetMs ?: 0
 
     // Keep the screen on while the lyrics are up, when asked to.
     val view = LocalView.current
@@ -294,7 +322,7 @@ private fun LyricsBody(
     var resume by follow::resume
     val timed = sync != LyricsSync.None
     val pos = { LyricsTiming.position(clock(), offset) }
-    val current by remember(lines, timed) { derivedStateOf { if (timed) LyricsTiming.lineAt(lines, pos()) else -1 } }
+    val current by remember(lines, timed, offset) { derivedStateOf { if (timed) LyricsTiming.lineAt(lines, pos()) else -1 } }
     val anchor = if (sheetOpen) 0.2f else 0.37f
     val center = options.center
 
@@ -353,7 +381,7 @@ private fun LyricsBody(
                         onClick = if (timed && !line.instrumental) ({
                             manual = false
                             resume?.cancel()
-                            ui.player.seekTo((line.startMs - offset - LyricsTiming.LEAD_MS).coerceAtLeast(0))
+                            ui.player.seekTo(LyricsTiming.seekFor(line.startMs, offset))
                         }) else null,
                     )
                 }
@@ -433,7 +461,8 @@ private fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, op
         }
         val style = TextStyle(fontSize = (30 * k).sp, fontWeight = FontWeight.ExtraBold, lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
         val text = LyricsTiming.lineText(line)
-        if (sync == LyricsSync.Word && active && line.words.isNotEmpty()) {
+        // A line of background vocals alone has no words of its own to light: it is lit whole.
+        if (sync == LyricsSync.Word && active && LyricsTiming.mainWords(line).isNotEmpty()) {
             WordLine(line, text, style, pos)
         } else {
             Text(text, color = PText, style = style)
@@ -441,13 +470,13 @@ private fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, op
         if (options.romanization) line.romanization?.takeIf { it.isNotBlank() }?.let {
             Text(it, color = PText.copy(alpha = 0.6f), style = style.copy(fontSize = (30 * k * 0.6f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
         }
-        if (options.translation) translationOf(line, options.translationLang)?.let {
+        if (options.translation) translationOf(line, options.target)?.let {
             Text(it, color = PText.copy(alpha = 0.62f), style = style.copy(fontSize = (30 * k * 0.56f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
         }
     }
 }
 
-/** The line's translation in [lang], or its first one. */
+/** The line's translation in [lang]. */
 fun translationOf(line: LyricLine, lang: String?): String? =
     (lang?.let { line.translations[it] } ?: line.translations.values.firstOrNull())?.takeIf { it.isNotBlank() }
 
@@ -506,8 +535,9 @@ private fun Attribution(lyrics: Lyrics) {
     val from = when (lyrics.provider) {
         LyricsProvider.UnisonRich, LyricsProvider.UnisonWord, LyricsProvider.UnisonSynced, LyricsProvider.UnisonPlain ->
             credit?.submitterName?.let { stringResource(R.string.lyrics_from_unison_by, it) } ?: stringResource(R.string.lyrics_from_unison)
-        LyricsProvider.LrclibSynced, LyricsProvider.LrclibPlain -> stringResource(R.string.lyrics_from_lrclib)
-        LyricsProvider.YoutubePlain -> lyrics.source ?: stringResource(R.string.lyrics_from_youtube)
+        LyricsProvider.YoutubePlain -> lyrics.source ?: stringResource(R.string.lyrics_from, stringResource(R.string.source_youtube))
+        LyricsProvider.OriginalRetimed -> stringResource(R.string.lyrics_from_original, stringResource(R.string.source_lrclib))
+        else -> stringResource(R.string.lyrics_from, stringResource(lyrics.provider.family()))
     }
     Column(Modifier.padding(top = 12.dp).widthIn(max = 520.dp)) {
         Text(from, color = PDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -564,11 +594,11 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
             SmallButton(stringResource(R.string.larger), "A+", enabled = o.size < LyricsOptions.SIZES.lastIndex) { lyr.setOptions { it.copy(size = it.size + 1) } }
         }
         val hasRoman = lyrics?.lines?.any { !it.romanization.isNullOrBlank() } == true
-        val langs = lyrics?.lines?.flatMap { it.translations.keys }?.distinct().orEmpty()
-        if (hasRoman || langs.isNotEmpty()) {
+        val canTranslate = lyrics != null
+        if (hasRoman || canTranslate) {
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hasRoman) Chip(stringResource(R.string.romanization), o.romanization) { lyr.setOptions { it.copy(romanization = !it.romanization) } }
-                if (langs.isNotEmpty()) Chip(stringResource(R.string.translation), o.translation) { lyr.setOptions { it.copy(translation = !it.translation, translationLang = it.translationLang ?: langs.first()) } }
+                if (canTranslate) Chip(stringResource(R.string.translation), o.translation) { lyr.setOptions { it.copy(translation = !it.translation) } }
             }
         }
         // Timing: the title and its note on the left, the nudge on the right.
@@ -650,7 +680,12 @@ private fun SmallLabel(text: String) {
 }
 
 private fun LyricsProvider.family(): Int = when (this) {
+    LyricsProvider.BetterRich, LyricsProvider.BetterSynced -> R.string.source_better_lyrics
     LyricsProvider.UnisonRich, LyricsProvider.UnisonWord, LyricsProvider.UnisonSynced, LyricsProvider.UnisonPlain -> R.string.source_unison
+    LyricsProvider.BiniRich, LyricsProvider.BiniSynced -> R.string.source_bini_lyrics
+    LyricsProvider.PortatoRich -> R.string.source_portato
+    LyricsProvider.LegatoSynced -> R.string.source_legato
+    LyricsProvider.OriginalRetimed -> R.string.source_original
     LyricsProvider.LrclibSynced, LyricsProvider.LrclibPlain -> R.string.source_lrclib
     LyricsProvider.YoutubePlain -> R.string.source_youtube
 }
@@ -664,7 +699,7 @@ private fun OptionRow(label: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SmallButton(label: String, glyph: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun SmallButton(label: String, glyph: String, enabled: Boolean, onClick: () -> Unit) {
     // Drawn 36 wide; taps land in a 48 box around it, and the press shows on the drawn circle.
     val press = remember { MutableInteractionSource() }
     Box(
@@ -726,9 +761,9 @@ private fun <T> Segmented(choices: List<Pair<String, T>>, value: T, enabled: Boo
 @Composable
 fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
     val lyrics = song?.lyrics
-    val offset = song?.prefs?.offsetMs ?: 0
+    val offset = song?.offsetMs ?: 0
     var line by remember(lyrics) { mutableStateOf(lyrics?.let { previewLine(it, ui.player.positionMs(), offset) }) }
-    LaunchedEffect(lyrics, state.isPlaying, state.mediaId, offset) {
+    LaunchedEffect(lyrics, state.isPlaying, state.mediaId, state.jumps, offset) {
         if (lyrics == null) {
             line = null
             return@LaunchedEffect

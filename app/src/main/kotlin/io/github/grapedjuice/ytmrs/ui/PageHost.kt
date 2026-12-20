@@ -1,7 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
@@ -34,7 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -46,10 +44,7 @@ private const val DIM = 0.25f
 /** How far the page under a sliding one sits to the left when covered, in widths. */
 private const val UNDER_SHIFT = 0.3f
 
-/** A back gesture let go past this much of the width goes back. */
-private const val COMMIT = 0.35f
-
-/** A back gesture let go moving at least this fast (dp/s) toward the inside goes back, however far it went. */
+/** A finger moving at least this fast (dp/s) toward the inside as it lifts throws the page off. */
 private const val FLING_DP = 400f
 
 /**
@@ -58,12 +53,6 @@ private const val FLING_DP = 400f
  */
 private val PageEase = CubicBezierEasing(0.25f, 0.46f, 0.35f, 1f)
 
-/** No new place for this long (ns) while moving: the finger has lifted. */
-private const val RELEASED_NS = 24_000_000L
-
-/** No new place for this long (ns) when the gesture ends: the finger was held still. */
-private const val HELD_NS = 150_000_000L
-
 /** How wide the shadow at a sliding page's left edge is. */
 private val SHADOW = 14.dp
 
@@ -71,11 +60,14 @@ private val SHADOW = 14.dp
  * The shown tab's pages, with the moves between them, as one slide:
  *
  * - The back gesture (from either edge) moves the page right with the finger, one to one,
- *   with a soft shadow at its left edge. The page under it sits 30% to the left and dimmed,
- *   and comes in as the top page goes. Let go past 35% of the width, or flung right, the page
- *   goes on off the screen from where it is, keeping its speed; otherwise it springs back.
- * - Back (the key, the header's Back, phones without the gesture) slides the page off to
- *   the right over 350 ms; opening a page slides it in from the right over 350 ms.
+ *   (or with the gesture's progress on phones that do not say where the finger is), with a
+ *   soft shadow at its left edge. The page under it sits 30% to the left and dimmed,
+ *   and comes in as the top page goes. When the system says Back happened the page goes on off
+ *   the screen from where it is, keeping its speed, however short the swipe was; when it says
+ *   the gesture was called off it springs back. See [BackSwipe].
+ * - Back (the button or key, the header's Back, phones without the gesture) slides the page off
+ *   to the right over 350 ms; opening a page slides it in from the right over 350 ms.
+ * - Back while pages move goes back one more page: the move ends at once and the next starts.
  * - A tab switch fades and rises.
  * - With Reduce motion every one of them is a 200 ms crossfade, and the gesture only fades
  *   the page a little.
@@ -83,9 +75,11 @@ private val SHADOW = 14.dp
  * The page under the top one stays composed (hidden) so the gesture's first frames do not
  * wait for it. Every move is drawn by layers, so a frame of it recomposes nothing. Each page
  * keeps its saved state (scroll and the like) while it is on a stack.
+ *
+ * Back at a tab's first page is [onRootBack]'s; at Home's it is the system's (out of the app).
  */
 @Composable
-fun PageHost(nav: Nav, ui: Ui, content: @Composable (Entry) -> Unit) {
+fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Entry) -> Unit) {
     val holder = rememberSaveableStateHolder()
     val motion = LocalMotion.current
     val focus = LocalFocusManager.current
@@ -104,6 +98,8 @@ fun PageHost(nav: Nav, ui: Ui, content: @Composable (Entry) -> Unit) {
     var gesturing by remember { mutableStateOf(false) }
     // The speed (widths a second) a gesture was let go at, for the slide that finishes it.
     var flung by remember { mutableFloatStateOf(0f) }
+    // Where a page still sliding in was when it was sent back.
+    var turned by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableFloatStateOf(1f) }
     val scope = rememberCoroutineScope()
     // Every page drawn so far, so the state of those taken off every stack is let go.
@@ -150,11 +146,15 @@ fun PageHost(nav: Nav, ui: Ui, content: @Composable (Entry) -> Unit) {
                     x.animateTo(1f, finishSpec(motion, x.value, flung))
                 }
                 else -> {
-                    x.snapTo(0f)
+                    // From its place, or from where it had come when it was still sliding in or
+                    // springing back.
+                    if (turned > 0f) x.snapTo(turned)
+                    turned = 0f
                     x.animateTo(1f, motion.moveTween(350, PageEase))
                 }
             }
         } finally {
+            turned = if (change == NavChange.Push && !still && nav.change == NavChange.Pop) x.value else 0f
             withContext(NonCancellable) {
                 // In one go, so no frame shows the page that came back slid off.
                 x.snapTo(0f)
@@ -173,78 +173,60 @@ fun PageHost(nav: Nav, ui: Ui, content: @Composable (Entry) -> Unit) {
     }
 
     val density = LocalDensity.current
-    val canGesture = nav.canPop && leaving == null && !ui.nowPlayingOpen && ui.sheet == Sheet.None
-    PredictiveBackHandler(enabled = canGesture) { progress ->
-        var moved = false
-        var start = 0f
-        var right = false
-        var lastX = Float.NaN
-        var lastChange = 0L
-        // Let go fast enough to go back: the page already on its way off (see below).
-        var coast: Job? = null
-        val fling = FLING_DP * density.density / width
-        // The finger's last places (time in ns, travel in px), for its speed when let go.
-        val samples = ArrayDeque<Pair<Long, Float>>()
-        fun fingerSpeed(): Float = speed(samples) / width
-        try {
-            progress.collect { e ->
-                val now = System.nanoTime()
-                if (!moved) {
-                    moved = true
-                    start = e.touchX
-                    right = e.swipeEdge == BackEventCompat.EDGE_RIGHT
-                    gesturing = true
-                }
-                if (e.touchX != lastX) {
-                    lastX = e.touchX
-                    lastChange = now
-                    // Still down after all: back under the finger.
-                    coast?.cancel()
+    val swipe = remember { BackSwipe() }
+    // The page on its way off since the finger lifted, before the system's word.
+    var coast by remember { mutableStateOf<Job?>(null) }
+    val back = object : BackEvents {
+        override fun started(e: BackEventCompat) = swipe.begin(e.touchX, e.swipeEdge)
+
+        override fun moved(e: BackEventCompat) {
+            val move = swipe.move(
+                e.touchX, e.progress, e.swipeEdge, System.nanoTime(), width, page = x.value,
+                fling = FLING_DP * density.density / width, busy = leaving != null || !nav.canPop, coasts = !motion.still,
+                reach = (FULL_DP * density.density / width).coerceAtMost(1f),
+            )
+            when (move) {
+                BackSwipe.Move.None -> {}
+                is BackSwipe.Move.Follow -> {
+                    // Only once the page really moves: until then nothing changes its look.
+                    if (move.x > 0f) gesturing = true
                     coast = null
-                    // Toward the inside of the screen, from where the gesture began.
-                    val travel = (if (right) start - e.touchX else e.touchX - start).coerceAtLeast(0f)
-                    samples.addLast(now to travel)
-                    while (samples.size > 2 && now - samples.first().first > 100_000_000L) samples.removeFirst()
-                    x.snapTo(travel / width)
-                } else if (coast == null && !motion.still && now - lastChange > RELEASED_NS) {
-                    // The system goes on sending events for a while (about 80 ms) after the finger
-                    // lifts, before it says the gesture went through; a finger held still sends
-                    // none. So the same place sent again means it has lifted: a page flung fast,
-                    // or let go past COMMIT and not moving back, goes on at its speed now rather
-                    // than standing still until the word comes.
-                    val v = fingerSpeed()
-                    if (v > fling || (x.value > COMMIT && v > -fling)) {
-                        coast = scope.launch { x.animateTo(1f, finishSpec(motion, x.value, v)) }
-                    }
+                    scope.launch { if (move.eased) x.animateTo(move.x, motion.spring(1500f, 1f, 0.0005f)) else x.snapTo(move.x) }
                 }
+                is BackSwipe.Move.Coast -> coast = scope.launch { x.animateTo(1f, finishSpec(motion, x.value, move.speed)) }
             }
-            if (!moved) {
-                // No gesture (a key, or a phone without predictive back): the plain slide.
-                nav.pop()
-                return@PredictiveBackHandler
+        }
+
+        override fun finished() {
+            val end = swipe.finish(System.nanoTime())
+            when {
+                !nav.canPop -> onRootBack()
+                end is BackSwipe.End.Release -> {
+                    flung = end.speed
+                    nav.pop(gesture = true)
+                }
+                // The page change goes on from its place and speed.
+                end == BackSwipe.End.Coasting -> {
+                    flung = x.velocity
+                    nav.pop(gesture = true)
+                }
+                else -> nav.pop()
             }
-            if (coast != null) {
-                // Going off already: the page change goes on from its place and speed.
-                flung = x.velocity
-                nav.pop(gesture = true)
-                return@PredictiveBackHandler
-            }
-            // Held still before letting go: no speed.
-            val v = if (System.nanoTime() - lastChange > HELD_NS) 0f else fingerSpeed()
-            if (v > fling || (x.value > COMMIT && v > -fling)) {
-                flung = v
-                nav.pop(gesture = true)
-            } else {
-                scope.launch { settle(x, motion, v) { gesturing = false } }
-            }
-        } catch (e: CancellationException) {
-            if (moved) {
-                coast?.cancel()
-                scope.launch { settle(x, motion, 0f) { gesturing = false } }
-            }
-            throw e
+            coast = null
+        }
+
+        override fun cancelled() {
+            if (!swipe.cancel()) return
+            coast?.cancel()
+            coast = null
+            scope.launch { settle(x, motion) { gesturing = false } }
         }
     }
+    // Every Back with no sheet, Now Playing or Lyrics open is the pages', also while they move.
+    val ours = !ui.nowPlayingOpen && ui.sheet == Sheet.None
+    BackHandling(enabled = ours && (nav.canPop || nav.tab != Tab.Home), back)
+    // Something opened over the page under the finger (a link): the page goes back to its place.
+    LaunchedEffect(ours) { if (!ours) back.cancelled() }
 
     val still = motion.still
     val theme = Ytm.theme
@@ -348,15 +330,6 @@ fun PageHost(nav: Nav, ui: Ui, content: @Composable (Entry) -> Unit) {
     }
 }
 
-/** How fast the finger was moving (px/s, toward the inside) over its last 100 ms. */
-private fun speed(samples: ArrayDeque<Pair<Long, Float>>): Float {
-    if (samples.size < 2) return 0f
-    val (t0, p0) = samples.first()
-    val (t1, p1) = samples.last()
-    val dt = (t1 - t0) / 1e9f
-    return if (dt <= 0f) 0f else (p1 - p0) / dt
-}
-
 /**
  * The slide that finishes a back gesture: from [from] (widths) off the screen, starting at
  * [speed] (widths a second), so the page goes on from the finger without a jump in its speed
@@ -377,9 +350,8 @@ private fun finishSpec(motion: Motion, from: Float, speed: Float): FiniteAnimati
     return tween(ms.toInt(), easing = CubicBezierEasing(a, a * slope, 0.4f, 1f))
 }
 
-/** A called-off gesture: the page springs back into place from [speed], without overshooting. */
-private suspend fun settle(x: Animatable<Float, AnimationVector1D>, motion: Motion, speed: Float, done: () -> Unit) {
-    val spec: FiniteAnimationSpec<Float> = if (motion.still) motion.fadeTween(150, ColorEase) else motion.spring(600f, 1f, 0.0005f)
-    x.animateTo(0f, spec, initialVelocity = if (motion.still) 0f else speed)
+/** A called-off gesture: the page springs back into place, without overshooting. */
+private suspend fun settle(x: Animatable<Float, AnimationVector1D>, motion: Motion, done: () -> Unit) {
+    x.animateTo(0f, if (motion.still) motion.fadeTween(150, ColorEase) else motion.spring(600f, 1f, 0.0005f))
     done()
 }

@@ -45,6 +45,10 @@ object PageParse {
             .firstOrNull { !it.isNull }
     }
 
+    /** Your own playlists have the editable header. */
+    private fun owned(two: JsonElement?): Boolean =
+        !two["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0]["musicEditablePlaylistDetailHeaderRenderer"].isNull
+
     private class Actions(val play: WatchRef?, val shuffle: WatchRef?, val mix: WatchRef?, val downloadId: String?)
 
     /** Play, Shuffle and Start mix from a header's buttons, found by id and icon, not by label. */
@@ -177,6 +181,7 @@ object PageParse {
             continuation = token,
             shuffle = a.shuffle,
             mix = a.mix,
+            owned = owned(two),
         )
     }
 

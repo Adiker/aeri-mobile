@@ -2,7 +2,9 @@ package io.github.grapedjuice.ytmrs.ui
 
 import android.content.Context
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.AddResult
 import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Dedupe
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import kotlinx.coroutines.CancellationException
@@ -146,6 +148,23 @@ class LibraryModel(
         }
     }
 
+    /** Changes the loaded account library in place (a playlist deleted, an album saved) so the lists show it at once. */
+    fun editRemote(f: (RemoteLibrary) -> RemoteLibrary) {
+        _remote.update(f)
+    }
+
+    /** Asks for the saved playlists again, quietly: the lists keep what they show until the answer is there. */
+    fun reloadPlaylists() {
+        if (!account.signedIn) return
+        scope.launch { val l = loadOf { api.savedPlaylists() }; if (l is Load.Ready) _remote.update { it.copy(playlists = l) } }
+    }
+
+    /** Asks for the saved albums again, quietly. */
+    fun reloadAlbums() {
+        if (!account.signedIn) return
+        scope.launch { val l = loadOf { api.savedAlbums() }; if (l is Load.Ready) _remote.update { it.copy(albums = l) } }
+    }
+
     /** Loads the uploads the first time they are asked for, or again with [again]. */
     fun loadUploads(again: Boolean = false) {
         if (!account.signedIn) return
@@ -216,15 +235,19 @@ class LibraryModel(
         return on
     }
 
-    /** Dislikes [t] or takes the dislike back; whether it is disliked now. */
-    fun toggleDislike(t: Track, onError: (Int) -> Unit): Boolean {
-        if (!account.signedIn) return local.toggleDislike(t.id)
+    /**
+     * Dislikes [t] or takes the dislike back; whether it is disliked now. [saved] hears that the
+     * change is kept (on the account once it has said so; at once on the phone).
+     */
+    fun toggleDislike(t: Track, onError: (Int) -> Unit, saved: () -> Unit = {}): Boolean {
+        if (!account.signedIn) return local.toggleDislike(t.id).also { saved() }
         val on = t.id !in remoteDisliked.value
         val wasLiked = t.id in remoteLiked.value
         setRemote(t.id, liked = if (on) false else null, disliked = on)
         scope.launch {
             try {
                 io { if (on) api.dislike(t.id) else api.setLike(t.id, false) }
+                saved()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -252,8 +275,12 @@ class LibraryModel(
         playlists.all.value.map { PlaylistChoice(it.id, it.name, true) }
     }
 
-    /** Adds [t] to [to]; [done] gets the toast's words. */
-    fun addTo(to: PlaylistChoice, t: Track, done: (String) -> Unit) {
+    /**
+     * Adds [t] to [to]; [done] gets the toast's words. On the account, a playlist that has the
+     * song already adds nothing and [duplicate] is called instead, for the listener to choose
+     * ([addAnyway]); without [duplicate] the song is left out and the toast says so.
+     */
+    fun addTo(to: PlaylistChoice, t: Track, duplicate: (() -> Unit)? = null, done: (String) -> Unit) {
         if (to.local) {
             val added = playlists.add(to.id, t)
             done(app.getString(if (added) R.string.toast_added_to_playlist else R.string.toast_already_in_playlist, to.name))
@@ -261,7 +288,24 @@ class LibraryModel(
         }
         scope.launch {
             try {
-                io { api.addToPlaylist(to.id, listOf(t.id)) }
+                val how = if (duplicate != null) Dedupe.Check else Dedupe.Drop
+                when (io { api.addToPlaylist(to.id, listOf(t.id), how) }) {
+                    AddResult.Added -> done(app.getString(R.string.toast_added_to_playlist, to.name))
+                    AddResult.HasDuplicates -> duplicate?.invoke() ?: done(app.getString(R.string.toast_already_in_playlist, to.name))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                done(app.getString(AppModel.messageFor(e)))
+            }
+        }
+    }
+
+    /** Adds [t] to [to] again, though it has it (the listener said to). */
+    fun addAnyway(to: PlaylistChoice, t: Track, done: (String) -> Unit) {
+        scope.launch {
+            try {
+                io { api.addToPlaylist(to.id, listOf(t.id), Dedupe.Add) }
                 done(app.getString(R.string.toast_added_to_playlist, to.name))
             } catch (e: CancellationException) {
                 throw e

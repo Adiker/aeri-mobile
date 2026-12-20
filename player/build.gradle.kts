@@ -25,6 +25,7 @@ android {
 
 dependencies {
     api(project(":innertube"))
+    api(project(":jam"))
     implementation(project(":solver"))
     api(libs.media3.session)
     implementation(libs.media3.exoplayer)

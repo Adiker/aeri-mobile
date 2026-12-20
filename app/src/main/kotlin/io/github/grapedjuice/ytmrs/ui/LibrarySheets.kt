@@ -73,7 +73,7 @@ fun AddToPlaylistSheet(ui: Ui, track: Track) {
         for (p in choices) {
             MenuItem(Icons.ListMusic, p.name) {
                 ui.closeSheet()
-                ui.library.addTo(p, track) { ui.toast(it) }
+                ui.addToChoice(p, track)
             }
         }
     }

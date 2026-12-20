@@ -41,9 +41,6 @@ class DownloadsService : DownloadService(NOTIFICATION_ID, DEFAULT_FOREGROUND_NOT
     override fun onCreate() {
         super.onCreate()
         downloadManager.addListener(requirementsChanged)
-        // Its notification says what the downloads wait for: the app's own notice goes.
-        up = true
-        YtmServices.get(this).offline.showWaiting()
     }
 
     override fun onDestroy() {
@@ -55,6 +52,13 @@ class DownloadsService : DownloadService(NOTIFICATION_ID, DEFAULT_FOREGROUND_NOT
     }
 
     override fun getForegroundNotification(downloads: List<Download>, notMetRequirements: Int): Notification {
+        // This notification says what the downloads wait for from here on: the app's own notice
+        // goes. Not before: started only to hold downloads that wait from the first moment (off
+        // Wi-Fi with Wi-Fi only on), the service shows nothing, and the app's notice is the one there is.
+        if (!up) {
+            up = true
+            YtmServices.get(this).offline.showWaiting()
+        }
         val active = downloads.filter { it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED || it.state == Download.STATE_RESTARTING }
         val n = active.size
         val running = active.filter { it.state == Download.STATE_DOWNLOADING }
@@ -65,8 +69,11 @@ class DownloadsService : DownloadService(NOTIFICATION_ID, DEFAULT_FOREGROUND_NOT
         val inFlight = running.sumOf { it.percentDownloaded.coerceIn(0f, 100f).toDouble() / 100 }
         val percent = if (batch.isEmpty() || (running.isEmpty() && finished == 0)) null else ((finished + inFlight) * 100 / batch.size).toFloat()
         val waiting = notMetRequirements != 0 && running.isEmpty()
-        val title = resources.getQuantityString(R.plurals.downloading_songs, n.coerceAtLeast(1), n.coerceAtLeast(1))
-        val text = if (waiting) Offline.waitingText(notMetRequirements)?.let { getString(it) } else null
+        // Held back by the network, nothing is downloading: the title says what they wait for.
+        val waitingFor = if (waiting) Offline.waitingText(notMetRequirements) else null
+        val count = n.coerceAtLeast(1)
+        val title = if (waitingFor != null) getString(waitingFor) else resources.getQuantityString(R.plurals.downloading_songs, count, count)
+        val text = if (waitingFor != null) resources.getQuantityString(R.plurals.songs_to_download, count, count) else null
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
@@ -90,7 +97,7 @@ class DownloadsService : DownloadService(NOTIFICATION_ID, DEFAULT_FOREGROUND_NOT
     }
 
     companion object {
-        /** The service is running, with its notification (main thread only). */
+        /** The service is running and its notification shows (main thread only). */
         @Volatile internal var up = false
 
         const val NOTIFICATION_ID = 2001

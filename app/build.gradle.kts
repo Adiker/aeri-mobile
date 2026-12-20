@@ -1,3 +1,4 @@
+import java.security.SecureRandom
 import java.util.Properties
 
 plugins {
@@ -18,6 +19,19 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// The Last.fm API key and secret, from YTM_LASTFM_API_KEY and YTM_LASTFM_API_SECRET (the same
+// variables the desktop build reads). They go in XORed with random bytes made for this build,
+// so neither is a plain string in the APK. A build without them has Last.fm off.
+val lastFm: Pair<String, String> = run {
+    val key = providers.environmentVariable("YTM_LASTFM_API_KEY").orNull?.trim().orEmpty()
+    val secret = providers.environmentVariable("YTM_LASTFM_API_SECRET").orNull?.trim().orEmpty()
+    if (key.isEmpty() || secret.isEmpty()) return@run "" to ""
+    val plain = "$key\n$secret".toByteArray()
+    val pad = ByteArray(plain.size).also { SecureRandom().nextBytes(it) }
+    fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    hex(ByteArray(plain.size) { (plain[it].toInt() xor pad[it].toInt()).toByte() }) to hex(pad)
+}
+
 android {
     namespace = "io.github.grapedjuice.ytmrs"
     // The NDK the :solver module builds with: also strips its library when the APK is packed.
@@ -32,6 +46,8 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
+        buildConfigField("String", "LASTFM_MASKED", "\"${lastFm.first}\"")
+        buildConfigField("String", "LASTFM_PAD", "\"${lastFm.second}\"")
     }
 
     signingConfigs {

@@ -51,7 +51,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,9 +62,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -193,7 +189,7 @@ fun NowPlayingLayer(
             Column(Modifier.padding(horizontal = 24.dp)) {
                 Meta(state, queue, ui, empty, song)
                 Spacer(Modifier.height(16.dp))
-                SquiggleSeek(state, ui, visible)
+                SeekBar(state, ui, visible)
                 Spacer(Modifier.height(10.dp))
                 Transport(state, ui, empty)
                 Spacer(Modifier.height(16.dp))
@@ -314,9 +310,23 @@ private fun BoxScope.NpLight(cx: Float, cy: Float, r: Float, k: Float, d: NpDrif
 @Composable
 private fun TopBar(state: PlayerState, ui: Ui, queue: QueueView) {
     val source by ui.player.source.collectAsState()
+    val jam by ui.player.jam.state.collectAsState()
     Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         PlayerIcon(Icons.ChevronDown, stringResource(R.string.close_now_playing), 44.dp, 24.dp) { ui.closeNowPlaying() }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (jam.active) Column(
+            // In a jam: says so (a guest follows the host), and opens the Jam sheet.
+            Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { ui.openJam() },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(R.string.jam_in_a_jam).uppercase(LocalConfiguration.current.locales[0]), color = PDim,
+                letterSpacing = 0.09.em, maxLines = 1, style = tight(10.5.sp, FontWeight.SemiBold),
+            )
+            Text(
+                if (jam.guest) stringResource(R.string.jam_follow_host) else stringResource(R.string.jam_listening_count, jam.members.size),
+                color = PText, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        } else Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             val s = source
             val label = when (s?.kind) {
                 SourceKind.Playlist -> R.string.playing_from_playlist
@@ -540,10 +550,10 @@ fun formatTime(ms: Long): String {
 }
 
 /**
- * The seek bar: the played part is a squiggle while playing (a flat bar when paused or with
- * Reduce motion), then a 6 x 28 knob, a 5 gap and the unplayed track. Dragging anywhere on
- * it seeks, with a time bubble over the knob. Elapsed and remaining time under it.
- * It redraws every frame only while playing and shown; paused, it draws once.
+ * The seek bar: the played part is a flat bar, then a 6 x 28 knob, a 5 gap and the unplayed
+ * track. Dragging anywhere on it seeks, with a time bubble over the knob. Elapsed and
+ * remaining time under it. While playing and shown it redraws only when the knob has moved a
+ * pixel; paused, it draws once.
  *
  * It is drawn 32 tall but takes touches (and is announced as a slider) over 48. On a song
  * change it keeps the old song's place and times until the title's step of the ladder
@@ -551,24 +561,15 @@ fun formatTime(ms: Long): String {
  * then fade over to the new song's.
  */
 @Composable
-private fun SquiggleSeek(state: PlayerState, ui: Ui, visible: Boolean, compact: Boolean = false) {
+private fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Boolean = false) {
     val motion = LocalMotion.current
     val player = ui.player
     val liveDuration = state.durationMs
-    // The wave follows what the person asked for (play or pause), not a moment of buffering.
+    // The knob moves while play is wanted (play or pause as the person asked, not a moment of buffering).
     val playing = state.playWhenReady && visible
     var touching by remember { mutableStateOf(false) }
     var seekFrac by remember { mutableFloatStateOf(0f) }
     var frame by remember { mutableLongStateOf(0L) }
-    // No wave with Reduce motion or with animation speed Off.
-    val squiggle = !motion.reduce && !motion.still
-    // The wave travels one period a second at normal speed (faster at 2x and 4x).
-    val period = (1000f * motion.dm).toLong().coerceAtLeast(1L)
-    // The wave's height: 1 while playing, settles to 0 over 550 ms when paused.
-    val amp = remember { Animatable(if (playing && squiggle) 1f else 0f) }
-    LaunchedEffect(playing, touching, squiggle) {
-        amp.animateTo(if (playing && squiggle && !touching) 1f else 0f, motion.moveTween(550))
-    }
 
     // Which song the bar and times show, and that song's last place and length.
     val swap = remember { SongSwap(state.mediaId) }
@@ -589,24 +590,19 @@ private fun SquiggleSeek(state: PlayerState, ui: Ui, visible: Boolean, compact: 
     }
 
     var barPx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(playing, visible, state.mediaId, held, squiggle, duration, barPx) {
+    LaunchedEffect(playing, visible, state.mediaId, state.jumps, held, duration, barPx) {
         frame = player.positionMs()
-        if (squiggle) {
-            // One frame per vsync while playing: the knob and the wave move. Nothing when paused.
-            while (playing) withFrameMillis { frame = it }
-        } else {
-            // No wave: a redraw only when the knob has moved a pixel (the times tick on their own).
-            val step = if (duration > 0 && barPx > 0) (duration / barPx).coerceIn(16L, 1000L) else 1000L
-            while (playing) {
-                kotlinx.coroutines.delay(step)
-                frame = player.positionMs()
-            }
+        // A redraw only when the knob has moved a pixel (the times tick on their own). Nothing when paused.
+        val step = if (duration > 0 && barPx > 0) (duration / barPx).coerceIn(16L, 1000L) else 1000L
+        while (playing) {
+            kotlinx.coroutines.delay(step)
+            frame = player.positionMs()
         }
     }
     // The elapsed time, once a second (on the Lyrics screen only while it is up).
     val ticking = !compact || visible
     var pos by remember { mutableLongStateOf(position()) }
-    LaunchedEffect(state.isPlaying, state.mediaId, held, touching, ticking) {
+    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, ticking) {
         pos = position()
         while (ticking && state.isPlaying && !touching) {
             delay(1000 - pos % 1000)
@@ -668,8 +664,6 @@ private fun SquiggleSeek(state: PlayerState, ui: Ui, visible: Boolean, compact: 
                 .drawWithSeek(
                     fraction = ::fraction,
                     frame = { frame },
-                    period = period,
-                    amp = { amp.value },
                     touch = { touchScale },
                     accent = accent,
                 ),
@@ -716,7 +710,7 @@ internal class SongSwap(initialId: String?) {
 /** The seek bar on the Lyrics screen: the same bar and times. */
 @Composable
 fun CompactSeek(state: PlayerState, ui: Ui) {
-    SquiggleSeek(state, ui, visible = ui.lyricsOpen, compact = true)
+    SeekBar(state, ui, visible = ui.lyricsOpen, compact = true)
 }
 
 /**
@@ -746,14 +740,12 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, waiting: Boolean, modif
 
 private fun Modifier.drawWithSeek(
     fraction: () -> Float,
+    /** Read so the bar is drawn again when it changes: the position it was last drawn for. */
     frame: () -> Long,
-    /** How long the wave takes to travel one period, in ms. */
-    period: Long,
-    amp: () -> Float,
     touch: () -> Float,
     accent: Color,
 ): Modifier = drawBehind {
-        val t = frame()
+        frame()
         val f = fraction()
         val dp = density
         // The bar's centerline: the middle of the box (16 into the drawn 32).
@@ -768,26 +760,10 @@ private fun Modifier.drawWithSeek(
         // Unplayed track, from the knob (plus the gap) to the end.
         val from = (x + gap).coerceAtMost(w)
         if (from < w) drawRoundRect(PTrack, Offset(from, barTop), Size(w - from, barH), CornerRadius(6f * dp))
-        val a = amp()
-        // Played part: the flat bar fades out as the wave grows in.
+        // Played part: a flat bar up to the gap before the knob.
         if (e > 0f) {
             clipRect(0f, 0f, e, size.height) {
-                if (a < 1f) drawRoundRect(accent.copy(alpha = accent.alpha * (1f - a)), Offset(0f, barTop), Size(w, barH), CornerRadius(6f * dp))
-                if (a > 0f) {
-                    val wave = 24f * dp
-                    val phase = ((t % period) / period.toFloat()) * wave
-                    val path = Path()
-                    var px = -phase
-                    path.moveTo(px, cy)
-                    var up = true
-                    while (px < e + wave) {
-                        val wy = cy + (if (up) -5f else 5f) * dp * a
-                        path.quadraticTo(px + 6f * dp, wy, px + 12f * dp, cy)
-                        px += 12f * dp
-                        up = !up
-                    }
-                    drawPath(path, accent.copy(alpha = accent.alpha * a.coerceIn(0f, 1f)), style = Stroke(width = 5f * dp, cap = StrokeCap.Round))
-                }
+                drawRoundRect(accent, Offset(0f, barTop), Size(w, barH), CornerRadius(6f * dp))
             }
         }
         // The knob.
@@ -966,7 +942,7 @@ private fun PlayPause(playing: Boolean, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The fixed row: Lyrics, Up next, Sleep and Output, four equal columns. */
+/** The fixed row: Lyrics, Up next, Jam, Sleep and Output, equal columns. */
 @Composable
 private fun Actions(ui: Ui, queue: QueueView, empty: Boolean) {
     val context = LocalContext.current
@@ -978,11 +954,14 @@ private fun Actions(ui: Ui, queue: QueueView, empty: Boolean) {
         is Sleep.After -> stringResource(R.string.sleep_min_short, s.minutes)
     }
     val added = queue.user.size
+    val jam by ui.player.jam.state.collectAsState()
     // With nothing playing there are no lyrics and no queue to show: those two are dimmed.
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ActionButton(Icons.Mic, stringResource(R.string.lyrics), false, enabled = !empty) { ui.openLyrics() }
-        ActionButton(Icons.ListMusic, stringResource(R.string.up_next), false, badge = added, enabled = !empty) { ui.show(Sheet.Queue) }
-        ActionButton(Icons.Moon, sleepLabel, sleep != Sleep.Off) { ui.show(Sheet.Sleep) }
+        ActionButton(Icons.ListMusic, stringResource(R.string.up_next), false, badge = if (jam.active) 0 else added, enabled = !empty) { ui.show(Sheet.Queue) }
+        // In a jam it lights up and counts who is listening.
+        ActionButton(Icons.Users, stringResource(R.string.jam), jam.active, badge = if (jam.active) jam.members.size else 0) { ui.openJam() }
+        ActionButton(Icons.Moon, sleepLabel, sleep != Sleep.Off) { if (jam.active) ui.toast(ui.string(R.string.jam_sleep_off)) else ui.show(Sheet.Sleep) }
         ActionButton(Icons.Headphones, output ?: stringResource(R.string.this_phone), output != null) { openOutputSwitcher(context) }
     }
 }

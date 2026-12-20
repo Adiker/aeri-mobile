@@ -46,8 +46,19 @@ class PlayerScript(
     data class Player(val id: String, val sts: Int)
 
     private val lock = Mutex()
-    private var current: Pair<Player, Long>? = null
+    @Volatile private var current: Pair<Player, Long>? = null
     private var failedAt: Long? = null
+
+    /** Whether a player version is prepared already, so solving needs no wait for a download. */
+    val ready: Boolean get() = current != null
+
+    /** Prepares the current player version now (a failure is only remembered, see [current]). */
+    suspend fun warm() {
+        try {
+            current()
+        } catch (_: IOException) {
+        }
+    }
 
     /** The current player version, prepared and ready to solve with. */
     suspend fun current(): Player = lock.withLock {

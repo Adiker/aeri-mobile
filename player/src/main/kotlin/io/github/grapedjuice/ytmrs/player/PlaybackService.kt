@@ -15,6 +15,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -24,8 +25,12 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -38,7 +43,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Owns the player. Running as a media session service gives background play,
@@ -50,6 +57,12 @@ class PlaybackService : MediaSessionService() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var services: YtmServices
     private var radioJob: Job? = null
+
+    /** Fade when pausing: turns the music down and up around a pause, and holds the song's normalized volume. */
+    private lateinit var fader: PauseFader
+
+    /** Tells YouTube about each play (signed in), and how much of it was heard. */
+    private lateinit var reporter: PlayReporter
 
     /**
      * The song whose radio could not be fetched (offline when it started): asked for again when
@@ -65,6 +78,23 @@ class PlaybackService : MediaSessionService() {
                 if (p.duration > 0 && left in 0..RADIO_RETRY_BEFORE_END_MS && !p.hasNextMediaItem()) retryRadio(lazy = true)
                 main.postDelayed(this, RADIO_CHECK_MS)
             }
+        }
+    }
+
+    /** Songs (by id) that started playing in the queue as it is: "Shuffle only unplayed album tracks" leaves them behind. */
+    private val played = HashSet<String>()
+
+    /** Smart shuffle's fetch of songs to mix in. */
+    private var mixJob: Job? = null
+
+    /** Counts the plays, a new number for every song that starts: what scrobbling tells them apart by. */
+    private var plays = 0L
+    private val scrobbleTick = object : Runnable {
+        override fun run() {
+            val p = session?.player ?: return
+            if (!p.isPlaying) return
+            scrobble(p)
+            main.postDelayed(this, SCROBBLE_TICK_MS)
         }
     }
 
@@ -91,28 +121,55 @@ class PlaybackService : MediaSessionService() {
 
     /** The queue on disk, put back when the service starts again. */
     private lateinit var store: QueueStore
+
+    /** Done once the saved queue is back in the player (or there was none to put back). */
+    private val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
     private val saveSoon = Runnable { saveQueue() }
     private val saveWhilePlaying = object : Runnable {
         override fun run() {
             saveQueue()
-            if (session?.player?.isPlaying == true) main.postDelayed(this, SAVE_EVERY_MS)
+            if (session?.player?.isPlaying == true) {
+                services.playbackPrefs.noteListened(System.currentTimeMillis() / 1000)
+                main.postDelayed(this, SAVE_EVERY_MS)
+            }
         }
     }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_playback) })
         services = YtmServices.get(this)
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        val player = ExoPlayer.Builder(this)
+        // The equalizer sits in the audio chain ahead of the player's own silence skipping and speed change.
+        val eq = EqAudioProcessor(services.playbackPrefs.eqParams)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(eq))
+                    .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(attributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope))
             .build()
+        fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value })
+        reporter = PlayReporter(services.api, services.scripts, scope) {
+            withContext(Dispatchers.Main) {
+                PlayPoint(
+                    player.currentMediaItem?.mediaId, player.currentPosition.coerceAtLeast(0) / 1000.0,
+                    over = player.playbackState == Player.STATE_ENDED || player.mediaItemCount == 0,
+                    playing = player.isPlaying,
+                )
+            }
+        }
         player.addListener(Recovery(player))
         watchNetwork(player)
         player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
@@ -131,14 +188,35 @@ class PlaybackService : MediaSessionService() {
             }
         })
         restoreQueue(player)
+        services.jam.attach(player)
+        // While in a jam the service stays up, paused or not, so the room is kept.
+        services.onJamChanged = { main.post { triggerNotificationUpdate() } }
         scope.launch {
             services.playbackPrefs.skipSilence.collect { on -> main.post { player.skipSilenceEnabled = on } }
         }
         scope.launch { services.playbackPrefs.normalization.collect { main.post { applyGain(player) } } }
+        // Speed and pitch, back to normal while in a jam: everyone hears the same moment of the song.
+        scope.launch {
+            val prefs = services.playbackPrefs
+            combine(prefs.tempoOn, prefs.speed, prefs.keepPitch, prefs.transpose, services.jam.state) { on, speed, keep, transpose, jam ->
+                Tempo.params(on, jam.active, speed, keep, transpose)
+            }.collect { t ->
+                main.post {
+                    val want = PlaybackParameters(t.speed, t.pitch)
+                    if (player.playbackParameters != want) player.playbackParameters = want
+                }
+            }
+        }
+        // Smart shuffle switched on mixes into the queue as it is; off, its songs still to come go.
+        scope.launch {
+            // Once the saved setting is read: until then it only looks off.
+            services.playbackPrefs.loaded.await()
+            services.playbackPrefs.smartShuffle.collect { on -> main.post { if (on) smartMix(player) else dropMixed(player) } }
+        }
         // Called on the playback thread as a song resolves: read the player on its own thread.
         services.onLoudness = { id -> main.post { if (player.currentMediaItem?.mediaId == id) applyGain(player) } }
         services.sleepTimer.target = object : SleepTarget {
-            override fun pause() = player.pause()
+            override fun pause() = fader.pause { player.pause() }
             override fun pauseAtEndOfSong(on: Boolean) {
                 player.pauseAtEndOfMediaItems = on
             }
@@ -149,7 +227,8 @@ class PlaybackService : MediaSessionService() {
         val network = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(services.http))
         val direct = DataSourceBitmapLoader.Builder(this).setDataSourceFactory(network).build()
         val artwork = YtmServices.artworkLoader?.invoke(this, direct) ?: direct
-        val builder = MediaSession.Builder(this, player)
+        // A jam guest's controls (the notification's, a headset's, the app's) become requests to the host.
+        val builder = MediaSession.Builder(this, JamGuardPlayer(player, services.jam, fader))
             .setBitmapLoader(CacheBitmapLoader(artwork))
             .setCallback(Callback())
         // Tapping the notification opens the app's launcher activity.
@@ -163,10 +242,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    @OptIn(UnstableApi::class)
     override fun onDestroy() {
         main.removeCallbacks(saveSoon)
         main.removeCallbacks(saveWhilePlaying)
         main.removeCallbacks(radioCheck)
+        main.removeCallbacks(scrobbleTick)
         saveQueue()
         networkCallback?.let { cb ->
             try {
@@ -177,6 +258,8 @@ class PlaybackService : MediaSessionService() {
         networkCallback = null
         services.sleepTimer.target = null
         services.onLoudness = null
+        services.onJamChanged = null
+        session?.player?.let { (it as? JamGuardPlayer)?.wrappedPlayer?.let(services.jam::detach) }
         services.setWaitingForNetwork(false)
         scope.cancel()
         session?.run {
@@ -195,7 +278,8 @@ class PlaybackService : MediaSessionService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> =
-            Futures.immediateFuture(mediaItems.map(::playable).toMutableList())
+            // A jam host's own songs are its turn in the jam.
+            Futures.immediateFuture(mediaItems.map { services.jam.stampHostAdd(playable(it)) }.toMutableList())
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -207,8 +291,11 @@ class PlaybackService : MediaSessionService() {
             val items = mediaItems.map(::playable)
             radioJob?.cancel()
             radioPending = null
+            mixJob?.cancel()
+            // A new queue: nothing in it has played yet.
+            played.clear()
             val only = items.singleOrNull()
-            if (only != null && only.requestMetadata.extras?.getBoolean(EXTRA_RADIO) == true) startRadio(only.mediaId)
+            if (only != null && only.requestMetadata.extras?.getBoolean(EXTRA_RADIO) == true && !services.jam.guest) startRadio(only.mediaId)
             return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(items, startIndex, startPositionMs))
         }
 
@@ -222,22 +309,28 @@ class PlaybackService : MediaSessionService() {
             isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            // A jam guest plays the host's queue, not one from before.
+            if (services.jam.guest) {
+                result.setException(UnsupportedOperationException("in a jam"))
+                return result
+            }
             scope.launch {
-                val saved = runCatching { store.read() }.getOrNull()
-                if (saved == null) {
-                    result.setException(UnsupportedOperationException("nothing to resume"))
-                    return@launch
-                }
+                // The service may only just have started: its own restore goes first, so the two never mix.
+                restored.await()
                 main.post {
-                    services.queueSettings.source.value = saved.source
-                    // The saved shuffle order goes with the items the session sets next.
-                    val order = saved.shuffleOrder()
-                    if (order != null && mediaSession.player.mediaItemCount == 0) {
-                        (mediaSession.player as? ExoPlayer)?.setShuffleOrder(QueueShuffleOrder.restoring(order))
+                    val player = exoPlayer(mediaSession.player)
+                    val queue = player?.let(::queueNow)?.takeIf { it.allowed(services.playbackPrefs.hideExplicit.value) }
+                    if (player == null || queue == null) {
+                        result.setException(UnsupportedOperationException("nothing to resume"))
+                        return@post
                     }
-                    mediaSession.player.shuffleModeEnabled = saved.shuffle
-                    mediaSession.player.repeatMode = saved.repeatMode
-                    result.set(MediaSession.MediaItemsWithStartPosition(saved.mediaItems().map(::playable), saved.index, saved.positionMs))
+                    if (isForPlayback) {
+                        // The session sets the items again itself: into an empty player, so the
+                        // shuffle order waiting there is the one they get.
+                        player.clearMediaItems()
+                        readyFor(player, queue)
+                    }
+                    result.set(MediaSession.MediaItemsWithStartPosition(queue.mediaItems().map(::playable), queue.index, queue.positionMs))
                 }
             }
             return result
@@ -246,45 +339,62 @@ class PlaybackService : MediaSessionService() {
         private fun playable(item: MediaItem): MediaItem = item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).build()
     }
 
-    private fun SavedQueue.mediaItems(): List<MediaItem> = items.map { it.track.toMediaItem(origin = it.origin) }
+    private fun SavedQueue.mediaItems(): List<MediaItem> = items.map { it.track.toMediaItem(origin = it.origin).withMixed(it.mixed) }
+
+    /** The player itself, behind the one the session hands out ([JamGuardPlayer]). */
+    @OptIn(UnstableApi::class)
+    private fun exoPlayer(player: Player?): ExoPlayer? = (if (player is JamGuardPlayer) player.wrappedPlayer else player) as? ExoPlayer
 
     /** Puts the saved queue back, paused where it stopped, unless something was played meanwhile. */
-    @OptIn(UnstableApi::class)
     private fun restoreQueue(player: ExoPlayer) {
         scope.launch {
-            val saved = runCatching { store.read() }.getOrNull() ?: return@launch
-            // It stopped on a song that is hidden now: nothing to pick up.
-            if (services.playbackPrefs.hideExplicit.value && saved.items.getOrNull(saved.index)?.track?.explicit == true) return@launch
-            val items = saved.mediaItems()
+            val saved = try {
+                // Once the settings are read: until then hidden songs only look allowed.
+                services.playbackPrefs.loaded.await()
+                store.read()?.takeIf { it.allowed(services.playbackPrefs.hideExplicit.value) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             main.post {
-                if (player.mediaItemCount > 0) return@post
-                services.queueSettings.source.value = saved.source
-                // The shuffle order it had, set with the items, so the songs after the current one
-                // (and before it) stay where they were.
-                saved.shuffleOrder()?.let { player.setShuffleOrder(QueueShuffleOrder.restoring(it)) }
-                player.shuffleModeEnabled = saved.shuffle
-                player.repeatMode = saved.repeatMode
-                // Not prepared: nothing loads until Play is pressed.
-                player.setMediaItems(items, saved.index, saved.positionMs)
+                if (saved != null && player.mediaItemCount == 0) {
+                    readyFor(player, saved)
+                    // Not prepared: nothing loads until Play is pressed.
+                    player.setMediaItems(saved.mediaItems(), saved.index, saved.positionMs)
+                }
+                restored.complete(Unit)
             }
         }
     }
 
+    /**
+     * Readies the empty [player] for the songs of [queue], set next: where they were played
+     * from, the modes, and the shuffle order they had, so the songs after the current one (and
+     * before it) stay where they were.
+     */
+    @OptIn(UnstableApi::class)
+    private fun readyFor(player: ExoPlayer, queue: SavedQueue) {
+        services.queueSettings.source.value = queue.source
+        queue.shuffleOrder()?.let { player.setShuffleOrder(QueueShuffleOrder.restoring(it)) }
+        player.shuffleModeEnabled = queue.shuffle
+        player.repeatMode = queue.repeatMode
+    }
+
+    /** The queue and the place in it as they are now, or null when it is empty. */
+    private fun queueNow(p: Player): SavedQueue? {
+        if (p.mediaItemCount == 0) return null
+        val items = (0 until p.mediaItemCount).map { i -> p.getMediaItemAt(i).let { SavedItem(it.toTrack(), it.origin, it.mixed) } }
+        return SavedQueue(
+            items, p.currentMediaItemIndex.coerceAtLeast(0), p.currentPosition.coerceAtLeast(0),
+            p.shuffleModeEnabled, p.repeatMode, services.queueSettings.source.value,
+            order = if (p.shuffleModeEnabled) QueuePlan.playOrder(PlayerQueue(p)) else null,
+        )
+    }
+
     /** Saves the queue and the place in it as they are now (the file is written off the main thread). */
     private fun saveQueue() {
-        val p = session?.player ?: return
-        if (p.mediaItemCount == 0) {
-            store.save(null)
-            return
-        }
-        val items = (0 until p.mediaItemCount).map { i -> p.getMediaItemAt(i).let { SavedItem(it.toTrack(), it.origin) } }
-        store.save(
-            SavedQueue(
-                items, p.currentMediaItemIndex.coerceAtLeast(0), p.currentPosition.coerceAtLeast(0),
-                p.shuffleModeEnabled, p.repeatMode, services.queueSettings.source.value,
-                order = if (p.shuffleModeEnabled) QueuePlan.playOrder(PlayerQueue(p)) else null,
-            ),
-        )
+        store.save(queueNow(session?.player ?: return))
     }
 
     /** Saves the queue a moment after it changes, and every so often while it plays. */
@@ -350,11 +460,11 @@ class PlaybackService : MediaSessionService() {
     /**
      * Asks again for a radio that could not be fetched: when the network is back, or ([lazy])
      * as the song nears its end with nothing after it. Never while offline, never more than
-     * every [RADIO_RETRY_GAP_MS] for the lazy one.
+     * every [RADIO_RETRY_GAP_MS] for the lazy one, and not for a jam guest (the host's queue plays).
      */
     private fun retryRadio(lazy: Boolean) {
         val seed = radioPending ?: return
-        if (!online() || radioJob?.isActive == true) return
+        if (services.jam.guest || !online() || radioJob?.isActive == true) return
         if (lazy && android.os.SystemClock.elapsedRealtime() - radioTriedAt < RADIO_RETRY_GAP_MS) return
         if (!radioQueue(seed)) {
             radioPending = null
@@ -363,10 +473,103 @@ class PlaybackService : MediaSessionService() {
         startRadio(seed)
     }
 
+    /**
+     * Smart shuffle: while shuffling, songs like the one playing are mixed into what is still
+     * to come, one after every three ([ShuffleRules.mixSlots]). Not in a jam.
+     */
+    @OptIn(UnstableApi::class)
+    private fun smartMix(player: ExoPlayer) {
+        mixJob?.cancel()
+        if (!mixable(player)) return
+        val seed = player.currentMediaItem?.mediaId ?: return
+        mixJob = scope.launch {
+            val tracks = try {
+                services.api.radio(seed)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "nothing to mix in for $seed: ${redact(e.toString())}")
+                return@launch
+            }
+            main.post {
+                // Still shuffling the queue this was asked for.
+                if (!mixable(player)) return@post
+                if (player.currentMediaItem?.mediaId != seed) return@post
+                val banned = services.queueSettings.banned.value
+                val clean = services.playbackPrefs.hideExplicit.value
+                val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
+                val fresh = ShuffleRules.mixable(tracks, { it.id }, queued) { it.isBannedBy(banned) || (clean && it.explicit) }
+                val slots = ShuffleRules.mixSlots(upcoming(player).size, fresh.size)
+                slots.forEachIndexed { k, after ->
+                    // The song it follows in the play order: the queue's own `after`-th, past the k mixed in so far.
+                    val before = upcoming(player).getOrNull(after + k - 1) ?: return@forEachIndexed
+                    // Put right behind it in the list, which the shuffle order plays right after it.
+                    player.addMediaItem(before + 1, fresh[k].toMediaItem(origin = Origin.Context).withMixed(true))
+                }
+                if (slots.isNotEmpty()) Log.i(TAG, "smart shuffle mixed in ${slots.size} songs")
+                logOrder(player, "mixed")
+            }
+        }
+    }
+
+    /**
+     * Whether Smart shuffle has something to do: on, shuffling, and nothing mixed into what is
+     * to come already (a queue put back at launch keeps its own). Not in a jam, whose queue is
+     * everyone's.
+     */
+    private fun mixable(player: ExoPlayer): Boolean =
+        services.playbackPrefs.smartShuffle.value && player.shuffleModeEnabled && !services.jam.active &&
+            upcoming(player).none { player.getMediaItemAt(it).mixed }
+
+    /** The list indices of the songs still to come, in the order they will play. */
+    @OptIn(UnstableApi::class)
+    private fun upcoming(player: ExoPlayer): List<Int> {
+        val timeline = player.currentTimeline
+        val out = ArrayList<Int>()
+        if (timeline.isEmpty) return out
+        var i = timeline.getNextWindowIndex(player.currentMediaItemIndex, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        while (i != C.INDEX_UNSET && out.size < timeline.windowCount) {
+            out += i
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        return out
+    }
+
+    /** Debug builds say what plays next after a shuffle: each song's place in the list, a mixed-in one starred. */
+    private fun logOrder(player: ExoPlayer, why: String) {
+        if (!BuildConfig.DEBUG) return
+        val order = upcoming(player).joinToString(" ") { if (player.getMediaItemAt(it).mixed) "$it*" else "$it" }
+        Log.d(TAG, "play order ($why): at ${player.currentMediaItemIndex}, then $order")
+    }
+
+    /** Smart shuffle's songs go again once shuffle (or the setting) is switched off: all but the one playing and those already heard. */
+    private fun dropMixed(player: ExoPlayer) {
+        mixJob?.cancel()
+        if (services.jam.guest) return
+        val current = player.currentMediaItemIndex
+        for (i in player.mediaItemCount - 1 downTo 0) {
+            val item = player.getMediaItemAt(i)
+            if (item.mixed && i != current && item.mediaId !in played) player.removeMediaItem(i)
+        }
+    }
+
+    /** Tells the scrobbler where the song is. */
+    private fun scrobble(p: Player) {
+        val item = p.currentMediaItem ?: return
+        val track = item.toTrack()
+        val length = p.duration.takeIf { it > 0 } ?: ((track.duration ?: 0) * 1000L)
+        services.scrobbler.tick(plays, track, p.currentPosition.coerceAtLeast(0), length, p.playbackParameters.speed)
+    }
+
+    /** While in a jam the service stays in the foreground, paused too, so the room is not dropped. */
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        super.onUpdateNotification(session, startInForegroundRequired || services.jam.active)
+    }
+
     /** The song's volume for normalization, from its loudness once its stream is known. */
     private fun applyGain(player: ExoPlayer) {
         val id = player.currentMediaItem?.mediaId ?: return
-        player.volume = services.playbackPrefs.normalization.value.gain(services.loudness[id])
+        fader.setBase(services.playbackPrefs.normalization.value.gain(services.loudness[id]))
     }
 
     /**
@@ -384,15 +587,31 @@ class PlaybackService : MediaSessionService() {
             if (player.isPlaying) record()
         }
 
+        override fun onEvents(player: Player, events: Player.Events) {
+            // A play being reported is not looked at while paused: say when that may have changed.
+            if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_TIMELINE_CHANGED)) {
+                reporter.playbackChanged()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // Where another device's play is judged against: the last moment something played here.
+            services.playbackPrefs.noteListened(System.currentTimeMillis() / 1000)
             if (isPlaying) record()
+            main.removeCallbacks(scrobbleTick)
+            if (isPlaying) main.post(scrobbleTick)
         }
 
         private fun record() {
             val item = player.currentMediaItem ?: return
             if (item.mediaId == recorded) return
             recorded = item.mediaId
+            played += item.mediaId
+            plays++
             services.history.record(item.toTrack())
+            // A new play for the account's history (not a song picked up part way; a jam guest
+            // joining the host's song is one wherever it comes in).
+            reporter.started(item.mediaId, player.currentPosition.coerceAtLeast(0) / 1000.0, services.jam.playBegan(item.mediaId))
         }
     }
 
@@ -403,10 +622,21 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     private inner class QueueRules(private val player: ExoPlayer) : Player.Listener {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            if (!shuffleModeEnabled || player.mediaItemCount == 0) return
+            if (!shuffleModeEnabled) {
+                dropMixed(player)
+                return logOrder(player, "in order")
+            }
+            if (player.mediaItemCount == 0) return
+            val count = player.mediaItemCount
             val current = player.currentMediaItemIndex
-            val added = (current + 1 until player.mediaItemCount).takeWhile { player.getMediaItemAt(it).origin == Origin.User }
-            player.setShuffleOrder(QueueShuffleOrder.startingWith(player.mediaItemCount, current, added))
+            val added = (current + 1 until count).takeWhile { player.getMediaItemAt(it).origin == Origin.User }
+            // During an album, with the setting on, only tracks not heard yet in this queue are shuffled.
+            val unplayedOnly = services.playbackPrefs.shuffleUnplayedAlbums.value &&
+                services.queueSettings.source.value?.kind == SourceKind.Album && !services.jam.active
+            val heard = if (unplayedOnly) (0 until count).filterTo(HashSet()) { player.getMediaItemAt(it).mediaId in played } else emptySet()
+            player.setShuffleOrder(QueueShuffleOrder(ShuffleRules.order(count, current, added, heard, unplayedOnly)))
+            logOrder(player, if (unplayedOnly) "shuffled, unplayed only, heard ${heard.sorted()}" else "shuffled")
+            smartMix(player)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -470,6 +700,12 @@ class PlaybackService : MediaSessionService() {
             if (tries <= MAX_RETRIES && !needsAccount) {
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
                 player.prepare()
+                return
+            }
+            // A jam guest does not skip ahead of the host: it waits on the song for the host's next word.
+            if (services.jam.guest) {
+                Log.w(TAG, "a jam guest's song would not play: waiting for the host")
+                player.pause()
                 return
             }
             // A few songs in a row failing means something else is wrong: stop on this one.
@@ -553,13 +789,16 @@ class PlaybackService : MediaSessionService() {
     }
 
     private companion object {
-        const val TAG = "ytmrs"
+        const val TAG = "aeri"
         const val MAX_RETRIES = 2
         const val MAX_NET_RETRIES = 5
         const val NET_RETRY_MS = 2000L
 
         /** How often the place in the song is saved while playing. */
         const val SAVE_EVERY_MS = 15_000L
+
+        /** How often the scrobbler hears where the song is while it plays. */
+        const val SCROBBLE_TICK_MS = 1_000L
 
         /** While a radio is owed: how often to look, how near the end to ask again, and how far apart the asks. */
         const val RADIO_CHECK_MS = 5_000L

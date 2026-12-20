@@ -43,11 +43,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
-import androidx.core.net.toUri
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import io.github.grapedjuice.ytmrs.BuildConfig
@@ -78,12 +79,13 @@ import io.github.grapedjuice.ytmrs.player.DownloadFormat
 import io.github.grapedjuice.ytmrs.SignInActivity
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.Quality
+import io.github.grapedjuice.ytmrs.player.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A row of the Settings list: it opens [page]; [words] are what a search finds it by. */
-private class SetRow(val icon: ImageVector, val title: Int, val detail: String, val page: SettingsPage, val words: String)
+private class SetRow(val icon: ImageVector, val title: Int, val detail: String, val page: SettingsPage?, val words: String)
 
 private class SetGroup(val title: Int, val rows: List<SetRow>)
 
@@ -108,7 +110,9 @@ fun SettingsScreen(page: SettingsPage, model: AppModel) {
                 SettingsPage.Lyrics -> item(key = "lyrics") { LyricsPage(model) }
                 SettingsPage.Motion -> item(key = "motion") { MotionPage(model) }
                 SettingsPage.Storage -> item(key = "storage") { StoragePage(model) }
-                SettingsPage.About -> item(key = "about") { AboutPage() }
+                SettingsPage.About -> item(key = "about") { AboutPage(model) }
+                SettingsPage.Equalizer -> item(key = "equalizer") { EqualizerPage(model) }
+                SettingsPage.Connections -> item(key = "connections") { ConnectionsPage(model) }
             }
         }
         GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = null)
@@ -124,6 +128,8 @@ private fun pageTitle(p: SettingsPage): Int = when (p) {
     SettingsPage.Motion -> R.string.set_motion
     SettingsPage.Storage -> R.string.set_storage
     SettingsPage.About -> R.string.set_about
+    SettingsPage.Equalizer -> R.string.equalizer
+    SettingsPage.Connections -> R.string.set_connections
 }
 
 private fun LazyListScope.rootItems(model: AppModel) {
@@ -131,18 +137,24 @@ private fun LazyListScope.rootItems(model: AppModel) {
         val ui = LocalUi.current
         val find = rememberTextFieldState()
         val q = find.text.toString().trim().lowercase()
+        val jam by ui.player.jam.state.collectAsState()
+        val update by model.services.updates.state.collectAsState()
+        val aboutDetail = (update as? UpdateState.Available)?.let { ui.string(R.string.update_available, it.update.version) }
+            ?: ui.string(R.string.set_about_detail, BuildConfig.VERSION_NAME)
+        val jamDetail = if (jam.active) ui.string(R.string.jam_listening_count, jam.members.size) else ui.string(R.string.set_jam_detail)
         val groups = listOf(
             SetGroup(
                 R.string.grp_listening,
                 listOf(
-                    SetRow(Icons.CirclePlay, R.string.set_playback, ui.string(R.string.set_playback_detail), SettingsPage.Playback, "audio quality data saver normalization volume skip silence autoplay"),
-                    SetRow(Icons.Mic, R.string.set_lyrics, ui.string(R.string.set_lyrics_detail), SettingsPage.Lyrics, "karaoke romanization translation word sync"),
+                    SetRow(Icons.CirclePlay, R.string.set_playback, ui.string(R.string.set_playback_detail), SettingsPage.Playback, "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open equalizer bands bass mids treble frequency preset clipping speed pitch transpose semitones shuffle unplayed album smart"),
+                    SetRow(Icons.Users, R.string.nav_listen_together, jamDetail, null, "jam listen together friends room code host guest"),
+                    SetRow(Icons.Mic, R.string.set_lyrics, ui.string(R.string.set_lyrics_detail), SettingsPage.Lyrics, "karaoke romanization translation translate language timing offset word sync"),
                 ),
             ),
             SetGroup(
                 R.string.grp_content,
                 listOf(
-                    SetRow(Icons.Languages, R.string.set_content, ui.string(R.string.set_content_detail), SettingsPage.Content, "explicit restricted language country region"),
+                    SetRow(Icons.Languages, R.string.set_content, ui.string(R.string.set_content_detail), SettingsPage.Content, "explicit restricted language country region share links youtube copy"),
                 ),
             ),
             SetGroup(
@@ -154,8 +166,9 @@ private fun LazyListScope.rootItems(model: AppModel) {
             SetGroup(
                 R.string.grp_app,
                 listOf(
-                    SetRow(Icons.Drive, R.string.set_storage, ui.string(R.string.set_storage_detail), SettingsPage.Storage, "cache images lyrics clear downloads offline wifi aac opus"),
-                    SetRow(Icons.Info, R.string.set_about, ui.string(R.string.set_about_detail, BuildConfig.VERSION_NAME), SettingsPage.About, "version license source github"),
+                    SetRow(Icons.Link, R.string.set_connections, ui.string(R.string.set_connections_detail), SettingsPage.Connections, "last.fm lastfm listenbrainz scrobble scrobbling token server connect"),
+                    SetRow(Icons.Drive, R.string.set_storage, ui.string(R.string.set_storage_detail), SettingsPage.Storage, "cache images lyrics clear downloads offline wifi aac opus download quality liked songs"),
+                    SetRow(Icons.Info, R.string.set_about, aboutDetail, SettingsPage.About, "version license source github update updates check automatic download"),
                 ),
             ),
         )
@@ -172,7 +185,7 @@ private fun LazyListScope.rootItems(model: AppModel) {
                 Group(stringResource(g.title)) {
                     rows.forEachIndexed { i, r ->
                         if (i > 0) Divider()
-                        NavRow(r.icon, stringResource(r.title), r.detail) { ui.go(Route.Settings(r.page)) }
+                        NavRow(r.icon, stringResource(r.title), r.detail) { if (r.page != null) ui.go(Route.Settings(r.page)) else ui.openJam() }
                     }
                 }
             }
@@ -305,6 +318,18 @@ private fun AccountPage(model: AppModel) {
     }
 }
 
+/** The quality choices, best first. */
+private val QUALITY_ORDER = listOf(Quality.High, Quality.Standard, Quality.Saver)
+
+@Composable
+private fun qualityLabel(q: Quality): String = stringResource(
+    when (q) {
+        Quality.High -> R.string.quality_high
+        Quality.Standard -> R.string.quality_standard
+        Quality.Saver -> R.string.quality_saver
+    },
+)
+
 @Composable
 private fun PlaybackPage(model: AppModel) {
     val prefs = model.services.playbackPrefs
@@ -313,10 +338,30 @@ private fun PlaybackPage(model: AppModel) {
     val norm by prefs.normalization.collectAsState()
     val silence by prefs.skipSilence.collectAsState()
     val autoplay by ui.player.autoplay.collectAsState()
+    val mobile by prefs.mobileQuality.collectAsState()
+    val fade by prefs.fadeWhenPausing.collectAsState()
+    val pickUp by prefs.pickUpQueue.collectAsState()
+    val resume by prefs.resumeOnOpen.collectAsState()
+    val skipOnDislike by prefs.skipOnDislike.collectAsState()
+    val eqOn by prefs.eqOn.collectAsState()
+    val eqGains by prefs.eqGains.collectAsState()
+    val unplayed by prefs.shuffleUnplayedAlbums.collectAsState()
+    val smart by prefs.smartShuffle.collectAsState()
+    val labels = QUALITY_ORDER.map { it to qualityLabel(it) }.toMap()
     Column {
         Group(stringResource(R.string.grp_sound)) {
             Opt(stringResource(R.string.audio_quality), stringResource(R.string.audio_quality_detail)) {
-                Segmented(listOf(stringResource(R.string.quality_standard), stringResource(R.string.quality_saver)), quality.ordinal) { prefs.setQuality(Quality.entries[it]) }
+                Segmented(QUALITY_ORDER.map { qualityLabel(it) }, QUALITY_ORDER.indexOf(quality)) { prefs.setQuality(QUALITY_ORDER[it]) }
+            }
+            Divider()
+            NavRow(Icons.Sliders, stringResource(R.string.audio_quality_mobile), mobile?.let { qualityLabel(it) } ?: stringResource(R.string.quality_same_as_wifi)) {
+                val options = listOf<Quality?>(null) + QUALITY_ORDER
+                ui.openChoice(
+                    ChoiceMenu(
+                        ui.string(R.string.audio_quality_mobile),
+                        options.map { q -> Choice(q?.let { labels.getValue(it) } ?: ui.string(R.string.quality_same_as_wifi), null, q == mobile) },
+                    ) { prefs.setMobileQuality(options[it]) },
+                )
             }
             Divider()
             Opt(stringResource(R.string.normalization), stringResource(R.string.normalization_detail)) {
@@ -324,9 +369,26 @@ private fun PlaybackPage(model: AppModel) {
             }
             Divider()
             Toggle(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_detail), silence) { prefs.setSkipSilence(it) }
+            Divider()
+            Toggle(stringResource(R.string.fade_when_pausing), stringResource(R.string.fade_when_pausing_detail), fade) { prefs.setFadeWhenPausing(it) }
+            Divider()
+            NavRow(Icons.Sliders, stringResource(R.string.equalizer), if (eqOn) eqPresetName(eqGains) else stringResource(R.string.off)) {
+                ui.go(Route.Settings(SettingsPage.Equalizer))
+            }
         }
+        SpeedGroup(model)
         Group(stringResource(R.string.grp_queue)) {
             Toggle(stringResource(R.string.autoplay), stringResource(R.string.autoplay_note), autoplay) { ui.player.setAutoplay(it) }
+            Divider()
+            Toggle(stringResource(R.string.pick_up_queue), stringResource(R.string.pick_up_queue_detail), pickUp) { prefs.setPickUpQueue(it) }
+            Divider()
+            Toggle(stringResource(R.string.resume_on_open), stringResource(R.string.resume_on_open_detail), resume) { prefs.setResumeOnOpen(it) }
+            Divider()
+            Toggle(stringResource(R.string.skip_on_dislike), stringResource(R.string.skip_on_dislike_detail), skipOnDislike) { prefs.setSkipOnDislike(it) }
+            Divider()
+            Toggle(stringResource(R.string.shuffle_unplayed_albums), stringResource(R.string.shuffle_unplayed_albums_detail), unplayed) { prefs.setShuffleUnplayedAlbums(it) }
+            Divider()
+            Toggle(stringResource(R.string.smart_shuffle), stringResource(R.string.smart_shuffle_detail), smart) { prefs.setSmartShuffle(it) }
         }
     }
 }
@@ -364,6 +426,10 @@ private fun ContentPage(model: AppModel) {
             }
         }
         Note(stringResource(R.string.region_note))
+        Group(stringResource(R.string.grp_sharing)) {
+            val ytLinks by prefs.youtubeLinks.collectAsState()
+            Toggle(stringResource(R.string.youtube_links), stringResource(R.string.youtube_links_detail), ytLinks) { prefs.setYoutubeLinks(it) }
+        }
     }
 }
 
@@ -382,6 +448,7 @@ private fun countryName(code: String): String = java.util.Locale.Builder().setRe
 
 @Composable
 private fun LyricsPage(model: AppModel) {
+    val ui = LocalUi.current
     val o by model.lyrics.options.collectAsState()
     val set = model.lyrics::setOptions
     Column {
@@ -397,6 +464,24 @@ private fun LyricsPage(model: AppModel) {
             Toggle(stringResource(R.string.romanization), stringResource(R.string.romanization_detail), o.romanization) { v -> set { it.copy(romanization = v) } }
             Divider()
             Toggle(stringResource(R.string.translation), stringResource(R.string.translation_detail), o.translation) { v -> set { it.copy(translation = v) } }
+            Divider()
+            NavRow(Icons.Languages, stringResource(R.string.translate_into), languageName(o.target)) {
+                val codes = LyricsOptions.TRANSLATE_LANGUAGES
+                ui.openChoice(
+                    ChoiceMenu(ui.string(R.string.translate_into), codes.map { c -> Choice(languageName(c), null, c == o.target) }) { i -> set { it.copy(translationLang = codes[i]) } },
+                )
+            }
+            Divider()
+            Opt(stringResource(R.string.global_timing_offset), stringResource(R.string.global_timing_offset_detail)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SmallButton(stringResource(R.string.earlier), "−", enabled = o.globalOffsetMs > -LyricsTiming.MAX_OFFSET_MS) { set { it.copy(globalOffsetMs = LyricsTiming.nudge(it.globalOffsetMs, -1)) } }
+                    Text(
+                        LyricsTiming.offsetLabel(o.globalOffsetMs), color = Ytm.text, textAlign = TextAlign.Center,
+                        style = tight(15.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), modifier = Modifier.widthIn(min = 64.dp).padding(horizontal = 6.dp),
+                    )
+                    SmallButton(stringResource(R.string.later), "+", enabled = o.globalOffsetMs < LyricsTiming.MAX_OFFSET_MS) { set { it.copy(globalOffsetMs = LyricsTiming.nudge(it.globalOffsetMs, 1)) } }
+                }
+            }
             Divider()
             Toggle(stringResource(R.string.keep_screen_on), stringResource(R.string.keep_screen_on_detail), o.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
         }
@@ -447,6 +532,8 @@ private fun StoragePage(model: AppModel) {
     val prefs = model.services.playbackPrefs
     val wifiOnly by prefs.wifiOnly.collectAsState()
     val format by prefs.downloadFormat.collectAsState()
+    val dlQuality by prefs.downloadQuality.collectAsState()
+    val dlLiked by prefs.downloadLiked.collectAsState()
     LaunchedEffect(round) {
         images = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).diskCache?.size ?: 0L }
         lyrics = model.lyrics.cacheBytes()
@@ -474,6 +561,15 @@ private fun StoragePage(model: AppModel) {
             Divider()
             Opt(stringResource(R.string.download_format), stringResource(R.string.download_format_detail)) {
                 Segmented(listOf(stringResource(R.string.format_aac), stringResource(R.string.format_opus)), format.ordinal) { prefs.setDownloadFormat(DownloadFormat.entries[it]) }
+            }
+            Divider()
+            Opt(stringResource(R.string.download_quality), stringResource(R.string.download_quality_detail)) {
+                Segmented(QUALITY_ORDER.map { qualityLabel(it) }, QUALITY_ORDER.indexOf(dlQuality)) { prefs.setDownloadQuality(QUALITY_ORDER[it]) }
+            }
+            Divider()
+            Toggle(stringResource(R.string.download_liked), stringResource(R.string.download_liked_detail), dlLiked) {
+                prefs.setDownloadLiked(it)
+                if (it) ui.toast(ui.string(R.string.toast_kept_downloaded))
             }
         }
         Note(stringResource(R.string.downloads_note))
@@ -504,7 +600,7 @@ private fun StoragePage(model: AppModel) {
 }
 
 @Composable
-private fun AboutPage() {
+private fun AboutPage(model: AppModel) {
     val context = LocalContext.current
     Column {
         Group(stringResource(R.string.app_name)) {
@@ -513,10 +609,11 @@ private fun AboutPage() {
             NavRow(Icons.Shield, stringResource(R.string.license), stringResource(R.string.license_name), chevron = false) {}
             Divider()
             NavRow(Icons.Code, stringResource(R.string.source_code), REPO.removePrefix("https://"), trailing = Icons.External) {
-                context.startActivity(Intent(Intent.ACTION_VIEW, REPO.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                openInBrowser(context, REPO)
             }
         }
         Note(stringResource(R.string.about_note))
+        UpdatesGroup(model)
     }
 }
 
@@ -553,7 +650,7 @@ private fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldSta
 
 /** A group: its heading (12, extra bold, accent, spaced capitals) over a rounded box. */
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
         Text(
             title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
@@ -564,13 +661,13 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Divider() {
+internal fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
 }
 
 /** A row that opens something: an icon in a soft square, title and detail, a chevron. */
 @Composable
-private fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: Boolean = true, trailing: ImageVector? = null, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: Boolean = true, trailing: ImageVector? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -590,7 +687,7 @@ private fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: B
 
 /** An option with its words and a control under them (a segmented row, a button). */
 @Composable
-private fun Opt(title: String, detail: String?, control: @Composable () -> Unit) {
+internal fun Opt(title: String, detail: String?, control: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(14.dp)) {
         Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), modifier = Modifier.padding(bottom = 2.dp))
         if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, modifier = Modifier.padding(bottom = 10.dp))
@@ -600,10 +697,11 @@ private fun Opt(title: String, detail: String?, control: @Composable () -> Unit)
 
 /** An on/off option: its words, and the switch. The whole row toggles it. */
 @Composable
-private fun Toggle(title: String, detail: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         // The whole row is the switch, so TalkBack says its name and whether it is on.
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Switch, onValueChange = onChange)
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -611,13 +709,13 @@ private fun Toggle(title: String, detail: String?, on: Boolean, onChange: (Boole
             Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
             if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
         }
-        Box(Modifier.clearAndSetSemantics {}) { Switch(on, title, onChange) }
+        Box(Modifier.clearAndSetSemantics {}) { Switch(on, title) { if (enabled) onChange(it) } }
     }
 }
 
 /** A choice of a few: equal buttons on the overlay color, the chosen one in the chip colors. */
 @Composable
-private fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { i, l ->
             val on = i == selected
@@ -653,6 +751,6 @@ private fun Radio(title: String, detail: String?, on: Boolean, enabled: Boolean,
 
 /** A dim line of explanation under a group. */
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 18.dp))
 }

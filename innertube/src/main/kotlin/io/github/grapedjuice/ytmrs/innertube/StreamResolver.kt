@@ -1,8 +1,13 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Where a stream came from. The signed-in ones asked as the account, for a song refused signed out. */
 enum class Source {
@@ -14,7 +19,8 @@ enum class Source {
 sealed interface Resolved {
     val source: Source
 
-    data class File(val stream: AudioStream, override val source: Source) : Resolved
+    /** [want] is what the stream was picked for (a high one only when the account got it), for fetching it again. */
+    data class File(val stream: AudioStream, override val source: Source, val want: Want = Want.Play) : Resolved
     data class Hls(val hls: HlsAudio) : Resolved {
         override val source: Source get() = Source.VisionOsHls
     }
@@ -45,8 +51,19 @@ class StreamResolver(
      */
     @Volatile var visionosHls: Boolean = false
 
-    /** The format the visionOS file is picked in: [Want.Play], or [Want.Saver] to save data. */
-    @Volatile var want: Want = Want.Play
+    /**
+     * The format a song is picked in, asked for at each resolve (the quality setting, and the
+     * network the phone is on): [Want.Play], [Want.Saver] to save data, or [Want.High].
+     */
+    @Volatile var wantNow: () -> Want = { Want.Play }
+
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val warming = AtomicBoolean(false)
+
+    @Volatile private var premium: PremiumCheck? = null
+
+    /** The account's Premium answer, kept for the session it was asked for; a failure is asked again after five minutes. */
+    private class PremiumCheck(val session: Pair<Int, String?>, val premium: Boolean?, val at: Long)
 
     private val refusals = ConcurrentHashMap<String, Long>()
 
@@ -64,7 +81,7 @@ class StreamResolver(
     }
 
     /** The stream for [videoId]; an [uploaded] song (the account's own) is asked for as the account only. */
-    suspend fun resolve(videoId: String, uploaded: Boolean = false): Resolved = resolve(videoId, want, hls = true, uploaded)
+    suspend fun resolve(videoId: String, uploaded: Boolean = false): Resolved = resolve(videoId, wantNow(), hls = true, uploaded)
 
     /**
      * The song's file in [want]'s format, never HLS: for a download, which is kept as the
@@ -73,12 +90,16 @@ class StreamResolver(
     suspend fun resolveFile(videoId: String, want: Want, uploaded: Boolean = false): Resolved.File =
         resolve(videoId, want, hls = false, uploaded) as Resolved.File
 
-    private suspend fun resolve(videoId: String, want: Want, hls: Boolean, uploaded: Boolean): Resolved {
+    private suspend fun resolve(videoId: String, asked: Want, hls: Boolean, uploaded: Boolean): Resolved {
+        // High quality is for a Premium account's own player: any other case plays standard
+        // quality, quietly (as the desktop app does).
+        val want = asked.standard
         // Only the account that uploaded a song may play it: no use asking signed out.
         if (uploaded) {
             if (api.account == null) throw NeedsAccount(Refused("LOGIN_REQUIRED", "an upload plays only for the account it belongs to"))
             return signedIn(videoId, want, uploaded = true) ?: throw IOException("the account's upload couldn't be resolved")
         }
+        high(videoId, asked)?.let { return it }
         if (hls && visionosHls && !refused(videoId, Source.VisionOsHls)) {
             try {
                 return Resolved.Hls(players.hlsAudio(videoId, api.visitorData()))
@@ -91,17 +112,17 @@ class StreamResolver(
         }
         if (refused(videoId, Source.VisionOs)) {
             if (refused(videoId, Source.IosProducer)) throw IOException("this song's stream was refused")
-            return Resolved.File(iosProducer(videoId), Source.IosProducer)
+            return Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
         }
         return try {
-            Resolved.File(visionOs(videoId, want, fresh = false), Source.VisionOs)
+            Resolved.File(visionOs(videoId, want, fresh = false), Source.VisionOs, want)
         } catch (e: Refused) {
             when {
                 e.needsAccount -> signedIn(videoId, want) ?: throw NeedsAccount(e)
                 // Gone, region-blocked, Made for Kids, or the account's own upload: as the
                 // account first, then iOS Producer, which plays Made for Kids songs.
                 e.notAvailable -> signedIn(videoId, want) ?: try {
-                    Resolved.File(iosProducer(videoId), Source.IosProducer)
+                    Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
                 } catch (_: IOException) {
                     throw e
                 }
@@ -109,8 +130,47 @@ class StreamResolver(
             }
         } catch (e: IOException) {
             // Network, 403, 5xx, a missing URL: once more with a fresh visitor ID.
-            Resolved.File(visionOs(videoId, want, fresh = true), Source.VisionOs)
+            Resolved.File(visionOs(videoId, want, fresh = true), Source.VisionOs, want)
         }
+    }
+
+    /**
+     * The 256 kbps stream of YouTube Music's web player for a Premium account, when [asked] wants
+     * it: null (standard quality) signed out, without Premium (a plain account's web files stop
+     * after about 1 MiB), while the player script is not prepared yet (it is, in the background,
+     * so the next song has it), for a song that player refused lately, or when it fails.
+     */
+    private suspend fun high(videoId: String, asked: Want): Resolved.File? {
+        if (!asked.high) return null
+        val session = api.account ?: return null
+        val scripts = scripts ?: return null
+        if (!scripts.ready) {
+            if (warming.compareAndSet(false, true)) background.launch { try { scripts.warm() } finally { warming.set(false) } }
+            return null
+        }
+        if (refused(videoId, Source.WebMusicSignedIn) || !isPremium(session)) return null
+        val client = SIGNED_IN_ORDER.first { it.source == Source.WebMusicSignedIn }
+        return try {
+            Resolved.File(signedInStream(videoId, client, asked, session), Source.WebMusicSignedIn, asked)
+        } catch (e: Refused) {
+            if (e.needsAccount) premium = null
+            null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** Whether [session]'s account has Premium (asked once per session, again after a failed ask). */
+    suspend fun isPremium(session: Session): Boolean {
+        val key = session.sessionIndex to session.pageId
+        premium?.let { c -> if (c.session == key && (c.premium != null || clock() - c.at < PREMIUM_RETRY_MS)) return c.premium == true }
+        val answer = try {
+            api.isPremium(session)
+        } catch (_: IOException) {
+            null
+        }
+        premium = PremiumCheck(key, answer, clock())
+        return answer == true
     }
 
     /**
@@ -129,13 +189,13 @@ class StreamResolver(
             if (refused(videoId, client.source)) continue
             if (client.player.js && scripts == null) continue
             try {
-                return Resolved.File(signedInStream(videoId, client, want, session), client.source)
+                return Resolved.File(signedInStream(videoId, client, want, session), client.source, want)
             } catch (e: Refused) {
                 // The TV sometimes calls a song unplayable once and plays it when asked again.
                 if (client.player == PlayerClient.TV_SAMSUNG && e.status == "UNPLAYABLE") {
                     delay(UNPLAYABLE_RETRY_MS)
                     try {
-                        return Resolved.File(signedInStream(videoId, client, want, session), client.source)
+                        return Resolved.File(signedInStream(videoId, client, want, session), client.source, want)
                     } catch (_: IOException) {
                     }
                 }
@@ -162,7 +222,7 @@ class StreamResolver(
      * A fresh URL for the same file after a 403: same source, and the same size, or the
      * bytes already played would not line up.
      */
-    suspend fun refresh(videoId: String, source: Source, size: Long, want: Want = this.want): AudioStream {
+    suspend fun refresh(videoId: String, source: Source, size: Long, want: Want = Want.Play): AudioStream {
         val stream = when (source) {
             Source.IosProducer -> iosProducer(videoId)
             Source.VisionOsSignedIn, Source.IosProducerSignedIn, Source.TvSignedIn,
@@ -193,6 +253,7 @@ class StreamResolver(
     internal companion object {
         const val REFUSAL_KEPT_MS = 10 * 60 * 1000L
         const val UNPLAYABLE_RETRY_MS = 300L
+        const val PREMIUM_RETRY_MS = 5 * 60 * 1000L
 
         /**
          * The clients asked as the account, in order. The web players come last: without

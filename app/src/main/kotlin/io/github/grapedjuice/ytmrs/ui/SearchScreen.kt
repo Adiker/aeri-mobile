@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
@@ -56,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
@@ -92,6 +98,8 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.SearchResults
 import io.github.grapedjuice.ytmrs.innertube.Target
+import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.YtLink
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import kotlinx.coroutines.flow.StateFlow
 import io.github.grapedjuice.ytmrs.player.PlayerState
@@ -132,17 +140,35 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     val hideExplicit = LocalHideExplicit.current
 
     // Back from the results clears them; the query goes with them, so the field and the page
-    // below it agree.
+    // below it agree. What was there before the search fades in.
     val hadResults = remember { booleanArrayOf(false) }
+    val browseFade = remember { Animatable(1f) }
+    val motion = LocalMotion.current
+    val clearing = searched == null && hadResults[0] && field.text.isNotEmpty()
     LaunchedEffect(searched) {
-        if (searched == null && hadResults[0] && field.text.isNotEmpty()) field.clearText()
+        val cleared = searched == null && hadResults[0] && field.text.isNotEmpty()
         hadResults[0] = searched != null
+        if (cleared) {
+            browseFade.snapTo(0f)
+            field.clearText()
+        }
+        browseFade.animateTo(1f, motion.fadeTween(250, ColorEase))
     }
 
     val view = LocalView.current
     val hideScope = rememberCoroutineScope()
+    val ui = LocalUi.current
     fun submit(q: String) {
         if (q.isBlank()) return
+        // A link to a song, album, playlist or artist is opened, not searched for.
+        AppLinks.parse(q)?.let { link ->
+            field.clearText()
+            model.clearResults()
+            keyboard?.hide()
+            focusManager.clearFocus(force = true)
+            ui.openLink(link)
+            return
+        }
         if (field.text.toString() != q) field.setTextAndPlaceCursorAtEnd(q)
         model.search(q)
         fieldFocusable = false
@@ -156,7 +182,6 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
         }
     }
 
-    val ui = LocalUi.current
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var titleHeight by remember { mutableIntStateOf(0) }
@@ -186,10 +211,23 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     // Back they still show under it, so the page matches the field); the results once searched;
     // recent searches otherwise.
     val typing = field.text.isNotBlank() && field.text.toString() != searched
+    // A pasted link shows what opening it does, in place of suggestions.
+    val pastedLink = if (typing) AppLinks.parse(field.text.toString()) else null
     Box(Modifier.fillMaxSize()) {
         // Results cascade in as they arrive.
         val resultCascade = rememberCascade((results as? Load.Ready)?.value)
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding(), contentPadding = dockPadding()) {
+        // Back from the results: everything under the field fades in (it and the title stay).
+        val fadeIn = Modifier.graphicsLayer {
+            compositingStrategy = if (clearing || browseFade.value < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        }.drawWithContent {
+            drawContent()
+            val shown = if (clearing) 0f else browseFade.value
+            if (shown < 1f) {
+                val top = fieldTop + 52.dp.toPx()
+                drawRect(Color.Black.copy(alpha = shown), topLeft = Offset(0f, top), size = Size(size.width, size.height - top), blendMode = BlendMode.DstIn)
+            }
+        }
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().then(fadeIn).imePadding(), contentPadding = dockPadding()) {
             item(key = "title") {
                 Text(
                     stringResource(R.string.search_title),
@@ -205,6 +243,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
             // Room for the field, drawn over the list.
             item(key = "field") { Spacer(Modifier.height(48.dp + 8.dp)) }
             when {
+                typing && pastedLink != null -> item(key = "link") { LinkRow(model, pastedLink) { submit(field.text.toString()) } }
                 typing -> suggestionItems(suggestions.takeIf { it.query.isNotBlank() }, onTerm = ::submit, onFill = { t ->
                     field.setTextAndPlaceCursorAtEnd("$t ")
                 }, onHit = { c ->
@@ -357,6 +396,56 @@ private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> U
                 Text(c.title, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(cardLine(c, withKind = true), color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+/**
+ * What a link in the field does when opened: Play this song (with the song's cover and name once
+ * it is looked up), Open this album, playlist or artist, or Open link.
+ */
+@Composable
+private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
+    val yt = (link as? AppLink.Yt)?.link
+    val song = yt as? YtLink.Song
+    // The song the link names, for its cover and name; the row says what it does until then.
+    val preview by produceState<Track?>(null, song?.id) {
+        value = if (song == null) null else try { model.lookup.song(song.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
+    val label = stringResource(
+        when {
+            link is AppLink.Jam -> R.string.jam
+            song != null -> R.string.link_play_song
+            yt is YtLink.Page && yt.target is Target.Album -> R.string.link_open_album
+            yt is YtLink.Page && yt.target is Target.Playlist -> R.string.link_open_playlist
+            yt is YtLink.Page && yt.target is Target.Artist -> R.string.link_open_artist
+            else -> R.string.link_open
+        },
+    )
+    val icon = when {
+        link is AppLink.Jam -> Icons.Users
+        song != null -> Icons.Play
+        yt is YtLink.Page && yt.target is Target.Album -> Icons.Disc
+        yt is YtLink.Page && yt.target is Target.Playlist -> Icons.ListMusic
+        yt is YtLink.Page && yt.target is Target.Artist -> Icons.User
+        else -> Icons.Link
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = label, onClick = onOpen).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val t = preview
+        if (t != null) {
+            Cover(t.thumbs, 48.dp, Modifier.size(48.dp), RoundedCornerShape(10.dp))
+        } else {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Ytm.surface2), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t?.title ?: label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (t != null) listOf(label, t.artistLine).filter { it.isNotEmpty() }.joinToString(" · ") else "", color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

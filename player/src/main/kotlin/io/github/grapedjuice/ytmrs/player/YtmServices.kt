@@ -13,7 +13,7 @@ import io.github.grapedjuice.ytmrs.innertube.WebCache
 import io.github.grapedjuice.ytmrs.innertube.YtLocale
 import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.Session
-import io.github.grapedjuice.ytmrs.innertube.Want
+import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +49,23 @@ class YtmServices private constructor(context: Context) {
     /** The signed-in session's encrypted file. */
     val vault: SessionVault = SessionVault(context)
 
+    /** Plays sent to Last.fm and ListenBrainz, for whichever is connected. */
+    val scrobbler: Scrobbler = Scrobbler(http, { context.filesDir }, SecretVault(context), build.version, build.lastFm)
+
+    /** The check for a newer release. */
+    val updates: Updates = Updates(context, http, build.version)
+
     /** Done once the saved session (if any) is read and in use: wait for it before the first API call. */
     val accountLoaded = CompletableDeferred<Unit>()
+
+    private val _accountFound = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Counts up when the saved session is read only after [accountLoaded]: the app was signed out until then. */
+    val accountFound: kotlinx.coroutines.flow.StateFlow<Int> = _accountFound
+
+    /** The saved session has not been read yet, and nobody signed in or out since. Used in [scope] only. */
+    private var accountUnread = true
+    private var readingAccount = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
@@ -89,6 +104,18 @@ class YtmServices private constructor(context: Context) {
         }
     }
 
+    /** When the account's queue was last asked for (seconds on the monotonic clock), process-wide: [QueueAdopt.due]. */
+    @Volatile var queueCheckedAt: Double? = null
+
+    /** Runs (on the main thread) when a jam starts or ends: the playback service keeps itself up while in one. */
+    @Volatile var onJamChanged: (() -> Unit)? = null
+
+    /** Listen together: the room this phone is in, if any. */
+    val jam: JamSession = JamSession(http, { playbackPrefs.hideExplicit.value }, { onJamChanged?.invoke() }, { queueSettings.source.value = null })
+
+    // Above the block below: what that block sets up can ask for it from another thread.
+    private val connectivity by lazy { context.getSystemService(android.net.ConnectivityManager::class.java) }
+
     init {
         watchNetwork(context)
         val l = context.resources.configuration.locales[0]
@@ -98,7 +125,7 @@ class YtmServices private constructor(context: Context) {
         api.onSessionUpdated = { s -> scope.launch { if (api.account === s) vault.save(s) } }
         scope.launch {
             try {
-                api.account = vault.load()
+                readAccount()
             } finally {
                 accountLoaded.complete(Unit)
             }
@@ -107,10 +134,46 @@ class YtmServices private constructor(context: Context) {
         scope.launch { offline.cache }
         // The download manager lives on the main thread.
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { playbackPrefs.wifiOnly.collect { offline.setWifiOnly(it) } }
-        scope.launch {
-            playbackPrefs.quality.collect { q -> resolver.want = if (q == Quality.Saver) Want.Saver else Want.Play }
+        // The quality is picked for each song as it resolves: by the setting, and by whether the
+        // phone is on a metered network (mobile data) then.
+        resolver.wantNow = { QualityRules.want(playbackPrefs.streamQuality(isMetered())) }
+        // A jam plays one song for everyone: no sleep timer in it, however it started (as on the desktop).
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+            jam.state.collect { sleepTimer.followJam(it.active) }
         }
     }
+
+    /** Reads the saved session, a few times when the Keystore fails. Runs in [scope], which a wait leaves free. */
+    private suspend fun readAccount() {
+        if (!accountUnread || readingAccount) return
+        readingAccount = true
+        try {
+            readUntilKnown {
+                // Signed in or out while waiting: that stands.
+                if (!accountUnread) return@readUntilKnown true
+                val s = when (val r = vault.load()) {
+                    Stored.Unreadable -> return@readUntilKnown false
+                    Stored.None -> null
+                    is Stored.Found -> r.value
+                }
+                accountUnread = false
+                api.account = s
+                if (s != null && accountLoaded.isCompleted) _accountFound.value++
+                true
+            }
+        } finally {
+            readingAccount = false
+        }
+    }
+
+    /** The app came into view: saved sign-ins that could not be read are tried again. */
+    fun retrySignIns() {
+        scope.launch { readAccount() }
+        scrobbler.retry()
+    }
+
+    /** Whether the network in use is metered (mobile data, or a Wi-Fi marked so). Unknown counts as unmetered. */
+    fun isMetered(): Boolean = connectivity?.isActiveNetworkMetered ?: false
 
     /**
      * Connections opened on a network that went away hang until they time out: drop them
@@ -127,6 +190,8 @@ class YtmServices private constructor(context: Context) {
                 last = network
                 _online.value = true
                 _networkReturns.value++
+                // A jam waiting to join again tries now.
+                Handler(Looper.getMainLooper()).post { jam.networkBack() }
             }
 
             override fun onLost(network: android.net.Network) {
@@ -148,6 +213,7 @@ class YtmServices private constructor(context: Context) {
     /** Signs in with [s] (saved first); false when it could not be saved. */
     suspend fun signIn(s: Session): Boolean = withContext(scope.coroutineContext) {
         val saved = vault.save(s)
+        accountUnread = false
         api.account = s
         api.signedOutSeen = false
         saved
@@ -155,6 +221,7 @@ class YtmServices private constructor(context: Context) {
 
     /** Signs out: the session and its file go. */
     suspend fun signOut() = withContext(scope.coroutineContext) {
+        accountUnread = false
         api.account = null
         api.signedOutSeen = false
         vault.clear()
@@ -172,8 +239,19 @@ class YtmServices private constructor(context: Context) {
         }
     }
 
+    /** What the app tells this module about its build. */
+    class Build(
+        /** The app's version name. */
+        val version: String = "",
+        /** The Last.fm API key and secret this build was given, if any. */
+        val lastFm: Pair<String, String>? = null,
+    )
+
     companion object {
         @Volatile private var instance: YtmServices? = null
+
+        /** Set by the app before anything else starts. */
+        @Volatile var build: Build = Build()
 
         /**
          * Makes the media session's cover loader from the plain network one, when the app has

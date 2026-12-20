@@ -22,6 +22,9 @@ object LyricsParse {
     /** Gaps over this long between sung lines become instrumental lines. */
     private const val INSTRUMENTAL_GAP_MS = 5000
 
+    /** Longer TTML than this is not a song's. */
+    private const val MAX_TTML = 4 * 1024 * 1024
+
     private class MPart(var start: Int, var dur: Int, var text: String, val bg: Boolean)
 
     private class MLine(
@@ -78,7 +81,7 @@ object LyricsParse {
         n.filter { it !in 'a'..'z' }.split('/', '&', '、', ',', '，', '・', '·').filter { it.isNotEmpty() }
 
     /** A label that only names credits. */
-    private fun isCreditLabel(t: String): Boolean {
+    internal fun isCreditLabel(t: String): Boolean {
         val n = normTag(t)
         if (n in WRITER_TAGS || n in CREDIT_TAGS) return true
         val pieces = tagPieces(n)
@@ -103,10 +106,10 @@ object LyricsParse {
 
     private fun splitNames(t: String) = t.split('/', '、', '，', ',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    private fun writersOn(t: String): List<String> =
+    internal fun writersOn(t: String): List<String> =
         splitLabel(t.trim())?.takeIf { isWriterLabel(it.first) }?.let { splitNames(it.second) } ?: emptyList()
 
-    private fun dedup(names: List<String>): List<String> = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    internal fun dedup(names: List<String>): List<String> = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     // ------------------------------------------------------------------ LRC
 
@@ -228,12 +231,15 @@ object LyricsParse {
         meta["offset"]?.let { off ->
             val shift = ((off.trim().toDoubleOrNull() ?: 0.0) * 1000).toInt()
             for (a in lines) {
-                a.start -= shift
-                for (p in a.parts) p.start -= shift
+                a.start = minus(a.start, shift)
+                for (p in a.parts) p.start = minus(p.start, shift)
             }
         }
         return lines.map { it.out() }
     }
+
+    /** [a] less [b], stopping at the ends of the range: a file can name any offset. */
+    private fun minus(a: Int, b: Int): Int = (a.toLong() - b).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
 
     /** The songwriters an LRC text credits (`[au:]`, `[lr:]` and "Written by: ..." lines). */
     fun lrcSongwriters(text: String): List<String> {
@@ -364,6 +370,8 @@ object LyricsParse {
     }
 
     private fun parseXml(src: String): Element? = runCatching {
+        // Lyrics bring no entities of their own, so a file that does is not read: nothing is fetched or blown up.
+        if (src.length > MAX_TTML || src.contains("<!DOCTYPE", ignoreCase = true) || src.contains("<!ENTITY", ignoreCase = true)) return null
         val f = DocumentBuilderFactory.newInstance()
         f.isNamespaceAware = false
         for ((feature, on) in listOf(
@@ -459,6 +467,12 @@ object LyricsParse {
             }
         }
         return TtmlLyrics(insertInstrumentals(lines, song).map { it.out() }, wordSynced, language, dedup(writers))
+    }
+
+    /** [lines] with the instrumental ones added. */
+    internal fun withInstrumentals(lines: List<LyricLine>, songMs: Int): List<LyricLine> {
+        fun part(w: LyricWord) = MPart(w.startMs, w.endMs - w.startMs, w.text, w.background)
+        return insertInstrumentals(lines.mapTo(mutableListOf()) { MLine(it.startMs, it.endMs - it.startMs, it.text, it.words.mapTo(mutableListOf(), ::part), it.agent) }, songMs).map { it.out() }
     }
 
     /** Instrumental lines for long gaps before, between and after the sung lines. */

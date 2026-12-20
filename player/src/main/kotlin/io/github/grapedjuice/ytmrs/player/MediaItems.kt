@@ -10,16 +10,17 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 
 /** Request extra: when this song is played alone, its radio follows it. */
-internal const val EXTRA_RADIO = "ytmrs.radio"
+internal const val EXTRA_RADIO = "aeri.radio"
 
 // Metadata extras: they travel with the item between the UI and the service.
-private const val EXTRA_ORIGIN = "ytmrs.origin"
-private const val EXTRA_EXPLICIT = "ytmrs.explicit"
-private const val EXTRA_ARTIST_IDS = "ytmrs.artistIds"
-private const val EXTRA_ARTIST_NAMES = "ytmrs.artistNames"
-private const val EXTRA_ALBUM_ID = "ytmrs.albumId"
-private const val EXTRA_VIDEO = "ytmrs.video"
-private const val EXTRA_UPLOAD = "ytmrs.upload"
+private const val EXTRA_ORIGIN = "aeri.origin"
+private const val EXTRA_EXPLICIT = "aeri.explicit"
+private const val EXTRA_ARTIST_IDS = "aeri.artistIds"
+private const val EXTRA_ARTIST_NAMES = "aeri.artistNames"
+private const val EXTRA_ALBUM_ID = "aeri.albumId"
+private const val EXTRA_VIDEO = "aeri.video"
+private const val EXTRA_UPLOAD = "aeri.upload"
+private const val EXTRA_MIXED = "aeri.mixed"
 
 /**
  * Why a song is in the queue: the list that was played ([Context]), added by the person with
@@ -73,6 +74,16 @@ fun MediaItem.withOrigin(origin: Origin): MediaItem {
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 
+/** Smart shuffle mixed this song into the queue: it goes again when shuffle is switched off. */
+val MediaItem.mixed: Boolean
+    get() = mediaMetadata.extras?.getBoolean(EXTRA_MIXED) ?: false
+
+/** The same item, marked as mixed in by Smart shuffle (or not). */
+fun MediaItem.withMixed(mixed: Boolean): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply { if (mixed) putBoolean(EXTRA_MIXED, true) else remove(EXTRA_MIXED) }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
 /** The artists' channel ids, where known (empty strings where not). */
 val MediaItem.artistIds: List<String>
     get() = mediaMetadata.extras?.getStringArray(EXTRA_ARTIST_IDS)?.toList().orEmpty()
@@ -99,6 +110,14 @@ fun MediaItem.toTrack(): Track {
     )
 }
 
+/** One of the account's own uploads: private, so the others in a jam could not play it. */
+val MediaItem.uploaded: Boolean
+    get() {
+        val x = mediaMetadata.extras ?: return false
+        return x.getString(EXTRA_UPLOAD) != null || io.github.grapedjuice.ytmrs.innertube.Uploads.uploaded(x.getString(EXTRA_ALBUM_ID)) ||
+            artistIds.any { io.github.grapedjuice.ytmrs.innertube.Uploads.uploaded(it.takeIf(String::isNotEmpty)) }
+    }
+
 /** True when any of [track]'s artists is in [banned] (channel ids, or lowercased names for artists without one). */
 fun isBanned(artistIds: List<String>, artistNames: List<String>, banned: Set<String>): Boolean {
     if (banned.isEmpty()) return false
@@ -117,4 +136,36 @@ fun Track.isBannedBy(banned: Set<String>): Boolean =
 fun MediaItem.isBannedBy(banned: Set<String>): Boolean {
     val names = mediaMetadata.extras?.getStringArray(EXTRA_ARTIST_NAMES)?.toList().orEmpty()
     return isBanned(artistIds, names, banned)
+}
+
+// Jam marks: which added occurrence of a song this is, who added it, and in which room.
+private const val EXTRA_JAM_ID = "aeri.jamId"
+private const val EXTRA_JAM_OWNER = "aeri.jamOwner"
+private const val EXTRA_JAM_BY = "aeri.jamBy"
+private const val EXTRA_JAM_ROOM = "aeri.jamRoom"
+
+/** The same item marked as [entry] of room [room] (or unmarked when [entry] is null). */
+fun MediaItem.withJam(entry: io.github.grapedjuice.ytmrs.jam.QueueEntry?, room: String): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply {
+        if (entry == null) {
+            remove(EXTRA_JAM_ID)
+            remove(EXTRA_JAM_OWNER)
+            remove(EXTRA_JAM_BY)
+            remove(EXTRA_JAM_ROOM)
+        } else {
+            putString(EXTRA_JAM_ID, entry.id)
+            putString(EXTRA_JAM_OWNER, entry.owner)
+            putString(EXTRA_JAM_BY, entry.by)
+            putString(EXTRA_JAM_ROOM, room)
+        }
+    }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
+/** Who added this item in room [room]; null outside it (marks from an earlier room do not count). */
+fun MediaItem.jamEntry(room: String?): io.github.grapedjuice.ytmrs.jam.QueueEntry? {
+    val x = mediaMetadata.extras ?: return null
+    if (room == null || x.getString(EXTRA_JAM_ROOM) != room) return null
+    val id = x.getString(EXTRA_JAM_ID) ?: return null
+    return io.github.grapedjuice.ytmrs.jam.QueueEntry(id, x.getString(EXTRA_JAM_OWNER).orEmpty(), x.getString(EXTRA_JAM_BY))
 }

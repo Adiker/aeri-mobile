@@ -6,7 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -104,6 +104,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -143,6 +144,9 @@ val DOCK_DROP = 64.dp
 
 /** How far the nav goes down when it hides, off the bottom of the screen. */
 private val NAV_DROP = 110.dp
+
+/** How far above the dock the page starts fading out behind it. */
+private val DOCK_FADE = 28.dp
 
 /** How far a scroll down goes before the nav hides, and a scroll up before it comes back. */
 private val HIDE_AFTER = 24.dp
@@ -236,7 +240,6 @@ fun AppScreen(model: AppModel, player: PlayerController) {
 private fun AppContent(model: AppModel, player: PlayerController, state: PlayerState) {
     val nav = model.nav
     val tab = nav.tab
-    val searched by model.searched.collectAsState()
     val queue by player.queue.collectAsState()
     val homeList = rememberLazyListState()
     val searchList = rememberLazyListState()
@@ -245,12 +248,17 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val motion = rememberUpdatedState(LocalMotion.current)
-    val ui = remember { Ui(context, player, model.library, nav, model.lyrics, model.services.offline, scope, model::playlistTracks, model::allPlaylistTracks, model.pages) { motion.value } }
+    val ui = remember { Ui(context, player, model.library, nav, model.lyrics, model.services.offline, scope, model::playlistTracks, model::allPlaylistTracks, model.pages, model.lookup, model.editor) { motion.value } }
     var dockHeight by remember { mutableStateOf(0.dp) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     var miniCover by remember { mutableStateOf(Rect.Zero) }
     var bigCover by remember { mutableStateOf(Rect.Zero) }
     val theme = Ytm.theme
+
+    // A queue brought in from another device says so, and that Play carries on.
+    LaunchedEffect(player) {
+        player.pickedUp.collect { ui.toast(ui.string(R.string.toast_picked_up, it.title)) }
+    }
 
     // Playback that stopped on an error says why: offline (it starts again by itself once back online), or not.
     LaunchedEffect(state.failed) {
@@ -264,6 +272,33 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
 
     // What the account has to say (signed out by Google, a sign-in that did not take).
     LaunchedEffect(Unit) { model.account.notes.collect { ui.toast(ui.string(it)) } }
+    // Last.fm and ListenBrainz connecting (or not), and a newer version found.
+    LaunchedEffect(Unit) { model.connections.notes.collect { ui.toast(it) } }
+    LaunchedEffect(Unit) { model.updateNotes.collect { ui.toast(it) } }
+
+    // Listen together: what the room has to say, a link's code for the Jam sheet, and the
+    // account's name for others to see when none is typed.
+    LaunchedEffect(Unit) { player.jam.notes.collect { ui.toast(jamNoteText(ui, it)) } }
+    LaunchedEffect(Unit) {
+        model.jamLink.collect { code ->
+            if (code != null) {
+                model.jamLink.value = null
+                ui.openJam(code)
+            }
+        }
+    }
+    // A link from another app (opened, or shared to the app): a song plays, a page opens.
+    LaunchedEffect(Unit) {
+        model.openLink.collect { text ->
+            if (text != null) {
+                model.openLink.value = null
+                ui.openLink(text)
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
+    }
 
     // Now Playing, Lyrics and the sheets that need nothing else (Up next, the sleep timer, the
     // lyrics options) stay open when the activity is made again. Menus close: their actions can't be kept.
@@ -279,24 +314,35 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
         snapshotFlow { ui.nowPlayingOpen }.collect { npSaved = it }
     }
 
-    // At a tab's first page: Back clears a search, then goes to Home. Pages above it have their own (PageHost's).
-    BackHandler(enabled = !nav.canPop && (tab != Tab.Home || searched != null)) {
-        if (tab == Tab.Search && searched != null) model.clearResults() else nav.select(Tab.Home)
-    }
-    // Composed after the one above, so it goes first while Now Playing is open (and a sheet's goes before it).
-    BackHandler(enabled = ui.nowPlayingOpen) { ui.closeNowPlaying() }
+    // Back closes the topmost thing first: a sheet (its own handler), Lyrics, Now Playing, then a
+    // page or tab (PageHost's). Only one of them is on at a time, so their order never matters.
+    val noSheet = ui.sheet == Sheet.None
     // Lyrics sit over Now Playing: Back closes them first, back to the player.
     // The back gesture scrubs their close (they fade and the cover starts home), up to 40%; let
     // go, they close the rest of the way, or come back if it is called off.
-    androidx.activity.compose.PredictiveBackHandler(enabled = ui.lyricsOpen) { progress ->
-        try {
-            progress.collect { e -> ui.lyr.snapTo(1f - 0.4f * e.progress) }
-            ui.closeLyrics()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            scope.launch { ui.lyr.animateTo(1f, motion.value.spring(300f, 0.92f, 0.001f)) }
-            throw e
-        }
-    }
+    val lyrSwipe = remember { BackSwipe() }
+    val screenWidth = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(1f)
+    BackHandling(
+        enabled = ui.nowPlayingOpen && noSheet,
+        object : BackEvents {
+            override fun started(e: BackEventCompat) = lyrSwipe.begin(e.touchX, e.swipeEdge)
+
+            override fun moved(e: BackEventCompat) {
+                if (!ui.lyricsOpen) return
+                val finger = lyrSwipe.move(
+                    e.touchX, e.progress, e.swipeEdge, System.nanoTime(), screenWidth, page = 0f, fling = 0f, busy = false, coasts = false,
+                )
+                val open = lyricsOpenness(e.progress, finger) ?: return
+                scope.launch { ui.lyr.snapTo(open) }
+            }
+
+            override fun finished() = if (ui.lyricsOpen) ui.closeLyrics() else ui.closeNowPlaying()
+
+            override fun cancelled() {
+                if (ui.lyricsOpen && ui.lyr.value < 1f) scope.launch { ui.lyr.animateTo(1f, motion.value.spring(300f, 0.92f, 0.001f)) }
+            }
+        },
+    )
 
     // The nav hides on a scroll down and comes back on a scroll up, at the top of a list, and on
     // any page or tab change. Not over Now Playing or a sheet, with the keyboard up, while a song
@@ -352,7 +398,11 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             val covered = Modifier.then(if (ui.nowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier)
             CompositionLocalProvider(LocalDockHeight provides dockHeight) {
                 Box(covered.nestedScroll(hideScroll)) {
-                    PageHost(nav, ui) { e -> PageContent(e, model, player, state, homeList, searchList, libraryList) }
+                    // At a tab's first page: Back clears a search, then goes to Home.
+                    val rootBack: () -> Unit = {
+                        if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
+                    }
+                    PageHost(nav, ui, rootBack) { e -> PageContent(e, model, player, state, homeList, searchList, libraryList) }
                 }
             }
             // The status bar's wash, once the page scrolls under it.
@@ -364,12 +414,17 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 else -> null
             }
             StatusWash(list, theme)
-            // Fade the content out behind the dock.
+            // Fade the content out behind the dock, however tall it measures (large text makes it
+            // taller): gone from the mini player's middle down, so no row reads through the gaps
+            // around the bars. It drops with the mini player when the nav hides.
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset + 8.dp + 56.dp + 84.dp).drawBehind {
-                    val fade = theme.color { it.fade }
-                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.82f to fade, 1f to fade))
-                },
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dockHeight + DOCK_FADE)
+                    .graphicsLayer { if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }
+                    .drawBehind {
+                        val fade = theme.color { it.fade }
+                        val full = ((DOCK_FADE + 30.dp).toPx() / size.height).coerceIn(0f, 1f)
+                        drawRect(Brush.verticalGradient(0f to fade.copy(alpha = 0f), full to fade, 1f to fade))
+                    },
             )
             // The dock: the mini player and the nav. Shown, all of it takes touches, the gap between
             // them too. Hidden, only the mini player (dropped into the nav's place) does: the band
@@ -487,7 +542,7 @@ private fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: () 
     val waitingText = stringResource(R.string.waiting_for_network)
     var position by remember { mutableLongStateOf(0L) }
     // The player does not push its position, so read it while playing.
-    LaunchedEffect(state.isPlaying, state.mediaId, state.connected) {
+    LaunchedEffect(state.isPlaying, state.mediaId, state.connected, state.jumps) {
         while (true) {
             position = player.positionMs()
             if (!state.isPlaying) break

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,6 +57,11 @@ class PagedSource<H, I>(
                 Load.Failed(AppModel.messageFor(e))
             }
         }
+    }
+
+    /** Changes what is loaded in place (a song taken out, a new name), as an edit that went to the account shows at once. */
+    fun update(f: (Paged<H, I>) -> Paged<H, I>) {
+        _state.update { s -> if (s is Load.Ready) Load.Ready(f(s.value)) else s }
     }
 
     /** The next page, unless one is loading or there is none. */
@@ -130,6 +136,11 @@ class PageData(private val api: InnerTube, private val scope: CoroutineScope) {
             return hit
         }
         return make().also { cache[key] = it }
+    }
+
+    /** Drops a playlist's kept page, so opening it asks again (songs were added to it from elsewhere). */
+    fun forgetPlaylist(id: String) {
+        cache.remove("playlist:${id.removePrefix("VL")}")
     }
 
     fun album(id: String): OneShot<AlbumPage> = cached("album:$id") { OneShot(scope) { api.album(id) } }

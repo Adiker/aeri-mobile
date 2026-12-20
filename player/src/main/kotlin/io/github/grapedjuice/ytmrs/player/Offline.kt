@@ -30,7 +30,6 @@ import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.exoplayer.scheduler.Requirements
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Track
-import io.github.grapedjuice.ytmrs.innertube.Want
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,8 +171,8 @@ class Offline internal constructor(private val context: Context, private val ser
         }
         val notice = NotificationCompat.Builder(context, DownloadsService.CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(context.resources.getQuantityString(R.plurals.downloading_songs, n, n))
-            .setContentText(context.getString(waiting))
+            .setContentTitle(context.getString(waiting))
+            .setContentText(context.resources.getQuantityString(R.plurals.songs_to_download, n, n))
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -207,6 +206,7 @@ class Offline internal constructor(private val context: Context, private val ser
     @MainThread
     fun download(tracks: List<Track>, listId: String? = null) {
         val format = services.playbackPrefs.downloadFormat.value
+        val data = requestData(format, services.playbackPrefs.downloadQuality.value)
         val now = System.currentTimeMillis()
         tracks.distinctBy { it.id }.forEachIndexed { i, t ->
             if (_states.value[t.id]?.status == DownloadStatus.Done) return@forEachIndexed
@@ -214,7 +214,7 @@ class Offline internal constructor(private val context: Context, private val ser
             index.add(t, listId, now - i)
             val request = DownloadRequest.Builder(t.id, ChunkedDataSource.uriFor(t.id))
                 .setCustomCacheKey(t.id)
-                .setData(format.name.toByteArray())
+                .setData(data.toByteArray())
                 .build()
             _states.value = _states.value + (t.id to DownloadState(DownloadStatus.Queued))
             DownloadService.sendAddDownload(context, DownloadsService::class.java, request, false)
@@ -294,7 +294,7 @@ class Offline internal constructor(private val context: Context, private val ser
     }
 
     companion object {
-        private const val TAG = "ytmrs"
+        private const val TAG = "aeri"
 
         /** Songs downloaded at once, as the desktop app does. */
         const val AT_ONCE = 2
@@ -314,7 +314,22 @@ class Offline internal constructor(private val context: Context, private val ser
             else -> R.string.download_waiting_network
         }
 
+        /**
+         * What the network must be for downloads to run: Wi-Fi (an unmetered network) with Wi-Fi only
+         * on, else any network with internet. The manager holds the downloads back while it is not
+         * so (those in flight too: they stop and start again once it is) and runs them when it is.
+         */
         fun requirements(wifiOnly: Boolean) = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
+
+        /** A download request's data: the format it is kept as and the quality it is fetched in (older ones hold the format alone). */
+        fun requestData(format: DownloadFormat, quality: Quality): String = "${format.name}:${quality.name}"
+
+        /** The format and quality of a request's [data]. */
+        fun parseRequestData(data: String): Pair<DownloadFormat, Quality> {
+            val format = DownloadFormat.entries.firstOrNull { it.name == data.substringBefore(':') } ?: DownloadFormat.Aac
+            val quality = Quality.entries.firstOrNull { it.name == data.substringAfter(':', "") } ?: Quality.Standard
+            return format to quality
+        }
     }
 }
 
@@ -335,11 +350,12 @@ internal class ResolvingDownloader(
 
     override fun download(progressListener: Downloader.ProgressListener?) {
         val id = request.id
-        val want = if (String(request.data) == DownloadFormat.Opus.name) Want.Play else Want.Aac
+        val (format, quality) = Offline.parseRequestData(String(request.data))
+        val asked = QualityRules.download(quality, format)
         // The account's own upload is asked for as the account.
         val uploaded = offline.index[id]?.track?.uploaded == true
         val resolved = try {
-            runBlocking { services.resolver.resolveFile(id, want, uploaded) }
+            runBlocking { services.resolver.resolveFile(id, asked, uploaded) }
         } catch (e: NeedsAccount) {
             // Signed out, asking again won't help: not an IOException, so the manager fails it
             // now instead of retrying.
@@ -356,7 +372,7 @@ internal class ResolvingDownloader(
         val known = ContentMetadata.getContentLength(cache.getContentMetadata(id))
         if (known != C.LENGTH_UNSET.toLong() && known != s.size) cache.removeResource(id)
         val stream = FileStream(id, resolved.source, s.url, s.size, s.userAgent) {
-            runBlocking { services.resolver.refresh(id, resolved.source, s.size, want).url }
+            runBlocking { services.resolver.refresh(id, resolved.source, s.size, resolved.want).url }
         }
         val source = CacheDataSource(cache, ChunkedDataSource(services.http, stream))
         val spec = DataSpec.Builder().setUri(ChunkedDataSource.uriFor(id)).setKey(id).build()

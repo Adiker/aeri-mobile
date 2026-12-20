@@ -57,6 +57,8 @@ data class PlaylistPage(
     val continuation: String?,
     val shuffle: WatchRef?,
     val mix: WatchRef?,
+    /** One of the signed-in account's own playlists: the page has the editable header. */
+    val owned: Boolean = false,
 )
 
 /**

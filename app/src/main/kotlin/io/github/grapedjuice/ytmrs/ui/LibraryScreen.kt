@@ -322,7 +322,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                 val source = PlaySource(SourceKind.Songs, ui.string(R.string.lib_downloaded))
                 if (downloaded.isNotEmpty()) {
                     item(key = "dl-head") {
-                        DownloadedHead(downloaded.size, tracks.size, onPlay = { if (tracks.isNotEmpty()) ui.player.play(tracks, 0, source) }, onShuffle = { if (tracks.isNotEmpty()) ui.player.play(tracks.shuffled(), 0, source) })
+                        DownloadedHead(downloaded.size, tracks.size, onPlay = { if (tracks.isNotEmpty()) ui.player.playAll(tracks, source) }, onShuffle = { if (tracks.isNotEmpty()) ui.player.playAll(tracks.shuffled(), source) })
                     }
                 }
                 items(tracks.size, key = { "d-" + tracks[it].id }) { i ->
@@ -625,8 +625,8 @@ private fun songsMenu(ui: Ui, name: String, songs: List<Track>, source: PlaySour
     return ActionMenu(
         name, ui.plural(R.plurals.songs_count, songs.size, songs.size), emptyList(), false,
         listOf(
-            Action(Icons.Play, ui.string(R.string.play), enabled = any) { ui.player.play(songs, 0, source) },
-            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { ui.player.play(songs.shuffled(), 0, source) },
+            Action(Icons.Play, ui.string(R.string.play), enabled = any) { ui.player.playAll(songs, source) },
+            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { ui.player.playAll(songs.shuffled(), source) },
             Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(songs, source, name, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(songs, source, name, next = false) },
         ),
@@ -643,8 +643,8 @@ private fun localPlaylistMenu(ui: Ui, lib: LibraryModel, p: LocalPlaylist): Acti
         thumbs = p.tracks.firstOrNull()?.thumbs.orEmpty(),
         round = false,
         actions = listOf(
-            Action(Icons.Play, ui.string(R.string.play), enabled = any) { ui.player.play(p.tracks, 0, source) },
-            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { ui.player.play(p.tracks.shuffled(), 0, source) },
+            Action(Icons.Play, ui.string(R.string.play), enabled = any) { ui.player.playAll(p.tracks, source) },
+            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { ui.player.playAll(p.tracks.shuffled(), source) },
             Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(p.tracks, source, p.name, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(p.tracks, source, p.name, next = false) },
             Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.download(p.tracks) },

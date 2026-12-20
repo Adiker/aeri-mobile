@@ -1,6 +1,8 @@
-# ytm-rs mobile
+# Aeri mobile
 
-A native Android YouTube Music client written in Kotlin with Jetpack Compose and Media3. It is the mobile companion to the ytm-rs desktop app.
+A native Android YouTube Music client written in Kotlin with Jetpack Compose and Media3. It is the mobile companion to the Aeri desktop app (formerly ytm-rs).
+
+It runs on Android 8.0 and newer. The package name is still `io.github.grapedjuice.ytmrs`, so updates install over older builds.
 
 ## Building
 
@@ -8,9 +10,11 @@ You need JDK 17 or newer and the Android SDK (platform 37 and NDK 27.3.13750724)
 
     ./gradlew assembleDebug
     ./gradlew assembleRelease
-    ./gradlew testDebugUnitTest
+    ./gradlew :jam:test :innertube:test testDebugUnitTest
 
 The release build is signed with the key named in `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword). Without that file it falls back to the debug key, so it installs for testing but is not meant for publishing.
+
+Last.fm scrobbling needs `YTM_LASTFM_API_KEY` and `YTM_LASTFM_API_SECRET` set in the environment at build time. A build without them leaves Last.fm off.
 
 ## Releasing
 
@@ -30,5 +34,6 @@ Running the workflow by hand from the Actions tab does a dry run: it builds and 
 
 - `app`: the Compose user interface and the app itself
 - `innertube`: the YouTube Music API client and response parsing
+- `jam`: listening together over the Jam relay
 - `player`: playback, built on Media3
 - `solver`: runs the stream challenge solver in an embedded QuickJS engine

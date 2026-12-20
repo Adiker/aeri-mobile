@@ -14,8 +14,21 @@ object LyricsTiming {
     const val MAX_OFFSET_MS = 3000
     const val OFFSET_STEP_MS = 100
 
-    /** Where the lyrics are at: the player's position plus the song's offset (positive: words come earlier). */
-    fun position(playerMs: Long, offsetMs: Int): Long = playerMs + offsetMs
+    /** A song is heard this long before its lyrics are asked for, so songs skipped past ask for none. */
+    const val SETTLE_MS = 2500L
+
+    /** The same with the Lyrics screen open, where they are waited for: only quick skips are left out. */
+    const val OPEN_SETTLE_MS = 600L
+
+    /** How long to wait before asking for the lyrics of the song at [posMs]: shorter with the Lyrics screen open. */
+    fun askAfter(lyricsOpen: Boolean, posMs: Long): Long =
+        ((if (lyricsOpen) OPEN_SETTLE_MS else SETTLE_MS) - posMs.coerceAtLeast(0)).coerceAtLeast(0)
+
+    /** Where the lyrics are at: the player's position less the offset (positive: words come later). */
+    fun position(playerMs: Long, offsetMs: Int): Long = playerMs - offsetMs
+
+    /** Where the player goes for the line starting at [startMs]: just where it lights, the offset counted in. */
+    fun seekFor(startMs: Int, offsetMs: Int): Long = (startMs.toLong() + offsetMs - LEAD_MS).coerceAtLeast(0)
 
     /** The index of the line sung at [posMs]: the last one that has started, or -1 before the first. */
     fun lineAt(lines: List<LyricLine>, posMs: Long): Int {

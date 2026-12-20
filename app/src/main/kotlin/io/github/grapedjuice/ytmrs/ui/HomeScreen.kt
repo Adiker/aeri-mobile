@@ -1,6 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
@@ -43,7 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -159,7 +159,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
                         Box(m) {
                             SpeedDial(
                                 layout.dial, state.mediaId, onPlay = player::play, onLongPress = menu,
-                                onShuffle = { player.play(layout.dial.shuffled(), 0, source) },
+                                onShuffle = { player.playAll(layout.dial.shuffled(), source) },
                             )
                         }
                     }
@@ -188,21 +188,10 @@ private fun Header(model: AppModel) {
     }
 }
 
-/** A red disc with a play triangle in a ring. */
+/** The app's ghost. */
 @Composable
 private fun Logo() {
-    Canvas(Modifier.size(28.dp)) {
-        drawCircle(Ytm.logo)
-        drawCircle(Color.White, radius = size.minDimension * 0.30f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.07f))
-        val s = size.minDimension
-        val tri = Path().apply {
-            moveTo(s * 0.43f, s * 0.38f)
-            lineTo(s * 0.64f, s * 0.5f)
-            lineTo(s * 0.43f, s * 0.62f)
-            close()
-        }
-        drawPath(tri, Color.White)
-    }
+    Image(painterResource(R.drawable.ghost), contentDescription = null, modifier = Modifier.size(32.dp))
 }
 
 @Composable
@@ -247,7 +236,7 @@ private fun ListenAgain(feed: List<Card>, state: PlayerState, ui: Ui, onLongPres
     val pager = key(feed) { rememberPagerState { columns.size } }
     // The time left in the song on the "Continue" tag, read once a second while it plays.
     var posMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(playing, state.playWhenReady, state.durationMs) {
+    LaunchedEffect(playing, state.playWhenReady, state.durationMs, state.jumps) {
         while (true) {
             posMs = ui.player.positionMs()
             if (!state.playWhenReady) break

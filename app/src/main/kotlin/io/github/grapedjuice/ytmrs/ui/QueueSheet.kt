@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -96,13 +95,16 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     }
     // A song's menu opens over Up next when that is up, which stays open under it.
     BottomSheet(open = ui.sheet == Sheet.Menu || ui.over == Sheet.Menu, onDismiss = ui::closeSheet) { _ ->
-        ui.menuTrack?.let { SongMenu(ui, it) }
+        ui.menuTrack?.let { SongMenu(ui, it, ui.menuQueued) }
     }
     BottomSheet(open = ui.sheet == Sheet.Actions, onDismiss = ui::closeSheet) { _ ->
         ui.actions?.let { ActionsMenu(ui, it) }
     }
     BottomSheet(open = ui.sheet == Sheet.Sleep, onDismiss = ui::closeSheet) { _ ->
         SleepOptions(ui)
+    }
+    BottomSheet(open = ui.sheet == Sheet.Speed, onDismiss = ui::closeSheet) { _ ->
+        SpeedSheet(ui)
     }
     BottomSheet(open = ui.sheet == Sheet.LyricsOptions, onDismiss = ui::closeSheet) { _ ->
         LyricsOptionsSheet(ui, state)
@@ -119,6 +121,18 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     BottomSheet(open = ui.sheet == Sheet.Confirm || ui.over == Sheet.Confirm, onDismiss = ui::closeSheet) { _ ->
         ui.confirm?.let { ConfirmSheet(ui, it) }
     }
+    BottomSheet(open = ui.sheet == Sheet.Jam, onDismiss = ui::closeSheet) { _ ->
+        JamSheet(ui)
+    }
+    BottomSheet(open = ui.sheet == Sheet.SongInfo || ui.over == Sheet.SongInfo, onDismiss = ui::closeSheet) { _ ->
+        ui.infoTrack?.let { SongInfoSheet(ui, it) }
+    }
+    BottomSheet(open = ui.sheet == Sheet.Related || ui.over == Sheet.Related, onDismiss = ui::closeSheet, tall = true) { drag ->
+        ui.infoTrack?.let { RelatedSheet(ui, it, state, drag) }
+    }
+    BottomSheet(open = ui.sheet == Sheet.EditPlaylist, onDismiss = ui::closeSheet) { _ ->
+        ui.editAsk?.let { EditPlaylistSheet(ui, it) }
+    }
 }
 
 private val RowHeight = 64.dp
@@ -133,6 +147,7 @@ private fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mod
     val player = ui.player
     val autoplay by player.autoplay.collectAsState()
     val source by player.source.collectAsState()
+    val jam by player.jam.state.collectAsState()
     val density = LocalDensity.current
     // A row is 64, or taller with large text: measured from the rows themselves.
     var measuredRow by remember { mutableFloatStateOf(0f) }
@@ -163,8 +178,15 @@ private fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mod
             }
             IconButton(Icons.Close, stringResource(R.string.close_queue), onClick = ui::closeSheet)
         }
-        Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (jam.active) {
+            // In a jam: the room's queue. The host keeps it in order here; a guest sees it.
+            Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                QueueButton(Icons.Users, stringResource(R.string.jam_in_a_jam), on = true) { ui.openJam() }
+                if (jam.host) OrderChips(ui, jam)
+            }
+        } else Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QueueButton(Icons.ShuffleL, stringResource(R.string.shuffle), on = state.shuffle) { player.toggleShuffle() }
+            queue.current?.let { cur -> QueueButton(Icons.Disc, stringResource(R.string.related), on = false) { ui.openRelated(cur.item.toTrack()) } }
             if (queue.user.isNotEmpty()) {
                 QueueButton(Icons.ListX, stringResource(R.string.clear), on = false) {
                     val removed = player.clearAdded()
@@ -187,13 +209,13 @@ private fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mod
     ) {
         item { QueueSection(stringResource(R.string.now_playing_section)) }
         queue.current?.let { cur -> item(key = "now") { NowRow(cur, state.isPlaying) } }
-        item {
+        if (!jam.active) item {
             QueueSection(
                 stringResource(R.string.added_by_you),
                 pluralStringResource(R.plurals.added_count, queue.user.size, queue.user.size),
             )
         }
-        if (queue.user.isEmpty()) {
+        if (queue.user.isEmpty() && !jam.active) {
             item { Text(stringResource(R.string.added_empty), color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) }
         }
         itemsIndexed(queue.user, key = { i, _ -> userKeys[i] }) { i, item ->
@@ -221,7 +243,7 @@ private fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mod
                 QueueRow(
                     ui, item, dimmed = false,
                     lifted = isLifted,
-                    grip = Modifier.pointerInput(item.index) {
+                    grip = if (jam.active) null else Modifier.pointerInput(item.index) {
                         detectDragGestures(
                             onDragStart = { lifted = i; liftDy = 0f },
                             onDrag = { c, d -> c.consume(); liftDy += d.y },
@@ -243,7 +265,7 @@ private fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mod
                 )
             }
         }
-        item {
+        if (!jam.guest) item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.autoplay), color = Ytm.text, style = tight(14.sp, FontWeight.Bold))
@@ -303,13 +325,11 @@ private fun QueueButton(icon: ImageVector, label: String, on: Boolean, onClick: 
     }
 }
 
-/** The on/off switch: 52 x 32, the accent when on. */
+/** The on/off switch: 51 x 31, the accent when on, with a white thumb. Its shadow keeps the thumb apart from a light accent. */
 @Composable
 fun Switch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
     val motion = LocalMotion.current
     val knob by animateFloatAsState(if (on) 1f else 0f, motion.moveTween(220), label = "switch")
-    val track = if (on) Ytm.accent else Ytm.ov2
-    val edge = if (on) Ytm.accent else Ytm.faint
     Box(
         Modifier.size(width = 60.dp, height = 48.dp)
             .clickable(role = Role.Switch, onClickLabel = label) { onChange(!on) }
@@ -319,11 +339,12 @@ fun Switch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(width = 52.dp, height = 32.dp).clip(RoundedCornerShape(16.dp)).background(track).border(2.dp, edge, RoundedCornerShape(16.dp))) {
+        Box(Modifier.size(width = 51.dp, height = 31.dp).background(if (on) Ytm.accent else Ytm.ov2, RoundedCornerShape(16.dp))) {
             Box(
-                Modifier.padding(start = 4.dp, top = 4.dp).size(20.dp)
+                Modifier.padding(start = 2.dp, top = 2.dp).size(27.dp)
                     .graphicsLayer { translationX = knob * 20.dp.toPx() }
-                    .clip(CircleShape).background(if (on) Ytm.onAccent else Ytm.faint),
+                    .dropShadow(CircleShape, Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.25f), offset = DpOffset(0.dp, 2.dp)))
+                    .background(Color.White, CircleShape),
             )
         }
     }
@@ -372,7 +393,7 @@ private fun QueueRow(ui: Ui, item: QueueItem, dimmed: Boolean, lifted: Boolean, 
     val player = ui.player
     SwipeRow(
         onClick = { player.skipTo(item.index) },
-        onLongClick = { ui.openMenu(item.item.toTrack()) },
+        onLongClick = { ui.openMenu(item.item.toTrack(), queued = item.index) },
         // Right: this song plays next (into "Added by you"), with Undo.
         onSwipeRight = {
             val moved = player.moveToNext(item.index)
@@ -407,6 +428,8 @@ private fun QueueRow(ui: Ui, item: QueueItem, dimmed: Boolean, lifted: Boolean, 
                     }
                 }
                 Text(item.artist, color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // In a jam: who put it there.
+                item.addedBy?.let { Text(stringResource(R.string.added_by, it), color = Ytm.accent, style = tight(11.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (grip != null) {
                 val label = stringResource(R.string.drag_to_reorder)
@@ -428,9 +451,13 @@ private fun Color.compositeOn(under: Color): Color = Color(
  * A song's menu: Play next, Add to queue, Add to playlist, Like and Dislike, Go to album and artist (on the
  * way), Start radio, Don't recommend this artist, Download (or its progress, or Remove
  * download), Share. An upload has Delete upload instead of Download and Share.
+ *
+ * Opened on a row of Up next ([queued], its list index), the song is in the queue already:
+ * Play next moves that row up instead of adding the song again, and Remove from queue stands
+ * where Add to queue would.
  */
 @Composable
-private fun SongMenu(ui: Ui, track: Track) {
+private fun SongMenu(ui: Ui, track: Track, queued: Int? = null) {
     val liked by ui.library.liked.collectAsState()
     val disliked by ui.library.disliked.collectAsState()
     val isLiked = track.id in liked
@@ -449,8 +476,13 @@ private fun SongMenu(ui: Ui, track: Track) {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
         Spacer(Modifier.height(6.dp))
-        MenuItem(Icons.ListStart, stringResource(R.string.play_next)) { ui.closeSheet(); ui.playNext(track) }
-        MenuItem(Icons.ListPlus, stringResource(R.string.add_to_queue)) { ui.closeSheet(); ui.addToQueue(track) }
+        if (queued != null) {
+            MenuItem(Icons.ListStart, stringResource(R.string.play_next)) { ui.closeSheet(); ui.queuedPlayNext(queued, track) }
+            MenuItem(Icons.ListX, stringResource(R.string.remove_from_queue)) { ui.closeSheet(); ui.queuedRemove(queued, track) }
+        } else {
+            MenuItem(Icons.ListStart, stringResource(R.string.play_next)) { ui.closeSheet(); ui.playNext(track) }
+            MenuItem(Icons.ListPlus, stringResource(R.string.add_to_queue)) { ui.closeSheet(); ui.addToQueue(track) }
+        }
         MenuItem(Icons.PlaylistAdd, stringResource(R.string.add_to_playlist)) { ui.closeSheet(); ui.addToPlaylist(track) }
         Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Ytm.line))
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -488,6 +520,8 @@ private fun SongMenu(ui: Ui, track: Track) {
         if (track.uploadEntity != null && ui.library.signedIn) {
             MenuItem(Icons.Trash, stringResource(R.string.delete_upload)) { ui.closeSheet(); ui.deleteUpload(track) }
         }
+        SpeedMenuItem(ui, track)
+        MenuItem(Icons.Info, stringResource(R.string.song_info)) { ui.openSongInfo(track) }
         if (!track.uploaded) MenuItem(Icons.Share, stringResource(R.string.share)) { ui.closeSheet(); ui.share(track) }
     }
 }

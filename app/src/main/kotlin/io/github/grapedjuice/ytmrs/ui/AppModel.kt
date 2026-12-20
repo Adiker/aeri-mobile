@@ -19,9 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,12 +79,32 @@ class AppModel private constructor(context: Context) {
     /** Content and region settings. */
     val contentPrefs = ContentPrefs(context, api)
 
+    /** A jam code from a link (aeri://jam/CODE or the share link), waiting to be put in the Jam sheet. */
+    val jamLink = MutableStateFlow<String?>(null)
+
+    /**
+     * The text of a link another app handed over (a YouTube Music or YouTube address opened or
+     * shared to this app), waiting for the screen to open it.
+     */
+    val openLink = MutableStateFlow<String?>(null)
+
     /** The tabs and their back stacks. */
     val nav = Nav()
     /** Album, playlist, artist and browse pages. */
     val pages = PageData(api, scope)
     /** Lyrics and their options. */
     val lyrics = LyricsModel(context, api, scope)
+    /** Links, credits and Related. */
+    val lookup = Lookup(api)
+    /** Last.fm and ListenBrainz: signing in and out. */
+    val connections = ConnectionsModel(context, services.scrobbler)
+
+    private val _updateNotes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** A newer version the day's own check found, to say in a toast. */
+    val updateNotes: SharedFlow<String> = _updateNotes.asSharedFlow()
+    /** Changes to the account's playlists and library. */
+    val editor = PlaylistEditor(api, scope, pages, library)
 
     /** Read and written only on [disk], one thing at a time: opening it reads the disk. */
     private val disk = Dispatchers.IO.limitedParallelism(1)
@@ -130,6 +154,11 @@ class AppModel private constructor(context: Context) {
             // Another account, channel, language or Restricted mode: Home and pages again.
             kotlinx.coroutines.flow.merge(account.epoch.drop(1), contentPrefs.epoch.drop(1)).collect { reloadAll() }
         }
+        // Home that could not load (the app opened offline) loads by itself once a network is
+        // back, as Try again does.
+        scope.launch {
+            services.networkReturns.drop(1).collect { if (_home.value is Load.Failed) loadHome() }
+        }
     }
 
     /** Everything fetched as someone else (or in another language) goes. */
@@ -169,7 +198,8 @@ class AppModel private constructor(context: Context) {
     /** The typed text changed: suggestions for it, shortly after typing pauses. */
     fun type(query: String) {
         suggestJob?.cancel()
-        if (query.isBlank()) {
+        // A link is opened, not searched for: nothing to suggest.
+        if (query.isBlank() || AppLinks.parse(query) != null) {
             _suggestions.value = Suggestions("", emptyList(), emptyList())
             return
         }
@@ -286,6 +316,33 @@ class AppModel private constructor(context: Context) {
 
     /** The first activity of this process has been made: what [restore] checks. */
     private var started = false
+
+    private var startedOnce = false
+
+    /** True the first time it is asked in this process (the app starting), false after (coming back to it). */
+    fun firstStart(): Boolean = !startedOnce.also { startedOnce = true }
+
+    init {
+        // Once a day, with "Automatic updates" on: a newer version is only said, in a toast and on Settings' About row.
+        services.updates.autoCheck { _updateNotes.tryEmit(context.getString(R.string.update_available, it.version)) }
+    }
+
+    init {
+        // Settings > Download liked songs: the account's liked songs not downloaded yet are,
+        // when it is switched on, on start, and as more are liked. Wi-Fi only applies as ever.
+        scope.launch {
+            val offline = services.offline
+            combine(services.playbackPrefs.downloadLiked, library.remote, account.state, offline.ready) { on, remote, acc, ready ->
+                val liked = (remote.liked as? Load.Ready)?.value
+                if (on && ready && acc is AccountState.SignedIn && liked != null) liked else null
+            }.collect { liked ->
+                if (liked == null) return@collect
+                val known = offline.states.value.keys + offline.index.entries.value.map { it.track.id }
+                val missing = liked.filter { it.id !in known && !it.uploaded }
+                if (missing.isNotEmpty()) offline.download(missing)
+            }
+        }
+    }
 
     /** The tabs' pages and the Search tab's text and results, to keep through the process being ended. */
     fun save(out: android.os.Bundle) {

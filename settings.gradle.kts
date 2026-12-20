@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ytm-rs"
+rootProject.name = "aeri-mobile"
 
-include(":innertube", ":solver", ":player", ":app")
+include(":innertube", ":jam", ":solver", ":player", ":app")

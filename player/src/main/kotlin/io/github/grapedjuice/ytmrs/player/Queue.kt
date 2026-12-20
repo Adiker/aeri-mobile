@@ -106,6 +106,16 @@ object QueuePlan {
     }
 
     /**
+     * The list index of the queued song a menu was opened on, to act on now: [index] while the
+     * song [id] is still there. When the list changed meanwhile, the one other place [id] is
+     * queued at; null when it is gone, is the current song now, or is queued more than once.
+     */
+    fun queuedRow(ids: List<String>, current: Int, index: Int, id: String): Int? {
+        if (index != current && ids.getOrNull(index) == id) return index
+        return ids.indices.singleOrNull { it != current && ids[it] == id }
+    }
+
+    /**
      * Undoing that move: the list index the song now at [to] goes back to (it came from
      * [from]), so it plays right after [after] again, the song before it in play order then
      * (its list index before the move; -1 for none). Without shuffle that is just [from].
@@ -263,6 +273,8 @@ data class QueueItem(
     val origin: Origin,
     val explicit: Boolean,
     val item: MediaItem,
+    /** In a jam: the name of who added it, when someone did (not the playlist or autoplay). */
+    val addedBy: String? = null,
 )
 
 /** What the Up next sheet and the cover swipe show. */
@@ -277,16 +289,16 @@ data class QueueView(
     val next: QueueItem? get() = user.firstOrNull() ?: rest.firstOrNull()
 }
 
-internal fun queueItem(index: Int, item: MediaItem): QueueItem {
+internal fun queueItem(index: Int, item: MediaItem, room: String? = null): QueueItem {
     val t = item.toTrack()
-    return QueueItem(index, item.mediaId, t.title, t.artistLine, item.mediaMetadata.artworkUri?.toString(), item.origin, t.explicit, item)
+    return QueueItem(index, item.mediaId, t.title, t.artistLine, item.mediaMetadata.artworkUri?.toString(), item.origin, t.explicit, item, item.jamEntry(room)?.by)
 }
 
-/** The Up next view of [player]'s queue. */
-fun queueView(player: Player): QueueView {
+/** The Up next view of [player]'s queue; [room] is the jam's code while in one (for "Added by"). */
+fun queueView(player: Player, room: String? = null): QueueView {
     val q = PlayerQueue(player)
     if (q.size == 0 || q.currentIndex < 0) return QueueView()
-    fun at(i: Int) = queueItem(i, player.getMediaItemAt(i))
+    fun at(i: Int) = queueItem(i, player.getMediaItemAt(i), room)
     val user = QueuePlan.user(q)
     val rest = QueuePlan.rest(q)
     val prev = q.previousIndex(q.currentIndex)

@@ -5,8 +5,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
 import io.github.grapedjuice.ytmrs.innertube.Session
+import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import java.io.File
-import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -24,25 +24,20 @@ class SessionVault(context: Context) {
     // Found on first use (off the main thread): the folder's lookup touches the disk.
     private val file by lazy { File(app.noBackupFilesDir, FILE) }
 
-    fun load(): Session? {
-        if (!file.exists()) return null
-        return try {
+    fun load(): Stored<Session> {
+        if (!file.exists()) return Stored.None
+        return orWithoutKeystore(Stored.Unreadable, { Log.w(TAG, "the saved session could not be read: $it") }) {
             val bytes = file.readBytes()
-            if (bytes.size <= IV) return null
+            if (bytes.size <= IV) return Stored.None
             val cipher = Cipher.getInstance(TRANSFORM)
-            cipher.init(Cipher.DECRYPT_MODE, key(create = false) ?: return null, GCMParameterSpec(128, bytes, 0, IV))
-            Session.fromJson(String(cipher.doFinal(bytes, IV, bytes.size - IV)))
-        } catch (e: GeneralSecurityException) {
             // A key that is gone (the app's data cleared by the system) leaves a file nothing can read.
-            Log.w(TAG, "the saved session could not be read: ${e.javaClass.simpleName}")
-            null
-        } catch (e: java.io.IOException) {
-            null
+            cipher.init(Cipher.DECRYPT_MODE, key(create = false) ?: return Stored.None, GCMParameterSpec(128, bytes, 0, IV))
+            Session.fromJson(String(cipher.doFinal(bytes, IV, bytes.size - IV)))?.let { Stored.Found(it) } ?: Stored.None
         }
     }
 
     /** False when it could not be saved. */
-    fun save(s: Session): Boolean = try {
+    fun save(s: Session): Boolean = orWithoutKeystore(false, { Log.w(TAG, "the session could not be saved: $it") }) {
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
         val sealed = cipher.iv + cipher.doFinal(s.toJson().toByteArray())
@@ -53,22 +48,14 @@ class SessionVault(context: Context) {
             tmp.renameTo(file)
         }
         true
-    } catch (e: GeneralSecurityException) {
-        Log.w(TAG, "the session could not be saved: ${e.javaClass.simpleName}")
-        false
-    } catch (e: java.io.IOException) {
-        false
     }
 
     /** Sign out: the file and the key both go. */
     fun clear() {
         file.delete()
         File(file.parentFile, "$FILE.tmp").delete()
-        try {
-            keyStore().deleteEntry(ALIAS)
-        } catch (_: GeneralSecurityException) {
-        } catch (_: java.io.IOException) {
-        }
+        // The file is what signs in; a key left behind opens nothing.
+        orWithoutKeystore(Unit, { Log.w(TAG, "the session's key could not be deleted: $it") }) { keyStore().deleteEntry(ALIAS) }
     }
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(STORE).apply { load(null) }
@@ -88,7 +75,7 @@ class SessionVault(context: Context) {
     }
 
     private companion object {
-        const val TAG = "ytmrs"
+        const val TAG = "aeri"
         const val STORE = "AndroidKeyStore"
         const val ALIAS = "ytmrs.session"
         const val FILE = "session.bin"

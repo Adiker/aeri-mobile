@@ -189,4 +189,28 @@ class QueueRestoreTest {
         }
         return out.toIntArray()
     }
+
+    @Test
+    fun aQueueThatStoppedOnAHiddenSongStaysAway() {
+        val clean = t("clean")
+        val explicit = t("loud").copy(explicit = true)
+        val q = SavedQueue(listOf(SavedItem(clean, Origin.Context), SavedItem(explicit, Origin.Context)), 1, 0)
+        assertEquals(false, q.allowed(hideExplicit = true))
+        assertEquals(true, q.allowed(hideExplicit = false))
+        // Only the song it stopped on decides.
+        assertEquals(true, q.copy(index = 0).allowed(hideExplicit = true))
+    }
+
+    @Test
+    fun resumedByTheSystemTheOrderIsKeptThoughTheQueueWasBackAlready() {
+        val origins = Array(5) { Origin.Context }
+        val saved = roundTrip(SavedQueue(items(*origins), 2, 9_000, shuffle = true, order = listOf(4, 2, 0, 3, 1)))
+        val back = restore(saved)
+        // The session sets the same songs again: emptied first, with their order waiting.
+        val again = restore(saved.copy(order = QueuePlan.playOrder(back)))
+        assertEquals(listOf(4, 2, 0, 3, 1), QueuePlan.playOrder(again))
+        // Set over the songs still there, they would be shuffled anew from the current one.
+        val over = back.order.cloneAndRemove(0, 5).cloneAndSet(5, 2)
+        assertEquals(2, over.firstIndex)
+    }
 }

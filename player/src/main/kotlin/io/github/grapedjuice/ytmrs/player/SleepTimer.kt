@@ -61,6 +61,11 @@ class SleepTimer(
         _state.value = Sleep.Off
     }
 
+    /** A jam plays one song for everyone: with [jamActive] the timer is off, whenever and however the jam began. */
+    fun followJam(jamActive: Boolean) {
+        if (jamActive && _state.value != Sleep.Off) off()
+    }
+
     /** The service saw the song end and pause because of [Sleep.EndOfSong]. */
     fun songEnded() {
         if (_state.value == Sleep.EndOfSong) off()

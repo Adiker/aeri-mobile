@@ -90,7 +90,7 @@ class ResolvingMediaSource(
                 if (gen != generation) return@post
                 val c = result.fold(
                     onSuccess = { r ->
-                        if (BuildConfig.DEBUG) Log.d(TAG, "resolved $videoId: ${r.javaClass.simpleName}")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "resolved $videoId: ${r.describe()}")
                         val db = when (r) {
                             is Resolved.File -> r.stream.loudnessDb
                             is Resolved.Hls -> r.hls.loudnessDb
@@ -107,11 +107,17 @@ class ResolvingMediaSource(
         }
     }
 
+    /** What was resolved, for the debug log: no URL in it. */
+    private fun Resolved.describe(): String = when (this) {
+        is Resolved.File -> "File itag ${stream.itag} from $source (asked ${want.name}, ${if (services.isMetered()) "metered" else "unmetered"} network)"
+        is Resolved.Hls -> "Hls"
+    }
+
     private fun childFor(r: Resolved): MediaSource = when (r) {
         is Resolved.File -> {
             val s = r.stream
             val stream = FileStream(item.mediaId, r.source, s.url, s.size, s.userAgent) {
-                runBlocking { services.resolver.refresh(item.mediaId, r.source, s.size).url }
+                runBlocking { services.resolver.refresh(item.mediaId, r.source, s.size, r.want).url }
             }
             val mime = if (s.opus) MimeTypes.AUDIO_WEBM else MimeTypes.AUDIO_MP4
             ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(services.http, stream), EXTRACTORS)

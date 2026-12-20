@@ -79,7 +79,6 @@ data class CoverColors(val seed: Color, val accent: Color, val neutral: Boolean 
 object Palette {
     val base = Color(0xFF0C0A0E)
     val fallbackAccent = Color(0xFFFF3048)
-    val logo = Color(0xFFFF3048)
     private val fallbackGlow = listOf(Color(0xFFFF3048), Color(0xFF8A2433))
 
     /** The tokens for one color (a mood's), used as both seed and accent. */
@@ -112,10 +111,11 @@ object Palette {
             bg = t.bg, surface = t.surface, surface2 = t.surface2, menu = t.menu, search = t.search,
             text = t.text, dim = t.dim, faint = t.faint,
             accent = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.2f),
-            navBg = navBase.copy(alpha = 0.94f), navSel = a, navSelFg = onColor(a), navFgDim = t.dim,
+            // Solid: nothing here blurs what is behind it, so rows would read through.
+            navBg = navBase, navSel = a, navSelFg = onColor(a), navFgDim = t.dim,
             miniBg = mix(t.menu, a, 0.1f),
             line = Color.White.copy(alpha = 0.08f), line2 = Color.White.copy(alpha = 0.16f), ov2 = Color.White.copy(alpha = 0.14f),
-            fade = t.bg.copy(alpha = 0.36f),
+            fade = t.bg.copy(alpha = 0.97f),
             chipBg = t.surface, chipSelBg = t.text, chipSelFg = t.bg,
             placeholder = t.surface2.compositeOver(t.bg),
             glow1 = glows[0].copy(alpha = 0.4f), glow2 = glows[1].copy(alpha = 0.3f),
@@ -338,7 +338,6 @@ object Ytm {
      * this is the design's no-blur fallback: the menu color, solid, so rows under it can't show through.
      */
     val glass @Composable @ReadOnlyComposable get() = t.menu
-    val logo get() = Palette.logo
 }
 
 /** Fills the node with one token, eased in the draw phase as the cover changes. */

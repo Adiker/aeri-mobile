@@ -62,12 +62,17 @@ class AccountModel(private val services: YtmServices, private val scope: Corouti
     init {
         scope.launch {
             services.accountLoaded.await()
-            if (api.account != null) {
-                _state.value = AccountState.SignedIn(null, api.account?.pageId, emptyList())
-                refreshInfo()
-                startKeepAlive()
-            } else {
-                _state.value = AccountState.SignedOut
+            // Again when the saved session could only be read later on.
+            services.accountFound.collect { late ->
+                if (signedIn) return@collect
+                if (api.account != null) {
+                    _state.value = AccountState.SignedIn(null, api.account?.pageId, emptyList())
+                    if (late > 0) _epoch.value++
+                    refreshInfo()
+                    startKeepAlive()
+                } else {
+                    _state.value = AccountState.SignedOut
+                }
             }
         }
     }

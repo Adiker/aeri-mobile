@@ -1,64 +1,25 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
-import io.github.grapedjuice.ytmrs.innertube.LyricsCache
 import io.github.grapedjuice.ytmrs.innertube.LyricsClient
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
 import io.github.grapedjuice.ytmrs.innertube.LyricsSet
-import io.github.grapedjuice.ytmrs.innertube.MemoryLyricsCache
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.Translator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-
-/**
- * Fetched lyrics kept as files in the app's cache folder, one per song, so reopening a song's
- * lyrics is instant even after a restart. Read and written only off the main thread (the
- * lyrics client calls it from inside its fetch). Keeps the newest [max] songs.
- */
-class DiskLyricsCache(dir: () -> File, private val max: Int = 300) : LyricsCache {
-    private val folder by lazy { dir().also { it.mkdirs() } }
-    private val memory = MemoryLyricsCache(16)
-
-    private fun file(videoId: String) = File(folder, videoId.filter { it.isLetterOrDigit() || it == '-' || it == '_' } + ".json")
-
-    override fun get(videoId: String): LyricsSet? {
-        memory.get(videoId)?.let { return it }
-        val f = file(videoId)
-        if (!f.isFile) return null
-        return runCatching { InnerTube.json.decodeFromString(LyricsSet.serializer(), f.readText()) }.getOrNull()
-            ?.also { memory.put(videoId, it) }
-    }
-
-    override fun put(videoId: String, set: LyricsSet) {
-        memory.put(videoId, set)
-        try {
-            file(videoId).writeText(InnerTube.json.encodeToString(LyricsSet.serializer(), set))
-            val files = folder.listFiles() ?: return
-            if (files.size > max) files.sortedBy { it.lastModified() }.take(files.size - max).forEach { it.delete() }
-        } catch (_: java.io.IOException) {
-            // A full disk only costs the cache.
-        }
-    }
-
-    /** What the saved lyrics take on disk, in bytes. Reads the disk. */
-    fun bytes(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
-
-    /** Forgets every saved lyric. Writes the disk. */
-    fun clear() {
-        memory.clear()
-        folder.listFiles()?.forEach { it.delete() }
-    }
-}
 
 /** The Lyrics options that hold for every song. */
 data class LyricsOptions(
@@ -68,14 +29,25 @@ data class LyricsOptions(
     val center: Boolean = false,
     val romanization: Boolean = true,
     val translation: Boolean = false,
-    /** The translation's language, when the lyrics carry several. */
+    /** The language to translate into (a code from [TRANSLATE_LANGUAGES]); null: English. */
     val translationLang: String? = null,
     val keepScreenOn: Boolean = false,
+    /** Added to every song's own timing offset, in ms (Settings > Lyrics > Timing offset). */
+    val globalOffsetMs: Int = 0,
 ) {
+    /** The language lines are translated into. */
+    val target: String get() = translationLang ?: DEFAULT_TARGET
+
     val scale: Float get() = SIZES[size.coerceIn(0, SIZES.lastIndex)]
 
     companion object {
         val SIZES = listOf(0.8f, 0.9f, 1f, 1.12f, 1.25f)
+        const val DEFAULT_TARGET = "en"
+
+        /** The languages to translate into, as the desktop app lists them. */
+        val TRANSLATE_LANGUAGES = listOf(
+            "en", "es", "de", "ja", "fr", "pt", "pt-PT", "ru", "it", "nl", "pl", "uk", "tr", "ar", "he", "hi", "id", "vi", "th", "ko", "zh-CN", "zh-TW",
+        )
     }
 }
 
@@ -90,10 +62,26 @@ class LyricsModel(context: Context, api: InnerTube, private val scope: Coroutine
     private val disk = Dispatchers.IO.limitedParallelism(1)
     private val diskCache = DiskLyricsCache({ File(context.cacheDir, "lyrics") })
     private val client = LyricsClient(api, cache = diskCache)
+    private val translator = Translator(api.http)
+
+    /** Machine translations kept for the session, by song, source and language (a failed or partial answer is not kept). */
+    private val machine = object : LinkedHashMap<String, List<String?>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String?>>?): Boolean = size > 24
+    }
     private val prefs by lazy { context.getSharedPreferences("lyrics", Context.MODE_PRIVATE) }
 
-    private val sets = object : LinkedHashMap<String, MutableStateFlow<Load<LyricsSet>>>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableStateFlow<Load<LyricsSet>>>?): Boolean = size > 8
+    /** A song's lyrics so far, the lookup that is on, and when the last one began (ms). */
+    private class Song {
+        val load = MutableStateFlow<Load<LyricsSet>>(Load.Loading)
+        var job: Job? = null
+        var askedAt = 0L
+
+        /** Every source answered and there are lyrics. */
+        val done: Boolean get() = (load.value as? Load.Ready)?.value?.let { !it.incomplete && it.sources.isNotEmpty() } == true
+    }
+
+    private val sets = object : LinkedHashMap<String, Song>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Song>?): Boolean = size > 8
     }
 
     private val _options = MutableStateFlow(LyricsOptions())
@@ -113,6 +101,7 @@ class LyricsModel(context: Context, api: InnerTube, private val scope: Coroutine
                     translation = prefs.getBoolean(TRANS, false),
                     translationLang = prefs.getString(TRANS_LANG, null),
                     keepScreenOn = prefs.getBoolean(KEEP, false),
+                    globalOffsetMs = prefs.getInt(GLOBAL_OFS, 0).coerceIn(-LyricsTiming.MAX_OFFSET_MS, LyricsTiming.MAX_OFFSET_MS),
                 )
                 val songs = HashMap<String, SongLyricsPrefs>()
                 for ((k, v) in prefs.all) {
@@ -141,24 +130,62 @@ class LyricsModel(context: Context, api: InnerTube, private val scope: Coroutine
         sets.clear()
     }
 
-    /** [track]'s lyrics from every source; fetched the first time it is asked for, and after a failure or an empty answer. */
-    fun forSong(track: Track): StateFlow<Load<LyricsSet>> {
-        sets[track.id]?.let { f ->
-            val v = f.value
-            if (v is Load.Loading || (v is Load.Ready && v.value.sources.isNotEmpty())) return f
+    private fun song(id: String): Song = sets.getOrPut(id) { Song() }
+
+    /** [track]'s lyrics as they come; [look] gets them. */
+    fun forSong(track: Track): StateFlow<Load<LyricsSet>> = song(track.id).load
+
+    /**
+     * Gets [track]'s lyrics: the kept ones at once, else from every source after [settled]
+     * returns. Cancelled before that (the song was skipped), nobody is asked. A song that had
+     * none, or where a source did not answer, is looked up again when it is wanted again, but
+     * not within a minute; what is shown of it stays meanwhile. [length] finds the song's
+     * length in seconds when the track does not say.
+     */
+    suspend fun look(track: Track, settled: suspend () -> Unit, length: suspend () -> Int?) {
+        val s = song(track.id)
+        if (s.job?.isActive == true || s.done) return
+        if (s.askedAt != 0L && s.load.value is Load.Ready && SystemClock.elapsedRealtime() - s.askedAt < ASK_AGAIN_MS) return
+        withContext(disk) { client.cached(track.id) }?.let {
+            s.load.value = Load.Ready(it)
+            return
         }
-        val f = MutableStateFlow<Load<LyricsSet>>(Load.Loading)
-        sets[track.id] = f
-        scope.launch {
-            f.value = try {
-                Load.Ready(withContext(Dispatchers.IO) { client.fetch(track) })
+        settled()
+        if (s.job?.isActive == true) return
+        s.askedAt = SystemClock.elapsedRealtime()
+        s.job = scope.launch {
+            val had = (s.load.value as? Load.Ready)?.value?.takeIf { it.best != null }
+            if (had == null) s.load.value = Load.Loading
+            s.load.value = try {
+                val set = withContext(Dispatchers.IO) {
+                    client.fetch(track, track.duration ?: length()) { part -> if (had == null) s.load.value = Load.Ready(part) }
+                }
+                Load.Ready(if (set.best == null && had != null) had else set)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Load.Failed(AppModel.messageFor(e))
             }
         }
-        return f
+    }
+
+    /**
+     * [lyrics] with its lines translated into [target]: a translation the lyrics ship (that
+     * language, or its base language) is used as it is, and the lines without one are translated
+     * by Unison, or Google when it can't (as the desktop app does). The lyrics as they are when
+     * nothing could be had.
+     */
+    suspend fun withTranslation(lyrics: Lyrics, videoId: String, target: String): Lyrics {
+        val need = LyricsTranslation.missing(lyrics, target)
+        if (need.isEmpty()) return LyricsTranslation.apply(lyrics, target, emptyMap())
+        val key = "$videoId|${lyrics.provider.name}|$target"
+        val got = synchronized(machine) { machine[key] } ?: withContext(Dispatchers.IO) {
+            translator.translate(need.map { lyrics.lines[it].text }, target, lyrics.language)
+        }.also { r ->
+            // Only a whole answer is kept: a failure is asked again next time.
+            if (r.any { it != null }) synchronized(machine) { machine[key] = r }
+        }
+        return LyricsTranslation.apply(lyrics, target, need.zip(got).toMap())
     }
 
     /** The lyrics to show from [set] for [videoId]: the chosen source if it has any, else the best. */
@@ -179,6 +206,7 @@ class LyricsModel(context: Context, api: InnerTube, private val scope: Coroutine
                 putBoolean(TRANS, o.translation)
                 putString(TRANS_LANG, o.translationLang)
                 putBoolean(KEEP, o.keepScreenOn)
+                putInt(GLOBAL_OFS, o.globalOffsetMs)
             }
         }
     }
@@ -196,6 +224,7 @@ class LyricsModel(context: Context, api: InnerTube, private val scope: Coroutine
     }
 
     private companion object {
+        const val ASK_AGAIN_MS = 60_000L
         const val SIZE = "size"
         const val WORD = "wordSync"
         const val CENTER = "center"
@@ -203,6 +232,7 @@ class LyricsModel(context: Context, api: InnerTube, private val scope: Coroutine
         const val TRANS = "translation"
         const val TRANS_LANG = "translationLang"
         const val KEEP = "keepScreenOn"
+        const val GLOBAL_OFS = "globalOffset"
         const val OFS = "ofs:"
         const val SRC = "src:"
     }

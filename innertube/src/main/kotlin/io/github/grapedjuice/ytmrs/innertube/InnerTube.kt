@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -281,6 +282,87 @@ class InnerTube(
         }
     }
 
+    // ------------------------------------------------------------------ plays and the account's queue
+
+    /**
+     * Tells YouTube the account played [videoId] (see [PlayReport]) and returns where the play's
+     * listening-time reports go. [sts] is the player script's signature timestamp. Signed in only.
+     */
+    suspend fun reportPlay(videoId: String, sts: Int?): Watchtime {
+        val player = callSignedIn("player", PlayReport.playBody(videoId, sts))
+        val cpn = PlayReport.newCpn()
+        val tracking = PlayReport.tracking(player, cpn) ?: throw NoTracking(PlayReport.refusal(player))
+        getSignedIn(tracking.playUrl, PlayReport.playQuery(cpn))
+        return tracking.watchtime
+    }
+
+    /** Reports the stretch [range] of the play [w] belongs to, [elapsed] seconds after it began. */
+    suspend fun reportWatchtime(w: Watchtime, range: HeardRange, elapsed: Double) {
+        val url = w.url ?: return
+        getSignedIn(url, PlayReport.watchtimeQuery(w, range.from, range.to, elapsed, range.last))
+    }
+
+    /** A GET to [url] (a stats URL) with [query] added, as the signed-in web player sends it. */
+    private suspend fun getSignedIn(url: String, query: List<Pair<String, String>>) {
+        val session = account ?: throw NotSignedIn()
+        val target = url.toHttpUrlOrNull()?.newBuilder()?.apply { for ((k, v) in query) addQueryParameter(k, v) }?.build()
+            ?: throw IOException("bad stats URL")
+        val req = Request.Builder()
+            .url(target)
+            .header("User-Agent", WEB_UA)
+            .header("Origin", ORIGIN)
+            .header("X-Origin", ORIGIN)
+            .header("Referer", ORIGIN)
+            .apply { sign(this, session, ORIGIN) }
+            .build()
+        http.newCall(req).await(15_000).use { resp ->
+            keep(resp.headers("Set-Cookie"))
+            if (!resp.isSuccessful) throw ApiError(resp.code, "")
+        }
+    }
+
+    /**
+     * Whether [session]'s account has Premium: youtube.com shows its Premium logo (or says Premium
+     * in the logo's tooltip) in the page header for an account that has it.
+     */
+    suspend fun isPremium(session: Session): Boolean {
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB")
+                    put("clientVersion", PREMIUM_CLIENT_VERSION)
+                    // English: the logo's tooltip is matched as English text below.
+                    put("hl", YtLocale.ENGLISH.hl)
+                    put("gl", YtLocale.ENGLISH.gl)
+                }
+            }
+            put("browseId", "FEwhat_to_watch")
+        }
+        val origin = PlayerApi.ORIGIN
+        val req = Request.Builder()
+            .url("$origin/youtubei/v1/browse?prettyPrint=false")
+            .header("User-Agent", WEB_UA)
+            .header("Origin", origin)
+            .header("X-Origin", origin)
+            .header("Referer", "$origin/")
+            .header("X-YouTube-Client-Name", "1")
+            .header("X-YouTube-Client-Version", PREMIUM_CLIENT_VERSION)
+            .apply { sign(this, session, origin) }
+            .post(json.encodeToString(JsonObject.serializer(), body).toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).await(15_000).use { resp ->
+            keep(resp.headers("Set-Cookie"))
+            val text = resp.body.string()
+            if (!resp.isSuccessful) throw ApiError(resp.code, "")
+            val logo = json.parseToJsonElement(text)["topbar"]["desktopTopbarRenderer"]["logo"]["topbarLogoRenderer"]
+            return logo["iconImage"]["iconType"].str == "YOUTUBE_PREMIUM_LOGO" ||
+                logo["tooltipText"].toString().lowercase().contains("premium")
+        }
+    }
+
+    /** The queue YouTube Music keeps for the account across devices; null when it has none (Premium only). */
+    suspend fun serverQueue(): ServerQueue? = ServerQueueParse.parse(callSignedIn("next", ServerQueueParse.body()))
+
     // ------------------------------------------------------------------ library (signed in)
 
     private suspend fun allCards(first: CardPage, more: suspend (String) -> CardPage): List<Card> {
@@ -398,16 +480,45 @@ class InnerTube(
 
     /** Adds songs to a playlist, leaving out the ones it has already. */
     suspend fun addToPlaylist(playlistId: String, videoIds: List<String>) {
-        write("browse/edit_playlist", buildJsonObject {
-            put("playlistId", playlistId.removePrefix("VL"))
-            put("actions", JsonArray(videoIds.map { id ->
-                buildJsonObject {
-                    put("action", "ACTION_ADD_VIDEO")
-                    put("addedVideoId", id)
-                    put("dedupeOption", "DEDUPE_OPTION_DROP_DUPLICATE")
-                }
-            }))
-        })
+        write("browse/edit_playlist", PlaylistEdit.addBody(playlistId, videoIds, Dedupe.Drop))
+    }
+
+    /**
+     * Adds songs to a playlist in one request. With [Dedupe.Check] none go in when the playlist
+     * has some already, and [AddResult.HasDuplicates] says so (the listener is asked).
+     */
+    suspend fun addToPlaylist(playlistId: String, videoIds: List<String>, dedupe: Dedupe): AddResult {
+        val v = callSignedIn("browse/edit_playlist", PlaylistEdit.addBody(playlistId, videoIds, dedupe))
+        if (dedupe == Dedupe.Check && PlaylistEdit.asksAboutDuplicates(v)) return AddResult.HasDuplicates
+        if (!AccountParse.succeeded(v)) throw IOException("YouTube Music rejected the change")
+        return AddResult.Added
+    }
+
+    /** A new name and description for one of the account's playlists, and who can see it when [privacy] is given. */
+    suspend fun editPlaylist(playlistId: String, title: String, description: String, privacy: Privacy?) {
+        write("browse/edit_playlist", PlaylistEdit.editBody(playlistId, title.filter { it != '<' && it != '>' }, description, privacy))
+    }
+
+    /** Takes entries out of a playlist, `(videoId, setVideoId)` pairs, in one request. */
+    suspend fun removeFromPlaylist(playlistId: String, items: List<Pair<String, String>>) {
+        write("browse/edit_playlist", PlaylistEdit.removeBody(playlistId, items))
+    }
+
+    /** Moves a playlist's entry [setVideoId] to just before the entry [before], or to the end. */
+    suspend fun moveInPlaylist(playlistId: String, setVideoId: String, before: String?) {
+        val v = write("browse/edit_playlist", PlaylistEdit.moveBody(playlistId, setVideoId, before))
+        // No reload follows, so nothing else would notice a move that did not happen.
+        if (!PlaylistEdit.confirmed(v)) throw IOException("YouTube Music did not confirm the move")
+    }
+
+    suspend fun deletePlaylist(playlistId: String) {
+        val v = write("playlist/delete", PlaylistEdit.deleteBody(playlistId))
+        if (!PlaylistEdit.deleted(v, playlistId)) throw IOException("YouTube Music did not confirm the playlist's deletion")
+    }
+
+    /** Saves a playlist (or an album's playlist, `OLAK...`) to the library, or takes it out. */
+    suspend fun saveToLibrary(listId: String, save: Boolean) {
+        write(if (save) "like/like" else "like/removelike", PlaylistEdit.saveBody(listId))
     }
 
     /** Subscribes to an artist's channel, or unsubscribes. */
@@ -658,6 +769,27 @@ class InnerTube(
 
     // ------------------------------------------------------------------ browse
 
+    /** A song or video by its id alone, as the queue lists it; null when there is no such thing. */
+    suspend fun song(videoId: String): Track? = next(videoId).tracks.firstOrNull { it.id == videoId }
+
+    /** The page a music.youtube.com address stands for (an artist's `@handle`, an album's list); null when it is none. */
+    suspend fun resolveUrl(url: String): Target? =
+        call("navigation/resolve_url", buildJsonObject { put("url", url) })["endpoint"]["browseEndpoint"]["browseId"].str?.let { YtLinks.page(it) }
+
+    /** A song's credits, as YouTube Music's "View song credits" shows them. Empty when it has none: videos and uploads do not. */
+    suspend fun credits(videoId: String): List<Credit> = try {
+        CreditsParse.parse(call("browse", buildJsonObject { put("browseId", CreditsParse.browseId(videoId)) }))
+    } catch (e: ApiError) {
+        // What it has no credits page for, YouTube Music says is not there.
+        if (e.status == 404) emptyList() else throw e
+    }
+
+    /** Related songs, playlists and artists for a song, from its Related tab; empty when it has none. */
+    suspend fun related(videoId: String): BrowsePage {
+        val id = next(videoId).relatedId ?: return BrowsePage(null, emptyList(), null)
+        return browse(id)
+    }
+
     /** Any browse page by id and params: a shelf's "More", Related, a mood's page. */
     suspend fun browse(browseId: String, params: String? = null): BrowsePage =
         PageParse.browsePage(
@@ -700,6 +832,9 @@ class InnerTube(
     companion object {
         const val BASE_URL = "https://music.youtube.com/youtubei/v1/"
         const val ORIGIN = "https://music.youtube.com"
+
+        /** The youtube.com web client's version the Premium check asks as. */
+        const val PREMIUM_CLIENT_VERSION = "2.20260708.00.00"
         const val WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
         /** Accepts YouTube's cookie consent, so anonymous requests get content, not a consent page. */

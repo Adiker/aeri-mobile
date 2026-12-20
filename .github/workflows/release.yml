@@ -148,7 +148,7 @@ jobs:
           fi
           grep -q 'certificate DN' <<< "$certs" || { echo "::error::No signer found"; exit 1; }
           mkdir dist
-          name="ytm-rs-mobile-$VERSION-arm64-v8a.apk"
+          name="aeri-mobile-$VERSION-arm64-v8a.apk"
           cp "${apks[0]}" "dist/$name"
           (cd dist && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
           {
@@ -193,7 +193,7 @@ jobs:
           cd dist
           ls -l
           [ "$(ls | wc -l)" -eq 2 ] || { echo "::error::Expected the APK and its checksum only"; exit 1; }
-          sha256sum -c "ytm-rs-mobile-$VERSION-arm64-v8a.apk.sha256"
+          sha256sum -c "aeri-mobile-$VERSION-arm64-v8a.apk.sha256"
 
       # Attestations in a private repository need GitHub Enterprise Cloud, so this runs
       # only while the repository is public. The release step below doesn't use its output.
@@ -211,4 +211,4 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$TAG" dist/* --draft --verify-tag --title "ytm-rs mobile $VERSION" --notes ""
+          gh release create "$TAG" dist/* --draft --verify-tag --title "Aeri mobile $VERSION" --notes ""

@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -12,13 +13,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import io.github.grapedjuice.ytmrs.jam.JamCodes
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.AppLinks
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.AppScreen
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerController
+
+    /** This activity was started by an intent not acted on before (see [AppLinks.fresh]). */
+    private var freshLaunch = false
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -41,9 +47,47 @@ class MainActivity : ComponentActivity() {
         // After the system ended the process in the background: the same tab, pages and search.
         model.restore(savedInstanceState)
         askForNotifications()
+        // Opened from a jam link or a YouTube Music or YouTube link: acted on once, not again when the
+        // activity is only made again (rotation, the process ended in the background) or the app is
+        // reopened from Recents, which hands over the intent the task was first started with.
+        freshLaunch = AppLinks.fresh(savedInstanceState != null, intent?.flags ?: 0)
+        if (freshLaunch) {
+            readJamLink(intent)
+            readLink(intent)
+        }
         setContent {
             AppScreen(model, player)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!AppLinks.fresh(false, intent.flags)) return
+        readJamLink(intent)
+        readLink(intent)
+    }
+
+    /**
+     * A link to YouTube Music or YouTube, opened with this app or shared to it as text: a song
+     * plays, an album, playlist or artist opens. The screen does it once it is up.
+     */
+    private fun readLink(intent: Intent?) {
+        val text = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        // A jam link is the Jam sheet's, above; anything else that is no link is left alone.
+        if (JamCodes.fromLink(text) != null || AppLinks.parse(text) == null) return
+        AppModel.get(this).openLink.value = text
+    }
+
+    /** A jam link's code goes to the Jam sheet, filled in; joining waits for Join, so a web page cannot put anyone in a room. */
+    private fun readJamLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString ?: return
+        val code = JamCodes.fromLink(link) ?: return
+        AppModel.get(this).jamLink.value = code
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -54,8 +98,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         player.connect()
+        YtmServices.get(this).retrySignIns()
         // Downloads left from last time go on (only allowed while the app is in view).
         YtmServices.get(this).offline.resume()
+        val model = AppModel.get(this)
+        val first = model.firstStart()
+        // The queue last played on another device, asked for when the app starts and when it comes back into view.
+        player.pickUpQueue(refocused = !first)
+        // Resume playback when the app opens: at the start only, not when opened from a jam link.
+        if (first && model.jamLink.value == null && model.openLink.value == null && !(freshLaunch && intent?.action == Intent.ACTION_VIEW)) player.resumeOnOpen()
     }
 
     override fun onStop() {

@@ -29,11 +29,35 @@ class LyricsTimingTest {
 
     @Test
     fun offsetMovesTheLyricsAgainstThePlayer() {
-        // A positive offset brings the words earlier: at 2.6 s with +0.4 s, line two is sung.
-        val pos = LyricsTiming.position(2600, 400)
-        assertEquals(3000, pos)
-        assertEquals(1, LyricsTiming.lineAt(lines, pos))
-        assertEquals(0, LyricsTiming.lineAt(lines, LyricsTiming.position(3200, -400)))
+        fun at(playerMs: Long, offset: Int) = LyricsTiming.lineAt(lines, LyricsTiming.position(playerMs, offset))
+        // Line two is at 3 s. Nothing set: it lights there (a moment early, as every line).
+        assertEquals(0, at(2_900, 0))
+        assertEquals(1, at(3_000, 0))
+        // Later (+): at 3.2 s with +0.4 s it has not come yet, at 3.4 s it has.
+        assertEquals(2_800, LyricsTiming.position(3_200, 400))
+        assertEquals(0, at(3_200, 400))
+        assertEquals(1, at(3_400, 400))
+        // Earlier (-): at 2.6 s with -0.4 s it is sung already.
+        assertEquals(1, at(2_600, -400))
+        assertEquals(0, at(2_500, -400))
+        // The song's own and the one for all songs add up, and can cancel out.
+        assertEquals(0, at(3_400, 400 + 300))
+        assertEquals(1, at(3_700, 400 + 300))
+        assertEquals(1, at(3_000, 400 - 400))
+        // Words go by the same clock: half of a word from 1.0 to 1.4 s is sung at 1.7 s with +0.5 s.
+        assertEquals(0.5f, LyricsTiming.wordProgress(LyricWord(1_000, 1_400, "a"), LyricsTiming.position(1_700, 500)), 0.001f)
+    }
+
+    @Test
+    fun aTappedLineLightsWhereThePlayerLands() {
+        for (offset in listOf(0, 400, -400, 1_000)) {
+            val to = LyricsTiming.seekFor(3_000, offset)
+            assertEquals(3_000L + offset - LyricsTiming.LEAD_MS, to)
+            assertEquals(1, LyricsTiming.lineAt(lines, LyricsTiming.position(to, offset)))
+            assertEquals(0, LyricsTiming.lineAt(lines, LyricsTiming.position(to - 1, offset)))
+        }
+        // Never before the song's start.
+        assertEquals(0, LyricsTiming.seekFor(1_000, -3_000))
     }
 
     @Test
