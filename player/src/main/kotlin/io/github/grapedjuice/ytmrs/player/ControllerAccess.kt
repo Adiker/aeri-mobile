@@ -5,7 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 
 /** Android Auto and the Google Assistant. Phones trust them already; this is for one that does not say so. */
-private val CAR_AND_VOICE = setOf(
+internal val CAR_AND_VOICE = setOf(
     "com.google.android.projection.gearhead",
     "com.google.android.googlequicksearchbox",
     "com.google.android.carassistant",

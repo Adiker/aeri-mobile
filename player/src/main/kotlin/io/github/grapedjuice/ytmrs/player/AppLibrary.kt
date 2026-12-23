@@ -20,4 +20,22 @@ interface AppLibrary {
 
     /** Finds out from the account whether [id] is liked, when nothing here knows yet. */
     fun lookUpLike(id: String)
+
+    /** Ticks once, and again when a song was put in the liked songs or taken out. */
+    val likedListChanges: Flow<*>
+
+    /** Ticks once the account is known (or that there is none), and again when it is another one. */
+    val accountChanges: Flow<*>
+
+    /** Ticks once, and again when the playlists kept on the phone change. */
+    val playlistChanges: Flow<*>
+
+    /** The songs liked on the phone, newest first, which are the liked songs while signed out. From any thread. */
+    suspend fun phoneLikes(): List<Track>
+
+    /** The playlists kept on the phone. From any thread. */
+    suspend fun phonePlaylists(): List<PhonePlaylist>
 }
+
+/** A playlist kept on the phone. */
+class PhonePlaylist(val id: String, val name: String, val tracks: List<Track>)

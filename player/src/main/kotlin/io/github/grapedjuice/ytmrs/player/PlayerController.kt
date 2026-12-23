@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -11,6 +12,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -220,6 +222,18 @@ class PlayerController(context: Context) {
             if (services.jam.active || c.playWhenReady) return@launch
             android.util.Log.i(TAG, "resuming last session's song on open")
             togglePlayPause()
+        }
+    }
+
+    /** "Play [words]", said to the phone's assistant, with what it made of them in [extras]: the service finds it. */
+    fun playFromSearch(words: String, extras: Bundle?) {
+        val request = Bundle().apply {
+            putString(SessionActions.WORDS, words)
+            for (key in VoiceRequest.EXTRAS) extras?.getString(key)?.let { putString(key, it) }
+        }
+        scope.launch {
+            withTimeoutOrNull(CONNECT_WAIT_MS) { state.first { it.connected } } ?: return@launch
+            controller?.sendCustomCommand(SessionCommand(SessionActions.PLAY_SPOKEN, Bundle.EMPTY), request)
         }
     }
 

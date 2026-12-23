@@ -78,6 +78,11 @@
                 <data android:host="youtu.be" />
                 <data android:pathPrefix="/" />
             </intent-filter>
+            <!-- "Play X", said to the assistant with the app picked for it. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- A link shared from another app as text. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -98,6 +103,12 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             tools:ignore="DiscouragedApi" />
+        <!-- Covers for the car and the system's media controls, which take none from the web. Only they may read them. -->
+        <provider
+            android:name=".CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <!-- The home screen widgets. Launchers keep them by these names. -->
         <receiver
             android:name=".widget.StripWidget"

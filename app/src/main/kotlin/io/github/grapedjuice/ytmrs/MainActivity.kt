@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs
 
 import android.Manifest
+import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,6 +9,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
             readLink(intent)
             readUpdate(intent)
             readShortcut(intent)
+            readSpoken(intent)
         }
         openInstallWindows()
         setContent {
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
         readLink(intent)
         readUpdate(intent)
         readShortcut(intent)
+        readSpoken(intent)
     }
 
     /**
@@ -110,6 +114,12 @@ class MainActivity : ComponentActivity() {
     /** A shortcut on the app's icon: the screen does it once it is up. */
     private fun readShortcut(intent: Intent?) {
         Shortcut.of(intent?.action)?.let { AppModel.get(this).shortcut.value = it }
+    }
+
+    /** "Play X", said to the assistant with this app picked for it. */
+    private fun readSpoken(intent: Intent?) {
+        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        player.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty(), intent.extras)
     }
 
     /** Android's own window to confirm an update opens over the app, once the app is in view. */
@@ -146,8 +156,9 @@ class MainActivity : ComponentActivity() {
         val first = model.firstStart()
         // The queue last played on another device, asked for when the app starts and when it comes back into view.
         player.pickUpQueue(refocused = !first)
-        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update or to shuffle.
-        val opensSomething = freshLaunch && intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action)
+        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update or to play something else.
+        val opensSomething = freshLaunch &&
+            intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
         if (first && model.jamLink.value == null && model.openLink.value == null && !opensSomething) player.resumeOnOpen()
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.isLiked
 import io.github.grapedjuice.ytmrs.player.AppLibrary
+import io.github.grapedjuice.ytmrs.player.PhonePlaylist
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -22,9 +25,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The likes, one set of them for the whole process: the app's screens, and the notification and
- * widgets that work with no screen open. Signed out they are the phone's ([local]), signed in
- * the account's. Used on the main thread.
+ * The likes and the phone's playlists, one set of them for the whole process: the app's screens,
+ * and the notification, the widgets and the car, which work with no screen open. Signed out the
+ * likes are the phone's ([local]), signed in the account's. Used on the main thread.
  */
 class Likes private constructor(context: Context) : AppLibrary {
     private val services = YtmServices.get(context)
@@ -32,6 +35,9 @@ class Likes private constructor(context: Context) : AppLibrary {
 
     /** The likes and dislikes kept on the phone. */
     val local = LocalLibrary(context)
+
+    /** The playlists kept on the phone. */
+    val playlists = LocalPlaylists(context)
 
     /** Songs liked on the account, as far as this run knows (its Liked list, songs asked about, likes made here). */
     val onAccount = MutableStateFlow<Set<String>>(emptySet())
@@ -64,6 +70,22 @@ class Likes private constructor(context: Context) : AppLibrary {
     private val signedIn: Boolean get() = services.api.account != null
 
     override val likeChanges: Flow<*> = combine(local.liked, onAccount, account) { phone, there, n -> Triple(phone, there, n) }
+
+    override val likedListChanges: Flow<*> = merge(local.liked, taken)
+
+    override val accountChanges: Flow<*> = account.filter { it > 0 }
+
+    override val playlistChanges: Flow<*> get() = playlists.all
+
+    override suspend fun phoneLikes(): List<Track> {
+        local.loaded.await()
+        return local.likedTracks.value
+    }
+
+    override suspend fun phonePlaylists(): List<PhonePlaylist> {
+        playlists.loaded.await()
+        return playlists.all.value.map { PhonePlaylist(it.id, it.name, it.tracks) }
+    }
 
     override fun isLiked(id: String): Boolean = id in (if (signedIn) onAccount.value else local.liked.value)
 

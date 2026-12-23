@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.player.JsonFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -125,11 +126,14 @@ class LocalPlaylists(context: Context) {
     private val _all = MutableStateFlow<List<LocalPlaylist>>(emptyList())
     val all: StateFlow<List<LocalPlaylist>> = _all.asStateFlow()
 
+    /** Done once the saved playlists are read. */
+    val loaded = CompletableDeferred<Unit>()
+
     init {
         scope.launch {
             val saved = PlaylistOps.decode(file.read())
             _all.value = (_all.value + saved).distinctBy { it.id }
-        }
+        }.invokeOnCompletion { loaded.complete(Unit) }
     }
 
     fun get(id: String): LocalPlaylist? = _all.value.firstOrNull { it.id == id }

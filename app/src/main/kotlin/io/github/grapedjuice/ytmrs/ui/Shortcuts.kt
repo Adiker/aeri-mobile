@@ -63,8 +63,10 @@ private fun Ui.showTab(tab: Tab) {
 private suspend fun Ui.shuffleAll(model: AppModel) {
     withTimeoutOrNull(CONNECT_MS) { player.state.first { it.connected } } ?: return
     if (player.refuseList()) return
-    val filter = ContentFilter(model.services.playbackPrefs.hideExplicit.value, model.services.hidden.state.value)
     val home = if (model.services.online.value) withTimeoutOrNull(HOME_MS) { model.home.first { it !is Load.Loading } } else null
+    // Made after the wait: right after the app starts its settings are still being read.
+    val lists = model.services.lists
+    val filter = ContentFilter(model.services.playbackPrefs.hideExplicit.value, model.services.hidden.state.value, lists.hideVideos.on.value, lists.hideShorts.on.value)
     val songs = (home as? Load.Ready)?.let { HomeLayout(filter.home(it.value)).dial }.orEmpty()
     if (songs.isNotEmpty()) return player.playAll(songs.shuffled(), PlaySource(SourceKind.Songs, string(R.string.speed_dial)))
     val queued = withTimeoutOrNull(QUEUE_MS) { player.state.first { it.queueSize > 0 } }

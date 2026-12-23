@@ -71,7 +71,7 @@ class LibraryModel(
     private val api = services.api
     private val likes = Likes.get(context)
     val local = likes.local
-    val playlists = LocalPlaylists(context)
+    val playlists = likes.playlists
 
     /** The order each song list was last put in. */
     val sorts = ListSorts(context)

@@ -29,6 +29,10 @@ internal interface ServiceControls {
 object SessionActions {
     const val LIKE = "aeri.like"
 
+    /** Finds and plays [WORDS], with what the assistant made of them beside it (the extras of a play-from-search). */
+    const val PLAY_SPOKEN = "aeri.play"
+    const val WORDS = "words"
+
     /** With [LIKE], when it is to be liked (true) or not (false) whatever it is now. */
     const val LIKED = "liked"
     const val SHUFFLE = "aeri.shuffle"

@@ -28,8 +28,9 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
@@ -47,11 +48,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Owns the player. Running as a media session service gives background play,
- * the media notification, lock screen and headset/Bluetooth buttons.
+ * Owns the player. Running as a media library service gives background play, the media
+ * notification, lock screen and headset/Bluetooth buttons, and the car its lists ([CarBrowser]).
  */
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
     private lateinit var services: YtmServices
@@ -64,6 +65,9 @@ class PlaybackService : MediaSessionService() {
 
     /** The buttons the notification and the system's controls show besides Play and skip. */
     private lateinit var buttons: SessionButtons
+
+    /** What the car browses and asks to play. */
+    private lateinit var car: CarBrowser
 
     /** Fade when pausing: turns the music down and up around a pause, and holds the song's normalized volume. */
     private lateinit var fader: PauseFader
@@ -196,17 +200,22 @@ class PlaybackService : MediaSessionService() {
         val network = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(services.http))
         val direct = DataSourceBitmapLoader.Builder(this).setDataSourceFactory(network).build()
         val artwork = YtmServices.artworkLoader?.invoke(this, direct) ?: direct
-        buttons = SessionButtons(sessionButtons(this, services, Controls(player)), main) { isSystemApp(this, it) }
-        val builder = MediaSession.Builder(this, sessionPlayer(player))
+        car = CarBrowser(this, services, scope, main, restored)
+        val callback = Callback(car)
+        val spoken = car.command { found, index -> callback.newQueue(found, index, 0) }
+        buttons = SessionButtons(sessionButtons(this, services, Controls(player)) + spoken, main) { isSystemApp(this, it) }
+        val builder = MediaLibrarySession.Builder(this, sessionPlayer(player), callback)
             .setBitmapLoader(CacheBitmapLoader(artwork))
-            .setCallback(Callback())
         // Tapping the notification opens the app's launcher activity.
         packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             builder.setSessionActivity(
                 PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
             )
         }
-        session = builder.build().also { buttons.attach(it, scope) }
+        session = builder.build().also {
+            buttons.attach(it, scope)
+            car.attach(it)
+        }
     }
 
     /** A player as the app uses them: the one it starts with, or one that takes over from it. Each has a sound chain of its own. */
@@ -271,7 +280,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     @OptIn(UnstableApi::class)
     override fun onDestroy() {
@@ -282,6 +291,7 @@ class PlaybackService : MediaSessionService() {
         main.removeCallbacks(radioCheck)
         parts.forEach { it.detach() }
         buttons.detach()
+        car.detach()
         saveQueue()
         networkCallback?.let { cb ->
             try {
@@ -306,7 +316,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Items from the UI carry only an id and metadata; the stream is resolved when they play. */
     @OptIn(UnstableApi::class)
-    private inner class Callback : MediaSession.Callback {
+    private inner class Callback(car: CarBrowser) : CarCallback(car) {
         override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> =
             Futures.immediateFuture(buttons.onConnect(session, controller))
 
@@ -331,7 +341,12 @@ class PlaybackService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            car.play(mediaSession.player, mediaItems, startIndex) { found, index -> newQueue(found, index, 0) }
+                ?: Futures.immediateFuture(newQueue(mediaItems, startIndex, startPositionMs))
+
+        /** Readies the service for a new queue of [mediaItems], which the session puts in the player. */
+        fun newQueue(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): MediaSession.MediaItemsWithStartPosition {
             val items = mediaItems.map(::playable)
             lastQueue.replacing()
             radioJob?.cancel()
@@ -339,7 +354,7 @@ class PlaybackService : MediaSessionService() {
             rules.newQueue()
             val only = items.singleOrNull()
             if (only != null && only.requestMetadata.extras?.getBoolean(EXTRA_RADIO) == true && !services.jam.guest) startRadio(only.mediaId)
-            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(items, startIndex, startPositionMs))
+            return MediaSession.MediaItemsWithStartPosition(items, startIndex, startPositionMs)
         }
 
         /**
