@@ -46,6 +46,11 @@ class PlayingPrefs(context: Context) {
     private val _fadeStyle = MutableStateFlow(FadeStyle.Linear)
     val fadeStyle: StateFlow<FadeStyle> = _fadeStyle.asStateFlow()
 
+    private val _fadeSkips = MutableStateFlow(false)
+
+    /** Crossfade when skipping ahead too, not only when a song ends. */
+    val fadeSkips: StateFlow<Boolean> = _fadeSkips.asStateFlow()
+
     init {
         scope.launch {
             try {
@@ -54,6 +59,7 @@ class PlayingPrefs(context: Context) {
                 _between.value = Between.entries.firstOrNull { it.name == prefs.getString(BETWEEN, null) } ?: Between.Off
                 _fadeSecs.value = prefs.getInt(FADE_SECS, Fades.DEFAULT_SECS).coerceIn(Fades.MIN_SECS, Fades.MAX_SECS)
                 _fadeStyle.value = FadeStyle.entries.firstOrNull { it.name == prefs.getString(FADE_STYLE, null) } ?: FadeStyle.Linear
+                _fadeSkips.value = prefs.getBoolean(FADE_SKIPS, false)
             } finally {
                 loaded.complete(Unit)
             }
@@ -87,11 +93,17 @@ class PlayingPrefs(context: Context) {
         scope.launch { prefs.edit { putString(FADE_STYLE, style.name) } }
     }
 
+    fun setFadeSkips(on: Boolean) {
+        _fadeSkips.value = on
+        scope.launch { prefs.edit { putBoolean(FADE_SKIPS, on) } }
+    }
+
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"
         const val SKIP_PARTS = "skip_parts"
         const val BETWEEN = "between_songs"
         const val FADE_SECS = "fade_secs"
         const val FADE_STYLE = "fade_style"
+        const val FADE_SKIPS = "fade_skips"
     }
 }

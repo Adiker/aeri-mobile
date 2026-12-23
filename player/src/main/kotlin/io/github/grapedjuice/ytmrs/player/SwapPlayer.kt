@@ -143,9 +143,9 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
      * same queue already, at the song to go on with; it takes over the modes, whether to play,
      * and the audio focus. The player returned keeps playing, unheard of from here on and
      * without the focus: whoever swapped them turns it down and stops it. To the listeners the
-     * song went over by itself, or was [skipped].
+     * song went over by itself, or was [skipped]. [next] starts out with [gain] for a fade's factor.
      */
-    fun swap(next: ExoPlayer, skipped: Boolean): ExoPlayer {
+    fun swap(next: ExoPlayer, skipped: Boolean, gain: Float = 1f): ExoPlayer {
         val old = active
         val before = Shown(this)
         dropGap()
@@ -157,11 +157,12 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         next.shuffleModeEnabled = old.shuffleModeEnabled
         next.playbackParameters = old.playbackParameters
         next.skipSilenceEnabled = old.skipSilenceEnabled
-        next.pauseAtEndOfMediaItems = stopsAtEnd
+        next.pauseAtEndOfMediaItems = stopsAtEnd || gapMs > 0
+        next.volume = asked * gain
         next.setAudioAttributes(old.audioAttributes, true)
         next.playWhenReady = before.playWhenReady
         active = next
-        applyVolume()
+        this.gain = gain
         next.addListener(relay)
         tell(before, Shown(this), skipped)
         return old

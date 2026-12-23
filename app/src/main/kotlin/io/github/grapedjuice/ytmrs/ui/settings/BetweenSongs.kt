@@ -30,14 +30,16 @@ internal fun BetweenSongsGroup(model: AppModel) {
     val between by prefs.between.collectAsState()
     val secs by prefs.fadeSecs.collectAsState()
     val style by prefs.fadeStyle.collectAsState()
+    val skips by prefs.fadeSkips.collectAsState()
     Group(stringResource(R.string.grp_between_songs)) {
         val detail = when (between) {
             Between.Off -> R.string.between_off_detail
             Between.Fade -> R.string.between_fade_detail
+            Between.Crossfade -> R.string.between_crossfade_detail
         }
         Opt(stringResource(R.string.between_songs), stringResource(detail)) {
             Segmented(
-                listOf(stringResource(R.string.off), stringResource(R.string.between_fade)), between.ordinal,
+                listOf(stringResource(R.string.off), stringResource(R.string.between_fade), stringResource(R.string.between_crossfade)), between.ordinal,
             ) { prefs.setBetween(Between.entries[it]) }
         }
         if (between != Between.Off) {
@@ -47,6 +49,10 @@ internal fun BetweenSongsGroup(model: AppModel) {
             Opt(stringResource(R.string.fade_style), stringResource(R.string.fade_style_detail)) {
                 Segmented(listOf(stringResource(R.string.fade_linear), stringResource(R.string.fade_smooth)), style.ordinal) { prefs.setFadeStyle(FadeStyle.entries[it]) }
             }
+        }
+        if (between == Between.Crossfade) {
+            Divider()
+            Toggle(stringResource(R.string.crossfade_skips), stringResource(R.string.crossfade_skips_detail), skips) { prefs.setFadeSkips(it) }
         }
     }
 }

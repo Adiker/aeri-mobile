@@ -139,6 +139,7 @@ class PlaybackService : MediaSessionService() {
             ListenPart(services, main),
             SkipPart(services, main),
             SongFade(services, main),
+            Crossfader(services, main, fader) { newPlayer(handleAudioFocus = false) },
             LikeWatch(services, main),
             PlayingNowPart(applicationContext, services, main),
         )

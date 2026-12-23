@@ -7,6 +7,9 @@ enum class Between {
 
     /** The end of a song is turned down and the start of the next one up, one after the other. */
     Fade,
+
+    /** The two are heard at once, one coming up as the other goes down. */
+    Crossfade,
 }
 
 /** How a fade moves from silence to full volume. */

@@ -57,6 +57,8 @@ class ResolvingMediaSource(
     private val loadErrorPolicy: LoadErrorHandlingPolicy,
     /** How far into the song the player is to start it (ms). */
     private val startsAt: suspend (MediaItem) -> Long,
+    /** Stands for the player this plays in, to tell it from another one ([StreamHandoff]). */
+    private val owner: Any,
 ) : CompositeMediaSource<Int>() {
     private var child: MediaSource? = null
 
@@ -153,8 +155,15 @@ class ResolvingMediaSource(
         return services.songVersions.of(track, clean = services.playbackPrefs.hideExplicit.value)?.let { item.asSong(it) }
     }
 
-    /** The stream of [song]: from an audio provider when there is one that has it, else from YouTube. */
+    /** The stream of [song]: as the other player of a crossfade found it, or found now, for that one to have too. */
     private suspend fun streamOf(song: MediaItem): Resolved {
+        if (services.playingPrefs.between.value != Between.Crossfade) return find(song)
+        services.handoff.take(song.mediaId, owner)?.let { return it }
+        return find(song).also { services.handoff.offer(song.mediaId, owner, it) }
+    }
+
+    /** The stream of [song]: from an audio provider when there is one that has it, else from YouTube. */
+    private suspend fun find(song: MediaItem): Resolved {
         val track = song.toTrack()
         // One played before may still be here, whole: then YouTube is not asked for anything.
         services.songCache.ready()
@@ -275,7 +284,7 @@ class ResolvingMediaSource(
 
         override fun getSupportedTypes(): IntArray = intArrayOf(C.CONTENT_TYPE_OTHER, C.CONTENT_TYPE_HLS)
 
-        override fun createMediaSource(mediaItem: MediaItem): MediaSource = ResolvingMediaSource(mediaItem, services, scope, policy, startsAt)
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource = ResolvingMediaSource(mediaItem, services, scope, policy, startsAt, owner = this)
     }
 
     /** Throws [error] on open: the stand-in data source of a song that could not be resolved. */

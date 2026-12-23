@@ -18,8 +18,13 @@ class PauseFader(
     private val enabled: () -> Boolean,
     private val now: () -> Long = SystemClock::uptimeMillis,
 ) {
-    private var base = 1f
-    private var factor = 1f
+    /** The song's normalized volume. */
+    var base = 1f
+        private set
+
+    /** How far this fade has turned it down, 1 for not at all. */
+    var factor = 1f
+        private set
     private var ramp: Ramp? = null
 
     private class Ramp(val from: Float, val to: Float, val startedAt: Long, val onDone: () -> Unit)

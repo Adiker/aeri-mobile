@@ -77,6 +77,9 @@ class YtmServices private constructor(context: Context) {
     /** How songs are played: what is kept of them, what is skipped, how one runs into the next. */
     val playingPrefs: PlayingPrefs = PlayingPrefs(context)
 
+    /** What one player found out about the next song's stream, for the one that takes over from it in a crossfade. */
+    internal val handoff = StreamHandoff<io.github.grapedjuice.ytmrs.innertube.Resolved>(android.os.SystemClock::elapsedRealtime)
+
     /** Songs that were played, kept so playing one again doesn't download it again. */
     @androidx.annotation.OptIn(UnstableApi::class)
     val songCache: SongCache = SongCache(context, this) { offline.db }
