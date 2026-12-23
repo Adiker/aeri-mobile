@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         player.connect()
         YtmServices.get(this).retrySignIns()
+        YtmServices.get(this).link.inFront(true)
         // Downloads left from last time go on (only allowed while the app is in view).
         YtmServices.get(this).offline.resume()
         val model = AppModel.get(this)
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        YtmServices.get(this).link.inFront(false)
         player.release()
         super.onStop()
     }

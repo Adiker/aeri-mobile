@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.innertube.YtLocale
 import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
+import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import io.github.grapedjuice.ytmrs.player.sources.Sources
 import io.github.grapedjuice.ytmrs.player.themes.Themes
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
@@ -175,6 +176,9 @@ class YtmServices private constructor(context: Context) {
 
     /** Listen together: the room this phone is in, if any. */
     val jam: JamSession = JamSession(http, { playbackPrefs.hideExplicit.value }, { onJamChanged?.invoke() }, { queueSettings.source.value = null })
+
+    /** Aeri on the computers this phone is paired with. */
+    val link: LinkSession = LinkSession(context, SecretVault(context), build.version)
 
     // Above the block below: what that block sets up can ask for it from another thread.
     private val connectivity by lazy { context.getSystemService(android.net.ConnectivityManager::class.java) }

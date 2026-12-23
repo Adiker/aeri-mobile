@@ -47,6 +47,9 @@ enum class LinkFail {
 
     /** It answered, and then the connection was gone. */
     Lost,
+
+    /** The phone could not read or save its pairings. */
+    NotSaved,
 }
 
 class LinkException(val why: LinkFail) : IOException(why.name)
@@ -332,29 +335,38 @@ class LinkConnection private constructor(
             hello: LinkHello,
         ): LinkConnection {
             val once = withContext(Dispatchers.Default) { OneTime() }
-            return handshake(sockets, address, keep = true) { socket, wire ->
-                val mine = LinkCrypto.random(NONCE)
-                wire.send(
-                    buildJsonObject {
-                        put("t", "open")
-                        put("v", LinkWire.VERSION)
-                        put("id", phoneId)
-                        put("n", LinkCrypto.b64(mine))
-                        put("e", LinkCrypto.b64(once.public))
-                    },
-                )
-                val answer = wire.read("open")
-                val theirs = LinkCrypto.unb64(answer["n"].str)
-                val e = LinkCrypto.unb64(answer["e"].str)
-                if (answer["v"].long != LinkWire.VERSION || answer["id"].str != computer.id || theirs?.size != NONCE || e == null) throw LinkException(LinkFail.NotProven)
-                val dh = once.agree(e) ?: throw LinkException(LinkFail.NotProven)
-                val keys = LinkCrypto.sessionKeys(computer.key, dh, mine, theirs, once.public, e)
-                dh.fill(0)
-                val c = LinkConnection(socket, wire.input, wire.output, keys, timing)
-                c.writeNow(LinkWire.hello(hello))
-                c.hello = (c.readNow() as? LinkIn.Hello)?.hello ?: throw LinkException(LinkFail.NotProven)
-                c
+            var made: LinkConnection? = null
+            return try {
+                handshake(sockets, address, keep = true) { socket, wire -> greet(socket, wire, phoneId, computer, once, timing, hello).also { made = it } }
+            } catch (e: CancellationException) {
+                // Cancelled just as it was up: nobody would ever close it.
+                made?.close()
+                throw e
             }
+        }
+
+        private fun greet(socket: Socket, wire: PlainWire, phoneId: String, computer: Paired, once: OneTime, timing: Timing, hello: LinkHello): LinkConnection {
+            val mine = LinkCrypto.random(NONCE)
+            wire.send(
+                buildJsonObject {
+                    put("t", "open")
+                    put("v", LinkWire.VERSION)
+                    put("id", phoneId)
+                    put("n", LinkCrypto.b64(mine))
+                    put("e", LinkCrypto.b64(once.public))
+                },
+            )
+            val answer = wire.read("open")
+            val theirs = LinkCrypto.unb64(answer["n"].str)
+            val e = LinkCrypto.unb64(answer["e"].str)
+            if (answer["v"].long != LinkWire.VERSION || answer["id"].str != computer.id || theirs?.size != NONCE || e == null) throw LinkException(LinkFail.NotProven)
+            val dh = once.agree(e) ?: throw LinkException(LinkFail.NotProven)
+            val keys = LinkCrypto.sessionKeys(computer.key, dh, mine, theirs, once.public, e)
+            dh.fill(0)
+            val c = LinkConnection(socket, wire.input, wire.output, keys, timing)
+            c.writeNow(LinkWire.hello(hello))
+            c.hello = (c.readNow() as? LinkIn.Hello)?.hello ?: throw LinkException(LinkFail.NotProven)
+            return c
         }
 
         private const val NONCE = 32

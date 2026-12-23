@@ -95,8 +95,8 @@ internal object BackupParts {
     /** The files taken from the app's folder as they are. */
     val FILES = listOf(LIKES, PLAYLISTS, RECENT, COUNTS, PLAYS, SOUNDS)
 
-    /** The settings files that stay with the phone: what it has downloaded, and where its own backups go. */
-    private val STAY = setOf("updates", "backup")
+    /** The settings files that stay with the phone: what it has downloaded, where its own backups go, and which phone it is to a computer. */
+    private val STAY = setOf("updates", "backup", "link")
     private val SETTINGS_NAME = Regex("[a-z][A-Za-z_]{0,40}")
     private val LYRICS_NAME = Regex("[A-Za-z0-9_-]{1,40}\\.json\\.gz")
 
