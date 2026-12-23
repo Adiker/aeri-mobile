@@ -57,6 +57,14 @@ class SoundPrefs(context: Context, eq: EqParams) {
 
     /** Night: the loud parts turned down, and less bass. */
     val night: StateFlow<Boolean> = _night.asStateFlow()
+    private val _sleepFade = MutableStateFlow(true)
+
+    /** The sleep timer turns the music down slowly before it pauses. */
+    val sleepFade: StateFlow<Boolean> = _sleepFade.asStateFlow()
+    private val _sleepFinish = MutableStateFlow(false)
+
+    /** When the sleep timer's minutes run out, the song goes on to its end. */
+    val sleepFinish: StateFlow<Boolean> = _sleepFinish.asStateFlow()
     private val _headphones = MutableStateFlow<HeadphonePick?>(null)
 
     /** The headphones last picked for the equalizer; its bands may have moved since. */
@@ -82,6 +90,8 @@ class SoundPrefs(context: Context, eq: EqParams) {
             _balance.value = prefs.getInt(BALANCE, 0).coerceIn(-100, 100)
             _night.value = prefs.getBoolean(NIGHT, false)
             params.night.on = _night.value
+            _sleepFade.value = prefs.getBoolean(SLEEP_FADE, true)
+            _sleepFinish.value = prefs.getBoolean(SLEEP_FINISH, false)
             _headphones.value = HeadphonePick.decode(prefs.getString(HEADPHONES, null))
             _presets.value = EqPresets.decode(prefs.getString(PRESETS, null))
             outputs = OutputEqs.decode(prefs.getString(OUTPUTS, null))
@@ -139,6 +149,16 @@ class SoundPrefs(context: Context, eq: EqParams) {
         scope.launch { prefs.edit { putBoolean(NIGHT, on) } }
     }
 
+    fun setSleepFade(on: Boolean) {
+        _sleepFade.value = on
+        scope.launch { prefs.edit { putBoolean(SLEEP_FADE, on) } }
+    }
+
+    fun setSleepFinish(on: Boolean) {
+        _sleepFinish.value = on
+        scope.launch { prefs.edit { putBoolean(SLEEP_FINISH, on) } }
+    }
+
     fun setHeadphones(pick: HeadphonePick) {
         _headphones.value = pick
         scope.launch { prefs.edit { putString(HEADPHONES, pick.encode()) } }
@@ -159,6 +179,8 @@ class SoundPrefs(context: Context, eq: EqParams) {
         const val MONO = "mono"
         const val BALANCE = "balance"
         const val NIGHT = "night"
+        const val SLEEP_FADE = "sleep_fade"
+        const val SLEEP_FINISH = "sleep_finish"
         const val HEADPHONES = "headphones"
         const val PRESETS = "eq_presets"
         const val OUTPUTS = "eq_outputs"

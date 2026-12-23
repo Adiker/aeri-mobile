@@ -283,8 +283,11 @@ class SleepTimerTest {
 
     init {
         timer.target = object : SleepTarget {
+            override val playing = true
             override fun pause() { paused++ }
             override fun pauseAtEndOfSong(on: Boolean) { pauseAtEnd = on }
+            override fun fade(ms: Long) {}
+            override fun unfade() {}
         }
     }
 

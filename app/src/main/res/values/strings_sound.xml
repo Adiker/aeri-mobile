@@ -102,4 +102,10 @@
     <string name="keep_for_output_song">%1$s: every song but this one, which has its own equalizer</string>
     <string name="equalizer_off">Equalizer off</string>
     <string name="output_forgotten">Forgot the equalizer for %1$s</string>
+
+    <!-- The sleep timer's sheet: how it ends -->
+    <string name="sleep_finish">Finish the song</string>
+    <string name="sleep_finish_detail">When the minutes run out, the song goes on to its end</string>
+    <string name="sleep_fade">Fade out</string>
+    <string name="sleep_fade_detail">The music gets quieter over the last 20 seconds</string>
 </resources>

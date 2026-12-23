@@ -167,7 +167,7 @@ class YtmServices private constructor(context: Context) {
     /** Runs on the main thread; the playback service attaches its player. */
     val sleepTimer: SleepTimer = run {
         val main = Handler(Looper.getMainLooper())
-        SleepTimer(now = { SystemClock.elapsedRealtime() }) { delay, block ->
+        SleepTimer(now = { SystemClock.elapsedRealtime() }, fade = { soundPrefs.sleepFade.value }, finish = { soundPrefs.sleepFinish.value }) { delay, block ->
             val r = Runnable(block)
             main.postDelayed(r, delay)
             ({ main.removeCallbacks(r) })

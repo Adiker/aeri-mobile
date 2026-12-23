@@ -179,10 +179,16 @@ class PlaybackService : MediaSessionService() {
             }
         }
         services.sleepTimer.target = object : SleepTarget {
+            override val playing: Boolean
+                get() = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+
             override fun pause() = fader.pause { player.pause() }
             override fun pauseAtEndOfSong(on: Boolean) {
                 player.pauseAtEndOfMediaItems = on
             }
+
+            override fun fade(ms: Long) = fader.dim(ms)
+            override fun unfade() = fader.undim()
         }
 
         // Cover art over the same HTTP stack as everything else; the app's image loader reads it
@@ -285,6 +291,7 @@ class PlaybackService : MediaSessionService() {
         }
         networkCallback = null
         services.sleepTimer.target = null
+        fader.release()
         services.onJamChanged = null
         session?.player?.let { (it as? JamGuardPlayer)?.wrappedPlayer?.let(services.jam::detach) }
         services.setWaitingForNetwork(false)
