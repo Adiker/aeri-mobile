@@ -178,12 +178,16 @@ class Casting internal constructor(private val context: Context, private val ser
 
     // ------------------------------------------------------------------ casting
 
-    /** Plays the queue on [device], from where it is now. From another speaker, the phone holds it paused in between. */
-    fun castTo(device: CastDevice) {
+    /**
+     * Plays the queue on [device], from where it is now. From another speaker, the phone holds it
+     * paused in between. [playing] says whether it is to play there, when that is not simply
+     * whether it does here.
+     */
+    fun castTo(device: CastDevice, playing: Boolean? = null) {
         val player = player ?: return
         if (services.jam.active) return note(CastNote.InJam)
         _state.value.device?.let { if (it.protocol == device.protocol && it.id == device.id) return }
-        val play = session?.cast?.playWhenReady
+        val play = playing ?: session?.cast?.playWhenReady
         end(CastEnd.MOVED)
         _state.value = CastState.Connecting(device)
         connecting = scope.launch { connect(player, device, play) }

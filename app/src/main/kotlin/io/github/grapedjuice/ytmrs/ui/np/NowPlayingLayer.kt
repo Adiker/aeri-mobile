@@ -110,13 +110,16 @@ fun NowPlayingLayer(
                 )
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
-                Meta(state, queue, ui, empty, song)
+                // A computer that is gone for the moment: its player goes gray until it is back.
+                Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (state.computer?.connected == false) 0.45f else 1f }) {
+                    Meta(state, queue, ui, empty, song)
+                    Spacer(Modifier.height(16.dp))
+                    SeekBar(state, ui, visible)
+                    Spacer(Modifier.height(10.dp))
+                    Transport(state, ui, empty)
+                }
                 Spacer(Modifier.height(16.dp))
-                SeekBar(state, ui, visible)
-                Spacer(Modifier.height(10.dp))
-                Transport(state, ui, empty)
-                Spacer(Modifier.height(16.dp))
-                Actions(ui, queue, empty)
+                Actions(ui, queue, empty, away = state.computer != null)
                 Spacer(Modifier.height(navInset + 14.dp))
             }
         }

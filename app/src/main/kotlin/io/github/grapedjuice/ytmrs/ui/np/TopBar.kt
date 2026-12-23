@@ -46,6 +46,7 @@ import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
+import io.github.grapedjuice.ytmrs.ui.openPlayOn
 import io.github.grapedjuice.ytmrs.ui.tight
 
 @Composable
@@ -54,7 +55,21 @@ internal fun TopBar(state: PlayerState, ui: Ui, queue: QueueView) {
     val jam by ui.player.jam.state.collectAsState()
     Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         PlayerIcon(Icons.ChevronDown, stringResource(R.string.close_now_playing), 44.dp, 24.dp) { ui.closeNowPlaying() }
-        if (jam.active) Column(
+        val computer = state.computer
+        if (computer != null) Column(
+            // The player shown is a computer's: says whose, and opens "Play on".
+            Modifier.weight(1f).clip(Ytm.corners.thumb(8)).clickable { ui.openPlayOn() },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(R.string.playing_on).uppercase(LocalConfiguration.current.locales[0]), color = PDim,
+                letterSpacing = 0.09.em, maxLines = 1, style = tight(10.5.sp, FontWeight.SemiBold),
+            )
+            Text(
+                if (computer.connected) computer.name else stringResource(R.string.link_reconnecting, computer.name),
+                color = if (computer.connected) PText else PDim, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        } else if (jam.active) Column(
             // In a jam: says so (a guest follows the host), and opens the Jam sheet.
             Modifier.weight(1f).clip(Ytm.corners.thumb(8)).clickable { ui.openJam() },
             horizontalAlignment = Alignment.CenterHorizontally,

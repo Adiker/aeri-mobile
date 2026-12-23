@@ -62,6 +62,8 @@ internal class NpScene(
     val queue: QueueView,
     /** Nothing is loaded. */
     val empty: Boolean,
+    /** A computer's player is shown: what is about the phone's own has no place then. */
+    val away: Boolean,
 )
 
 /**
@@ -92,14 +94,14 @@ private val upNextAction = NpAction { scene ->
     val ui = scene.ui
     val added = scene.queue.user.size
     val jam by ui.player.jam.state.collectAsState()
-    NpButton(Icons.ListMusic, stringResource(R.string.up_next), badge = if (jam.active) 0 else added, enabled = !scene.empty) { ui.show(Sheet.Queue) }
+    NpButton(Icons.ListMusic, stringResource(R.string.up_next), badge = if (jam.active || scene.away) 0 else added, enabled = !scene.empty) { ui.show(Sheet.Queue) }
 }
 
 // In a jam it lights up and counts who is listening.
 private val jamAction = NpAction { scene ->
     val ui = scene.ui
     val jam by ui.player.jam.state.collectAsState()
-    NpButton(Icons.Users, stringResource(R.string.jam), jam.active, badge = if (jam.active) jam.members.size else 0) { ui.openJam() }
+    if (scene.away) null else NpButton(Icons.Users, stringResource(R.string.jam), jam.active, badge = if (jam.active) jam.members.size else 0) { ui.openJam() }
 }
 
 private val sleepAction = NpAction { scene ->
@@ -111,7 +113,7 @@ private val sleepAction = NpAction { scene ->
         Sleep.EndOfSong -> stringResource(R.string.sleep_end_short)
         is Sleep.After -> stringResource(R.string.sleep_min_short, s.minutes)
     }
-    NpButton(Icons.Moon, sleepLabel, sleep != Sleep.Off) { if (jam.active) ui.toast(ui.string(R.string.jam_sleep_off)) else ui.show(Sheet.Sleep) }
+    if (scene.away) null else NpButton(Icons.Moon, sleepLabel, sleep != Sleep.Off) { if (jam.active) ui.toast(ui.string(R.string.jam_sleep_off)) else ui.show(Sheet.Sleep) }
 }
 
 // Where the music plays: a speaker, TV or computer, the headphones, or this phone. Opens the sheet that moves it.
@@ -144,8 +146,8 @@ internal fun actionsInRow(count: Int): Int = if (count <= ROW_SLOTS) count else 
 
 /** The row under the transport: [npActions] in equal columns, and More (a sheet with the rest) when they do not all fit. */
 @Composable
-internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean) {
-    val scene = remember(ui, queue, empty) { NpScene(ui, queue, empty) }
+internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = false) {
+    val scene = remember(ui, queue, empty, away) { NpScene(ui, queue, empty, away) }
     val buttons = npActions.mapNotNull { it.button(scene) }
     val shown = actionsInRow(buttons.size)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

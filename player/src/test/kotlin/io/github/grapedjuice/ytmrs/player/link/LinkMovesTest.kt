@@ -1,0 +1,225 @@
+package io.github.grapedjuice.ytmrs.player.link
+
+import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.link.LinkCmd
+import io.github.grapedjuice.ytmrs.link.LinkIn
+import io.github.grapedjuice.ytmrs.link.LinkQueue
+import io.github.grapedjuice.ytmrs.link.LinkState
+import io.github.grapedjuice.ytmrs.player.Origin
+import io.github.grapedjuice.ytmrs.player.SavedItem
+import io.github.grapedjuice.ytmrs.player.SavedQueue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val A = "aaaaaaaaaaa"
+private const val B = "bbbbbbbbbbb"
+
+class LinkMovesTest {
+    private val songs = listOf(Track(A, "One"), Track(B, "Two"))
+
+    /** The phone's player: what was put in it, and whether it can be heard. */
+    private class Phone(var queue: SavedQueue?, override var playing: Boolean) : LinkHost {
+        override var sounding: Boolean = playing
+        override var failed: Boolean = false
+        override var positionMs: Long = queue?.positionMs ?: 0L
+        override val songId: String? get() = queue?.let { it.items[it.index].track.id }
+        val loaded = ArrayList<Pair<SavedQueue, Boolean>>()
+        var pauses = 0
+        var onLoad: (Boolean) -> Unit = {}
+
+        override fun queue(): SavedQueue? = queue
+        override fun load(queue: SavedQueue, play: Boolean) {
+            this.queue = queue
+            playing = play
+            sounding = false
+            loaded += queue to play
+            onLoad(play)
+        }
+
+        override fun pause() {
+            pauses++
+            playing = false
+            sounding = false
+        }
+    }
+
+    /** What was sent to the computer, and how it answers. */
+    private class Computer(val scope: CoroutineScope) {
+        val sent = ArrayList<String>()
+        var clock = 0L
+        var answer: (String, Long) -> LinkIn? = { _, _ -> null }
+        val remote: LinkRemote = LinkRemote(scope, { clock }, out = { take(it) }) {}
+
+        private fun take(m: JsonObject) {
+            val what = (m["k"] ?: m.getValue("t")).jsonPrimitive.content
+            sent += if (what == "seek") "seek ${m.getValue("pos").jsonPrimitive.long}" else what
+            val n = m["n"]?.jsonPrimitive?.long ?: 0L
+            answer(what, n)?.let { a -> scope.launch { remote.hear(a) } }
+        }
+    }
+
+    private fun saved(at: Int, pos: Long) = SavedQueue(songs.map { SavedItem(it, Origin.Context) }, at, pos)
+
+    private fun linked(block: suspend (Computer, LinkMoves) -> Unit) {
+        runBlocking {
+            val side = CoroutineScope(coroutineContext + Job())
+            try {
+                val pc = Computer(side)
+                block(pc, LinkMoves({ pc.clock }, waitMs = 200, startMs = 200))
+            } finally {
+                side.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `the phone plays on until the computer does`() = linked { pc, moves ->
+        val phone = Phone(saved(1, 30_000), playing = true)
+        var playedThen = false
+        pc.answer = { what, n ->
+            if (what != "give") null else {
+                playedThen = phone.playing
+                LinkIn.State(LinkState(track = songs[1], index = 1, count = 2, playing = true, pos = 29_800, cmd = n))
+            }
+        }
+        assertEquals(MoveEnd.Done, moves.toComputer(phone, pc.remote))
+        assertTrue(playedThen, "nothing stops before the computer has started")
+        assertFalse(phone.playing)
+        assertEquals(listOf("give"), pc.sent)
+    }
+
+    @Test
+    fun `a computer that started late is told to catch up`() = linked { pc, moves ->
+        val phone = Phone(saved(1, 30_000), playing = true)
+        pc.answer = { what, n ->
+            if (what != "give") null else {
+                phone.positionMs = 34_000
+                LinkIn.State(LinkState(track = songs[1], index = 1, count = 2, playing = true, pos = 30_000, cmd = n))
+            }
+        }
+        assertEquals(MoveEnd.Done, moves.toComputer(phone, pc.remote))
+        assertEquals(listOf("give", "seek 34000"), pc.sent)
+    }
+
+    @Test
+    fun `another song playing there is not the one`() = linked { pc, moves ->
+        val phone = Phone(saved(1, 0), playing = true)
+        pc.answer = { what, n -> if (what == "give") LinkIn.State(LinkState(track = songs[0], playing = true, cmd = n)) else null }
+        assertEquals(MoveEnd.Failed, moves.toComputer(phone, pc.remote))
+        assertTrue(phone.playing)
+        assertEquals(listOf("give", "pause"), pc.sent, "it may still start: it is told not to")
+    }
+
+    @Test
+    fun `a refusal leaves the music here`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 0), playing = true)
+        pc.answer = { _, n -> LinkIn.No(n, "empty") }
+        assertEquals(MoveEnd.Failed, moves.toComputer(phone, pc.remote))
+        pc.answer = { _, n -> LinkIn.No(n, "jam") }
+        assertEquals(MoveEnd.Jam, moves.toComputer(phone, pc.remote))
+        assertTrue(phone.playing)
+        assertEquals(listOf("give", "give"), pc.sent)
+    }
+
+    @Test
+    fun `paused here it waits there`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 5_000), playing = false)
+        pc.answer = { _, n -> LinkIn.State(LinkState(track = songs[0], count = 2, playing = false, pos = 5_000, cmd = n)) }
+        assertEquals(MoveEnd.Done, moves.toComputer(phone, pc.remote))
+        assertEquals(listOf("give"), pc.sent)
+        assertEquals(1, phone.pauses, "a speaker it was cast to lets go of it")
+    }
+
+    @Test
+    fun `a song that is only on the phone stays`() = linked { pc, moves ->
+        val phone = Phone(SavedQueue(listOf(SavedItem(Track("local:1", "Mine"), Origin.Context)), 0, 0), playing = true)
+        assertEquals(MoveEnd.Failed, moves.toComputer(phone, pc.remote))
+        assertEquals(MoveEnd.Failed, moves.toComputer(Phone(null, false), pc.remote))
+        assertTrue(pc.sent.isEmpty())
+        assertTrue(phone.playing)
+    }
+
+    @Test
+    fun `the computer plays on until the phone does`() = linked { pc, moves ->
+        val phone = Phone(null, playing = false)
+        var sentThen = emptyList<String>()
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
+        phone.onLoad = {
+            pc.scope.launch {
+                delay(60)
+                sentThen = pc.sent.toList()
+                phone.sounding = true
+            }
+        }
+        assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
+        assertEquals(listOf("take"), sentThen, "it isn't paused before the phone is heard")
+        assertEquals(listOf("take", "pause"), pc.sent)
+        assertEquals(42_000, phone.loaded.single().first.positionMs)
+        assertEquals(B, phone.songId)
+    }
+
+    @Test
+    fun `a phone that can't play it has its own queue back`() = linked { pc, moves ->
+        val mine = saved(0, 7_000)
+        val phone = Phone(mine, playing = false)
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 0, playing = true)) else null }
+        phone.onLoad = { play -> if (play) phone.failed = true }
+        assertEquals(MoveEnd.Failed, moves.toPhone(phone, pc.remote, hideExplicit = false))
+        assertEquals(listOf("take"), pc.sent)
+        assertEquals(mine to false, phone.loaded.last())
+    }
+
+    @Test
+    fun `on to a speaker the phone itself makes no sound`() = linked { pc, moves ->
+        val phone = Phone(null, playing = false)
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 0, playing = true)) else null }
+        var asked: Boolean? = null
+        val end = moves.toPhone(phone, pc.remote, hideExplicit = false) { play ->
+            asked = play
+            assertEquals(listOf("take"), pc.sent)
+            true
+        }
+        assertEquals(MoveEnd.Done, end)
+        assertEquals(true, asked)
+        assertFalse(phone.loaded.single().second)
+        assertEquals(listOf("take", "pause"), pc.sent)
+    }
+
+    @Test
+    fun `a speaker that won't play leaves it with the computer`() = linked { pc, moves ->
+        val mine = saved(0, 7_000)
+        val phone = Phone(mine, playing = false)
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 0, playing = true)) else null }
+        assertEquals(MoveEnd.NoSpeaker, moves.toPhone(phone, pc.remote, hideExplicit = false) { false })
+        assertEquals(listOf("take"), pc.sent)
+        assertEquals(mine to false, phone.loaded.last())
+    }
+
+    @Test
+    fun `a connection that goes ends the wait`() = linked { pc, moves ->
+        val phone = Phone(null, playing = false)
+        pc.answer = { _, _ -> LinkRemote.GONE }
+        assertEquals(MoveEnd.Failed, moves.toPhone(phone, pc.remote, hideExplicit = false))
+        assertTrue(phone.loaded.isEmpty())
+    }
+
+    @Test
+    fun `an answer to something else is not the answer`() = linked { pc, moves ->
+        pc.remote.ask(LinkCmd.Pause)
+        pc.answer = { _, n -> LinkIn.No(n - 1, "bad") }
+        assertNull(moves.give(LinkQueue(songs, 0, 0, playing = true), pc.remote))
+        assertEquals(listOf("pause", "give"), pc.sent)
+    }
+}

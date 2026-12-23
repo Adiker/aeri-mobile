@@ -85,6 +85,8 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
     val autoplay by player.autoplay.collectAsState()
     val source by player.source.collectAsState()
     val jam by player.jam.state.collectAsState()
+    // A computer's queue: one list, all of it to move and take out, with autoplay its own business.
+    val computer = state.computer
     val density = LocalDensity.current
     // A row is 64, or taller with large text: measured from the rows themselves.
     var measuredRow by remember { mutableFloatStateOf(0f) }
@@ -108,9 +110,10 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.up_next), color = Ytm.text, style = tight(24.sp, FontWeight.ExtraBold, letterSpacing = (-0.03).em))
-                source?.let {
+                val from = computer?.let { stringResource(R.string.playing_on_name, it.name) } ?: source?.let { stringResource(R.string.playing_from_name, it.name) }
+                from?.let {
                     Spacer(Modifier.height(1.dp))
-                    Text(stringResource(R.string.playing_from_name, it.name), color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(it, color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             IconButton(Icons.Close, stringResource(R.string.close_queue), onClick = ui::closeSheet)
@@ -125,7 +128,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
             QueueButton(Icons.ShuffleL, stringResource(R.string.shuffle), on = state.shuffle) { player.toggleShuffle() }
             queue.current?.let { cur -> QueueButton(Icons.Disc, stringResource(R.string.related), on = false) { ui.openRelated(cur.item.toTrack()) } }
             if (queue.current != null) QueueButton(Icons.PlaylistAdd, stringResource(R.string.save_queue), on = false) { ui.saveQueue(queue) }
-            if (queue.user.isNotEmpty()) {
+            if (queue.user.isNotEmpty() && computer == null) {
                 QueueButton(Icons.ListX, stringResource(R.string.clear), on = false) {
                     val removed = player.clearAdded()
                     if (removed.isNotEmpty()) ui.toast(ui.string(R.string.toast_cleared), { player.restoreAll(removed) })
@@ -147,13 +150,15 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
     ) {
         item { QueueSection(stringResource(R.string.now_playing_section)) }
         queue.current?.let { cur -> item(key = "now") { NowRow(cur, state.isPlaying) } }
-        if (!jam.active) item {
+        if (computer != null) {
+            if (queue.user.isNotEmpty()) item { QueueSection(stringResource(R.string.link_coming_up)) }
+        } else if (!jam.active) item {
             QueueSection(
                 stringResource(R.string.added_by_you),
                 pluralStringResource(R.plurals.added_count, queue.user.size, queue.user.size),
             )
         }
-        if (queue.user.isEmpty() && !jam.active) {
+        if (queue.user.isEmpty() && !jam.active && computer == null) {
             item { Text(stringResource(R.string.added_empty), color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) }
         }
         itemsIndexed(queue.user, key = { i, _ -> userKeys[i] }) { i, item ->
@@ -203,7 +208,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
                 )
             }
         }
-        if (!jam.guest) item {
+        if (!jam.guest && computer == null) item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.autoplay), color = Ytm.text, style = tight(14.sp, FontWeight.Bold))

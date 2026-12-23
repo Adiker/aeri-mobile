@@ -26,7 +26,7 @@ import io.github.grapedjuice.ytmrs.ui.np.formatTime
 internal fun RepeatPartMenuItem(ui: Ui, track: Track) {
     val state by ui.player.state.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
-    if (state.mediaId != track.id || jam.guest) return
+    if (state.mediaId != track.id || jam.guest || state.computer != null) return
     MenuItem(Icons.Repeat, stringResource(R.string.repeat_part)) {
         ui.closeSheet()
         ui.openSheet { RepeatPartSheet() }

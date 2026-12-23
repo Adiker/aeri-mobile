@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -27,12 +28,14 @@ import io.github.grapedjuice.ytmrs.ui.AppLinks
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.AppScreen
 import io.github.grapedjuice.ytmrs.ui.Shortcut
+import io.github.grapedjuice.ytmrs.ui.VolumeKeys
 import io.github.grapedjuice.ytmrs.ui.recognize.RECOGNIZE_ACTION
 import io.github.grapedjuice.ytmrs.ui.themeIn
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerController
+    private val keys by lazy { VolumeKeys(this) }
 
     /** This activity was started by an intent not acted on before (see [AppLinks.fresh]). */
     private var freshLaunch = false
@@ -183,6 +186,11 @@ class MainActivity : ComponentActivity() {
             intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action, RECOGNIZE_ACTION, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
         if (first && model.jamLink.value == null && model.openLink.value == null && model.themes.link.value == null && !opensSomething) player.resumeOnOpen()
     }
+
+    // A computer's player in Now Playing takes the volume keys.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = keys.down(keyCode) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = keys.up(keyCode) || super.onKeyUp(keyCode, event)
 
     override fun onStop() {
         YtmServices.get(this).link.inFront(false)

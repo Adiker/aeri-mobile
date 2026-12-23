@@ -148,7 +148,7 @@ internal fun SpeedMenuItem(ui: Ui, track: Track) {
     val prefs = YtmServices.get(LocalContext.current).playbackPrefs
     val on by prefs.tempoOn.collectAsState()
     val state by ui.player.state.collectAsState()
-    if (!on || state.mediaId != track.id) return
+    if (!on || state.mediaId != track.id || state.computer != null) return
     val speed by prefs.speed.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
     MenuItem(

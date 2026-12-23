@@ -52,6 +52,19 @@ class LinkViewTest {
     }
 
     @Test
+    fun theQueueShowsWhatACommandWillMakeOfIt() {
+        val q = LinkQueueView(7, listOf("a", "b", "c", "d", "e").mapIndexed { i, id -> 10 + i to Track(id, id) })
+        fun ids(cmd: LinkCmd) = q.after(cmd).items.joinToString(" ") { "${it.first}${it.second.id}" }
+        assertEquals("10a 11c 12d 13b 14e", ids(LinkCmd.Move(11, 13, "b")))
+        assertEquals("10a 11d 12b 13c 14e", ids(LinkCmd.Move(13, 11, "d")))
+        assertEquals("10a 11b 12d 13e", ids(LinkCmd.Remove(12, "c")))
+        // Not the song that is there: nothing changes.
+        assertEquals(q, q.after(LinkCmd.Remove(12, "d")))
+        assertEquals(q, q.after(LinkCmd.Move(99, 11, "b")))
+        assertEquals(q, q.after(LinkCmd.Next))
+    }
+
+    @Test
     fun likingEndsADislike() {
         val v = LinkView(playing.copy(disliked = true), at = 0).ask(1, LinkCmd.Like(true), 0)
         assertTrue(v.state.liked)

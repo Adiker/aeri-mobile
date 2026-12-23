@@ -75,8 +75,10 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
             Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
-        LikeButton(id, id != null && id in liked, enabled = !empty) {
-            queue.current?.item?.toTrack()?.let { t -> ui.library.toggleLike(t) { ui.toast(ui.string(it)) } }
+        // A computer's song is liked there, by whoever is signed in on it.
+        LikeButton(id, state.computer?.liked ?: (id != null && id in liked), enabled = !empty) {
+            if (state.computer != null) ui.player.toggleLikeThere()
+            else queue.current?.item?.toTrack()?.let { t -> ui.library.toggleLike(t) { ui.toast(ui.string(it)) } }
         }
     }
     // The artist opens their page: a tap anywhere on their line, at least 48 tall, as drawn.

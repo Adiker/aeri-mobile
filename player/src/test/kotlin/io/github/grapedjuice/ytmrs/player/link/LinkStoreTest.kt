@@ -42,7 +42,9 @@ class LinkStoreTest {
 
     @Test
     fun `retries slow down and then stop`() {
-        assertEquals(listOf<Long?>(1_000, 2_000, 5_000, 10_000, null, null), (0..5).map { LinkRetries.after(it) })
-        assertNull(LinkRetries.after(100))
+        assertEquals(listOf<Long?>(1_000, 2_000, 5_000, 10_000, null, null), (0..5).map { LinkRetries.after(it, used = false) })
+        assertNull(LinkRetries.after(100, used = false))
+        // The one in use is tried on and on, and looked for too once it is not where it was.
+        assertEquals(listOf<Long?>(1_000, 10_000, 30_000, 30_000), listOf(0, 3, 4, 100).map { LinkRetries.after(it, used = true) })
     }
 }

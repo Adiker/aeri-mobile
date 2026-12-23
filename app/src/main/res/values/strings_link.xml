@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aeri on the computers this phone is paired with. -->
+<resources>
+    <!-- In the "Play on" sheet: the paired computers, and what each plays. -->
+    <string name="link_computers">Computers</string>
+    <string name="link_connecting">Connecting</string>
+    <string name="link_off">Not connected</string>
+    <!-- A song and who it is by, or who it is by and the computer it plays on. -->
+    <string name="link_song">%1$s · %2$s</string>
+    <string name="link_paused">Paused: %1$s</string>
+    <string name="play_here">Play here</string>
+    <string name="link_leave">Leave it playing there</string>
+    <!-- Plays the song that is paused on the phone on the computer. -->
+    <string name="link_send">Play “%1$s” there</string>
+    <string name="link_volume_label">Volume on %1$s</string>
+    <!-- After a volume key: the computer, and how loud it is now. -->
+    <string name="link_volume">%1$s: volume %2$d%%</string>
+
+    <!-- In Now Playing, the mini player and Up next while a computer's player is shown. -->
+    <string name="playing_on">Playing on</string>
+    <string name="playing_on_name">Playing on %1$s</string>
+    <string name="link_nothing_on">Nothing playing on %1$s</string>
+    <string name="link_reconnecting">Reconnecting to %1$s…</string>
+    <string name="link_coming_up">Coming up</string>
+
+    <string name="link_unreachable">Couldn\'t reach %1$s. It may be off, on another network, or blocked by its firewall.</string>
+    <string name="link_unpaired">%1$s doesn\'t know this phone any more. Pair again?</string>
+    <string name="link_not_there">Couldn\'t play on %1$s. Still playing here.</string>
+    <string name="link_not_here">Couldn\'t play here. Still playing on %1$s.</string>
+    <string name="link_not_played">Couldn\'t play that on %1$s.</string>
+    <string name="link_in_jam">%1$s is in a jam.</string>
+    <string name="link_lost">Lost the connection to %1$s. Back to this phone.</string>
+    <string name="link_no_jam">Listen together needs the music on this phone. Leave it to play on a computer.</string>
+</resources>

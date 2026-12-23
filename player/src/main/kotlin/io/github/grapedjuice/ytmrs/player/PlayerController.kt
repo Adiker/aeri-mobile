@@ -15,7 +15,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.grapedjuice.ytmrs.cast.CastDevice
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,8 @@ data class PlayerState(
      * headset): the player does not push its position, so what shows it reads it again on this.
      */
     val jumps: Int = 0,
+    /** All this is of the player on this computer, and not of the phone's own. */
+    val computer: ShownComputer? = null,
 )
 
 /**
@@ -103,6 +107,7 @@ class PlayerController(context: Context) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var hiding: Job? = null
+    private var following: Job? = null
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -129,6 +134,97 @@ class PlayerController(context: Context) {
     val jam: JamSession get() = services.jam
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Aeri on the computers this phone is paired with. While one is picked, everything here is about its player. */
+    val link: LinkSession get() = services.link
+    private val away = RemotePlayer(services, scope)
+
+    /**
+     * Plays on the computer [id]: what plays here, or on a speaker, moves there. With nothing
+     * playing here, what the computer has is shown and controlled as it is. Not in a jam, where
+     * every phone follows the room: false then.
+     */
+    fun playOnComputer(id: String): Boolean {
+        if (services.jam.active) return false
+        val casting = services.casting
+        // One still being connected to would only take the music away again.
+        if (casting.state.value is CastState.Connecting) casting.stop()
+        val c = link.now.value.of(id) ?: return true
+        if (ownPlaying || (c.on && c.remote.playing?.state?.track == null && ownTrack != null)) {
+            link.playThere(id)
+        } else {
+            // Paused, it comes back from a speaker without a sound.
+            casting.stop()
+            link.pick(id)
+        }
+        return true
+    }
+
+    /** Leaves the picked computer for this phone. What it plays comes along. */
+    fun bringBack() {
+        link.bringBack(services.playbackPrefs.hideExplicit.value)
+    }
+
+    /** Leaves the picked computer as it is, playing or not: this phone's own player is shown again. */
+    fun leaveComputer() = link.pick(null)
+
+    /** Plays on the speaker or TV [device]: what plays here, or on the picked computer, which stops once the speaker has it. */
+    fun castTo(device: CastDevice) {
+        val casting = services.casting
+        val moves = link.bringBack(services.playbackPrefs.hideExplicit.value) { play ->
+            casting.castTo(device, play)
+            casting.state.first { it !is CastState.Connecting } is CastState.On
+        }
+        if (!moves) casting.castTo(device)
+    }
+
+    /** Likes the song playing on the picked computer, there, or takes the like back. */
+    fun toggleLikeThere() = away.toggleLike()
+
+    /** Moves the music from this phone to the computer [id]. False in a jam. */
+    fun playThere(id: String): Boolean {
+        if (services.jam.active) return false
+        link.playThere(id)
+        return true
+    }
+
+    /** Moves the music from the computer [id] to this phone. False in a jam. */
+    fun playHere(id: String): Boolean {
+        if (services.jam.active) return false
+        link.playHere(id, services.playbackPrefs.hideExplicit.value)
+        return true
+    }
+
+    /** Play is on in the phone's own player (or on the speaker it casts to), whichever is shown. */
+    val ownPlaying: Boolean
+        @OptIn(UnstableApi::class)
+        get() = controller?.let { !Util.shouldShowPlayButton(it) } ?: false
+
+    /** What the phone's own player has, whichever is shown. */
+    val ownTrack: Track? get() = controller?.takeIf { it.mediaItemCount > 0 }?.currentMediaItem?.toTrack()
+
+    /** Shows the picked computer, and the phone's player once none is. */
+    private suspend fun followComputer() {
+        var was = false
+        link.now.collect {
+            if (away.on) {
+                was = true
+                _state.value = away.state()
+                _queue.value = away.queue()
+            } else if (was) {
+                was = false
+                val c = controller
+                if (c != null) {
+                    publish(c)
+                    publishQueue(c)
+                } else {
+                    _state.value = PlayerState()
+                    _queue.value = QueueView()
+                }
+            }
+        }
+    }
+
     private val _pickedUp = MutableSharedFlow<Track>(extraBufferCapacity = 4)
 
     /** A song taken in from another device's queue (its title goes in a toast). */
@@ -140,13 +236,17 @@ class PlayerController(context: Context) {
     /** Starts a jam as its host (the sleep timer is off in a jam: everyone hears the same song). */
     fun startJam(name: String) {
         services.sleepTimer.off()
+        link.pick(null)
         services.jam.start(name)
     }
 
     /** Joins the jam [code]; false when it is not a code. */
     fun joinJam(code: String, name: String): Boolean {
         val ok = services.jam.join(code, name)
-        if (ok) services.sleepTimer.off()
+        if (ok) {
+            services.sleepTimer.off()
+            link.pick(null)
+        }
         return ok
     }
 
@@ -263,6 +363,7 @@ class PlayerController(context: Context) {
 
     fun connect() {
         if (future != null) return
+        if (following?.isActive != true) following = scope.launch { followComputer() }
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
         val pending = MediaController.Builder(appContext, token).buildAsync()
         future = pending
@@ -287,6 +388,7 @@ class PlayerController(context: Context) {
         controller?.removeListener(listener)
         controller = null
         hiding?.cancel()
+        following?.cancel()
         future?.let { MediaController.releaseFuture(it) }
         future = null
         _state.value = _state.value.copy(connected = false)
@@ -298,6 +400,7 @@ class PlayerController(context: Context) {
      * loaded far enough to be seekable (always so when the app has only just started).
      */
     fun play(item: MediaItem, startMs: Long = 0) {
+        if (away.on) return away.play(item.toTrack(), startMs)
         if (guest) return services.jam.guestPlay(item.toTrack())
         val c = controller ?: return
         services.jam.queueReplaced()
@@ -312,6 +415,7 @@ class PlayerController(context: Context) {
      * It starts [startMs] in (a link's start time); a jam guest only asks the host for the song.
      */
     fun play(track: Track, startMs: Long = 0) {
+        if (away.on) return away.play(track, startMs)
         if (guest) return services.jam.guestPlay(track, card = true)
         val c = controller
         if (services.jam.host && c != null && c.mediaItemCount > 0) {
@@ -329,6 +433,7 @@ class PlayerController(context: Context) {
 
     /** Plays [track] now (from [startMs] in it) with its radio after it, in the queue's place (Start radio). */
     fun startRadio(track: Track, startMs: Long = 0) {
+        if (away.on) return away.play(track, startMs)
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Add(track))
         services.queueSettings.source.value = PlaySource(SourceKind.Radio, track.title)
         services.hidden.playing(emptyList(), null)
@@ -342,6 +447,7 @@ class PlayerController(context: Context) {
      */
     fun playAll(tracks: List<Track>, source: PlaySource?) {
         if (refuseList()) return
+        if (away.on) return away.play(tracks, tracks.indexOfFirst { !services.hidden.state.value.hides(it) }.coerceAtLeast(0), source, 0)
         services.hidden.playing(tracks, source)
         play(tracks, tracks.indexOfFirst { !services.hidden.skips(it, Origin.Context) }.coerceAtLeast(0), source)
     }
@@ -359,6 +465,7 @@ class PlayerController(context: Context) {
      * first one after it that stays) starts, [startMs] in when it is the song asked for.
      */
     fun play(tracks: List<Track>, index: Int = 0, source: PlaySource? = null, startMs: Long = 0) {
+        if (away.on) return away.play(tracks, index, source, startMs)
         if (guest) {
             tracks.getOrNull(index)?.let { services.jam.guestPlay(it) }
             return
@@ -388,6 +495,7 @@ class PlayerController(context: Context) {
     }
 
     fun next() {
+        if (away.on) return away.next()
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Skip)
         val c = controller ?: return
         if (services.hidden.state.value.isEmpty) return c.seekToNextMediaItem()
@@ -401,6 +509,7 @@ class PlayerController(context: Context) {
 
     /** The song before, whatever the position (a swipe always goes back a song). */
     fun previousSong() {
+        if (away.on) return away.previousSong()
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Prev)
         val c = controller ?: return
         if (services.hidden.state.value.isEmpty) return c.seekToPreviousMediaItem()
@@ -413,6 +522,7 @@ class PlayerController(context: Context) {
      * Going back restarts the song first when it is more than 3 s in.
      */
     fun jumpBy(n: Int) {
+        if (away.on) return away.jumpBy(n)
         if (guest) {
             if (n != 0) services.jam.request(if (n > 0) io.github.grapedjuice.ytmrs.jam.Cmd.Skip else io.github.grapedjuice.ytmrs.jam.Cmd.Prev)
             return
@@ -453,6 +563,7 @@ class PlayerController(context: Context) {
 
     /** Plays the queue item at list [index]. */
     fun skipTo(index: Int) {
+        if (away.on) return away.skipTo(index)
         if (guest) return guestJump(index)
         val c = controller ?: return
         if (index !in 0 until c.mediaItemCount) return
@@ -462,12 +573,14 @@ class PlayerController(context: Context) {
     }
 
     fun seekTo(positionMs: Long) {
+        if (away.on) return away.seekTo(positionMs)
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Seek(positionMs.coerceAtLeast(0)))
         controller?.seekInSong(positionMs)
     }
 
     @OptIn(UnstableApi::class)
     fun togglePlayPause() {
+        if (away.on) return away.togglePlayPause()
         if (guest) return services.jam.guestToggle()
         val c = controller ?: return
         if (!Util.shouldShowPlayButton(c)) {
@@ -480,6 +593,7 @@ class PlayerController(context: Context) {
     }
 
     fun toggleShuffle() {
+        if (away.on) return away.toggleShuffle()
         if (guest) return services.jam.hostOnlyShuffle()
         val c = controller ?: return
         services.jam.hostOwnOrder()
@@ -488,6 +602,7 @@ class PlayerController(context: Context) {
 
     /** Off, then all, then one, then off. */
     fun cycleRepeat() {
+        if (away.on) return away.cycleRepeat()
         if (guest) return services.jam.hostOnlyQueue()
         val c = controller ?: return
         c.repeatMode = when (c.repeatMode) {
@@ -511,6 +626,10 @@ class PlayerController(context: Context) {
 
     private fun insertAdded(track: Track, next: Boolean, at: (QueueList) -> Int): Removed? {
         if (guest) return null
+        if (away.on) {
+            away.add(listOf(track), null, next)
+            return null
+        }
         val c = controller ?: return null
         // An upload is the account's own: a jam would send it to people who cannot play it.
         if (track.uploaded && services.jam.host) {
@@ -542,8 +661,12 @@ class PlayerController(context: Context) {
             services.jam.addOne()
             return emptyList()
         }
-        val c = controller ?: return emptyList()
         var list = QueuePlan.withoutExplicit(tracks, 0, services.playbackPrefs.hideExplicit.value).first
+        if (away.on) {
+            away.add(list, source, next)
+            return emptyList()
+        }
+        val c = controller ?: return emptyList()
         // A jam's songs are ones everyone can play: not the account's private uploads.
         if (services.jam.host) list = list.filter { !it.uploaded }
         if (list.isEmpty()) return emptyList()
@@ -565,6 +688,7 @@ class PlayerController(context: Context) {
 
     /** Moves an added song from position [from] to [to] within "Added by you". */
     fun moveAdded(from: Int, to: Int) {
+        if (away.on) return away.moveUpcoming(from, to)
         if (guest) return services.jam.hostOnlyQueue()
         val c = controller ?: return
         val (a, b) = QueuePlan.move(PlayerQueue(c), from, to) ?: return
@@ -578,6 +702,7 @@ class PlayerController(context: Context) {
      * [undoMoveToNext] puts it back where it was, as it was.
      */
     fun moveToNext(index: Int): Moved? {
+        if (away.on) return away.moveToNext(index)
         if (guest) {
             services.jam.hostOnlyQueue()
             return null
@@ -595,6 +720,7 @@ class PlayerController(context: Context) {
 
     /** Where the queued song [mediaId], seen at list [index] when its menu opened, is now ([QueuePlan.queuedRow]). */
     fun queuedRow(index: Int, mediaId: String): Int? {
+        if (away.on) return away.queuedRow(index, mediaId)
         val c = controller ?: return null
         return QueuePlan.queuedRow(List(c.mediaItemCount) { c.getMediaItemAt(it).mediaId }, c.currentMediaItemIndex, index, mediaId)
     }
@@ -604,6 +730,7 @@ class PlayerController(context: Context) {
      * song it followed (its old place in the list, or in the shuffle), as it was.
      */
     fun undoMoveToNext(moved: Moved) {
+        if (away.on) return away.undoMoveToNext(moved)
         if (guest) return
         val c = controller ?: return
         val i = moved.to
@@ -615,6 +742,7 @@ class PlayerController(context: Context) {
 
     /** Takes the item at list [index] out of the queue; [restore] puts it back. */
     fun remove(index: Int): Removed? {
+        if (away.on) return away.remove(index)
         if (guest) {
             services.jam.hostOnlyQueue()
             return null
@@ -627,6 +755,7 @@ class PlayerController(context: Context) {
     }
 
     fun restore(removed: Removed) {
+        if (away.on) return away.restore(removed)
         if (guest) return
         val c = controller ?: return
         c.addMediaItem(removed.index.coerceIn(0, c.mediaItemCount), removed.item)
@@ -634,7 +763,7 @@ class PlayerController(context: Context) {
 
     /** Takes a just-inserted item back out, if it is still where it was put. */
     fun undoInsert(inserted: Removed) {
-        if (guest) return
+        if (guest || away.on) return
         val c = controller ?: return
         val i = inserted.index
         if (i in 0 until c.mediaItemCount && c.getMediaItemAt(i).mediaId == inserted.item.mediaId && i != c.currentMediaItemIndex) {
@@ -644,6 +773,7 @@ class PlayerController(context: Context) {
 
     /** Empties "Added by you"; the returned items put it back, in order. */
     fun clearAdded(): List<Removed> {
+        if (away.on) return emptyList()
         if (guest) {
             services.jam.hostOnlyQueue()
             return emptyList()
@@ -687,10 +817,11 @@ class PlayerController(context: Context) {
     fun sleepOff() = services.sleepTimer.off()
 
     /** Current position; read it on a timer and on [PlayerState.jumps], the player does not push it. */
-    fun positionMs(): Long = controller?.currentPosition ?: 0
+    fun positionMs(): Long = if (away.on) away.positionMs() else controller?.currentPosition ?: 0
 
     @OptIn(UnstableApi::class)
     private fun publish(player: Player) {
+        if (away.on) return
         val meta: MediaMetadata = player.mediaMetadata
         _state.value = PlayerState(
             connected = true,
@@ -716,6 +847,7 @@ class PlayerController(context: Context) {
     }
 
     private fun publishQueue(player: Player) {
+        if (away.on) return
         val room = services.jam.state.value.code
         _queue.value = queueView(player, room) { !guest && services.hidden.skips(it, room) }
     }

@@ -217,7 +217,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         if (ticking) {
             // Waiting for the network: a short line between the times, in the dim color (Now Playing only).
             val waiting by ui.player.waitingForNetwork.collectAsState()
-            SeekTimes(shownPos, duration, waiting = !compact && waiting && state.mediaId != null, Modifier.graphicsLayer { alpha = timesAlpha.value })
+            SeekTimes(shownPos, duration, waiting = !compact && waiting && state.mediaId != null && state.computer == null, Modifier.graphicsLayer { alpha = timesAlpha.value })
         }
     }
 }

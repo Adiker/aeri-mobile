@@ -15,12 +15,14 @@ import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.link.LinkAddress
 import io.github.grapedjuice.ytmrs.link.LinkCaps
+import io.github.grapedjuice.ytmrs.link.LinkCmd
 import io.github.grapedjuice.ytmrs.link.LinkConnection
 import io.github.grapedjuice.ytmrs.link.LinkException
 import io.github.grapedjuice.ytmrs.link.LinkFail
 import io.github.grapedjuice.ytmrs.link.LinkHello
 import io.github.grapedjuice.ytmrs.link.LinkIn
 import io.github.grapedjuice.ytmrs.link.LinkPairing
+import io.github.grapedjuice.ytmrs.link.LinkQueue
 import io.github.grapedjuice.ytmrs.link.LinkWire
 import io.github.grapedjuice.ytmrs.link.Paired
 import io.github.grapedjuice.ytmrs.link.SocketMaker
@@ -30,12 +32,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
@@ -47,6 +53,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.Socket
+import kotlin.math.roundToInt
 
 /** How the phone stands with a paired computer. */
 data class ComputerState(
@@ -59,6 +66,8 @@ data class ComputerState(
     val trouble: LinkFail? = null,
     /** What both can do ([LinkCaps], and the kinds that sync). Empty while not connected. */
     val caps: Set<String> = emptySet(),
+    /** What it plays. For the one picked it stays as it last was while the connection is gone. */
+    val remote: RemoteView = RemoteView(),
 )
 
 /** What the app shows about Aeri Link. */
@@ -66,8 +75,36 @@ data class LinkNow(
     /** The saved computers are read. */
     val ready: Boolean = false,
     val computers: List<ComputerState> = emptyList(),
+    /** The computer that Now Playing shows and controls in the place of the phone's own player. */
+    val picked: String? = null,
+    /** The computer the music is on its way to, or from. */
+    val moving: String? = null,
 ) {
     fun of(id: String?): ComputerState? = computers.firstOrNull { it.computer.id == id }
+
+    /** The picked computer. */
+    val chosen: ComputerState? get() = picked?.let(::of)
+}
+
+/** Something about a computer to say in a toast; the app has the words. */
+sealed interface LinkNews {
+    /** The computer's name. */
+    val name: String
+
+    /** The music could not move to it: the phone plays on. */
+    data class NotThere(override val name: String) : LinkNews
+
+    /** The music could not move to the phone: the computer plays on. */
+    data class NotHere(override val name: String) : LinkNews
+
+    /** It could not play what was chosen for it. */
+    data class NotPlayed(override val name: String) : LinkNews
+
+    /** It is in a jam, where only its host says what plays. */
+    data class InJam(override val name: String) : LinkNews
+
+    /** It was picked and has been gone for too long: the phone shows its own player again. */
+    data class Lost(override val name: String) : LinkNews
 }
 
 /**
@@ -101,15 +138,25 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
     private var phone: String? = null
     private val lines = LinkedHashMap<String, Line>()
 
+    private val _news = MutableSharedFlow<LinkNews>(extraBufferCapacity = 8)
+    val news: SharedFlow<LinkNews> = _news.asSharedFlow()
+
     // ------------------------------------------------------------------ when it is up
+
+    /** How many of the app's screens are in view. */
+    private var views = 0
+    private val front: Boolean get() = views > 0
 
     /** The app is in view, or was within the last minute. */
     private var awake = false
     private var sleep: Job? = null
 
-    /** The app came into view, or left it. */
+    /** One of the app's screens came into view, or left it. As one takes over from another there are two for a moment. */
     fun inFront(on: Boolean) {
         if (!available) return
+        views = (views + if (on) 1 else -1).coerceAtLeast(0)
+        followPicked()
+        if (front == !on) return
         sleep?.cancel()
         if (on) {
             awake = true
@@ -266,7 +313,13 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
     /** False when it could not be saved: it then holds until the app is closed. */
     private suspend fun keep(list: List<Kept>): Boolean {
         kept = list
-        _now.update { now -> now.copy(computers = list.map { k -> now.of(k.computer.id)?.copy(computer = k.computer) ?: ComputerState(k.computer) }) }
+        _now.update { now ->
+            now.copy(
+                computers = list.map { k -> now.of(k.computer.id)?.copy(computer = k.computer) ?: ComputerState(k.computer) },
+                picked = now.picked?.takeIf { id -> list.any { it.computer.id == id } },
+            )
+        }
+        followPicked()
         return withContext(disk) { store.save(list) }
     }
 
@@ -275,6 +328,139 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
     /** What a computer calls this phone: the name its owner gave it, else its model. */
     private fun phoneName(): String =
         LinkWire.name(Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME), Build.MODEL ?: "Android")
+
+    // ------------------------------------------------------------------ the picked computer
+
+    /** The phone's own player, while the playback service is up. */
+    internal var host: LinkHost? = null
+    private val moves = LinkMoves(SystemClock::elapsedRealtime)
+    private var moving: Job? = null
+    private var playing: Job? = null
+    private var losing: Job? = null
+
+    /** What the picked computer has came from this phone, so it goes back with it when the phone is picked again. */
+    private var sent = false
+
+    /** Shows and controls the computer [id] in Now Playing, or the phone itself again (null). The music stays where it is. */
+    fun pick(id: String?) {
+        val was = _now.value.picked
+        if (id == was || (id != null && _now.value.of(id) == null)) return
+        _now.update { it.copy(picked = id) }
+        sent = false
+        playing?.cancel()
+        was?.let { lines[it] }?.left()
+        id?.let { lines[it] }?.picked()
+        followPicked()
+    }
+
+    /** One picked and gone for a minute, with the app in view, is given up on. */
+    private fun followPicked() {
+        val c = _now.value.chosen
+        if (c == null || c.on || !front) {
+            losing?.cancel()
+            losing = null
+        } else if (losing?.isActive != true) {
+            losing = scope.launch {
+                delay(GIVE_UP_MS)
+                _news.tryEmit(LinkNews.Lost(c.computer.name))
+                pick(null)
+            }
+        }
+    }
+
+    private val remote: LinkRemote? get() = _now.value.picked?.let { lines[it] }?.remote
+
+    /** Asks the picked computer for [cmd]. Nothing happens while it is away. */
+    fun ask(cmd: LinkCmd) {
+        remote?.ask(cmd)
+    }
+
+    /** Sets the picked computer's volume, 0 to 1. */
+    fun volume(value: Float) {
+        remote?.volume(value.coerceIn(0f, 1f))
+    }
+
+    /** Now Playing is open: the volume keys are the picked computer's. */
+    var volumeKeys = false
+
+    /**
+     * The picked computer turned up or down a step, by a volume key: how loud it is then, 0 to
+     * 100. Null when the key is the phone's own.
+     */
+    fun volumeStep(up: Boolean): Int? {
+        val r = remote?.takeIf { volumeKeys } ?: return null
+        val now = r.view.playing?.state?.volume ?: return null
+        val percent = ((now * 100).roundToInt() + if (up) VOLUME_STEP else -VOLUME_STEP).coerceIn(0, 100)
+        r.volume(percent / 100f)
+        return percent
+    }
+
+    /** Moves the music from the phone to the computer [id], and shows it there. */
+    fun playThere(id: String) = move(id, { LinkNews.NotThere(it) }) { host, remote ->
+        moves.toComputer(host, remote).also {
+            if (it == MoveEnd.Done) {
+                pick(id)
+                sent = true
+            }
+        }
+    }
+
+    /**
+     * Moves the music from the computer [id] to the phone, or on to a [speaker] of the phone's
+     * ([LinkMoves.toPhone]), and shows the phone again. Explicit songs stay behind when [hideExplicit].
+     */
+    fun playHere(id: String, hideExplicit: Boolean, speaker: (suspend (play: Boolean) -> Boolean)? = null) = move(id, { LinkNews.NotHere(it) }) { host, remote ->
+        moves.toPhone(host, remote, hideExplicit, speaker).also { if (it == MoveEnd.Done) pick(null) }
+    }
+
+    /**
+     * The phone, or a [speaker] of its, is picked in the place of the computer that is now. What
+     * that plays moves along, and so does what was sent there from here. Anything else stays and
+     * only the phone's own player is shown again: false then.
+     */
+    fun bringBack(hideExplicit: Boolean, speaker: (suspend (play: Boolean) -> Boolean)? = null): Boolean {
+        val c = _now.value.chosen ?: return false
+        val s = c.remote.playing?.state
+        // A jam's music is everyone's in it.
+        val brings = c.on && s?.track != null && !s.jam && (s.playing || s.loading || sent)
+        if (brings) playHere(c.computer.id, hideExplicit, speaker) else pick(null)
+        return brings
+    }
+
+    private fun move(id: String, failed: (String) -> LinkNews, run: suspend (LinkHost, LinkRemote) -> MoveEnd) {
+        val name = _now.value.of(id)?.computer?.name ?: return
+        if (moving?.isActive == true) return
+        val host = host
+        val remote = lines[id]?.remote
+        if (host == null || remote == null) {
+            _news.tryEmit(failed(name))
+            return
+        }
+        playing?.cancel()
+        moving = scope.launch {
+            _now.update { it.copy(moving = id) }
+            try {
+                val end = run(host, remote)
+                Log.i(TAG, "link: moving the music: $end")
+                // A jam's refusal is said as it comes in, as any command's is.
+                if (end == MoveEnd.Failed) _news.tryEmit(failed(name))
+            } finally {
+                _now.update { it.copy(moving = null) }
+            }
+        }
+    }
+
+    /** Has the picked computer play [queue] in the place of what it plays; again before that has started, this one counts. */
+    internal fun give(queue: LinkQueue) {
+        val c = _now.value.chosen ?: return
+        val remote = remote ?: return
+        playing?.cancel()
+        playing = scope.launch {
+            val end = moves.give(queue, remote)
+            if (end == MoveEnd.Done) sent = true
+            if (end == null || end == MoveEnd.Failed) _news.tryEmit(LinkNews.NotPlayed(c.computer.name))
+        }
+    }
 
     // ------------------------------------------------------------------ one computer
 
@@ -286,6 +472,11 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
 
         /** Between two tries. */
         private var waiting = false
+
+        /** While it is connected: what it plays, and asking it for things. */
+        var remote: LinkRemote? = null
+            private set
+
         private val state: ComputerState? get() = _now.value.of(id)
 
         private fun show(change: (ComputerState) -> ComputerState) = _now.update { now ->
@@ -317,6 +508,18 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
             if (waiting) again.trySend(Unit)
         }
 
+        /** It was picked: its queue is of use, and it is wanted back when it is gone. */
+        fun picked() {
+            remote?.wantsQueue = true
+            wake()
+        }
+
+        /** Another was picked, or the phone. */
+        fun left() {
+            remote?.wantsQueue = false
+            if (remote == null) show { it.copy(remote = RemoteView()) }
+        }
+
         private suspend fun stay(on: Network) {
             var tries = 0
             // A search costs more than a try: it is for the first one, and when asked.
@@ -326,10 +529,11 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
                 val was = once(on, look)
                 if (was && SystemClock.elapsedRealtime() - since > STEADY_MS) tries = 0
                 // One that says it does not know this phone will say so again.
-                val wait = if (state?.trouble == LinkFail.Unpaired) null else LinkRetries.after(tries)
+                val used = _now.value.picked == id
+                val wait = if (state?.trouble == LinkFail.Unpaired) null else LinkRetries.after(tries, used)
                 val asked = woken(wait)
+                look = asked || LinkRetries.looks(tries)
                 tries = if (asked) 0 else tries + 1
-                look = asked
             }
         }
 
@@ -365,7 +569,12 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
                 serve(c)
             } finally {
                 c.close()
-                show { it.copy(on = false, caps = emptySet()) }
+                remote?.gone()
+                remote = null
+                // The picked one's song stays in view, standing still.
+                val at = SystemClock.elapsedRealtime()
+                show { it.copy(on = false, caps = emptySet(), remote = if (_now.value.picked == id) it.remote.held(at) else RemoteView()) }
+                followPicked()
             }
             return true
         }
@@ -396,7 +605,11 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
             val both = c.hello.caps intersect offers(k.computer)
             Log.i(TAG, "link: connected to $id, ${both.sorted()}")
             show { it.copy(on = true, trouble = null, caps = both) }
+            followPicked()
             edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name)) }
+            val r = LinkRemote(this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }) { v -> show { it.copy(remote = v) } }
+            remote = r
+            r.wantsQueue = _now.value.picked == id
             val inbox = Channel<LinkIn>(INBOX)
             launch {
                 val why = c.run { inbox.trySendBlocking(it) }
@@ -404,19 +617,21 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
                 inbox.close()
             }
             try {
-                for (m in inbox) hear(m)
+                for (m in inbox) {
+                    if (m is LinkIn.No && m.code == LinkMoves.JAM) _news.tryEmit(LinkNews.InJam(state?.computer?.name ?: k.computer.name))
+                    r.hear(m)
+                }
             } finally {
                 // The connection's thread may be waiting for room in it.
                 inbox.cancel()
+                // Waits of the remote's own would hold the session open.
+                coroutineContext.cancelChildren()
             }
         }
-
-        /** Nothing is offered yet, so nothing is said that matters. */
-        private fun hear(m: LinkIn) = Unit
     }
 
     /** What the phone offers [computer]. */
-    private fun offers(computer: Computer): Set<String> = emptySet()
+    private fun offers(computer: Computer): Set<String> = setOf(LinkCaps.REMOTE, LinkCaps.PLAY)
 
     private companion object {
         const val TAG = "aeri"
@@ -426,6 +641,12 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
 
         /** How long a computer that is not where it was is looked for. */
         const val LOOK_MS = 10_000L
+
+        /** How far a volume key turns a computer up or down, in percent. */
+        const val VOLUME_STEP = 5
+
+        /** How long the picked computer may be gone before the phone shows its own player again. */
+        const val GIVE_UP_MS = 60_000L
 
         /** A connection that lasted this long was a good one: the waits start over. */
         const val STEADY_MS = 10_000L

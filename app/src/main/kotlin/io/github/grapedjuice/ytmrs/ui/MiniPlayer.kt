@@ -83,8 +83,18 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     val scope = rememberCoroutineScope()
     val empty = state.mediaId == null
     // Held up with no network: the artist line says so until playback goes on by itself.
-    val waiting by player.waitingForNetwork.collectAsState()
+    val held by player.waitingForNetwork.collectAsState()
+    val computer = state.computer
+    val waiting = held && computer == null
     val waitingText = stringResource(R.string.waiting_for_network)
+    // A computer's song says where it plays, and one that is gone that it is looked for.
+    val computerText = computer?.let {
+        val by = state.artist
+        if (!it.connected) stringResource(R.string.link_reconnecting, it.name) else if (by.isNullOrEmpty()) it.name else stringResource(R.string.link_song, by, it.name)
+    }
+    val link by player.link.now.collectAsState()
+    // With nothing to open Now Playing for, the way to the paired computers.
+    val places = empty && link.computers.isNotEmpty()
     var position by remember { mutableLongStateOf(0L) }
     // The player does not push its position, so read it while playing.
     LaunchedEffect(state.isPlaying, state.mediaId, state.connected, state.jumps) {
@@ -109,6 +119,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     LaunchedEffect(shownOverride) { if (shownOverride != null) { delay(1500); shownOverride = null } }
     val coverHidden by remember { derivedStateOf { ui.np.value > 0.003f } }
     val openLabel = stringResource(R.string.open_now_playing)
+    val placesLabel = stringResource(R.string.play_on)
     val haptics = LocalHaptics.current
     val queueNow by rememberUpdatedState(queue)
 
@@ -121,10 +132,10 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
             .tokenBackground(theme) { it.miniBg }
             .border(1.dp, Ytm.line, shape)
             .onSizeChanged { width = it.width.toFloat() }
-            .pointerInput(empty) {
+            .pointerInput(empty, places) {
                 axisDrags(
                     // With nothing loaded there is no Now Playing to open.
-                    onTap = if (empty) null else ({ ui.openNowPlaying() }),
+                    onTap = if (places) ({ ui.openPlayOn() }) else if (empty) null else ({ ui.openNowPlaying() }),
                     onLongPress = if (empty) null else ({ haptics.play(Cue.LongPress); ui.show(Sheet.Queue) }),
                     accept = { !empty },
                     onStart = { axis -> if (axis == Axis.X) peek = null },
@@ -171,6 +182,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
             .semantics {
                 contentDescription = miniDescription(state, empty, if (waiting) waitingText else null)
                 if (!empty) onClick(label = openLabel) { ui.openNowPlaying(); true }
+                if (places) onClick(label = placesLabel) { ui.openPlayOn(); true }
             }
             // Progress: a 2 dp line along the bottom, inset 16, drawn without relayout as it moves.
             .drawWithContent {
@@ -192,17 +204,18 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val o = shownOverride
+                val nothing = if (computer != null) stringResource(R.string.link_nothing_on, computer.name) else stringResource(R.string.nothing_playing)
                 val main = if (o != null) {
                     MiniInfo(o.title, o.artist, o.artwork)
                 } else {
-                    MiniInfo(state.title.orEmpty(), if (waiting) waitingText else state.artist.orEmpty(), state.artworkUri)
+                    MiniInfo(state.title.orEmpty(), computerText ?: if (waiting) waitingText else state.artist.orEmpty(), state.artworkUri)
                 }
                 val p = peek
                 if (p != null) {
-                    MiniInfoRow(MiniInfo(p.title, p.artist, p.artwork), false, false, Modifier.miniArc { sx.value - sign(sx.value) * infoWidth }, null)
+                    MiniInfoRow(MiniInfo(p.title, p.artist, p.artwork), null, false, Modifier.miniArc { sx.value - sign(sx.value) * infoWidth }, null)
                 }
-                MiniInfoRow(main, empty && o == null, coverHidden, Modifier.miniArc { sx.value }, onCoverPlaced)
-                QueueBadge(queue.user.size, ui.queueBump)
+                MiniInfoRow(main, nothing.takeIf { empty && o == null }, coverHidden, Modifier.miniArc { sx.value }, onCoverPlaced)
+                QueueBadge(if (computer != null) 0 else queue.user.size, ui.queueBump)
             }
             // Drawn 44 as in the mockup, each in a 48 wide cell so its touch area is 48 by 48.
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -232,8 +245,10 @@ private fun Modifier.miniArc(offset: () -> Float): Modifier = graphicsLayer {
     scaleY = s
 }
 
+/** [nothing] is what it says in the place of a song when there is none. */
 @Composable
-private fun MiniInfoRow(info: MiniInfo, empty: Boolean, coverHidden: Boolean, modifier: Modifier, onCoverPlaced: ((Rect) -> Unit)?) {
+private fun MiniInfoRow(info: MiniInfo, nothing: String?, coverHidden: Boolean, modifier: Modifier, onCoverPlaced: ((Rect) -> Unit)?) {
+    val empty = nothing != null
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(44.dp)
@@ -262,7 +277,7 @@ private fun MiniInfoRow(info: MiniInfo, empty: Boolean, coverHidden: Boolean, mo
         // Title and artist: two plain lines at a 1.3 line height, centered on the cover as one block.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
-                if (empty) stringResource(R.string.nothing_playing) else info.title,
+                nothing ?: info.title,
                 color = if (empty) Ytm.dim else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = lines(14.5.sp, FontWeight.Bold, letterSpacing = (-0.01).em),
             )

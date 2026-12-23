@@ -86,6 +86,11 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
         skips.skipped.collect { ui.toast(ui.string(R.string.toast_part_skipped), { skips.undo(it) }) }
     }
 
+    // The paired computers: music that would not move, a connection that is gone. While Now Playing
+    // shows one of them, the volume keys are for it.
+    LaunchedEffect(Unit) { player.link.news.collect { ui.toast(linkNewsText(ui, it)) } }
+    LaunchedEffect(Unit) { snapshotFlow { ui.nowPlayingOpen }.collect { player.link.volumeKeys = it } }
+
     // Listen together: what the room has to say, a link's code for the Jam sheet, and the
     // account's name for others to see when none is typed.
     LaunchedEffect(Unit) { player.jam.notes.collect { ui.toast(jamNoteText(ui, it)) } }

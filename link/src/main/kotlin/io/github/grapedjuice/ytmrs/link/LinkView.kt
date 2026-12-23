@@ -51,7 +51,7 @@ data class LinkView(
         /** What [s] looks like once [cmd] is done. A change of song is only known by the computer: until it says, the old one shows. */
         private fun after(s: LinkState, cmd: LinkCmd): LinkState = when (cmd) {
             LinkCmd.Play -> s.copy(playing = true)
-            LinkCmd.Pause -> s.copy(playing = false)
+            LinkCmd.Pause -> s.copy(playing = false, loading = false)
             is LinkCmd.Seek -> s.copy(pos = cmd.pos.coerceAtLeast(0))
             is LinkCmd.Volume -> s.copy(volume = cmd.value.coerceIn(0f, 1f))
             is LinkCmd.Like -> s.copy(liked = cmd.on, disliked = s.disliked && !cmd.on)
@@ -72,6 +72,31 @@ data class LinkQueueView(
     /** The songs before place [index] and after it. */
     fun before(index: Int): Pair<Int, Track>? = items.lastOrNull { it.first < index }
     fun after(index: Int): List<Pair<Int, Track>> = items.filter { it.first > index }
+
+    /** What it comes to once [cmd] is done, until the computer says: the same for one that leaves the songs where they are, or is not about a song that is there. */
+    fun after(cmd: LinkCmd): LinkQueueView = when (cmd) {
+        is LinkCmd.Remove -> if (has(cmd.index, cmd.id)) {
+            copy(items = items.mapNotNull { (i, t) -> if (i == cmd.index) null else (if (i > cmd.index) i - 1 else i) to t })
+        } else {
+            this
+        }
+        is LinkCmd.Move -> if (cmd.from != cmd.to && has(cmd.from, cmd.id)) {
+            val moved = items.map { (i, t) ->
+                when {
+                    i == cmd.from -> cmd.to
+                    cmd.to > cmd.from && i in cmd.from + 1..cmd.to -> i - 1
+                    cmd.to < cmd.from && i in cmd.to until cmd.from -> i + 1
+                    else -> i
+                } to t
+            }
+            copy(items = moved.sortedBy { it.first })
+        } else {
+            this
+        }
+        else -> this
+    }
+
+    private fun has(index: Int, id: String): Boolean = items.any { it.first == index && it.second.id == id }
 }
 
 /**

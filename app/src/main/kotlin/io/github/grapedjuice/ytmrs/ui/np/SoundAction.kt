@@ -23,7 +23,7 @@ internal val soundAction = NpAction { scene ->
     val transpose by services.playbackPrefs.transpose.collectAsState()
     val reverb by services.soundPrefs.reverb.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
-    if (scene.empty || !(inUse || own)) return@NpAction null
+    if (scene.empty || scene.away || !(inUse || own)) return@NpAction null
     val heard = inUse && !jam.active
     NpButton(
         Icons.Gauge, if (heard && speed != 1f) Tempo.times(speed) else stringResource(R.string.set_sound),

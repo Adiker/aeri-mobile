@@ -82,7 +82,7 @@ private fun Speakers(ui: Ui) {
         val busy = picked && !on
         PlaceRow(deviceIcon(device), device.name, if (busy) stringResource(R.string.cast_connecting) else deviceDetail(device), on, busy) {
             // A second tap gives up connecting.
-            if (busy) casting.stop() else casting.castTo(device)
+            if (busy) casting.stop() else ui.player.castTo(device)
         }
         val level = volume
         if (on && level != null) SpeakerVolume(level) { casting.setVolume(it) }

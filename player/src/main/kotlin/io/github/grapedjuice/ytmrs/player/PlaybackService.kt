@@ -38,6 +38,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Source
+import io.github.grapedjuice.ytmrs.player.link.LinkPart
 import io.github.grapedjuice.ytmrs.player.sources.SourcesAhead
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +158,13 @@ class PlaybackService : MediaLibraryService() {
             PlayingNowPart(applicationContext, services, main),
             SoundInfoPart(services),
             SourcesAhead(services, main),
+            LinkPart(services.link, { queueNow(player) }, { queue, play -> putBack(player, queue, play) }) {
+                fader.pause {
+                    player.pause()
+                    // Paused by now, so it comes back from a speaker without a sound.
+                    if (services.casting.active) services.casting.stop()
+                }
+            },
         )
         parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }

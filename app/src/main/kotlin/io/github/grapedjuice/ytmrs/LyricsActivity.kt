@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -13,9 +14,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.grapedjuice.ytmrs.player.PlayerController
+import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.AppLook
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.LyricsLandscape
+import io.github.grapedjuice.ytmrs.ui.VolumeKeys
 
 /**
  * The lyrics in full screen with the phone on its side, opened from the Lyrics screen. It is a
@@ -23,6 +26,7 @@ import io.github.grapedjuice.ytmrs.ui.LyricsLandscape
  */
 class LyricsActivity : ComponentActivity() {
     private lateinit var player: PlayerController
+    private val keys by lazy { VolumeKeys(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -56,9 +60,16 @@ class LyricsActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         player.connect()
+        YtmServices.get(this).link.inFront(true)
     }
 
+    // A computer's player in Now Playing takes the volume keys.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = keys.down(keyCode) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = keys.up(keyCode) || super.onKeyUp(keyCode, event)
+
     override fun onStop() {
+        YtmServices.get(this).link.inFront(false)
         player.release()
         super.onStop()
     }
