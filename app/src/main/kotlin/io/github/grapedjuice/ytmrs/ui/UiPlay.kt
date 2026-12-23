@@ -161,4 +161,4 @@ fun Ui.queueTracks(tracks: List<Track>, source: PlaySource?, name: String, next:
 fun artistSource(p: ArtistPage) = PlaySource(SourceKind.Artist, p.name, p.id)
 
 /** What playing the album [p] names in Now Playing: it, by its [id]. */
-internal fun albumSource(p: AlbumPage, id: String) = PlaySource(SourceKind.Album, p.title, id)
+internal fun albumSource(p: AlbumPage, id: String) = PlaySource(SourceKind.Album, p.title, id, p.artists)

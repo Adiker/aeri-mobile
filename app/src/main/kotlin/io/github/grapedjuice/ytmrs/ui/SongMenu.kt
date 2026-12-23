@@ -81,6 +81,8 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
     SongMenuItem(90, show = { _, track, _ -> track.artists.isNotEmpty() }) { ui, track, _ ->
         MenuItem(Icons.Ban, stringResource(R.string.dont_recommend_artist)) { ui.closeSheet(); ui.banArtist(track) }
     },
+    hideSongItem,
+    hideArtistItem,
     SongMenuItem(100) { ui, track, _ -> DownloadMenuItem(ui, track) },
     SongMenuItem(110, show = { ui, track, _ -> track.uploadEntity != null && ui.library.signedIn }) { ui, track, _ ->
         MenuItem(Icons.Trash, stringResource(R.string.delete_upload)) { ui.closeSheet(); ui.deleteUpload(track) }

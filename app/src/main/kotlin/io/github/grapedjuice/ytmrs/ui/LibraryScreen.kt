@@ -174,7 +174,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     var grid by rememberSaveable { mutableStateOf(false) }
     val find = rememberTextFieldState()
     val q = find.text.toString().trim()
-    val hideExplicit = LocalHideExplicit.current
+    val content = LocalContentFilter.current
     val online by model.services.online.collectAsState()
     val downloaded by ui.offline.index.entries.collectAsState()
     val uploads by lib.uploads.collectAsState()
@@ -302,7 +302,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             }
             LibChip.Songs -> {
                 val tracks = (likedLoad as? Load.Ready)?.value.orEmpty()
-                    .filter { matches(it.title, it.artistLine, it.album?.name) && !(hideExplicit && it.explicit) }
+                    .filter { matches(it.title, it.artistLine, it.album?.name) && content.shows(it) }
                     .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
                 val source = PlaySource(SourceKind.Playlist, ui.string(R.string.liked_songs))
                 items(tracks.size, key = { "s-" + tracks[it].id }) { i ->
@@ -314,7 +314,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             }
             LibChip.Downloaded -> {
                 val tracks = downloaded.map { it.track }
-                    .filter { matches(it.title, it.artistLine, it.album?.name) && !(hideExplicit && it.explicit) }
+                    .filter { matches(it.title, it.artistLine, it.album?.name) && content.shows(it) }
                     .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
                 val source = PlaySource(SourceKind.Songs, ui.string(R.string.lib_downloaded))
                 if (downloaded.isNotEmpty()) {
@@ -331,7 +331,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             LibChip.Uploads -> {
                 val load = uploads ?: Load.Loading
                 val tracks = (load as? Load.Ready)?.value.orEmpty()
-                    .filter { matches(it.title, it.artistLine, it.album?.name) && !(hideExplicit && it.explicit) }
+                    .filter { matches(it.title, it.artistLine, it.album?.name) && content.shows(it) }
                     .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
                 val source = PlaySource(SourceKind.Songs, ui.string(R.string.lib_uploads))
                 items(tracks.size, key = { "u-" + tracks[it].id }) { i ->

@@ -136,7 +136,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
         }
     }
     val filteredLoad = filteredFlow?.collectAsState()?.value
-    val hideExplicit = LocalHideExplicit.current
+    val content = LocalContentFilter.current
 
     // Back from the results clears them; the query goes with them, so the field and the page
     // below it agree. What was there before the search fades in.
@@ -243,7 +243,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
             item(key = "field") { Spacer(Modifier.height(48.dp + 8.dp)) }
             when {
                 typing && pastedLink != null -> item(key = "link") { LinkRow(model, pastedLink) { submit(field.text.toString()) } }
-                typing -> suggestionItems(suggestions.takeIf { it.query.isNotBlank() }, onTerm = ::submit, onFill = { t ->
+                typing -> suggestionItems(suggestions.takeIf { it.query.isNotBlank() }?.let { it.copy(hits = content.cards(it.hits)) }, onTerm = ::submit, onFill = { t ->
                     field.setTextAndPlaceCursorAtEnd("$t ")
                 }, onHit = { c ->
                     val route = routeFor(c)
@@ -265,11 +265,11 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                         when (val r = results) {
                             is Load.Loading -> item { Loading() }
                             is Load.Failed -> item { Failed(r.message, onRetry = model::retrySearch) }
-                            is Load.Ready -> resultItems(Explicit.search(r.value, hideExplicit), state.mediaId, ui, resultCascade)
+                            is Load.Ready -> resultItems(content.search(r.value), state.mediaId, ui, resultCascade)
                             null -> {}
                         }
                     } else {
-                        val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, Explicit.items(v.items, hideExplicit), v.token, v.busy, v.failed)) } ?: filteredLoad
+                        val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, content.items(v.items), v.token, v.busy, v.failed)) } ?: filteredLoad
                         filteredItems(shownLoad, state.mediaId, ui, onRetry = model::retrySearch)
                     }
                 }

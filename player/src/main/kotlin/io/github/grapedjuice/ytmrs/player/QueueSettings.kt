@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.player
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.grapedjuice.ytmrs.innertube.Link
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,8 +14,11 @@ import kotlinx.coroutines.launch
 /** What kind of list is playing, for "Playing from ...". */
 enum class SourceKind { Playlist, Album, Radio, Songs, Artist }
 
-/** What the queue was started from; [browseId] opens its page (an album's or playlist's), when it has one. */
-data class PlaySource(val kind: SourceKind, val name: String, val browseId: String? = null)
+/**
+ * What the queue was started from; [browseId] opens its page (an album's or playlist's), when it
+ * has one. [by] is an album's artists, while the app stays open.
+ */
+data class PlaySource(val kind: SourceKind, val name: String, val browseId: String? = null, val by: List<Link> = emptyList())
 
 /**
  * The queue's settings, shared by the UI and the playback service (one process): whether

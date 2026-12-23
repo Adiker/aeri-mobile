@@ -130,7 +130,7 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
             tracks = p.tracks,
             numbered = true,
             more = p.more,
-            source = PlaySource(SourceKind.Album, p.title, route.id),
+            source = albumSource(p, route.id),
             radio = p.mix?.playlistId,
             // Only the account sees an uploaded album: nothing to share.
             shareUrl = if (uploaded) null else p.playlistId?.let { "https://music.youtube.com/playlist?list=$it" } ?: "https://music.youtube.com/browse/${route.id}",
@@ -225,11 +225,12 @@ fun CollectionScreen(
     onRetry: () -> Unit,
 ) {
     val ui = LocalUi.current
-    val hideExplicit = LocalHideExplicit.current
-    // "Hide explicit" leaves them out, except from a list being edited (where every row counts).
-    val c = remember(given, hideExplicit) { given?.let { if (hideExplicit && it.editing == null) it.copy(tracks = it.tracks.filter { t -> !t.explicit }) else it } }
+    val filters = LocalContentFilter.current
+    val filter = remember(given, filters) { given?.let { filters.forPageOf(it.source.by, it.tracks) } ?: filters }
+    // What is hidden is left out, except from a list being edited (where every row counts).
+    val c = remember(given, filter) { given?.let { if (it.editing == null) it.copy(tracks = filter.tracks(it.tracks)) else it } }
     // Every song hidden by it: the page says so instead of showing nothing.
-    val allHidden = if (given != null && given.editing == null && !hasMore) Explicit.allHidden(given.tracks, hideExplicit) else 0
+    val allHidden = if (given != null && given.editing == null && !hasMore) filter.allExplicit(given.tracks) else 0
     val hiddenText = if (allHidden > 0) pluralString(R.plurals.all_explicit_hidden, allHidden, allHidden) else null
     val thumbs = c?.thumbs?.takeIf { it.isNotEmpty() } ?: knownThumbs
     // The card's own cover first (already loaded), so the page's color is known at once.
@@ -275,7 +276,7 @@ fun CollectionScreen(
                     c != null -> {
                         val ed = c.editing
                         if (ed != null) {
-                            editableRows(c, ed, state.mediaId, reorder)
+                            editableRows(c, ed, state.mediaId, reorder, filter)
                         } else {
                             items(c.tracks.size, key = { "t$it" }) { i ->
                                 val t = c.tracks[i]
@@ -286,6 +287,7 @@ fun CollectionScreen(
                                     lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
                                     sub = if (c.numbered) linkedText(t.artistLine, t.artists) else null,
                                     menuTrack = if (isNow && now != null) now else t,
+                                    dimmed = filter.dims(t),
                                 )
                             }
                         }
@@ -595,7 +597,7 @@ class Reorder {
 }
 
 /** A list's songs that can be swiped away (with Undo) and moved by their grips. */
-private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Collection, ed: Editing, playing: String?, r: Reorder) {
+private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Collection, ed: Editing, playing: String?, r: Reorder, filter: ContentFilter) {
     val keys = stableTrackKeys(c.tracks)
     items(c.tracks.size, key = { keys[it] }) { i ->
         val ui = LocalUi.current
@@ -625,6 +627,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Colle
                 t, t.id == playing,
                 onClick = { ui.player.play(c.tracks, i, c.source) },
                 onRemove = { ed.remove(i, t) },
+                dimmed = filter.dims(t),
                 grip = ed.move?.let { move -> Grip(keys[i]) {
                     detectDragGestures(
                         onDragStart = { r.lifted = i; r.dy = 0f },

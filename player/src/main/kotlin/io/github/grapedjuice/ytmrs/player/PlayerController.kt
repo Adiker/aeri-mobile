@@ -17,6 +17,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,6 +98,7 @@ class PlayerController(context: Context) {
     private val services = YtmServices.get(appContext)
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
+    private var hiding: Job? = null
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -108,6 +111,9 @@ class PlayerController(context: Context) {
     val autoplay: StateFlow<Boolean> get() = services.queueSettings.autoplay
     val banned: StateFlow<Set<String>> get() = services.queueSettings.banned
     val source: StateFlow<PlaySource?> get() = services.queueSettings.source
+
+    /** Songs and artists hidden from their menus. */
+    val hidden: HiddenStore get() = services.hidden
 
     /**
      * True while playback is held up because there is no network (stopped on a network error,
@@ -185,6 +191,7 @@ class PlayerController(context: Context) {
             val track = list.getOrNull(start) ?: return@launch
             android.util.Log.i(TAG, "picking up ${track.id} from another device (${q.tracks.size} in its queue)")
             services.queueSettings.source.value = null
+            services.hidden.playing(list, null)
             // Paused at its start, not prepared: nothing loads until Play, as a queue put back at launch.
             c.setMediaItems(list.map { it.toMediaItem() }, start, 0)
             if (c.shuffleModeEnabled) {
@@ -255,12 +262,15 @@ class PlayerController(context: Context) {
             connected.addListener(listener)
             publish(connected)
             publishQueue(connected)
+            // Up next shows what was just hidden, or shown again.
+            hiding = scope.launch { services.hidden.state.drop(1).collect { publishQueue(connected) } }
         }, ContextCompat.getMainExecutor(appContext))
     }
 
     fun release() {
         controller?.removeListener(listener)
         controller = null
+        hiding?.cancel()
         future?.let { MediaController.releaseFuture(it) }
         future = null
         _state.value = _state.value.copy(connected = false)
@@ -291,6 +301,7 @@ class PlayerController(context: Context) {
         if (services.jam.host && c != null && c.mediaItemCount > 0) {
             if (c.currentMediaItem?.mediaId == track.id || track.uploaded) return
             val at = c.currentMediaItemIndex + 1
+            services.hidden.picked = track.id
             c.addMediaItem(at, services.jam.hostEntry(track.toMediaItem(origin = Origin.User), false))
             c.seekTo(at, startMs.coerceAtLeast(0))
             c.prepare()
@@ -304,13 +315,19 @@ class PlayerController(context: Context) {
     fun startRadio(track: Track, startMs: Long = 0) {
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Add(track))
         services.queueSettings.source.value = PlaySource(SourceKind.Radio, track.title)
+        services.hidden.playing(emptyList(), null)
+        services.hidden.picked = track.id
         play(track.toMediaItem(radio = true), startMs)
     }
 
-    /** A list's own Play or Shuffle button: plays [tracks] from the first; a guest adds one song at a time instead. */
+    /**
+     * A list's own Play or Shuffle button: plays [tracks] from the first (that is not hidden); a
+     * guest adds one song at a time instead.
+     */
     fun playAll(tracks: List<Track>, source: PlaySource?) {
         if (refuseList()) return
-        play(tracks, 0, source)
+        services.hidden.playing(tracks, source)
+        play(tracks, tracks.indexOfFirst { !services.hidden.skips(it, Origin.Context) }.coerceAtLeast(0), source)
     }
 
     /** A whole list played (or shuffled) by a guest: one song at a time. True then, and nothing should play. */
@@ -338,6 +355,8 @@ class PlayerController(context: Context) {
         val queued = if (source?.kind == SourceKind.Radio) emptyList() else services.jam.toCome(c)
         services.jam.queueReplaced()
         services.queueSettings.source.value = source
+        services.hidden.playing(tracks, source)
+        services.hidden.picked = list[start].id
         // Another song starting in the chosen one's place (that one is hidden) starts at its beginning.
         val from = if (list[start].id == tracks.getOrNull(index)?.id) startMs.coerceAtLeast(0) else 0
         c.setMediaItems(list.map { it.toMediaItem() }, start, from)
@@ -354,13 +373,23 @@ class PlayerController(context: Context) {
 
     fun next() {
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Skip)
-        controller?.seekToNextMediaItem()
+        val c = controller ?: return
+        if (services.hidden.state.value.isEmpty) return c.seekToNextMediaItem()
+        // With only hidden songs to come it stays on this one.
+        when (val to = shown(c, c.currentMediaItemIndex, forward = true)) {
+            C.INDEX_UNSET -> {}
+            c.nextMediaItemIndex -> c.seekToNextMediaItem()
+            else -> c.seekTo(to, 0)
+        }
     }
 
     /** The song before, whatever the position (a swipe always goes back a song). */
     fun previousSong() {
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Prev)
-        controller?.seekToPreviousMediaItem()
+        val c = controller ?: return
+        if (services.hidden.state.value.isEmpty) return c.seekToPreviousMediaItem()
+        val to = shown(c, c.currentMediaItemIndex, forward = false)
+        if (to != C.INDEX_UNSET) c.seekTo(to, 0)
     }
 
     /**
@@ -374,12 +403,10 @@ class PlayerController(context: Context) {
         }
         val c = controller ?: return
         if (n == 0 || c.mediaItemCount == 0) return
-        val timeline = c.currentTimeline
-        val repeat = if (c.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         var i = c.currentMediaItemIndex
         if (n > 0) {
             repeat(n) {
-                val nx = timeline.getNextWindowIndex(i, repeat, c.shuffleModeEnabled)
+                val nx = shown(c, i, forward = true)
                 if (nx != C.INDEX_UNSET) i = nx
             }
             if (i != c.currentMediaItemIndex) c.seekTo(i, 0)
@@ -387,7 +414,7 @@ class PlayerController(context: Context) {
             var k = -n
             if (c.currentPosition > RESTART_MS) k--
             repeat(k) {
-                val pv = timeline.getPreviousWindowIndex(i, repeat, c.shuffleModeEnabled)
+                val pv = shown(c, i, forward = false)
                 if (pv != C.INDEX_UNSET) i = pv
             }
             c.seekTo(i, 0)
@@ -395,11 +422,25 @@ class PlayerController(context: Context) {
         if (!c.isPlaying) c.play()
     }
 
+    /** The song Next or Previous goes to from list index [from], past hidden ones; [C.INDEX_UNSET] when there is none. */
+    private fun shown(c: Player, from: Int, forward: Boolean): Int {
+        val timeline = c.currentTimeline
+        if (timeline.isEmpty) return C.INDEX_UNSET
+        val repeat = if (c.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        val room = services.jam.state.value.code
+        val to = SkipRules.past(from, c.mediaItemCount, { i ->
+            val n = if (forward) timeline.getNextWindowIndex(i, repeat, c.shuffleModeEnabled) else timeline.getPreviousWindowIndex(i, repeat, c.shuffleModeEnabled)
+            if (n == C.INDEX_UNSET) -1 else n
+        }) { services.hidden.skips(c.getMediaItemAt(it), room) }
+        return if (to < 0) C.INDEX_UNSET else to
+    }
+
     /** Plays the queue item at list [index]. */
     fun skipTo(index: Int) {
         if (guest) return guestJump(index)
         val c = controller ?: return
         if (index !in 0 until c.mediaItemCount) return
+        services.hidden.picked = c.getMediaItemAt(index).mediaId
         c.seekTo(index, 0)
         c.play()
     }
@@ -658,7 +699,8 @@ class PlayerController(context: Context) {
     }
 
     private fun publishQueue(player: Player) {
-        _queue.value = queueView(player, services.jam.state.value.code)
+        val room = services.jam.state.value.code
+        _queue.value = queueView(player, room) { !guest && services.hidden.skips(it, room) }
     }
 
     private companion object {

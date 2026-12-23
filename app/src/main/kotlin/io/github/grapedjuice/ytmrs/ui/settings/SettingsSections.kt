@@ -59,6 +59,7 @@ internal val sections: List<SettingsSection> = listOf(
     jamSection,
     lyricsSection,
     contentSection,
+    hiddenSection,
     motionSection,
     connectionsSection,
     storageSection,

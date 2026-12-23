@@ -8,23 +8,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** The app's few icons, drawn on a 24-unit grid: 2-unit round strokes, or filled shapes. */
-object Icons {
-    private fun icon(name: String, vararg strokes: String, fills: List<String> = emptyList()): ImageVector {
-        val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-        for (d in strokes) {
-            b.addPath(
-                addPathNodes(d),
-                stroke = SolidColor(Color.White),
-                strokeLineWidth = 2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-        }
-        for (d in fills) b.addPath(addPathNodes(d), fill = SolidColor(Color.White))
-        return b.build()
+/** An icon on the 24-unit grid the app draws them on: 2-unit round [strokes], and filled shapes ([fills]). */
+internal fun icon(name: String, vararg strokes: String, fills: List<String> = emptyList()): ImageVector {
+    val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    for (d in strokes) {
+        b.addPath(
+            addPathNodes(d),
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
     }
+    for (d in fills) b.addPath(addPathNodes(d), fill = SolidColor(Color.White))
+    return b.build()
+}
 
+/** The app's few icons ([icon]). A feature may keep its own in its file. */
+object Icons {
     val Home = icon("home", "M4 10.2L12 3.5l8 6.7V19.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z")
     val Stats = icon("stats", "M5 20v-7", "M12 20V4", "M19 20v-11")
     val Search = icon("search", "M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13z", "M15.5 15.5L20.5 20.5")

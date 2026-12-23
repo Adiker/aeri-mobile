@@ -79,8 +79,14 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
     val src = remember(route.id) { model.pages.artist(route.id) }
     val load by src.state.collectAsState()
     val page = (load as? Load.Ready)?.value
-    val hideExplicit = LocalHideExplicit.current
-    val shown = remember(page, hideExplicit) { page?.let { Explicit.artist(it, hideExplicit) } }
+    val filter = LocalContentFilter.current
+    val shown = remember(page, filter) { page?.let { filter.forArtist(it).artist(it) } }
+    // Hidden from a song's menu, which knows only one of their ids: the others go too.
+    androidx.compose.runtime.LaunchedEffect(page, filter.hidden) {
+        if (page == null || !filter.hiddenArtist(page)) return@LaunchedEffect
+        val ids = ContentFilter.idsOf(page)
+        if (!ids.all(filter.hidden::artist)) ui.player.hidden.setArtist(ids, page.name, true)
+    }
     YtmTheme(rememberCoverTokens(page?.banner?.let { coverUrl(it, 120) }, whileLoading = Ytm.theme.to)) {
         val list = rememberLazyListState()
         val state by ui.player.state.collectAsState()
@@ -104,7 +110,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
                     Hero(page, name, route.thumbs, list, nameAnchor, playAnchor, onPlay = play)
                 }
                 when {
-                    page != null -> artistBody(shown ?: page, state.mediaId, ui)
+                    page != null -> artistBody(shown ?: page, state.mediaId, ui, filter.forArtist(page))
                     load is Load.Failed -> item(key = "failed") { Failed((load as Load.Failed).message, onRetry = { src.load() }) }
                     else -> item(key = "loading") { Loading() }
                 }
@@ -132,6 +138,7 @@ private fun artistMenu(ui: Ui, p: ArtistPage): ActionMenu = ActionMenu(
         Action(Icons.Radio, ui.string(R.string.start_radio)) { radio(ui, p) },
         // An uploaded artist's page is the account's own: no link to share.
         if (io.github.grapedjuice.ytmrs.innertube.Uploads.isArtist(p.id)) null else Action(Icons.Share, ui.string(R.string.share)) { ui.shareLink(p.name, "https://music.youtube.com/channel/${p.channelId ?: p.id}") },
+        hideArtistAction(ui, p),
     ),
 )
 
@@ -301,7 +308,7 @@ private fun Modifier.pullUp(dp: Int): Modifier = layout { m, c ->
 private val plays = CompactDecimalFormat.getInstance(Locale.US, CompactDecimalFormat.CompactStyle.SHORT).apply { maximumFractionDigits = 1 }
 
 /** Top songs (five, with their plays), then the artist's shelves in the order the page has them. */
-private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistPage, playing: String?, ui: Ui) {
+private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistPage, playing: String?, ui: Ui, filter: ContentFilter) {
     val artist = Link(p.name, p.channelId ?: p.id)
     if (p.topSongs.isNotEmpty()) {
         item(key = "top-title") {
@@ -318,6 +325,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistP
                 onClick = { ui.player.play(p.topSongs, i, artistSource(p)) },
                 lead = Lead.Number(i + 1),
                 sub = sub?.let { androidx.compose.ui.text.AnnotatedString(it) },
+                dimmed = filter.dims(t),
             )
         }
     }

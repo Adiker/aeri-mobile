@@ -178,7 +178,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
                 },
             ) {
                 QueueRow(
-                    ui, item, dimmed = false,
+                    ui, item, dimmed = item.hidden,
                     lifted = isLifted,
                     grip = if (jam.active) null else Modifier.pointerInput(item.index) {
                         detectDragGestures(
@@ -213,7 +213,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
         }
         itemsIndexed(queue.rest, key = { i, _ -> restKeys[i] }) { i, item ->
             Box(Modifier.animateItem(fadeInSpec = motion.fadeTween<Float>(320), placementSpec = place, fadeOutSpec = motion.fadeTween<Float>(200)).slideInIfNew(known, restKeys[i])) {
-                QueueRow(ui, item, dimmed = !autoplay && item.origin == Origin.Auto, lifted = false, grip = null)
+                QueueRow(ui, item, dimmed = item.hidden || (!autoplay && item.origin == Origin.Auto), lifted = false, grip = null)
             }
         }
     }

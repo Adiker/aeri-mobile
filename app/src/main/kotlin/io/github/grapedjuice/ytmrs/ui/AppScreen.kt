@@ -154,9 +154,6 @@ fun rememberCoverTokens(artwork: Any?, whileLoading: Tokens? = null): Tokens {
     return remember(colors, spec) { Palette.tokens(colors, spec) }
 }
 
-/** "Hide explicit": lists leave explicit songs out. */
-val LocalHideExplicit = androidx.compose.runtime.compositionLocalOf { false }
-
 @Composable
 fun AppScreen(model: AppModel, player: PlayerController) {
     val state by player.state.collectAsState()
@@ -167,8 +164,7 @@ fun AppScreen(model: AppModel, player: PlayerController) {
         if (tintArt != null) delay(motion.fade(360).toLong())
         tintArt = state.artworkUri
     }
-    val hideExplicit by model.services.playbackPrefs.hideExplicit.collectAsState()
-    CompositionLocalProvider(LocalMotion provides motion, LocalHideExplicit provides hideExplicit) {
+    CompositionLocalProvider(LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model.services)) {
         YtmTheme(rememberCoverTokens(tintArt)) {
             AppContent(model, player, state)
         }

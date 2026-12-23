@@ -362,9 +362,10 @@ class Ui(
         sheet = Sheet.Notes
     }
 
+    /** A list to pick one from (over Up next when that is up). */
     fun openChoice(menu: ChoiceMenu) {
         choice = menu
-        sheet = Sheet.Choice
+        if (sheet == Sheet.Queue) over = Sheet.Choice else sheet = Sheet.Choice
     }
 
     /** Asks before [ask]'s action (over Up next when that is up). */

@@ -334,15 +334,17 @@ fun SongRow(
      * (so its menu, its like included, matches Now Playing's).
      */
     menuTrack: Track = t,
+    /** Playback goes past it. */
+    dimmed: Boolean = LocalContentFilter.current.dims(t),
 ) {
     val ui = LocalUi.current
     val line = sub ?: linkedText(t.artistLine, t.artists)
     // Only this row's download: rows don't redraw for every other song's progress.
     val downloads = ui.offline.states.collectAsState()
     val dl by remember(t.id) { derivedStateOf { downloads.value[t.id] } }
-    // Offline, what isn't on the phone can't play: dimmed.
+    // Offline, what isn't on the phone can't play: dimmed, and so is a hidden song.
     val online by ui.offline.online.collectAsState()
-    val dim = !online && dl?.status != DownloadStatus.Done
+    val dim = (!online && dl?.status != DownloadStatus.Done) || dimmed
     // Where the lead is, for the cover's flight into the queue badge on a swipe right.
     val at = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
     val leadPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }

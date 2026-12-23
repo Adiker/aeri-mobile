@@ -75,10 +75,12 @@ private fun ShelvesPage(title: String, tokens: Tokens?, src: PagedSource<io.gith
     val load by src.state.collectAsState()
     val state by ui.player.state.collectAsState()
     val p = (load as? Load.Ready)?.value
+    val filter = LocalContentFilter.current
+    val shelves = remember(p, filter) { filter.shelves(p?.items.orEmpty()) }
     TitledPage(p?.head?.title?.takeIf { it.isNotBlank() } ?: title, tokens) {
         when (val l = load) {
             is Load.Ready -> {
-                l.value.items.forEachIndexed { i, s -> shelfItems(s, state.mediaId, top = if (i == 0) 8.dp else 24.dp) }
+                shelves.forEachIndexed { i, s -> shelfItems(s, state.mediaId, top = if (i == 0) 8.dp else 24.dp) }
                 if (l.value.token != null) item(key = "more") {
                     // The next shelves load as this comes into view.
                     androidx.compose.runtime.LaunchedEffect(l.value.items.size) { src.more() }
@@ -125,6 +127,9 @@ fun ChartsPage(model: AppModel) {
     val load by src.state.collectAsState()
     val state by ui.player.state.collectAsState()
     val title = stringResource(R.string.charts)
+    val filter = LocalContentFilter.current
+    val page = (load as? Load.Ready)?.value
+    val top = remember(page, filter) { filter.tracks(page?.top.orEmpty()) }
     TitledPage(title, null) {
         when (val l = load) {
             is Load.Ready -> {
@@ -132,16 +137,17 @@ fun ChartsPage(model: AppModel) {
                 if (c.playlists.isNotEmpty()) {
                     item(key = "pl") { CardRow(c.playlists) { card, o -> openCard(card, ui, o) } }
                 }
-                if (c.top.isNotEmpty()) {
+                if (top.isNotEmpty()) {
                     item(key = "top-t") { SectionTitle(ui.string(R.string.top_songs), Modifier.padding(top = 24.dp, bottom = 10.dp)) }
                     val source = PlaySource(SourceKind.Songs, title)
-                    items(c.top.size, key = { "top$it" }) { i ->
-                        val t = c.top[i]
-                        SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(c.top, i, source) }, lead = Lead.Number(i + 1))
+                    items(top.size, key = { "top$it" }) { i ->
+                        val t = top[i]
+                        // Its place in the chart, whatever is hidden above it.
+                        SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(top, i, source) }, lead = Lead.Number(c.top.indexOf(t) + 1))
                     }
                 }
-                cardShelf("artists", ui.string(R.string.top_artists), c.artists, ui)
-                cardShelf("albums", ui.string(R.string.albums), c.albums, ui)
+                cardShelf("artists", ui.string(R.string.top_artists), c.artists.filter(filter::offers), ui)
+                cardShelf("albums", ui.string(R.string.albums), c.albums.filter(filter::offers), ui)
             }
             is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
             Load.Loading -> item { Loading() }

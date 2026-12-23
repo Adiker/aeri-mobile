@@ -22,9 +22,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.State
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cascade
-import io.github.grapedjuice.ytmrs.ui.Explicit
 import io.github.grapedjuice.ytmrs.ui.Load
-import io.github.grapedjuice.ytmrs.ui.LocalHideExplicit
+import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
@@ -99,8 +98,8 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val home by model.home.collectAsState()
     val page = (home as? Load.Ready)?.value
     // Worked out once per page, not on every recomposition.
-    val hideExplicit = LocalHideExplicit.current
-    val layout = remember(page, hideExplicit) { page?.let { HomeLayout(Explicit.home(it, hideExplicit)) } }
+    val filter = LocalContentFilter.current
+    val layout = remember(page, filter) { page?.let { HomeLayout(filter.home(it)) } }
     val ui = LocalUi.current
     val menu: (Track) -> Unit = { ui.openMenu(it) }
     // A song's menu, or an album's, playlist's or artist's.

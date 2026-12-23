@@ -102,8 +102,9 @@ internal class QueueRules(private val services: YtmServices, private val main: H
                 if (player.currentMediaItem?.mediaId != seed) return@post
                 val banned = services.queueSettings.banned.value
                 val clean = services.playbackPrefs.hideExplicit.value
+                val hidden = services.hidden.state.value
                 val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
-                val fresh = ShuffleRules.mixable(tracks, { it.id }, queued) { it.isBannedBy(banned) || (clean && it.explicit) }
+                val fresh = ShuffleRules.mixable(tracks, { it.id }, queued) { it.isBannedBy(banned) || hidden.hides(it) || (clean && it.explicit) }
                 val slots = ShuffleRules.mixSlots(upcoming(player).size, fresh.size)
                 slots.forEachIndexed { k, after ->
                     // The song it follows in the play order: the queue's own `after`-th, past the k mixed in so far.

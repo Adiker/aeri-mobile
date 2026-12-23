@@ -36,7 +36,7 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     BottomSheet(open = ui.sheet == Sheet.Name || ui.over == Sheet.Name, onDismiss = ui::closeSheet) { _ ->
         ui.nameAsk?.let { NameSheet(ui, it) }
     }
-    BottomSheet(open = ui.sheet == Sheet.Choice, onDismiss = ui::closeSheet) { _ ->
+    BottomSheet(open = ui.sheet == Sheet.Choice || ui.over == Sheet.Choice, onDismiss = ui::closeSheet) { _ ->
         ui.choice?.let { ChoiceSheet(ui, it) }
     }
     BottomSheet(open = ui.sheet == Sheet.Confirm || ui.over == Sheet.Confirm, onDismiss = ui::closeSheet) { _ ->

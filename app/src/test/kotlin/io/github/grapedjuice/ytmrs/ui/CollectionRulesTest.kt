@@ -13,14 +13,14 @@ class CollectionRulesTest {
     @Test
     fun allHiddenCountsOnlyWhenEverySongIsHidden() {
         val all = listOf(t("a", explicit = true), t("b", explicit = true), t("c", explicit = true))
-        assertEquals(3, Explicit.allHidden(all, hide = true))
+        assertEquals(3, ContentFilter(explicit = true).allExplicit(all))
         // Hide explicit off: nothing is hidden.
-        assertEquals(0, Explicit.allHidden(all, hide = false))
+        assertEquals(0, ContentFilter().allExplicit(all))
         // One song left to show.
-        assertEquals(0, Explicit.allHidden(all + t("d"), hide = true))
+        assertEquals(0, ContentFilter(explicit = true).allExplicit(all + t("d")))
         // An empty list hides nothing (it has its own empty text).
-        assertEquals(0, Explicit.allHidden(emptyList(), hide = true))
-        assertEquals(1, Explicit.allHidden(listOf(t("a", explicit = true)), hide = true))
+        assertEquals(0, ContentFilter(explicit = true).allExplicit(emptyList()))
+        assertEquals(1, ContentFilter(explicit = true).allExplicit(listOf(t("a", explicit = true))))
     }
 
     @Test

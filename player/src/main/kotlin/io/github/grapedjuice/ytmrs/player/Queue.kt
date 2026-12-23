@@ -275,6 +275,8 @@ data class QueueItem(
     val item: MediaItem,
     /** In a jam: the name of who added it, when someone did (not the playlist or autoplay). */
     val addedBy: String? = null,
+    /** Playback goes past it (Hide song, Hide artist). */
+    val hidden: Boolean = false,
 )
 
 /** What the Up next sheet and the cover swipe show. */
@@ -286,22 +288,25 @@ data class QueueView(
     /** The rest of the played list, then autoplay. */
     val rest: List<QueueItem> = emptyList(),
 ) {
-    val next: QueueItem? get() = user.firstOrNull() ?: rest.firstOrNull()
+    val next: QueueItem? get() = user.firstOrNull { !it.hidden } ?: rest.firstOrNull { !it.hidden }
 }
 
-internal fun queueItem(index: Int, item: MediaItem, room: String? = null): QueueItem {
+internal fun queueItem(index: Int, item: MediaItem, room: String? = null, hidden: Boolean = false): QueueItem {
     val t = item.toTrack()
-    return QueueItem(index, item.mediaId, t.title, t.artistLine, item.mediaMetadata.artworkUri?.toString(), item.origin, t.explicit, item, item.jamEntry(room)?.by)
+    return QueueItem(index, item.mediaId, t.title, t.artistLine, item.mediaMetadata.artworkUri?.toString(), item.origin, t.explicit, item, item.jamEntry(room)?.by, hidden)
 }
 
-/** The Up next view of [player]'s queue; [room] is the jam's code while in one (for "Added by"). */
-fun queueView(player: Player, room: String? = null): QueueView {
+/**
+ * The Up next view of [player]'s queue; [room] is the jam's code while in one (for "Added by").
+ * [skips] says which songs playback goes past.
+ */
+fun queueView(player: Player, room: String? = null, skips: (MediaItem) -> Boolean = { false }): QueueView {
     val q = PlayerQueue(player)
     if (q.size == 0 || q.currentIndex < 0) return QueueView()
-    fun at(i: Int) = queueItem(i, player.getMediaItemAt(i), room)
+    fun at(i: Int) = player.getMediaItemAt(i).let { queueItem(i, it, room, skips(it)) }
     val user = QueuePlan.user(q)
     val rest = QueuePlan.rest(q)
-    val prev = q.previousIndex(q.currentIndex)
+    val prev = SkipRules.past(q.currentIndex, q.size, q::previousIndex) { skips(player.getMediaItemAt(it)) }
     return QueueView(
         current = at(q.currentIndex),
         previous = if (prev >= 0) at(prev) else null,

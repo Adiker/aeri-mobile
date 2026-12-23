@@ -83,7 +83,7 @@ fun HistoryPage(model: AppModel) {
 
     val find = rememberTextFieldState()
     val query = find.text.toString().trim()
-    val hideExplicit = LocalHideExplicit.current
+    val hideExplicit = LocalContentFilter.current.explicit
     val changes by listening.changes.collectAsState()
     val recent by model.services.history.tracks.collectAsState()
     val keep by listening.keep.collectAsState()

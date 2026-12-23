@@ -135,6 +135,7 @@ class PlaybackService : MediaSessionService() {
             rules,
             Sound(services, main, fader),
             PlayLog(services, main, onPlay = rules::heard),
+            HiddenSkip(services),
             ListenPart(services, main),
             LikeWatch(services, main),
         )
@@ -355,6 +356,7 @@ class PlaybackService : MediaSessionService() {
             val saved = try {
                 // Once the settings are read: until then hidden songs only look allowed.
                 services.playbackPrefs.loaded.await()
+                services.hidden.loaded.await()
                 store.read()?.takeIf { it.allowed(services.playbackPrefs.hideExplicit.value) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -380,6 +382,7 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     private fun readyFor(player: SwapPlayer, queue: SavedQueue) {
         services.queueSettings.source.value = queue.source
+        services.hidden.playing(queue.items.filter { it.origin == Origin.Context }.map { it.track }, queue.source)
         queue.shuffleOrder()?.let { player.setShuffleOrder(QueueShuffleOrder.restoring(it)) }
         player.shuffleModeEnabled = queue.shuffle
         player.repeatMode = queue.repeatMode
@@ -446,7 +449,8 @@ class PlaybackService : MediaSessionService() {
             }
             val banned = services.queueSettings.banned.value
             val clean = services.playbackPrefs.hideExplicit.value
-            val items = tracks.filter { it.id != seed && !it.isBannedBy(banned) && !(clean && it.explicit) }.map { it.toMediaItem(origin = Origin.Auto) }
+            val hidden = services.hidden.state.value
+            val items = tracks.filter { it.id != seed && !it.isBannedBy(banned) && !hidden.hides(it) && !(clean && it.explicit) }.map { it.toMediaItem(origin = Origin.Auto) }
             main.post {
                 val p = session?.player ?: return@post
                 if (radioQueue(seed)) p.addMediaItems(items)

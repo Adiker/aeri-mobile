@@ -58,7 +58,7 @@ import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.GlassHeader
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Loading
-import io.github.grapedjuice.ytmrs.ui.LocalHideExplicit
+import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.PageTitle
 import io.github.grapedjuice.ytmrs.ui.PillButton
@@ -100,7 +100,7 @@ fun StatsPage(model: AppModel) {
     val words = rememberStatsWords(today)
     // Which of the three lists are open past their first five.
     var open by rememberSaveable { mutableStateOf("") }
-    val hideExplicit = LocalHideExplicit.current
+    val hideExplicit = LocalContentFilter.current.explicit
     val playing by ui.player.state.collectAsState()
 
     val title = stringResource(R.string.stats)

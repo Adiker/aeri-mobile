@@ -11,8 +11,10 @@ import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.ContentPrefs
+import io.github.grapedjuice.ytmrs.ui.HideIcons
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 
 /** Settings › Content. */
@@ -22,7 +24,7 @@ internal val contentSection = SettingsSection(
     icon = Icons.Languages,
     title = R.string.set_content,
     detail = { stringResource(R.string.set_content_detail) },
-    words = "explicit restricted language country region share links youtube copy",
+    words = "explicit restricted hidden songs artists hide unhide block language country region share links youtube copy",
 ) { ContentPage(it) }
 
 @Composable
@@ -41,6 +43,8 @@ private fun ContentPage(model: AppModel) {
             Toggle(stringResource(R.string.hide_explicit), stringResource(R.string.hide_explicit_detail), hide) { prefs.setHideExplicit(it) }
             Divider()
             Toggle(stringResource(R.string.restricted_mode), stringResource(R.string.restricted_mode_detail), restricted) { content.setRestricted(it) }
+            Divider()
+            NavRow(HideIcons.EyeOff, stringResource(R.string.set_hidden), hiddenCount(model)) { ui.go(Route.Settings(SettingsPage.Hidden)) }
         }
         Group(stringResource(R.string.grp_region)) {
             NavRow(Icons.Languages, stringResource(R.string.content_language), if (language.isEmpty()) "$phone · ${languageName(sys.hl)}" else languageName(language)) {

@@ -137,7 +137,8 @@ fun ColumnScope.RelatedSheet(ui: Ui, track: Track, state: PlayerState, modifier:
         is Load.Loading -> Loading()
         is Load.Failed -> Failed(l.message, onRetry = { attempt++ })
         is Load.Ready -> {
-            val shelves = l.value.shelves
+            val filter = LocalContentFilter.current
+            val shelves = remember(l, filter) { filter.shelves(l.value.shelves) }
             if (shelves.isEmpty()) {
                 Text(stringResource(R.string.related_none), color = Ytm.dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
             } else {
