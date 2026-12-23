@@ -388,11 +388,17 @@ class PlaybackService : MediaLibraryService() {
                         player.clearMediaItems()
                         readyFor(player, queue)
                     }
-                    result.set(MediaSession.MediaItemsWithStartPosition(queue.mediaItems().map(::playable), queue.index, queue.positionMs))
+                    val items = queue.mediaItems().map(::playable)
+                    // Only shown, by the system's controls after a restart: those take covers from the app and not from the web.
+                    result.set(MediaSession.MediaItemsWithStartPosition(if (isForPlayback) items else items.map(::withOwnCover), queue.index, queue.positionMs))
                 }
             }
             return result
         }
+
+        private fun withOwnCover(item: MediaItem): MediaItem = item.buildUpon().setMediaMetadata(
+            item.mediaMetadata.buildUpon().setArtworkUri(CoverUris.of(this@PlaybackService, item.mediaMetadata.artworkUri?.toString())).build(),
+        ).build()
 
         private fun playable(item: MediaItem): MediaItem = item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).build()
     }
