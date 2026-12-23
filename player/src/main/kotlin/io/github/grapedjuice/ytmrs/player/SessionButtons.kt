@@ -1,11 +1,13 @@
 package io.github.grapedjuice.ytmrs.player
 
+import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
@@ -33,6 +35,8 @@ internal class SessionButton(
     val look: (Player) -> CommandButton.Builder? = { null },
     /** Ticks when [look] may answer differently. The song, shuffle and repeat changing are looked at already. */
     val changes: Flow<*> = emptyFlow<Unit>(),
+    /** Where it goes among the others: lower comes first, and the list's own order decides between equals. */
+    val place: () -> Int = { 0 },
     /** Pressed, with what the sender put along (nothing from a button). */
     val press: (Player, Bundle) -> Unit,
 ) {
@@ -40,11 +44,16 @@ internal class SessionButton(
 }
 
 /** The session's buttons and commands, most wanted first: where there is no room, the last ones are left out. */
-internal fun sessionButtons(services: YtmServices): List<SessionButton> = emptyList()
+internal fun sessionButtons(context: Context, services: YtmServices, controls: ServiceControls): List<SessionButton> =
+    notificationButtons(context, services, controls)
 
 /** Shows [buttons] on the media session, keeps them up to date and hands out their presses. */
 @OptIn(UnstableApi::class)
-internal class SessionButtons(private val buttons: List<SessionButton>, private val main: Handler) {
+internal class SessionButtons(
+    private val buttons: List<SessionButton>,
+    private val main: Handler,
+    private val isSystemApp: (String) -> Boolean,
+) {
     private var session: MediaSession? = null
     private val repaint = Runnable {
         val s = session ?: return@Runnable
@@ -57,7 +66,7 @@ internal class SessionButtons(private val buttons: List<SessionButton>, private 
         }
     }
 
-    private fun shown(player: Player): List<CommandButton> = buttons.mapNotNull { b -> b.look(player)?.setSessionCommand(b.command)?.build() }
+    private fun shown(player: Player): List<CommandButton> = buttons.sortedBy { it.place() }.mapNotNull { b -> b.look(player)?.setSessionCommand(b.command)?.build() }
 
     private fun repaintSoon() {
         main.removeCallbacks(repaint)
@@ -79,13 +88,29 @@ internal class SessionButtons(private val buttons: List<SessionButton>, private 
         session = null
     }
 
-    /** What [controller] may do: as without buttons, and their commands too for one the system trusts. */
+    /** What [controller] may do: everything, with the buttons' commands, or only look ([hasFullAccess]). */
     fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-        val usual = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-        if (buttons.isEmpty() || !controller.isTrusted) return usual.build()
-        val commands = usual.build().availableSessionCommands.buildUpon()
+        val full = hasFullAccess(
+            controller.isTrusted, controller.packageName, controller.isPackageNameVerified,
+            isSystemApp = { isSystemApp(controller.packageName) },
+        )
+        val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+        if (!full) {
+            // Set here and not left as it comes: an app that may only look would else read the library too.
+            return result.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
+                .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS)
+                .build()
+        }
+        val all = if (session is MediaLibraryService.MediaLibrarySession) {
+            MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+        } else {
+            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+        }
+        val commands = all.buildUpon()
         buttons.forEach { commands.add(it.command) }
-        return usual.setAvailableSessionCommands(commands.build()).build()
+        return result.setAvailableSessionCommands(commands.build())
+            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            .build()
     }
 
     /** A press: the button whose command it is. */

@@ -42,6 +42,7 @@ class YtmServices private constructor(context: Context) {
     internal val audio: AudioProviders = AudioProviders(log = { android.util.Log.w("aeri", it) })
     val queueSettings: QueueSettings = QueueSettings(context)
     val playbackPrefs: PlaybackPrefs = PlaybackPrefs(context)
+    val notificationPrefs: NotificationPrefs by lazy { NotificationPrefs(context) }
 
     /** What played on this phone. */
     val history: History = History { File(context.filesDir, "history.json") }
@@ -51,6 +52,9 @@ class YtmServices private constructor(context: Context) {
 
     /** Songs downloaded for offline play. */
     val offline: Offline = Offline(context, this)
+
+    /** The listener's library, when the app gave one ([libraryOf]). */
+    val library: AppLibrary? by lazy { libraryOf?.invoke(context) }
 
     /** The signed-in session's encrypted file. */
     val vault: SessionVault = SessionVault(context)
@@ -268,6 +272,9 @@ class YtmServices private constructor(context: Context) {
          */
         @UnstableApi
         @Volatile var artworkLoader: ((Context, BitmapLoader) -> BitmapLoader)? = null
+
+        /** Gives the library the app keeps, for the notification, the widgets and the car (set before any service starts). */
+        @Volatile var libraryOf: ((Context) -> AppLibrary)? = null
 
         fun get(context: Context): YtmServices = instance ?: synchronized(this) {
             instance ?: YtmServices(context.applicationContext).also { instance = it }

@@ -136,6 +136,7 @@ class PlaybackService : MediaSessionService() {
             Sound(services, main, fader),
             PlayLog(services, main, onPlay = rules::heard),
             ListenPart(services, main),
+            LikeWatch(services, main),
         )
         parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }
@@ -166,7 +167,7 @@ class PlaybackService : MediaSessionService() {
         val network = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(services.http))
         val direct = DataSourceBitmapLoader.Builder(this).setDataSourceFactory(network).build()
         val artwork = YtmServices.artworkLoader?.invoke(this, direct) ?: direct
-        buttons = SessionButtons(sessionButtons(services), main)
+        buttons = SessionButtons(sessionButtons(this, services, Controls(player)), main) { isSystemApp(this, it) }
         val builder = MediaSession.Builder(this, sessionPlayer(player))
             .setBitmapLoader(CacheBitmapLoader(artwork))
             .setCallback(Callback())
@@ -205,6 +206,34 @@ class PlaybackService : MediaSessionService() {
     private suspend fun startsAt(item: MediaItem): Long = withContext(Dispatchers.Main) {
         val p = session?.player
         if (p == null || p.currentMediaItem?.mediaId != item.mediaId || p.playbackState == Player.STATE_READY) 0 else p.currentPosition.coerceAtLeast(0)
+    }
+
+    /** What the notification's own buttons do to the service. */
+    @OptIn(UnstableApi::class)
+    private inner class Controls(private val player: SwapPlayer) : ServiceControls, Player.Listener {
+        override fun radioAfter(seed: String) {
+            radioJob?.cancel()
+            rules.newQueue()
+            rules.heard(seed)
+            startRadio(seed)
+        }
+
+        // A stopped player keeps its notification, which is right after an error but not here: it
+        // has to go even while the app's screens hold the service.
+        override fun close() = fader.pause {
+            player.pause()
+            setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
+            player.addListener(this)
+            player.stop()
+            stopSelf()
+        }
+
+        /** Played again after [close]: the notification stays through errors as before. */
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_IDLE) return
+            player.removeListener(this)
+            setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_AFTER_STOP_OR_ERROR)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

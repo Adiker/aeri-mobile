@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.TrackJson
 import io.github.grapedjuice.ytmrs.player.JsonFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,9 @@ class LocalLibrary(context: Context) {
     var bareIds: List<String> = emptyList()
         private set
 
+    /** Done once the saved likes are read: until then a liked song looks like it is not. */
+    val loaded = CompletableDeferred<Unit>()
+
     init {
         scope.launch {
             val saved = TrackJson.decodeList(likesFile.read())
@@ -46,7 +50,7 @@ class LocalLibrary(context: Context) {
             _likedTracks.value = all
             _liked.value = all.map { it.id }.toSet()
             _disliked.value = _disliked.value + prefs.getStringSet(DISLIKED, emptySet()).orEmpty()
-        }
+        }.invokeOnCompletion { loaded.complete(Unit) }
     }
 
     /** Likes or unlikes [t]; true when it is liked now. A like clears a dislike. */

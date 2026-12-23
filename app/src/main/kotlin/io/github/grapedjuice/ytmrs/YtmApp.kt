@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.scrobble.LastFm
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.Likes
 import java.util.concurrent.CancellationException
 
 /**
@@ -32,6 +33,7 @@ class YtmApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         YtmServices.artworkLoader = { context, direct -> CoverBitmapLoader(context, direct) }
+        YtmServices.libraryOf = { context -> Likes.get(context) }
         YtmServices.build = YtmServices.Build(
             BuildConfig.VERSION_NAME,
             LastFm.unmask(BuildConfig.LASTFM_MASKED.hexToByteArray(), BuildConfig.LASTFM_PAD.hexToByteArray()),

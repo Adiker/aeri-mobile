@@ -69,7 +69,8 @@ class LibraryModel(
 ) {
     private val app = context.applicationContext
     private val api = services.api
-    val local = LocalLibrary(context)
+    private val likes = Likes.get(context)
+    val local = likes.local
     val playlists = LocalPlaylists(context)
     val history: StateFlow<List<Track>> = services.history.tracks
 
@@ -86,8 +87,8 @@ class LibraryModel(
     private var uploadsJob: Job? = null
 
     /** Songs liked on the account, as far as this run knows (the Liked list, and likes made here). */
-    private val remoteLiked = MutableStateFlow<Set<String>>(emptySet())
-    private val remoteDisliked = MutableStateFlow<Set<String>>(emptySet())
+    private val remoteLiked = likes.onAccount
+    private val remoteDisliked = likes.dislikedOnAccount
 
     /** The liked song ids to show: the account's while signed in, else the phone's. */
     val liked: StateFlow<Set<String>> = combine(account.state, local.liked, remoteLiked) { s, l, r ->
@@ -105,8 +106,7 @@ class LibraryModel(
                 remoteJob?.cancel()
                 remoteLoaded = false
                 _remote.value = RemoteLibrary()
-                remoteLiked.value = emptySet()
-                remoteDisliked.value = emptySet()
+                likes.accountChanged()
                 uploadsJob?.cancel()
                 _uploads.value = null
                 if (account.signedIn) loadRemote()
@@ -114,6 +114,16 @@ class LibraryModel(
         }
         scope.launch {
             account.state.collect { s -> if (s is AccountState.SignedIn && !remoteLoaded) loadRemote() }
+        }
+        // A like the account has taken, from here or the notification, shows in the Liked list.
+        scope.launch {
+            likes.taken.collect { (t, on) ->
+                _remote.update { lib ->
+                    val r = lib.liked as? Load.Ready ?: return@update lib
+                    val list = if (on) listOf(t) + r.value.filter { it.id != t.id } else r.value.filter { it.id != t.id }
+                    lib.copy(liked = Load.Ready(list))
+                }
+            }
         }
     }
 
@@ -138,7 +148,7 @@ class LibraryModel(
                 _remote,
                 liked = {
                     val l = loadOf { api.playlist("LM").tracks }
-                    (l as? Load.Ready)?.let { r -> remoteLiked.update { it + r.value.map { t -> t.id } } }
+                    (l as? Load.Ready)?.let { r -> likes.accountLists(r.value.map { t -> t.id }) }
                     l
                 },
                 playlists = { loadOf { api.savedPlaylists() } },
@@ -216,24 +226,7 @@ class LibraryModel(
     /** Likes or unlikes [t]; returns whether it is liked now. [onError] hears a failed account change. */
     fun toggleLike(t: Track, onError: (Int) -> Unit): Boolean {
         if (!account.signedIn) return local.toggleLike(t)
-        val on = t.id !in remoteLiked.value
-        setRemote(t.id, liked = on, disliked = if (on) false else null)
-        scope.launch {
-            try {
-                io { api.setLike(t.id, on) }
-                _remote.update { lib ->
-                    val r = lib.liked as? Load.Ready ?: return@update lib
-                    val list = if (on) listOf(t) + r.value.filter { it.id != t.id } else r.value.filter { it.id != t.id }
-                    lib.copy(liked = Load.Ready(list))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                setRemote(t.id, liked = !on, disliked = null)
-                onError(AppModel.messageFor(e))
-            }
-        }
-        return on
+        return likes.toggleOnAccount(t, onError)
     }
 
     /**
