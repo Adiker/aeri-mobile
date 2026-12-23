@@ -79,10 +79,49 @@ class LookTest {
     }
 
     @Test
+    fun whatAThemeHasBehindThePages() {
+        fun spec(background: String, app: String) = specOf(Look(theme = theme(""", "background": { $background }, "app": { $app }""")), true)
+        val warped = spec(
+            """"mode": "kawarp", "intensity": 1, "saturation": 2, "scale": 1.25, "speed": 9, "np_dim": 0.6, "page_dim": 0.4, "blur_passes": 8""",
+            """"page_bg": "same"""",
+        )
+        assertEquals(BackdropKind.Cover, warped.pages)
+        assertEquals(BackdropKind.Cover, warped.player)
+        assertEquals(CoverLook(warp = 1f, speed = 4f, zoom = 1.25f, saturation = 2f, level = 0.6f, moreBlur = 2), warped.playerCover)
+        assertEquals(0.9f, warped.pagesCover.warp, 0.001f)
+        assertEquals(1.17f, warped.pagesCover.zoom, 0.001f)
+        assertEquals(0.4f, warped.pagesCover.level, 0f)
+        // Still behind the pages, or not said: the design's lights there.
+        assertEquals(0f, spec(""""mode": "kawarp"""", """"page_bg": "static"""").pagesCover.warp, 0f)
+        assertEquals(BackdropKind.Lights, spec(""""mode": "kawarp"""", "").pages)
+        assertEquals(0f, spec(""""mode": "cover_static"""", """"page_bg": "same"""").playerCover.warp, 0f)
+        // One color, and the accent over one.
+        assertEquals(BackdropKind.Plain, spec(""""mode": "kawarp"""", """"page_bg": "solid"""").pages)
+        assertEquals(BackdropKind.Accent, spec(""""mode": "accent_gradient"""", """"page_bg": "same"""").pages)
+        // The shade over Now Playing, from either way of saying it.
+        assertEquals(0.1f to 0.5f, spec(""""scrim": 0.3, "scrim_gradient": [0.1, 0.5]""", "").shade)
+        val (top, low) = spec(""""scrim": 0.5""", "").shade
+        assertEquals(0.3f, top, 0.001f)
+        assertEquals(0.7f, low, 0.001f)
+    }
+
+    /** Whatever a theme asks for, nothing new moves until "Moving background" is on. */
+    @Test
+    fun nothingFlowsUntilItIsPicked() {
+        val warped = theme(""", "background": { "mode": "kawarp" }, "app": { "page_bg": "same" }""")
+        assertEquals(false, specOf(Look(), true).flows)
+        assertEquals(false, specOf(Look(theme = warped), true).flows)
+        assertEquals(false, specOf(Look(background = LookBackground.Cover), true).flows)
+        assertEquals(true, specOf(Look(theme = warped, flows = true), true).flows)
+    }
+
+    @Test
     fun theBuiltInOnes() {
         val classic = specOf(Look(theme = BuiltInThemes.classic), true)
         assertEquals(Color(0xFFFF3048), classic.accent)
         assertEquals(Color(0xFF0C0A0E), classic.colors.bg)
+        assertEquals(BackdropKind.Accent, classic.pages)
+        assertEquals(BackdropKind.Accent, classic.player)
         assertTrue(BuiltInThemes.all.map { it.id }.let { it == it.distinct() })
     }
 

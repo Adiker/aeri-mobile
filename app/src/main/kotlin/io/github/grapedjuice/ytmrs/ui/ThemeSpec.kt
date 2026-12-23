@@ -21,7 +21,32 @@ enum class BackdropKind {
 
     /** One flat color. */
     Plain,
+
+    /** The playing cover, blurred into its colors. It moves only when [ThemeSpec.flows]. With no cover, the lights. */
+    Cover,
+
+    /** The accent coming in from the top of the pages, and one flat color with some of it behind Now Playing. */
+    Accent,
 }
+
+/** How the blurred cover looks behind something ([BackdropKind.Cover]), in a theme file's own numbers. */
+@Immutable
+data class CoverLook(
+    /** How far the cover is pushed out of shape; 0 leaves it as it is, and it never moves. */
+    val warp: Float = 1f,
+    /** How fast it flows, where it does. */
+    val speed: Float = 1f,
+    val zoom: Float = 1.2f,
+    val saturation: Float = 1.5f,
+    val contrast: Float = 1f,
+    /** How bright, before what [CoverBlur] takes off so the text reads. */
+    val level: Float = 0.6f,
+    /** How much of that a white cover loses, and how bright a cover has to be to lose any. */
+    val autoDim: Float = 0f,
+    val autoDimFrom: Float = 0f,
+    /** Blurred this many times more than usual. */
+    val moreBlur: Int = 0,
+)
 
 /** Colors a theme sets itself, for dark pages. What it leaves out (null) is made from the cover, as usual. */
 @Immutable
@@ -31,7 +56,7 @@ data class FixedColors(
     val dim: Color? = null,
     val menu: Color? = null,
     val mini: Color? = null,
-    /** Behind Now Playing, when that is [BackdropKind.Plain]. */
+    /** Behind Now Playing, when that is [BackdropKind.Plain] or [BackdropKind.Accent]. */
     val player: Color? = null,
 )
 
@@ -92,6 +117,15 @@ data class ThemeSpec(
     val font: FontFamily? = null,
     val pages: BackdropKind = BackdropKind.Lights,
     val player: BackdropKind = BackdropKind.Lights,
+    /** The blurred cover, calmer behind the pages than behind Now Playing. */
+    val pagesCover: CoverLook = CoverLook(warp = 0.9f, zoom = 1.12f, saturation = 1.35f, level = 0.5f),
+    val playerCover: CoverLook = CoverLook(),
+    /** Black over Now Playing's blurred cover, at its top and at its bottom. */
+    val shade: Pair<Float, Float> = 0.18f to 0.42f,
+    /** How strong the accent is at the top of the pages, for [BackdropKind.Accent]. */
+    val wash: Float = 0.18f,
+    /** "Moving background": the blurred cover flows while music plays. Off until someone picks it. */
+    val flows: Boolean = false,
     /** Less light behind the text when the cover is a bright one. */
     val dimBright: Boolean = false,
 )

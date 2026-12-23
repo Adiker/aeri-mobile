@@ -76,6 +76,8 @@ data class Tokens(
     val tint1: Color,
     val tint2: Color,
     val tint3: Color,
+    /** The accent at the top of every page, at its strength; clear unless the look has it there. */
+    val wash: Color,
     /** An album, playlist or artist page's own tint from the top, at its strength. */
     val own1: Color,
     val own2: Color,
@@ -153,18 +155,40 @@ object Palette {
             own.bg != null -> t = flat(own.bg)
         }
         if (spec.tone != Tone.Black) t = t.with(own)
-        val a = liftLuma(spec.accent ?: rawAccent, 90.0)
+        val pageKind = backdrop(spec.pages, cover)
+        val playerKind = backdrop(spec.player, cover)
+        var a = liftLuma(spec.accent ?: rawAccent, 90.0)
+        val wash = if (pageKind == BackdropKind.Accent && spec.tone != Tone.Black) washed(a, t.bg, spec.wash) else Color.Transparent
+        // Over the blurred cover or the accent, text has a lighter ground than the page color: that, with a raised box on it.
+        if (pageKind == BackdropKind.Cover && spec.tone != Tone.Black) {
+            val on = t.surface.compositeOver(CoverBlur.gray(CoverBlur.PAGE_MOST))
+            t = t.readOn(on)
+            a = lighten(a, on, 4.5)
+        } else if (wash.alpha > 0f) {
+            t = t.readOn(t.surface.compositeOver(wash.compositeOver(t.bg)))
+        }
         val navBase = mix(t.menu, t.bg, 0.3f)
         // Pure black stays black: no lights behind the pages, and a page's own tint only at its top.
-        val lit = spec.pages == BackdropKind.Lights && spec.tone != Tone.Black
+        val lit = pageKind == BackdropKind.Lights && spec.tone != Tone.Black
         val third = if (cover?.neutral == true) hslColor(0f, 0f, 0.3f) else hslColor(hsl(seed).first + 26f, 0.58f, 0.44f)
         // "Dim bright covers": less of the cover's light, and more shade over Now Playing's.
         val less = if (spec.dimBright && cover != null) dimFor(cover.brightness) else 0f
         fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength * (1f - less) else 0f)
         fun shade(alpha: Float) = Color.Black.copy(alpha = if (less == 0f) alpha else 1f - (1f - alpha) * (1f - less))
         // One flat color behind Now Playing: no lights, and nothing to shade.
-        val plain = if (spec.player == BackdropKind.Plain) own.player?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: t.bg else null
+        val flat = own.player?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: t.bg
+        val plain = when (playerKind) {
+            BackdropKind.Lights -> null
+            BackdropKind.Accent -> deep(mix(flat, a, 0.25f))
+            BackdropKind.Plain, BackdropKind.Cover -> flat
+        }
         fun player(c: Color, strength: Float) = c.copy(alpha = if (plain == null) strength else 0f)
+        // How dark Now Playing is over its lights, or over the blurred cover: [design]'s own, or as the look has it [down] the screen.
+        fun over(design: Float, down: Float) = when (playerKind) {
+            BackdropKind.Lights -> shade(design)
+            BackdropKind.Cover -> Color.Black.copy(alpha = spec.shade.first + (spec.shade.second - spec.shade.first) * down)
+            else -> Color.Transparent
+        }
         return Tokens(
             bg = t.bg, surface = t.surface, surface2 = t.surface2, menu = t.menu, search = t.search,
             text = t.text, dim = t.dim, faint = t.faint,
@@ -180,12 +204,12 @@ object Palette {
             npTop = plain ?: mix(seed, Color(0xFF1A0F0C), 0.45f), npMid = plain ?: mix(seed, t.bg, 0.8f), npLow = plain ?: t.bg,
             npLight1 = player(seed, 0.7f), npLight2 = player(rawAccent, 0.7f), npLight3 = player(third, 0.7f),
             tint1 = page(seed, 0.5f), tint2 = page(rawAccent, 0.5f * 0.85f), tint3 = page(third, 0.5f * 0.6f),
+            wash = wash,
             own1 = seed.copy(alpha = (if (spec.tone == Tone.Black) 0.34f else 0.7f) * (1f - less)),
             own2 = rawAccent.copy(alpha = if (spec.tone == Tone.Black) 0f else 0.32f * (1f - less)),
             own3 = third.copy(alpha = if (spec.tone == Tone.Black) 0f else 0.18f * (1f - less)),
             npEdge = player(Color.Black, 0.42f),
-            npShade1 = if (plain == null) shade(0.24f) else Color.Transparent, npShade2 = if (plain == null) shade(0.2f) else Color.Transparent,
-            npShade3 = if (plain == null) shade(0.56f) else Color.Transparent,
+            npShade1 = over(0.24f, 0f), npShade2 = over(0.2f, 0.4f), npShade3 = over(0.56f, 1f),
             npText = Color.White, npDim = Color.White.copy(alpha = 0.78f), npTrack = Color.White.copy(alpha = 0.2f),
             npChip = Color.White.copy(alpha = 0.13f), onNpText = Color(0xFF141218),
             lit = Color.White, litGlow = Color.White.copy(alpha = 0.5f),
@@ -212,18 +236,28 @@ object Palette {
         val menu = if (cover == null) Color(0xFFFCFBFD) else shade(s * 0.6f, 0.975f)
         val text = if (cover == null) Color(0xFF16141A) else shade(0.35f, 0.1f)
         val lights = listOf(shade(0.8f, 0.83f), hslColor(h + 30f, if (gray) 0f else 0.75f, 0.85f), hslColor(h - 25f, if (gray) 0f else 0.7f, 0.87f))
-        val lit = spec.pages == BackdropKind.Lights
+        val pageKind = backdrop(spec.pages, cover)
+        val playerKind = backdrop(spec.player, cover)
+        val lit = pageKind == BackdropKind.Lights
         fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength else 0f)
         val surface2 = text.copy(alpha = 0.08f)
         val own1 = lights[0].copy(alpha = 0.6f)
+        val wash = raw.copy(alpha = if (pageKind == BackdropKind.Accent) minOf(spec.wash, 0.18f) else 0f)
+        val blurred = CoverBlur.gray(CoverBlur.LIGHT_LEAST)
         // The darkest a page gets under text: its own tint, a drifting light and a raised box, one over the other.
-        val dark = surface2.compositeOver(page(lights[0], 0.6f).compositeOver(own1.compositeOver(bg)))
+        val dark = surface2.compositeOver(
+            if (pageKind == BackdropKind.Cover) blurred else wash.compositeOver(page(lights[0], 0.6f).compositeOver(own1.compositeOver(bg))),
+        )
         // One flat color behind Now Playing: no lights, and nothing to pale.
-        val plain = if (spec.player == BackdropKind.Plain) bg else null
+        val plain = when (playerKind) {
+            BackdropKind.Lights -> null
+            BackdropKind.Accent -> mix(bg, raw, 0.12f)
+            BackdropKind.Plain, BackdropKind.Cover -> bg
+        }
         fun player(c: Color, strength: Float) = c.copy(alpha = if (plain == null) strength else 0f)
         val npTop = plain ?: mix(seed, Color.White, 0.55f)
         val npShade = player(Color.White, 0.45f)
-        val npDark = npShade.compositeOver(player(lights[0], 0.7f).compositeOver(npTop))
+        val npDark = if (playerKind == BackdropKind.Cover) blurred else npShade.compositeOver(player(lights[0], 0.7f).compositeOver(npTop))
         val a = darken(darken(raw, dark, 4.5), npDark, 4.5)
         val dim = darken(if (cover == null) Color(0xFF56525E) else shade(0.2f, 0.32f), dark, 5.5)
         val faint = darken(if (cover == null) Color(0xFF6E6876) else shade(0.12f, 0.4f), dark, 4.5)
@@ -242,6 +276,7 @@ object Palette {
             npTop = npTop, npMid = mix(npTop, bg, 0.72f), npLow = bg,
             npLight1 = player(lights[0], 0.7f), npLight2 = player(lights[1], 0.7f), npLight3 = player(lights[2], 0.7f),
             tint1 = page(lights[0], 0.6f), tint2 = page(lights[1], 0.6f * 0.85f), tint3 = page(lights[2], 0.6f * 0.6f),
+            wash = wash,
             own1 = own1, own2 = lights[1].copy(alpha = 0.4f), own3 = lights[2].copy(alpha = 0.35f),
             npEdge = Color.Transparent,
             npShade1 = npShade, npShade2 = player(Color.White, 0.55f), npShade3 = player(Color.White, 0.75f),
@@ -254,6 +289,10 @@ object Palette {
             shadow = 0.45f, light = true,
         )
     }
+
+    /** What is drawn for [kind]: with no cover to blur, the design's lights. */
+    private fun backdrop(kind: BackdropKind, cover: CoverColors?): BackdropKind =
+        if (kind == BackdropKind.Cover && cover == null) BackdropKind.Lights else kind
 
     private class Base(
         val bg: Color, val surface: Color, val surface2: Color, val menu: Color, val search: Color,
@@ -271,6 +310,10 @@ object Palette {
                 faint = if (own.dim == null) faint else lighten(dim.copy(alpha = 0.72f).compositeOver(bg), bg, 4.5),
             )
         }
+
+        /** With its quieter text light enough for [on]. */
+        fun readOn(on: Color): Base =
+            Base(bg, surface, surface2, menu, search, text = lighten(text, on, 7.0), dim = lighten(dim, on, 5.5), faint = lighten(faint, on, 4.5))
     }
 
     private val black = Base(
@@ -280,7 +323,14 @@ object Palette {
     )
 
     /** How much darker "Dim bright covers" makes a cover this [bright]: a dark one not at all, a white one by 60%. */
-    private fun dimFor(bright: Float): Float = 0.6f * ((bright - 0.4f) / 0.6f).coerceIn(0f, 1f)
+    internal fun dimFor(bright: Float): Float = 0.6f * ((bright - 0.4f) / 0.6f).coerceIn(0f, 1f)
+
+    /** The accent [a] at the top of a dark page, [strength] strong, or less where that would be too light for the text there. */
+    private fun washed(a: Color, bg: Color, strength: Float): Color {
+        var s = strength
+        while (s > 0f && lum(a.copy(alpha = s).compositeOver(bg)) > 0.06) s = max(0f, s - 0.02f)
+        return a.copy(alpha = s)
+    }
 
     /** Surfaces on one color a theme gives the pages. */
     private fun flat(color: Color): Base {
@@ -481,7 +531,7 @@ fun lerpTokens(a: Tokens, b: Tokens, t: Float): Tokens {
         placeholder = c(a.placeholder, b.placeholder), glow1 = c(a.glow1, b.glow1), glow2 = c(a.glow2, b.glow2),
         npTop = c(a.npTop, b.npTop), npMid = c(a.npMid, b.npMid), npLow = c(a.npLow, b.npLow),
         npLight1 = c(a.npLight1, b.npLight1), npLight2 = c(a.npLight2, b.npLight2), npLight3 = c(a.npLight3, b.npLight3),
-        tint1 = c(a.tint1, b.tint1), tint2 = c(a.tint2, b.tint2), tint3 = c(a.tint3, b.tint3),
+        tint1 = c(a.tint1, b.tint1), tint2 = c(a.tint2, b.tint2), tint3 = c(a.tint3, b.tint3), wash = c(a.wash, b.wash),
         own1 = c(a.own1, b.own1), own2 = c(a.own2, b.own2), own3 = c(a.own3, b.own3),
         npEdge = c(a.npEdge, b.npEdge), npShade1 = c(a.npShade1, b.npShade1), npShade2 = c(a.npShade2, b.npShade2), npShade3 = c(a.npShade3, b.npShade3),
         npText = c(a.npText, b.npText), npDim = c(a.npDim, b.npDim), npTrack = c(a.npTrack, b.npTrack), npChip = c(a.npChip, b.npChip),

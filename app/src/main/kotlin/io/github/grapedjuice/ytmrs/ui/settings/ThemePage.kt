@@ -80,9 +80,12 @@ import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.ThemeSpec
 import io.github.grapedjuice.ytmrs.ui.Tokens
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.drawPageStill
+import io.github.grapedjuice.ytmrs.ui.drawWash
 import io.github.grapedjuice.ytmrs.ui.glowAt
 import io.github.grapedjuice.ytmrs.ui.icon
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
+import io.github.grapedjuice.ytmrs.ui.rememberPageBlur
 import io.github.grapedjuice.ytmrs.ui.opaque
 import io.github.grapedjuice.ytmrs.ui.rememberCoverColors
 import io.github.grapedjuice.ytmrs.ui.specOf
@@ -210,6 +213,7 @@ private fun ThemeCard(theme: ThemeFile, look: Look, cover: CoverColors?, art: Im
 /** The app drawn small in [t]'s colors and [spec]'s corners: Home with [art] on top, the mini player and the tabs. */
 @Composable
 internal fun SmallPhone(t: Tokens, spec: ThemeSpec, art: ImageBitmap?, modifier: Modifier = Modifier) {
+    val blur = rememberPageBlur(art, spec)
     Canvas(modifier.aspectRatio(9f / 16f)) {
         val w = size.width
         val h = size.height
@@ -240,6 +244,8 @@ internal fun SmallPhone(t: Tokens, spec: ThemeSpec, art: ImageBitmap?, modifier:
         val bar = maxOf(1.5f, 24f * spec.corners.bar / 5f) * k
         clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), frame)) }) {
             drawRect(t.bg)
+            drawWash(t.wash)
+            if (blur != null) drawPageStill(blur)
             if (t.glow1.alpha > 0f) {
                 glowAt(Offset.Zero, 0.95f * w, 0.4f * h, t.glow1.copy(alpha = (t.glow1.alpha * 1.5f).coerceAtMost(1f)))
                 glowAt(Offset(w, 0.55f * h), 0.85f * w, 0.35f * h, t.glow2.copy(alpha = (t.glow2.alpha * 1.4f).coerceAtMost(1f)))

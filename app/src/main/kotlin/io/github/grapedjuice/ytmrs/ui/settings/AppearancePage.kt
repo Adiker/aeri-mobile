@@ -5,12 +5,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.BackdropKind
 import io.github.grapedjuice.ytmrs.ui.LocalLook
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LookBackground
 import io.github.grapedjuice.ytmrs.ui.Rounding
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.TextSize
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.canFlow
 import io.github.grapedjuice.ytmrs.ui.icon
 
 private val ContrastIcon = icon("contrast", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 18a6 6 0 0 0 0-12v12z")
@@ -22,7 +25,7 @@ internal val appearanceSection = SettingsSection(
     icon = ContrastIcon,
     title = R.string.set_appearance,
     detail = { stringResource(R.string.set_appearance_detail) },
-    words = "corner size rounded square text size font background effect lights blur dim bright covers hide covers cover art pictures",
+    words = "corner size rounded square text size font background effect lights blur moving flowing plain dim bright covers hide covers cover art pictures",
 ) { AppearancePage(it) }
 
 /** What goes on top of any theme: corners, text size, the background and how covers show. */
@@ -51,6 +54,12 @@ private fun AppearancePage(model: AppModel) {
                     prefs.setBackground(b)
                 }
             }
+            Divider()
+            // Only the blurred cover flows, and not in a theme that has it still.
+            val spec = LocalSpec.current
+            val flows = (spec.pages == BackdropKind.Cover && spec.pagesCover.warp > 0f) || (spec.player == BackdropKind.Cover && spec.playerCover.warp > 0f)
+            val detail = if (!canFlow) R.string.moving_background_old else if (!flows) R.string.moving_background_none else R.string.moving_background_detail
+            Toggle(stringResource(R.string.moving_background), stringResource(detail), look.flows && flows && canFlow, enabled = flows && canFlow) { prefs.setFlows(it) }
         }
         Group(stringResource(R.string.grp_covers)) {
             // On a light page a bright cover is what dark text needs.
@@ -65,11 +74,13 @@ private fun AppearancePage(model: AppModel) {
 private fun LookBackground.title(): Int = when (this) {
     LookBackground.Theme -> R.string.background_theme
     LookBackground.Lights -> R.string.background_lights
+    LookBackground.Cover -> R.string.background_cover
     LookBackground.Plain -> R.string.background_plain
 }
 
 private fun LookBackground.detail(): Int = when (this) {
     LookBackground.Theme -> R.string.background_theme_detail
     LookBackground.Lights -> R.string.background_lights_detail
+    LookBackground.Cover -> R.string.background_cover_detail
     LookBackground.Plain -> R.string.background_plain_detail
 }

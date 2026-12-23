@@ -32,7 +32,7 @@ enum class Rounding(val times: Float) { Square(0f), Small(0.5f), Standard(1f), R
 enum class TextSize(val times: Float) { Small(0.9f), Standard(1f), Large(1.15f) }
 
 /** What is behind the pages and Now Playing: the theme's own ([kind] is null), or one picked in its place. */
-enum class LookBackground(val kind: BackdropKind?) { Theme(null), Lights(BackdropKind.Lights), Plain(BackdropKind.Plain) }
+enum class LookBackground(val kind: BackdropKind?) { Theme(null), Lights(BackdropKind.Lights), Cover(BackdropKind.Cover), Plain(BackdropKind.Plain) }
 
 /** Where the accent comes from, when it isn't the theme's own. */
 sealed interface AccentChoice {
@@ -49,6 +49,8 @@ data class Look(
     val rounding: Rounding = Rounding.Standard,
     val text: TextSize = TextSize.Standard,
     val background: LookBackground = LookBackground.Theme,
+    /** "Moving background": the blurred cover flows while music plays. Off until it is picked, whatever a theme asks for. */
+    val flows: Boolean = false,
     val dimBright: Boolean = false,
     val hideCovers: Boolean = false,
 )
@@ -92,6 +94,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
             rounding = pick(ROUNDING, Rounding.entries) ?: Rounding.Standard,
             text = pick(TEXT, TextSize.entries) ?: TextSize.Standard,
             background = pick(BACKGROUND, LookBackground.entries) ?: LookBackground.Theme,
+            flows = prefs.getBoolean(FLOWS, false),
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),
         )
@@ -109,6 +112,8 @@ class LookPrefs(context: Context, private val themes: Themes) {
     fun setText(size: TextSize) = change { it.copy(text = size) }
 
     fun setBackground(background: LookBackground) = change { it.copy(background = background) }
+
+    fun setFlows(on: Boolean) = change { it.copy(flows = on) }
 
     fun setDimBright(on: Boolean) = change { it.copy(dimBright = on) }
 
@@ -144,6 +149,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
         putString(ROUNDING, look.rounding.name)
         putString(TEXT, look.text.name)
         putString(BACKGROUND, look.background.name)
+        putBoolean(FLOWS, look.flows)
         putBoolean(DIM_BRIGHT, look.dimBright)
         putBoolean(HIDE_COVERS, look.hideCovers)
     }
@@ -158,6 +164,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
         const val ROUNDING = "rounding"
         const val TEXT = "text"
         const val BACKGROUND = "background"
+        const val FLOWS = "moving_background"
         const val DIM_BRIGHT = "dim_bright"
         const val HIDE_COVERS = "hide_covers"
     }
@@ -190,6 +197,7 @@ internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
         corners = own.corners * look.rounding.times,
         pages = look.background.kind ?: own.pages,
         player = look.background.kind ?: own.player,
+        flows = look.flows,
         dimBright = look.dimBright,
     )
 }
@@ -201,12 +209,22 @@ internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
 private fun themeSpec(t: ThemeFile): ThemeSpec {
     val bg = t.background
     val app = t.app
+    // Left out, what is behind the pages stays the design's; the player's is always the file's.
+    val pages = when (app.pages) {
+        null -> BackdropKind.Lights
+        ThemePages.Same -> kindOf(bg.mode)
+        ThemePages.StillCover -> BackdropKind.Cover
+        ThemePages.Accent -> BackdropKind.Accent
+        ThemePages.Solid -> BackdropKind.Plain
+    }
+    // Behind the pages the cover is calmer, and only moves when they have the player's own background.
+    val calm = app.pages == ThemePages.Same && bg.mode != ThemeMode.StillCover
     // A corner of r on the computer as a share of the design's, so many times as big here and no bigger than most (dp).
     fun round(r: Float?, times: Float, most: Float, design: Float) = if (r == null) 1f else (r * times).coerceAtMost(most) / design
     return ThemeSpec(
         accent = (t.accent as? ThemeAccent.Fixed)?.let { opaque(it.rgb) },
         colors = FixedColors(
-            bg = (bg.solid ?: SOLID.takeIf { app.pages == ThemePages.Solid || bg.mode == ThemeMode.Solid })?.let(::opaque),
+            bg = (bg.solid ?: SOLID.takeIf { pages == BackdropKind.Plain || pages == BackdropKind.Accent || bg.mode == ThemeMode.Solid })?.let(::opaque),
             text = app.textColor.color(),
             dim = app.textDim.color(),
             menu = app.menuColor.color(),
@@ -223,10 +241,45 @@ private fun themeSpec(t: ThemeFile): ThemeSpec {
             button = round(app.searchRadius, 1f, 21f, 21f),
         ),
         font = fontOf(t),
-        pages = if (app.pages == ThemePages.Solid || (app.pages == ThemePages.Same && bg.mode == ThemeMode.Solid)) BackdropKind.Plain else BackdropKind.Lights,
-        player = if (bg.mode == ThemeMode.Solid) BackdropKind.Plain else BackdropKind.Lights,
+        pages = pages,
+        player = kindOf(bg.mode),
+        pagesCover = CoverLook(
+            warp = if (calm) bg.intensity * 0.9f else 0f,
+            speed = bg.speed.coerceAtMost(FASTEST),
+            zoom = (app.pageScale ?: if (calm) bg.scale - 0.08f else bg.scale).coerceAtLeast(0.5f),
+            saturation = app.pageSaturation ?: if (calm) bg.saturation * 0.9f else bg.saturation,
+            contrast = app.pageContrast,
+            level = app.pageDim ?: bg.pageDim,
+            moreBlur = bg.blurPasses - USUAL_BLUR,
+        ),
+        playerCover = CoverLook(
+            warp = if (bg.mode == ThemeMode.StillCover) 0f else bg.intensity,
+            speed = bg.speed.coerceAtMost(FASTEST),
+            zoom = bg.scale,
+            saturation = bg.saturation,
+            contrast = bg.contrast,
+            // Over a second cover, the number says how much of the first one there is; the rest is the second.
+            level = bg.playerDim + (bg.layer?.let { (1f - bg.playerDim).coerceAtLeast(0f) * it.opacity * (it.brightness ?: 1f) } ?: 0f),
+            autoDim = bg.autoDim,
+            autoDimFrom = bg.autoDimFrom,
+            moreBlur = bg.blurPasses - USUAL_BLUR,
+        ),
+        shade = bg.scrimGradient ?: ((0.6f * bg.scrim).coerceAtMost(0.95f) to (1.4f * bg.scrim).coerceAtMost(0.95f)),
+        wash = (0.18f * (app.pageDim ?: bg.pageDim) / 0.5f).coerceAtMost(0.4f),
     )
 }
+
+private fun kindOf(mode: ThemeMode): BackdropKind = when (mode) {
+    ThemeMode.Warped, ThemeMode.StillCover, ThemeMode.FullBleed -> BackdropKind.Cover
+    ThemeMode.AccentGradient -> BackdropKind.Accent
+    ThemeMode.Solid -> BackdropKind.Plain
+}
+
+/** The fastest a blurred cover flows, however fast a theme has it in a computer's window. */
+private const val FASTEST = 4f
+
+/** How often a theme file has the cover blurred when it doesn't say. */
+private const val USUAL_BLUR = 6
 
 /** The flat color of a theme that asks for one without saying which, as on the computer. */
 private const val SOLID = 0x030303

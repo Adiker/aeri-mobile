@@ -59,6 +59,7 @@ class PaletteTest {
             same("tint1", seed.copy(alpha = 0.5f), t.tint1)
             same("tint2", accent.copy(alpha = 0.425f), t.tint2)
             same("tint3", third.copy(alpha = 0.3f), t.tint3)
+            assertEquals(0f, t.wash.alpha, 0f)
             same("own1", seed.copy(alpha = 0.7f), t.own1)
             same("own2", accent.copy(alpha = 0.32f), t.own2)
             same("own3", third.copy(alpha = 0.18f), t.own3)
@@ -102,6 +103,35 @@ class PaletteTest {
                 reads("np dim", t.npDim, on)
                 reads("np accent", t.accent, on, 3.0)
             }
+        }
+    }
+
+    /** The blurred cover and the accent behind the pages and Now Playing, as bright (or, on light pages, as dark) as they get. */
+    @Test
+    fun everyBackdropCanBeReadOn() {
+        for (kind in listOf(BackdropKind.Cover, BackdropKind.Accent)) for (tone in listOf(Tone.Dark, Tone.Light)) for (cover in covers) for (accent in accents) {
+            val t = Palette.tokens(cover, ThemeSpec(tone = tone, accent = accent, pages = kind, player = kind))
+            // Without a cover there is nothing to blur, and the lights are back.
+            if (kind == BackdropKind.Cover && cover == null) {
+                assertEquals(Palette.tokens(null, ThemeSpec(tone = tone, accent = accent)), t)
+                continue
+            }
+            assertEquals(0f, t.tint1.alpha + t.tint2.alpha + t.tint3.alpha + t.glow1.alpha + t.npLight1.alpha + t.npEdge.alpha, 0f)
+            val light = tone == Tone.Light
+            val page = when {
+                kind == BackdropKind.Accent -> t.wash.compositeOver(t.bg)
+                light -> CoverBlur.gray(CoverBlur.LIGHT_LEAST)
+                else -> CoverBlur.gray(CoverBlur.PAGE_MOST)
+            }
+            for (on in listOf(page, t.surface.compositeOver(page))) {
+                reads("text", t.text, on, 7.0)
+                reads("dim", t.dim, on)
+                reads("faint", t.faint, on)
+                if (light || kind == BackdropKind.Cover) reads("accent", t.accent, on)
+            }
+            val np = if (kind == BackdropKind.Accent) t.npTop else if (light) page else CoverBlur.gray(CoverBlur.PLAYER_MOST)
+            reads("np text", t.npText, np, 7.0)
+            reads("np dim", t.npDim, np)
         }
     }
 

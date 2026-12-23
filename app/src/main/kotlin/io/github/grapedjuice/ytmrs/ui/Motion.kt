@@ -37,10 +37,11 @@ val ColorEase = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 /**
  * How things move. [dm] scales movement (0: none), [fm] scales fades (Reduce motion keeps
  * fades but drops movement). Springs run slower by the same factor. [lite] asks for the
- * cheaper effects (a crossfade for the cover melt).
+ * cheaper effects (a crossfade for the cover melt). [saver] is the phone's battery saver, whatever
+ * the effects are set to.
  */
 @Immutable
-data class Motion(val dm: Float = 1f, val fm: Float = 1f, val reduce: Boolean = false, val lite: Boolean = false) {
+data class Motion(val dm: Float = 1f, val fm: Float = 1f, val reduce: Boolean = false, val lite: Boolean = false, val saver: Boolean = false) {
     fun move(ms: Int): Int = (ms * dm).roundToInt()
     fun fade(ms: Int): Int = (ms * fm).roundToInt()
 
@@ -134,7 +135,7 @@ class MotionPrefs(context: Context) {
             Effects.Auto -> autoIsLite()
         }
         val scale = s.scale
-        _motion.value = Motion(dm = if (rm) 0f else scale, fm = if (scale == 0f) 0f else if (rm) 1f else scale, reduce = rm, lite = lite)
+        _motion.value = Motion(dm = if (rm) 0f else scale, fm = if (scale == 0f) 0f else if (rm) 1f else scale, reduce = rm, lite = lite, saver = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true)
     }
 
     private companion object {

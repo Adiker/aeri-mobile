@@ -6,14 +6,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -23,9 +17,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.CoverBackdrop
+import io.github.grapedjuice.ytmrs.ui.LocalCoverArt
 import io.github.grapedjuice.ytmrs.ui.Theme
+import io.github.grapedjuice.ytmrs.ui.rememberDriftClock
 
 /**
  * Now Playing's backdrop: a vertical gradient from a dark version of the cover's color,
@@ -51,6 +46,8 @@ fun NowPlayingBackdrop(theme: Theme, moving: Boolean, modifier: Modifier = Modif
         NpLight(w - 20f, 400f, 280f, k, NpDrift.D2, clock) { theme.color { it.npLight2 } }
         NpLight(100f, h - 40f, 280f, k, NpDrift.D3, clock) { theme.color { it.npLight3 } }
         NpLight(230f, 510f, 210f, k, NpDrift.D4, clock) { theme.color { it.npLight1 } }
+        // Or the blurred cover, when that is the look.
+        CoverBackdrop(LocalCoverArt.current.player, moving)
         Box(Modifier.fillMaxSize().drawBehind {
             val ww = size.width
             val hh = size.height
@@ -76,25 +73,6 @@ private enum class NpDrift(val periodS: Float, val dx: FloatArray, val dy: Float
 }
 
 private val NpEase = androidx.compose.animation.core.CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
-
-/** Seconds of drift so far, counted only while [moving] (and the motion allows it), in 66 ms steps. */
-@Composable
-private fun rememberDriftClock(moving: Boolean): () -> Float {
-    val motion = LocalMotion.current
-    val on = moving && !motion.lite && !motion.still
-    val clock = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    LaunchedEffect(on, motion.dm) {
-        if (!on) return@LaunchedEffect
-        var last = System.nanoTime()
-        while (true) {
-            kotlinx.coroutines.delay(66)
-            val now = System.nanoTime()
-            clock.floatValue += (now - last) / 1e9f / motion.dm
-            last = now
-        }
-    }
-    return { clock.floatValue }
-}
 
 /** One light: centered at [cx], [cy] with radius [r] (design px, times [k]), drifting by [d]. */
 @Composable

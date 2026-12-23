@@ -185,7 +185,7 @@ internal fun AppLook(model: AppModel, state: PlayerState, content: @Composable (
         LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model), LocalListedId provides state.listedId,
         LocalHaptics provides model.haptics, androidx.compose.ui.platform.LocalHapticFeedback provides feedback,
     ) {
-        WithLook(model.look) { YtmTheme(rememberCoverTokens(tintArt), content) }
+        WithLook(model.look) { WithCoverArt(tintArt) { YtmTheme(rememberCoverTokens(tintArt), content) } }
     }
 }
 
@@ -298,7 +298,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             val npCovers by remember { derivedStateOf { ui.np.value > 0.98f } }
             val drifting = state.playWhenReady && !npCovers && !nav.top.route.ownBackdrop &&
                 visible.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-            AmbientTint(theme, drifting)
+            PagesBackdrop(theme, drifting)
             // While Now Playing covers them, the pages and the dock are hidden from screen readers too.
             val covered = Modifier.then(if (ui.nowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier)
             CompositionLocalProvider(LocalDockHeight provides dockHeight) {
@@ -412,10 +412,13 @@ private fun BoxScope.StatusWash(list: LazyListState?, theme: Theme) {
 
 /**
  * The backdrop every page sits on: the base color with two soft lights from the cover,
- * one from the top left and one from the right edge. Drawn from the eased tokens.
+ * one from the top left and one from the right edge. Drawn from the eased tokens. In a look with
+ * something else behind the pages, that: the accent from the top, or the blurred cover ([art]).
  */
-fun Modifier.backdrop(theme: Theme) = drawBehind {
+internal fun Modifier.backdrop(theme: Theme, art: BlurredCover? = null) = drawBehind {
     drawRect(theme.color { it.bg })
+    drawWash(theme.color { it.wash })
+    if (art != null) drawPageStill(art)
     glowAt(Offset(0f, 0f), 0.9f * size.width, 0.45f * size.height, theme.color { it.glow1 })
     glowAt(Offset(size.width, size.height / 2), 0.8f * size.width, 0.4f * size.height, theme.color { it.glow2 })
 }

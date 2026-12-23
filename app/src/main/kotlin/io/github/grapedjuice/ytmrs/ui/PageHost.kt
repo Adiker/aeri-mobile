@@ -233,6 +233,7 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
 
     val still = motion.still
     val theme = Ytm.theme
+    val art = LocalCoverArt.current.pages
     // Pages are moving: one that shows the tint behind it (Settings) gets a backdrop of its own,
     // so the page under it does not show through.
     val moving = gesturing || leaving != null
@@ -322,7 +323,7 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
                 Modifier.fillMaxSize().then(layer.mod)
                     // The top page takes every touch on it, so none reaches the page under it.
                     .then(if (layer.onTop) Modifier.blockPointers() else Modifier.clearAndSetSemantics { })
-                    .then(if (solid) Modifier.backdrop(theme) else Modifier),
+                    .then(if (solid) Modifier.backdrop(theme, art) else Modifier),
             ) {
                 holder.SaveableStateProvider(e.key) { content(e) }
                 // The page under a sliding one darkens; a layer of its own, so only its alpha changes.

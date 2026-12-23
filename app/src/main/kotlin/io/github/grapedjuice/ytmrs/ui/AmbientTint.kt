@@ -24,6 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.delay
 
 /**
@@ -73,20 +76,7 @@ fun AmbientTint(theme: Theme, drifting: Boolean, modifier: Modifier = Modifier) 
     val motion = LocalMotion.current
     // A look with no lights behind its pages has nothing to move or draw.
     val none = theme.to.tint1.alpha == 0f
-    val moving = drifting && !none && !motion.lite && !motion.still
-    // Seconds of drift so far, counted only while moving, so a pause holds the shapes in place.
-    var clock by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(moving, motion.dm) {
-        if (!moving) return@LaunchedEffect
-        var last = System.nanoTime()
-        while (true) {
-            delay(STEP_MS)
-            val now = System.nanoTime()
-            // At 2x speed (dm 0.5) the drift runs twice as fast.
-            clock += (now - last) / 1e9f / motion.dm
-            last = now
-        }
-    }
+    val clock = rememberDriftClock(drifting && !none)
 
     // The colors shown, and the ones fading out after a cover change.
     val target = theme.to
@@ -106,9 +96,35 @@ fun AmbientTint(theme: Theme, drifting: Boolean, modifier: Modifier = Modifier) 
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val w = maxWidth
         val h = maxHeight
-        back?.let { b -> Shapes(b, w, h, { clock }) { 1f - mix.value } }
-        Shapes(front, w, h, { clock }) { mix.value }
+        back?.let { b -> Shapes(b, w, h, clock) { 1f - mix.value } }
+        Shapes(front, w, h, clock) { mix.value }
     }
+}
+
+/**
+ * Seconds of drift so far, for what moves behind the screens. It counts only while [moving] and the
+ * motion allows it (not in Lite, with Reduce motion or with motion off), in steps of [STEP_MS]; in
+ * between it stands still, and so does what reads it.
+ */
+@Composable
+internal fun rememberDriftClock(moving: Boolean): () -> Float {
+    val motion = LocalMotion.current
+    // Never while the app is out of sight, whoever asks.
+    val shown by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val on = moving && shown.isAtLeast(Lifecycle.State.STARTED) && !motion.lite && !motion.still
+    val clock = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(on, motion.dm) {
+        if (!on) return@LaunchedEffect
+        var last = System.nanoTime()
+        while (true) {
+            delay(STEP_MS)
+            val now = System.nanoTime()
+            // At 2x speed (dm 0.5) the drift runs twice as fast.
+            clock.floatValue += (now - last) / 1e9f / motion.dm
+            last = now
+        }
+    }
+    return remember(clock) { { clock.floatValue } }
 }
 
 @Composable

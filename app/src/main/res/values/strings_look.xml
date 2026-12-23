@@ -98,8 +98,14 @@
     <string name="background_theme_detail">What %1$s comes with</string>
     <string name="background_lights">Soft lights</string>
     <string name="background_lights_detail">The cover\'s colors, drifting while music plays</string>
+    <string name="background_cover">Blurred cover</string>
+    <string name="background_cover_detail">The playing cover, blurred into its colors</string>
     <string name="background_plain">Plain</string>
     <string name="background_plain_detail">One flat color</string>
+    <string name="moving_background">Moving background</string>
+    <string name="moving_background_detail">The blurred cover flows slowly while music plays. Not in battery saver, or with Reduce motion on.</string>
+    <string name="moving_background_none">Only for the blurred cover, when the theme doesn\'t keep it still</string>
+    <string name="moving_background_old">Needs Android 13 or later</string>
     <string name="grp_covers">Covers</string>
     <string name="dim_bright">Dim bright covers</string>
     <string name="dim_bright_detail">Darkens the background when the album art is bright, so the lyrics and titles over it stay easy to read. Dark covers are left as they are.</string>
