@@ -4,6 +4,9 @@ package io.github.grapedjuice.ytmrs.ui
 sealed interface ListEdit {
     data class Remove(val key: String) : ListEdit
 
+    /** Several entries at once. */
+    data class RemoveAll(val keys: Set<String>) : ListEdit
+
     /** [key] goes just before [before], else (it is gone, or null: the end) just after [after]. */
     data class Move(val key: String, val before: String?, val after: String?) : ListEdit
 }
@@ -54,6 +57,7 @@ class PlaylistEdits<T>(private val key: (T) -> String) {
     }
 
     private fun apply(list: List<T>, edit: ListEdit): List<T> {
+        if (edit is ListEdit.RemoveAll) return list.filter { key(it) !in edit.keys }
         val id = if (edit is ListEdit.Move) edit.key else (edit as ListEdit.Remove).key
         val from = list.indexOfFirst { key(it) == id }
         if (from < 0) return list

@@ -116,8 +116,12 @@ class Ui(
     var actions by mutableStateOf<ActionMenu?>(null)
         private set
 
-    /** The song "Add to playlist" is for. */
-    var addTrack by mutableStateOf<Track?>(null)
+    /** The songs "Add to playlist" is for. */
+    var addTracks by mutableStateOf<List<Track>>(emptyList())
+        private set
+
+    /** Called once [addTracks] were given a playlist to go in. */
+    internal var addDone: () -> Unit = {}
         private set
     var nameAsk by mutableStateOf<NameAsk?>(null)
         private set
@@ -140,6 +144,9 @@ class Ui(
 
     /** A page's floating Play is up above the mini player (toasts sit higher then). */
     var floatingPlay by mutableStateOf(false)
+
+    /** What Back does on the page shown before it leaves it (songs are being picked: stop that); null for nothing. */
+    var pageBack by mutableStateOf<(() -> Unit)?>(null)
     var toast by mutableStateOf<ToastMessage?>(null)
         private set
     private var toastIds = 0L
@@ -343,8 +350,12 @@ class Ui(
     }
 
     /** Opens "Add to playlist" for [track] (over Up next when that is up). */
-    fun addToPlaylist(track: Track) {
-        addTrack = track
+    fun addToPlaylist(track: Track) = addToPlaylist(listOf(track))
+
+    /** The same for several songs; [added] runs once a playlist was picked. */
+    fun addToPlaylist(tracks: List<Track>, added: () -> Unit = {}) {
+        addTracks = tracks
+        addDone = added
         if (sheet == Sheet.Queue) over = Sheet.AddTo else sheet = Sheet.AddTo
     }
 

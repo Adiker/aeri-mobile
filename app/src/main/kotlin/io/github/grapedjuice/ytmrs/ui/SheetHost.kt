@@ -31,7 +31,7 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
         LyricsOptionsSheet(ui, state)
     }
     BottomSheet(open = ui.sheet == Sheet.AddTo || ui.over == Sheet.AddTo, onDismiss = ui::closeSheet) { _ ->
-        ui.addTrack?.let { AddToPlaylistSheet(ui, it) }
+        AddToPlaylistSheet(ui, ui.addTracks)
     }
     BottomSheet(open = ui.sheet == Sheet.Name || ui.over == Sheet.Name, onDismiss = ui::closeSheet) { _ ->
         ui.nameAsk?.let { NameSheet(ui, it) }

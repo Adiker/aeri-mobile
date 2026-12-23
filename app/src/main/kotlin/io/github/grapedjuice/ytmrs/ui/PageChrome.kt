@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.selected
 import kotlin.math.roundToInt
 import io.github.grapedjuice.ytmrs.player.DownloadState
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
@@ -337,11 +338,13 @@ fun SongRow(
     menuTrack: Track = t,
     /** Playback goes past it. */
     dimmed: Boolean = LocalContentFilter.current.dims(t),
+    /** Set while songs of the list are being picked: a tap picks the row, and it does nothing else. */
+    pick: Pick? = null,
 ) {
     val ui = LocalUi.current
     // A music video that plays as its song goes by the song's id there.
     val lit = playing || (t.musicVideo && t.id == LocalListedId.current)
-    val line = sub ?: linkedText(t.artistLine, t.artists)
+    val line = if (pick != null) AnnotatedString(sub?.text ?: t.artistLine) else sub ?: linkedText(t.artistLine, t.artists)
     // Only this row's download: rows don't redraw for every other song's progress.
     val downloads = ui.offline.states.collectAsState()
     val dl by remember(t.id) { derivedStateOf { downloads.value[t.id] } }
@@ -352,12 +355,14 @@ fun SongRow(
     val at = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
     val leadPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
     SwipeRow(
-        onClick = onClick,
-        onLongClick = { ui.openMenu(menuTrack) },
-        onSwipeRight = { ui.playNext(t, at[0]) },
+        onClick = pick?.toggle ?: onClick,
+        modifier = if (pick != null) Modifier.semantics { selected = pick.on } else Modifier,
+        onLongClick = if (pick != null) null else ({ ui.openMenu(menuTrack) }),
+        onSwipeRight = if (pick != null) null else ({ ui.playNext(t, at[0]) }),
         rightLabel = stringResource(R.string.play_next),
-        onSwipeLeft = onRemove,
+        onSwipeLeft = onRemove.takeIf { pick == null },
         leftLabel = stringResource(R.string.remove),
+        clickLabel = if (pick != null) stringResource(R.string.select) else null,
     ) {
         Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(0.dp).onPlaced { lc ->
@@ -404,8 +409,8 @@ fun SongRow(
                     }
                 }
             }
-            RowMore { ui.openMenu(menuTrack) }
-            if (grip != null) {
+            if (pick != null) PickMark(pick.on) else RowMore { ui.openMenu(menuTrack) }
+            if (grip != null && pick == null) {
                 val dragLabel = stringResource(R.string.drag_to_reorder)
                 Box(Modifier.pointerInput(grip.key, grip.drag).size(width = 40.dp, height = 56.dp).semantics { contentDescription = dragLabel }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Grip, contentDescription = null, tint = Ytm.faint, modifier = Modifier.size(20.dp))

@@ -29,10 +29,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
@@ -51,7 +47,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
@@ -59,9 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,7 +75,13 @@ enum class LibChip(val label: Int, val needsAccount: Boolean) {
     Downloaded(R.string.lib_downloaded, false),
     Albums(R.string.lib_albums, true),
     Artists(R.string.lib_artists, true),
-    Uploads(R.string.lib_uploads, true),
+    Uploads(R.string.lib_uploads, true);
+
+    /** A list of songs, not of playlists or the like. */
+    val songs: Boolean get() = this == Songs || this == Downloaded || this == Uploads
+
+    /** What its order is kept by ([ListSorts]). */
+    val sortId: String get() = "lib-$name"
 }
 
 /** How the Library is ordered: as added (newest first), or by name. */
@@ -172,7 +171,11 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     val remote by lib.remote.collectAsState()
     var chip by rememberSaveable { mutableStateOf(LibChip.Playlists) }
     if (chip.needsAccount && !signedIn) chip = LibChip.Playlists
-    var sort by rememberSaveable { mutableStateOf(LibSort.Recent) }
+    // Each chip has its own order, kept for next time.
+    val sorts by lib.sorts.sorts.collectAsState()
+    val sort = ListSorts.of(sorts, chip.sortId)?.let { name -> LibSort.entries.firstOrNull { it.name == name } } ?: LibSort.Recent
+    // Songs being picked in a list of them; another chip ends it.
+    val picks = remember(chip) { SongPicks() }
     var grid by rememberSaveable { mutableStateOf(false) }
     val find = rememberTextFieldState()
     val q = find.text.toString().trim()
@@ -200,6 +203,22 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
 
     fun matches(vararg s: String?) = q.isEmpty() || s.any { it?.contains(q, ignoreCase = true) == true }
 
+    // A chip of songs: all of them in its order, then the ones found.
+    val chipSongs = remember(chip, likedLoad, downloaded, uploads, content, sort, plays) {
+        when (chip) {
+            LibChip.Songs -> (likedLoad as? Load.Ready)?.value.orEmpty()
+            LibChip.Downloaded -> downloaded.map { it.track }
+            LibChip.Uploads -> (uploads as? Load.Ready)?.value.orEmpty()
+            else -> emptyList<Track>()
+        }
+            .filter { content.shows(it) }
+            .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
+    }
+    val songs = remember(chipSongs, q) { chipSongs.filter { matches(it.title, it.artistLine, it.album?.name) } }
+    // What playing one of them names.
+    val source = if (chip == LibChip.Songs) PlaySource(SourceKind.Playlist, stringResource(R.string.liked_songs)) else PlaySource(SourceKind.Songs, stringResource(chip.label))
+    val pick = { t: Track -> if (picks.on) Pick(t.id in picks.keys) { picks.toggle(t.id) } else null }
+
     // Picking a chip cascades its rows in, once they are there.
     val ready = when (chip) {
         LibChip.Playlists, LibChip.Downloaded -> true
@@ -213,7 +232,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     val playlistsIn = rememberArrival(!signedIn || remote.playlists is Load.Ready)
     // "Find in library" found nothing: its one way on is to look at everything again.
     val notFound: @Composable () -> Unit = { EmptyPage(Icons.Search, stringResource(R.string.nothing_found), action = stringResource(R.string.clear_search)) { find.clearText() } }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
+    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
         item(key = "top") {
             Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {
                 PageTitle(stringResource(R.string.nav_library))
@@ -230,7 +249,10 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     // Drawn 34 tall, taps land in 48; the press shows on the drawn pill.
                     val sortPress = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.minTouchTarget().clickable(interactionSource = sortPress, indication = null) { sort = LibSort.entries[(sort.ordinal + 1) % LibSort.entries.size] },
+                        Modifier.minTouchTarget().clickable(interactionSource = sortPress, indication = null) {
+                            val next = LibSort.entries[(sort.ordinal + 1) % LibSort.entries.size]
+                            lib.sorts.set(chip.sortId, next.name.takeIf { next != LibSort.Recent })
+                        },
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
@@ -245,13 +267,15 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    if (chip != LibChip.Songs && chip != LibChip.Downloaded && chip != LibChip.Uploads) {
+                    if (!chip.songs) {
                         IconButton(if (grid) Icons.ListIcon else Icons.Grid, stringResource(R.string.grid_or_list), { grid = !grid }, iconSize = 20.dp)
+                    } else if (songs.isNotEmpty()) {
+                        SelectButton { picks.start() }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
                 if (!online) OfflineNotice()
-                FindField(find)
+                FindBox(find, R.string.find_in_library, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth())
             }
         }
         when (chip) {
@@ -326,44 +350,32 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                 }
             }
             LibChip.Songs -> {
-                val tracks = (likedLoad as? Load.Ready)?.value.orEmpty()
-                    .filter { matches(it.title, it.artistLine, it.album?.name) && content.shows(it) }
-                    .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
-                val source = PlaySource(SourceKind.Playlist, ui.string(R.string.liked_songs))
-                items(tracks.size, key = { "s-" + tracks[it].id }) { i ->
-                    val t = tracks[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(tracks, i, source) }) }
+                items(songs.size, key = { "s-" + songs[it].id }) { i ->
+                    val t = songs[i]
+                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t)) }
                 }
-                if (tracks.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_songs)) else notFound() }
+                if (songs.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_songs)) else notFound() }
                 loadState(likedLoad, songs = true) { lib.loadRemote() }
             }
             LibChip.Downloaded -> {
-                val tracks = downloaded.map { it.track }
-                    .filter { matches(it.title, it.artistLine, it.album?.name) && content.shows(it) }
-                    .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
-                val source = PlaySource(SourceKind.Songs, ui.string(R.string.lib_downloaded))
                 if (downloaded.isNotEmpty()) {
                     item(key = "dl-head") {
-                        DownloadedHead(downloaded.size, tracks.size, onPlay = { if (tracks.isNotEmpty()) ui.player.playAll(tracks, source) }, onShuffle = { if (tracks.isNotEmpty()) ui.player.playAll(tracks.shuffled(), source) })
+                        DownloadedHead(downloaded.size, songs.size, onPlay = { if (songs.isNotEmpty()) ui.player.playAll(songs, source) }, onShuffle = { if (songs.isNotEmpty()) ui.player.playAll(songs.shuffled(), source) })
                     }
                 }
-                items(tracks.size, key = { "d-" + tracks[it].id }) { i ->
-                    val t = tracks[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(tracks, i, source) }, onRemove = { ui.removeDownload(t) }) }
+                items(songs.size, key = { "d-" + songs[it].id }) { i ->
+                    val t = songs[i]
+                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t)) }
                 }
-                if (tracks.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads)) else notFound() }
+                if (songs.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads)) else notFound() }
             }
             LibChip.Uploads -> {
                 val load = uploads ?: Load.Loading
-                val tracks = (load as? Load.Ready)?.value.orEmpty()
-                    .filter { matches(it.title, it.artistLine, it.album?.name) && content.shows(it) }
-                    .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
-                val source = PlaySource(SourceKind.Songs, ui.string(R.string.lib_uploads))
-                items(tracks.size, key = { "u-" + tracks[it].id }) { i ->
-                    val t = tracks[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(tracks, i, source) }) }
+                items(songs.size, key = { "u-" + songs[it].id }) { i ->
+                    val t = songs[i]
+                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t)) }
                 }
-                if (tracks.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads)) else notFound() }
+                if (songs.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads)) else notFound() }
                 loadState(load, songs = true) { lib.loadUploads(again = true) }
             }
             LibChip.Albums -> {
@@ -378,6 +390,16 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                 if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.User, stringResource(R.string.no_artists)) else notFound() }
                 loadState(remote.artists, grid = grid, round = true) { lib.loadRemote() }
             }
+        }
+    }
+    val picked = remember(chipSongs, picks.keys) { chipSongs.filter { it.id in picks.keys } }
+    PickBar(picks, here = ui.nav.top.route is Route.Root && ui.nav.tab == Tab.Library, picked, remember(songs) { songs.map { it.id } }, source) { tracks ->
+        when (chip) {
+            LibChip.Songs -> listOf(Action(Icons.Trash, ui.string(R.string.remove)) { ui.unlikeAll(tracks) })
+            LibChip.Downloaded -> listOf(Action(Icons.Trash, ui.string(R.string.remove_downloads)) {
+                ui.removeDownloads(tracks.map { it.id }, ui.plural(R.plurals.remove_n_downloads_body, tracks.size, tracks.size))
+            })
+            else -> emptyList()
         }
     }
 }
@@ -574,33 +596,6 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** "Find in library": 42 high, round, on the surface. */
-@Composable
-private fun FindField(state: TextFieldState) {
-    Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().heightIn(min = 42.dp).clip(Ytm.corners.button(21))
-            .background(Ytm.surface).padding(start = 14.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
-        val placeholder = stringResource(R.string.find_in_library)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (state.text.isEmpty()) Text(stringResource(R.string.find_in_library), color = Ytm.dim, fontSize = 14.sp, maxLines = 1)
-            BasicTextField(
-                state = state,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(Ytm.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                // The placeholder is drawn, not part of the field: TalkBack hears it this way.
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
-            )
-        }
-        if (state.text.isNotEmpty()) IconButton(Icons.Close, stringResource(R.string.clear_search), { state.clearText() }, size = 36.dp, iconSize = 18.dp)
-    }
-}
-
 /** Liked songs' art: a white heart on a pink-to-violet gradient. */
 @Composable
 fun LikedArt(modifier: Modifier) {
@@ -702,10 +697,11 @@ fun LikedPage(entry: Entry, model: AppModel) {
             title = title, thumbs = emptyList(), by = emptyList(), meta = meta, description = null,
             tracks = l, numbered = false, more = emptyList(),
             source = PlaySource(SourceKind.Playlist, title, if (signedIn) "LM" else null),
+            sortId = "LM",
             radio = null,
             shareUrl = null,
             art = { m -> LikedArt(m) },
-            editing = Editing(remove = { _, t -> ui.toggleLike(t) }, move = null),
+            editing = Editing(remove = { _, t -> ui.toggleLike(t) }, removeAll = { l -> ui.unlikeAll(l) }, move = null),
             empty = stringResource(R.string.no_liked_songs),
             emptyIcon = Icons.Heart,
             download = Downloadable(if (signedIn) "LM" else null) { l },
@@ -727,6 +723,7 @@ fun LocalPlaylistPage(entry: Entry, route: Route.LocalPlaylist, model: AppModel)
             meta = listOf(stringResource(R.string.kind_playlist), pluralString(R.plurals.songs_count, pl.tracks.size, pl.tracks.size)).joinToString(" · "),
             description = null, tracks = pl.tracks, numbered = false, more = emptyList(),
             source = PlaySource(SourceKind.Playlist, pl.name),
+            sortId = pl.id,
             radio = null, shareUrl = null,
             art = { m -> CollageArt(pl.tracks, m) },
             editing = Editing(
@@ -735,6 +732,10 @@ fun LocalPlaylistPage(entry: Entry, route: Route.LocalPlaylist, model: AppModel)
                     // and Undo puts that song back where it was.
                     val at = lib.playlists.removeSong(pl.id, t.id) ?: return@Editing
                     ui.toast(ui.string(R.string.toast_removed_from_playlist, pl.name), { lib.playlists.insert(pl.id, at, t) })
+                },
+                removeAll = { l ->
+                    val gone = lib.playlists.removeSongs(pl.id, l.mapTo(HashSet()) { it.id })
+                    if (gone.isNotEmpty()) ui.toast(ui.plural(R.plurals.toast_n_removed, gone.size, gone.size, pl.name), { lib.playlists.insertAll(pl.id, gone) })
                 },
                 move = { from, to -> lib.playlists.move(pl.id, from, to) },
             ),

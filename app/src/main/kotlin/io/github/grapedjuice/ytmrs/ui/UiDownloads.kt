@@ -72,10 +72,10 @@ fun Ui.removeDownload(track: Track) {
     toast(string(if (done) R.string.toast_download_removed else R.string.toast_download_canceled))
 }
 
-/** Asks, then takes [ids] (the songs of [name]) off the phone. */
-fun Ui.removeDownloads(ids: kotlin.collections.Collection<String>, name: String) {
+/** Asks, then takes [ids] off the phone; [body] says which songs they are. */
+fun Ui.removeDownloads(ids: kotlin.collections.Collection<String>, body: String) {
     if (ids.isEmpty()) return
-    ask(ConfirmAsk(string(R.string.remove_downloads_title), string(R.string.remove_downloads_body, name), string(R.string.remove_downloads)) {
+    ask(ConfirmAsk(string(R.string.remove_downloads_title), body, string(R.string.remove_downloads)) {
         offline.remove(ids)
         toast(string(R.string.toast_download_removed))
     })

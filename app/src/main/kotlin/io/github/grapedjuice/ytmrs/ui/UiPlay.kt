@@ -69,6 +69,35 @@ fun Ui.toggleLike(track: Track) {
     toast(context.getString(if (on) R.string.toast_liked else R.string.toast_unliked))
 }
 
+/** Likes those of [tracks] that aren't liked yet; the first of them ends up on top of Liked songs. */
+fun Ui.likeAll(tracks: List<Track>) {
+    val liked = library.liked.value
+    val todo = tracks.distinctBy { it.id }.filter { it.id !in liked }
+    if (todo.isEmpty()) return toast(string(R.string.toast_all_liked))
+    rateAll(todo.asReversed())
+    toast(plural(R.plurals.toast_n_liked, todo.size, todo.size))
+}
+
+/** Takes [tracks] out of Liked songs. */
+fun Ui.unlikeAll(tracks: List<Track>) {
+    val liked = library.liked.value
+    val todo = tracks.distinctBy { it.id }.filter { it.id in liked }
+    if (todo.isEmpty()) return
+    rateAll(todo)
+    toast(plural(R.plurals.toast_n_removed, todo.size, todo.size, string(R.string.liked_songs)))
+}
+
+/** Turns the like of each of [tracks]; only the first one refused says why. */
+private fun Ui.rateAll(tracks: List<Track>) {
+    var told = false
+    for (t in tracks) {
+        library.toggleLike(t) { why ->
+            if (!told) toast(string(why))
+            told = true
+        }
+    }
+}
+
 fun Ui.toggleDislike(track: Track) {
     val on = library.toggleDislike(track, { toast(context.getString(it)) }, saved = { skipDisliked(track) })
     if (on) toast(context.getString(R.string.toast_disliked), { library.toggleDislike(track, { toast(context.getString(it)) }) })

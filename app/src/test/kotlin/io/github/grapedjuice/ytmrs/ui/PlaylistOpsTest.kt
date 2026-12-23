@@ -46,6 +46,26 @@ class PlaylistOpsTest {
     }
 
     @Test
+    fun severalGoInOnceAndComeOutTogether() {
+        var all = one("a", "b")
+        all = PlaylistOps.addAll(all, "p", listOf(t("b"), t("c"), t("d"), t("c")), 2L)
+        assertEquals(listOf("a", "b", "c", "d"), ids(all))
+        // Nothing new: not a change.
+        assertEquals(2L, PlaylistOps.addAll(all, "p", listOf(t("a")), 9L).single().updated)
+        assertEquals(all, PlaylistOps.addAll(all, "other", listOf(t("e")), 9L))
+        // Up to what a playlist holds.
+        val full = PlaylistOps.addAll(all, "p", (1..PlaylistOps.MAX_SONGS + 5).map { t("n$it") }, 3L)
+        assertEquals(PlaylistOps.MAX_SONGS, ids(full).size)
+
+        var gone = emptyList<Pair<Int, Track>>()
+        val left = PlaylistOps.removeSongs(all, "p", setOf("d", "a", "x"), 4L) { gone = it }
+        assertEquals(listOf("b", "c"), ids(left))
+        assertEquals(listOf(0 to "a", 3 to "d"), gone.map { it.first to it.second.id })
+        // Undo: back in their places, first to last.
+        assertEquals(ids(all), ids(gone.fold(left) { l, (i, t) -> PlaylistOps.insert(l, "p", i, t, 5L) }))
+    }
+
+    @Test
     fun removeMoveAndInsertBack() {
         var all = one("a", "b", "c", "d")
         all = PlaylistOps.move(all, "p", 0, 2, 2L)

@@ -124,6 +124,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
         } else Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QueueButton(Icons.ShuffleL, stringResource(R.string.shuffle), on = state.shuffle) { player.toggleShuffle() }
             queue.current?.let { cur -> QueueButton(Icons.Disc, stringResource(R.string.related), on = false) { ui.openRelated(cur.item.toTrack()) } }
+            if (queue.current != null) QueueButton(Icons.PlaylistAdd, stringResource(R.string.save_queue), on = false) { ui.saveQueue(queue) }
             if (queue.user.isNotEmpty()) {
                 QueueButton(Icons.ListX, stringResource(R.string.clear), on = false) {
                     val removed = player.clearAdded()

@@ -73,6 +73,17 @@ class PlaylistEditor(
         change(p, ListEdit.Remove(key), -1, onError) { api.removeFromPlaylist(id(playlistId), listOf(track.id to track.setVideoId.orEmpty())) }
     }
 
+    /** Takes all of [tracks] out in one request; refused, all of them are put back. */
+    fun removeAll(playlistId: String, tracks: List<Track>, onError: (Int) -> Unit) {
+        val p = opened(id(playlistId))
+        val there = (p.src.state.value as? Load.Ready)?.value?.items?.mapTo(HashSet()) { PlaylistPaging.key(it) } ?: return
+        val gone = tracks.filter { PlaylistPaging.key(it) in there }.distinctBy { PlaylistPaging.key(it) }
+        if (gone.isEmpty()) return
+        change(p, ListEdit.RemoveAll(gone.mapTo(HashSet()) { PlaylistPaging.key(it) }), -gone.size.toLong(), onError) {
+            api.removeFromPlaylist(id(playlistId), gone.map { it.id to it.setVideoId.orEmpty() })
+        }
+    }
+
     /** Moves the song at [from] to [to] (both places in the list as it is); a refusal puts it back. */
     fun move(playlistId: String, from: Int, to: Int, onError: (Int) -> Unit) {
         val p = opened(id(playlistId))

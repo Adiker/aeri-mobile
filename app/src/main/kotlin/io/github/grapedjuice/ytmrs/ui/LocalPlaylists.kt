@@ -54,6 +54,13 @@ object PlaylistOps {
         if (p.id != id || p.tracks.any { it.id == t.id } || p.tracks.size >= MAX_SONGS) p else p.copy(tracks = p.tracks + t, updated = now)
     }
 
+    /** Adds those of [tracks] the playlist does not have, in their order, up to what it holds. */
+    fun addAll(all: List<LocalPlaylist>, id: String, tracks: List<Track>, now: Long): List<LocalPlaylist> = all.map { p ->
+        val has = if (p.id == id) p.tracks.mapTo(HashSet()) { it.id } else HashSet()
+        val new = if (p.id == id) tracks.filter { has.add(it.id) }.take((MAX_SONGS - p.tracks.size).coerceAtLeast(0)) else emptyList()
+        if (new.isEmpty()) p else p.copy(tracks = p.tracks + new, updated = now)
+    }
+
     fun remove(all: List<LocalPlaylist>, id: String, index: Int, now: Long): List<LocalPlaylist> = all.map { p ->
         if (p.id != id || index !in p.tracks.indices) p else p.copy(tracks = p.tracks.filterIndexed { i, _ -> i != index }, updated = now)
     }
@@ -73,6 +80,12 @@ object PlaylistOps {
     fun removeSong(all: List<LocalPlaylist>, id: String, songId: String, now: Long, at: (Int) -> Unit = {}): List<LocalPlaylist> = all.map { p ->
         val i = if (p.id == id) p.tracks.indexOfFirst { it.id == songId } else -1
         if (i < 0) p else p.copy(tracks = p.tracks.filterIndexed { j, _ -> j != i }, updated = now).also { at(i) }
+    }
+
+    /** Takes the songs [songIds] out; [gone] hears each with the place it had. */
+    fun removeSongs(all: List<LocalPlaylist>, id: String, songIds: Set<String>, now: Long, gone: (List<Pair<Int, Track>>) -> Unit = {}): List<LocalPlaylist> = all.map { p ->
+        val out = if (p.id == id) p.tracks.withIndex().filter { it.value.id in songIds }.map { it.index to it.value } else emptyList()
+        if (out.isEmpty()) p else p.copy(tracks = p.tracks.filter { it.id !in songIds }, updated = now).also { gone(out) }
     }
 
     /** Puts a removed song back where it was; not a second time when it is back already. */
@@ -153,6 +166,23 @@ class LocalPlaylists(context: Context) {
         change { all, now -> PlaylistOps.removeSong(all, id, songId, now) { at = it } }
         return at
     }
+
+    /** Adds those of [tracks] the playlist does not have: how many that was. */
+    fun addAll(id: String, tracks: List<Track>): Int {
+        val before = get(id)?.tracks?.size ?: return 0
+        change { all, now -> PlaylistOps.addAll(all, id, tracks, now) }
+        return (get(id)?.tracks?.size ?: before) - before
+    }
+
+    /** Takes the songs [songIds] out: each with the place it had, first to last, for [insertAll] to put back. */
+    fun removeSongs(id: String, songIds: Set<String>): List<Pair<Int, Track>> {
+        var out = emptyList<Pair<Int, Track>>()
+        change { all, now -> PlaylistOps.removeSongs(all, id, songIds, now) { out = it } }
+        return out
+    }
+
+    /** Puts songs [removeSongs] took out back in their places. */
+    fun insertAll(id: String, songs: List<Pair<Int, Track>>) = change { all, now -> songs.fold(all) { l, (i, t) -> PlaylistOps.insert(l, id, i, t, now) } }
 
     fun insert(id: String, index: Int, t: Track) = change { all, now -> PlaylistOps.insert(all, id, index, t, now) }
 

@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
@@ -224,7 +225,9 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
     }
     // Every Back with no sheet, Now Playing or Lyrics open is the pages', also while they move.
     val ours = !ui.nowPlayingOpen && ui.sheet == Sheet.None
-    BackHandling(enabled = ours && (nav.canPop || nav.tab != Tab.Home), back)
+    val pageBack = ui.pageBack
+    BackHandling(enabled = ours && pageBack == null && (nav.canPop || nav.tab != Tab.Home), back)
+    BackHandler(enabled = ours && pageBack != null) { pageBack?.invoke() }
     // Something opened over the page under the finger (a link): the page goes back to its place.
     LaunchedEffect(ours) { if (!ours) back.cancelled() }
 

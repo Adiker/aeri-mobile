@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -28,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +40,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -47,35 +54,59 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 
 /**
- * "Add to playlist": New playlist first, then the playlists a song can go into (the
- * phone's, or the account's while signed in).
+ * "Add to playlist": New playlist first, then the playlists songs can go into (the phone's, or
+ * the account's while signed in). A tap adds to that one; the circles at the rows' ends pick
+ * several first.
  */
 @Composable
-fun AddToPlaylistSheet(ui: Ui, track: Track) {
+fun AddToPlaylistSheet(ui: Ui, tracks: List<Track>) {
     val local by ui.library.playlists.all.collectAsState()
     val remote by ui.library.remote.collectAsState()
     val choices = remember(local, remote) { ui.library.choices() }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
-        SheetTitle(stringResource(R.string.add_to_playlist))
-        MenuItem(Icons.Plus, stringResource(R.string.new_playlist)) {
-            ui.closeSheet()
-            ui.newPlaylist(track)
-        }
-        Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Ytm.line))
-        if (ui.library.signedIn && remote.playlists is Load.Loading) Loading()
-        if (choices.isEmpty() && !(ui.library.signedIn && remote.playlists is Load.Loading)) {
-            Text(
-                stringResource(R.string.no_playlists_yet), color = Ytm.dim, fontSize = 14.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-            )
-        }
-        for (p in choices) {
-            MenuItem(Icons.ListMusic, p.name) {
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    val add = { to: List<PlaylistChoice> ->
+        ui.closeSheet()
+        ui.addToChoices(to, tracks)
+        ui.addDone()
+    }
+    Column(Modifier.padding(bottom = sheetBottom())) {
+        SheetTitle(if (tracks.size > 1) pluralString(R.plurals.add_n_songs_title, tracks.size, tracks.size) else stringResource(R.string.add_to_playlist))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            MenuItem(Icons.Plus, stringResource(R.string.new_playlist)) {
                 ui.closeSheet()
-                ui.addToChoice(p, track)
+                ui.newPlaylist(tracks)
+                ui.addDone()
+            }
+            Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Ytm.line))
+            if (ui.library.signedIn && remote.playlists is Load.Loading) Loading()
+            if (choices.isEmpty() && !(ui.library.signedIn && remote.playlists is Load.Loading)) {
+                Text(
+                    stringResource(R.string.no_playlists_yet), color = Ytm.dim, fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
+            for (p in choices) {
+                val on = p.id in picked
+                val pick = { picked = if (on) picked - p.id else picked + p.id }
+                MenuItem(Icons.ListMusic, p.name, trailing = { PlaylistPick(p.name, on, pick) }) { if (picked.isEmpty()) add(listOf(p)) else pick() }
+            }
+        }
+        if (picked.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.End) {
+                SheetButton(pluralString(R.plurals.add_to_n_playlists, picked.size, picked.size), filled = true, enabled = true) { add(choices.filter { it.id in picked }) }
             }
         }
     }
+}
+
+/** The circle at a playlist's end: picks it, for the songs to go into several at once. */
+@Composable
+private fun PlaylistPick(name: String, on: Boolean, onClick: () -> Unit) {
+    val label = stringResource(R.string.pick_playlist, name)
+    Box(
+        Modifier.minTouchTarget().clip(CircleShape).toggleable(on, role = Role.Checkbox, onValueChange = { onClick() }).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { PickMark(on) }
 }
 
 /** A sheet with one text field: a playlist's name. Done (or the keyboard's Done) saves it. */

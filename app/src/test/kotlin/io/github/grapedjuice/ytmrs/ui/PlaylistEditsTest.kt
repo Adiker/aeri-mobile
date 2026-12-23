@@ -50,6 +50,19 @@ class PlaylistEditsTest {
     }
 
     @Test
+    fun severalGoAndComeBackTogether() {
+        val gone = begin(ListEdit.RemoveAll(setOf("b", "d", "x")))
+        assertEquals("ace", shown)
+        val moved = move('e', 0)
+        assertEquals("eac", shown)
+        edits.done(moved)
+        refused(gone)
+        assertEquals("eabcd", shown)
+        edits.done(begin(ListEdit.RemoveAll(setOf("a", "e"))))
+        assertEquals("bcd", shown)
+    }
+
+    @Test
     fun aRefusedRemovalComesBackWhereItWas() {
         val gone = remove('b')
         val moved = move('e', 0)

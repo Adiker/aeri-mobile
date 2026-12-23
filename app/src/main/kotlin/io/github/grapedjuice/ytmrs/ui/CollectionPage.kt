@@ -18,9 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -66,7 +69,12 @@ import io.github.grapedjuice.ytmrs.player.toTrack
  * A list the user can change: swipe a song away, or drag its grip to move it. [remove] gets
  * the row's place and its song; the song is what counts, as the list may have changed since.
  */
-class Editing(val remove: (index: Int, track: Track) -> Unit, val move: ((from: Int, to: Int) -> Unit)?)
+class Editing(
+    val remove: (index: Int, track: Track) -> Unit,
+    /** Takes several songs out at once. */
+    val removeAll: (List<Track>) -> Unit,
+    val move: ((from: Int, to: Int) -> Unit)?,
+)
 
 /** Saving an album or someone else's playlist to the library: whether it is saved now, and what a tap does. */
 class SaveToggle(val saved: Boolean, val toggle: () -> Unit)
@@ -86,6 +94,8 @@ data class Collection(
     val numbered: Boolean,
     val more: List<Shelf>,
     val source: PlaySource,
+    /** What the order the list was put in is kept by. */
+    val sortId: String?,
     /** A mix to start for Radio, when the page links one. */
     val radio: String?,
     /** Null for what lives only on the phone. */
@@ -132,6 +142,7 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
             numbered = true,
             more = p.more,
             source = albumSource(p, route.id),
+            sortId = route.id,
             radio = p.mix?.playlistId,
             // Only the account sees an uploaded album: nothing to share.
             shareUrl = if (uploaded) null else p.playlistId?.let { "https://music.youtube.com/playlist?list=$it" } ?: "https://music.youtube.com/browse/${route.id}",
@@ -180,6 +191,8 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             numbered = false,
             more = emptyList(),
             source = PlaySource(SourceKind.Playlist, h.title, route.id),
+            // A mix goes on for as long as it is asked: there is no whole list to put in order.
+            sortId = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else route.id,
             radio = "RDAMPL${route.id}",
             shareUrl = "https://music.youtube.com/playlist?list=${route.id}",
             // A mix has no end: not one to download.
@@ -187,6 +200,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             editing = if (own) {
                 Editing(
                     remove = { _, t -> ui.removeFromPlaylist(route.id, h.title, t) },
+                    removeAll = { l -> ui.removeFromPlaylist(route.id, h.title, l) },
                     // Moving needs the whole list: where the end is, and the song after the place it goes.
                     move = if (p.token == null) { from, to -> ui.editor.move(route.id, from, to) { ui.toast(ui.string(it)) } } else null,
                 )
@@ -262,8 +276,19 @@ fun CollectionScreen(
         val theme = Ytm.theme
         val reorder = remember { Reorder() }
         val playable = c != null && c.tracks.isNotEmpty()
+        // The list as it is looked at: sorted, searched, and picked from.
+        val find = rememberTextFieldState()
+        val picks = remember { SongPicks() }
+        val sorts by ui.library.sorts.sorts.collectAsState()
+        val sort = SongSort.of(ListSorts.of(sorts, c?.sortId))
+        val query = find.text.toString()
+        val shown = rememberListShown(c?.tracks.orEmpty(), sort, query)
+        val rowKeys = remember(shown.tracks) { SongPicks.rowKeys(shown.tracks) }
+        // Sorting and finding need the whole list: the rest of it loads without being scrolled to.
+        val wholeList = c?.sortId != null && (sort != SongSort.Default || query.isNotBlank() || picks.on)
+        LaunchedEffect(wholeList, hasMore, busy, failedMore) { if (wholeList && hasMore && !busy && !failedMore) onMore() }
         val play = { shuffle: Boolean ->
-            val tracks = c?.tracks.orEmpty()
+            val tracks = shown.songs
             if (tracks.isNotEmpty()) ui.player.playAll(if (shuffle) tracks.shuffled() else tracks, c!!.source)
         }
         val radio = {
@@ -283,23 +308,34 @@ fun CollectionScreen(
                 when {
                     c != null -> {
                         val ed = c.editing
+                        if (c.sortId != null && (c.tracks.size >= SongList.MIN_SONGS || sort != SongSort.Default || query.isNotEmpty())) {
+                            item(key = "tools") {
+                                ListTools(find, sort, onSort = { ui.library.sorts.set(c.sortId, it.name.takeIf { _ -> it != SongSort.Default }) }, onSelect = { picks.start() })
+                            }
+                        }
+                        val pick = { i: Int -> if (picks.on) Pick(rowKeys[i] in picks.keys) { picks.toggle(rowKeys[i]) } else null }
                         if (ed != null) {
-                            editableRows(c, ed, state.mediaId, reorder, filter, arrival)
+                            editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick)
                         } else {
-                            items(c.tracks.size, key = { "t$it" }) { i ->
-                                val t = c.tracks[i]
+                            items(shown.rows.size, key = { "t${shown.rows[it]}" }) { at ->
+                                val i = shown.rows[at]
+                                val t = shown.tracks[i]
                                 val isNow = i == playingAt
-                                Box(Modifier.arrive(arrival, i + 1)) {
+                                Box(Modifier.arrive(arrival, at + 1)) {
                                     SongRow(
                                         t, isNow,
-                                        onClick = { ui.player.play(c.tracks, i, c.source) },
+                                        onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },
                                         lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
                                         sub = if (c.numbered) linkedText(t.artistLine, t.artists) else null,
                                         menuTrack = if (isNow && now != null) now else t,
                                         dimmed = filter.dims(t),
+                                        pick = pick(i),
                                     )
                                 }
                             }
+                        }
+                        if (shown.rows.isEmpty() && c.tracks.isNotEmpty() && !hasMore) {
+                            item(key = "none") { EmptyPage(Icons.Search, stringResource(R.string.nothing_found), action = stringResource(R.string.clear_search)) { find.clearText() } }
                         }
                         // Not while more is on its way: a page can start with songs that are hidden.
                         if (c.tracks.isEmpty() && !hasMore && !busy) {
@@ -323,8 +359,13 @@ fun CollectionScreen(
                 }
             }
             LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)
-            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc, play, radio)) } })
-            FloatingPlay(fplay && playable, stringResource(R.string.play), onClick = { play(false) })
+            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } })
+            FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), onClick = { play(false) })
+            // In the order they are shown in.
+            val picked = remember(shown, picks.keys) { shown.order.filter { rowKeys[it] in picks.keys }.map { shown.tracks[it] } }
+            PickBar(picks, here = ui.nav.top.key == entry.key, picked, remember(shown) { shown.rows.map { rowKeys[it] } }, c?.source) { tracks ->
+                listOfNotNull(c?.editing?.let { ed -> Action(Icons.Trash, ui.string(R.string.remove)) { ed.removeAll(tracks) } })
+            }
         }
     }
 }
@@ -340,9 +381,9 @@ private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {
 
 /**
  * The page's ⋮ menu: the same rows as a card's long press (Play, Shuffle, Start radio, Play
- * next, Add to queue, Download, Go to artist, Share), then the page's own ([Collection.extra]).
+ * next, Add to queue, Download, Select songs, Go to artist, Share), then the page's own ([Collection.extra]).
  */
-private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio: () -> Unit): ActionMenu {
+private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio: () -> Unit, select: () -> Unit): ActionMenu {
     val any = c.tracks.isNotEmpty()
     return ActionMenu(
         title = c.title,
@@ -356,6 +397,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
             Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
+            selectAction(ui, any, select),
             c.save?.let { sv -> Action(Icons.Library, ui.string(if (sv.saved) R.string.remove_from_library else R.string.save_to_library)) { sv.toggle() } },
             c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
                 Action(Icons.User, ui.string(R.string.go_to_artist)) { routeFor(a)?.let { ui.go(it) } }
@@ -549,7 +591,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
         Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(enabled = c.tracks.isNotEmpty(), onClickLabel = action) {
             when {
                 p.active > 0 -> ui.cancelDownloads(p.ids)
-                p.all -> ui.removeDownloads(p.ids, c.title)
+                p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
                 else -> ui.downloadAll(d.listId, d.all)
             }
         }.semantics { contentDescription = label },
@@ -627,14 +669,25 @@ class Reorder {
 }
 
 /** A list's songs that can be swiped away (with Undo) and moved by their grips. */
-private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Collection, ed: Editing, playing: String?, r: Reorder, filter: ContentFilter, arrival: Cascade) {
-    val keys = stableTrackKeys(c.tracks)
-    items(c.tracks.size, key = { keys[it] }) { i ->
+private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
+    c: Collection,
+    /** Its songs as they are shown: only the list's own order, whole, can be changed by the grips. */
+    shown: ListShown,
+    ed: Editing,
+    playing: String?,
+    r: Reorder,
+    filter: ContentFilter,
+    arrival: Cascade,
+    pick: (Int) -> Pick?,
+) {
+    val keys = stableTrackKeys(shown.tracks)
+    items(shown.rows.size, key = { keys[shown.rows[it]] }) { at ->
         val ui = LocalUi.current
-        val t = c.tracks[i]
+        val i = shown.rows[at]
+        val t = shown.tracks[i]
         val motion = LocalMotion.current
         val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
-        val target = r.target(rowPx, c.tracks.size)
+        val target = r.target(rowPx, shown.tracks.size)
         val shift = when {
             r.lifted < 0 || i == r.lifted -> 0f
             target > r.lifted && i in (r.lifted + 1)..target -> -rowPx
@@ -656,16 +709,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Colle
         ) {
             SongRow(
                 t, t.id == playing,
-                onClick = { ui.player.play(c.tracks, i, c.source) },
+                onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },
                 onRemove = { ed.remove(i, t) },
                 dimmed = filter.dims(t),
-                grip = ed.move?.let { move -> Grip(keys[i]) {
+                pick = pick(i),
+                grip = ed.move?.takeIf { shown.plain }?.let { move -> Grip(keys[i]) {
                     detectDragGestures(
                         onDragStart = { r.lifted = i; r.dy = 0f },
                         onDrag = { ch, d -> ch.consume(); r.dy += d.y },
                         onDragEnd = {
                             val from = r.lifted
-                            val to = r.target(rowPx, c.tracks.size)
+                            val to = r.target(rowPx, shown.tracks.size)
                             r.lifted = -1
                             r.dy = 0f
                             if (from >= 0 && to != from) move(from, to)

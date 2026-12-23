@@ -72,6 +72,9 @@ class LibraryModel(
     private val likes = Likes.get(context)
     val local = likes.local
     val playlists = LocalPlaylists(context)
+
+    /** The order each song list was last put in. */
+    val sorts = ListSorts(context)
     val history: StateFlow<List<Track>> = services.history.tracks
 
     private val _remote = MutableStateFlow(RemoteLibrary())
@@ -292,6 +295,48 @@ class LibraryModel(
             } catch (e: Exception) {
                 done(app.getString(AppModel.messageFor(e)))
             }
+        }
+    }
+
+    /**
+     * Adds [tracks] to every one of [to], leaving out the ones a playlist has already; [done]
+     * gets the toast's words: what went in, or why nothing did.
+     */
+    fun addAll(to: List<PlaylistChoice>, tracks: List<Track>, done: (String) -> Unit) {
+        val songs = tracks.distinctBy { it.id }
+        if (to.isEmpty() || songs.isEmpty()) return
+        scope.launch {
+            var took = 0
+            var added = 0
+            var why: Int? = null
+            for (p in to) {
+                val n = if (p.local) {
+                    playlists.addAll(p.id, songs)
+                } else {
+                    try {
+                        // YouTube Music does not say how many it had.
+                        io { api.addToPlaylist(p.id, songs.map { it.id }, Dedupe.Drop) }
+                        songs.size
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        why = AppModel.messageFor(e)
+                        0
+                    }
+                }
+                if (n > 0) took++
+                added = maxOf(added, n)
+            }
+            val one = to.singleOrNull()?.name
+            done(
+                when {
+                    took > 0 && one != null -> app.resources.getQuantityString(R.plurals.toast_n_added, added, added, one)
+                    took > 0 -> app.resources.getQuantityString(R.plurals.toast_added_to_playlists, took, took)
+                    why != null -> app.getString(why)
+                    one != null -> app.getString(R.string.toast_already_in_playlist, one)
+                    else -> app.getString(R.string.toast_all_in_playlists)
+                },
+            )
         }
     }
 
