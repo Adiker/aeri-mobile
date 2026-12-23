@@ -26,7 +26,7 @@ internal val contentSection = SettingsSection(
     icon = Icons.Languages,
     title = R.string.set_content,
     detail = { stringResource(R.string.set_content_detail) },
-    words = "explicit restricted hidden songs artists hide unhide block music videos shorts disliked dim language country region share links youtube copy home sections order move speed dial podcasts podcast episodes shows",
+    words = "explicit restricted hidden songs artists hide unhide block music videos shorts disliked dim new releases notification follow followed subscribed artists language country region share links youtube copy home sections order move speed dial podcasts podcast episodes shows",
 ) { ContentPage(it) }
 
 @Composable
@@ -61,6 +61,7 @@ private fun ContentPage(model: AppModel) {
             Divider()
             Toggle(stringResource(R.string.show_podcasts), stringResource(R.string.show_podcasts_detail), podcasts) { content.setPodcasts(it) }
         }
+        ReleasesGroup(model)
         Group(stringResource(R.string.nav_home)) {
             NavRow(Icons.Home, stringResource(R.string.home_sections), stringResource(R.string.home_sections_detail)) { ui.go(Route.Settings(SettingsPage.HomeSections)) }
         }

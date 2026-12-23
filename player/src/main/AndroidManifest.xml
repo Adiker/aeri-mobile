@@ -49,6 +49,11 @@
             android:name=".BackupJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- The daily look for new releases from artists the listener follows, when it is switched on. -->
+        <service
+            android:name=".releases.ReleaseJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- What Android's installer says about an update. -->
         <receiver
             android:name=".UpdateResult"

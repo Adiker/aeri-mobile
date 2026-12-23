@@ -117,6 +117,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     ThemeQuestions(model.themes, ui)
     // The notification about a downloaded update: its page opens.
     OpenUpdates(model, ui)
+    // The notification about new releases: the page with them opens.
+    OpenReleases(model, ui)
     // A shortcut on the app's icon.
     OpenShortcuts(model, ui)
     // The Quick Settings tile that recognizes a song.

@@ -53,6 +53,8 @@ sealed interface Route {
     data class Recap(val year: Int) : Route
     /** Songs heard a lot some time ago and hardly since. */
     data object Forgotten : Route
+    /** What came out lately from the artists the account follows, as the daily check found it. */
+    data object FollowedReleases : Route
     /** Bringing playlists in from other services. */
     data object Import : Route
     /** A playlist kept on the phone. */
@@ -279,6 +281,7 @@ internal object RouteCodec {
         Route.History -> obj("history") {}
         Route.Stats -> obj("stats") {}
         Route.Forgotten -> obj("forgotten") {}
+        Route.FollowedReleases -> obj("followed-releases") {}
         is Route.Recap -> obj("recap") { put("year", r.year) }
         Route.Import -> obj("import") {}
         is Route.LocalPlaylist -> obj("local") { put("id", r.id) }
@@ -304,6 +307,7 @@ internal object RouteCodec {
             "history" -> Route.History
             "stats" -> Route.Stats
             "forgotten" -> Route.Forgotten
+            "followed-releases" -> Route.FollowedReleases
             "recap" -> Route.Recap(o["year"]!!.jsonPrimitive.int)
             "import" -> Route.Import
             "local" -> Route.LocalPlaylist(o.str("id")!!)

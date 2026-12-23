@@ -24,6 +24,7 @@ import io.github.grapedjuice.ytmrs.jam.JamCodes
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.Updates
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.releases.Releases
 import io.github.grapedjuice.ytmrs.ui.AppLinks
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.AppScreen
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
             readThemeLink(intent)
             readLink(intent)
             readUpdate(intent)
+            readReleases(intent)
             readShortcut(intent)
             readRecognize(intent)
             readSpoken(intent)
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
         readThemeLink(intent)
         readLink(intent)
         readUpdate(intent)
+        readReleases(intent)
         readShortcut(intent)
         readRecognize(intent)
         readSpoken(intent)
@@ -129,6 +132,11 @@ class MainActivity : ComponentActivity() {
     /** The notification about a downloaded update was tapped: its page opens, and installing waits for a tap there. */
     private fun readUpdate(intent: Intent?) {
         if (intent?.action == Updates.ACTION_OPEN) AppModel.get(this).openUpdates.value = true
+    }
+
+    /** The notification about new releases: their page opens. */
+    private fun readReleases(intent: Intent?) {
+        if (intent?.action == Releases.ACTION_OPEN) AppModel.get(this).openReleases.value = true
     }
 
     /** A shortcut on the app's icon: the screen does it once it is up. */
@@ -182,9 +190,9 @@ class MainActivity : ComponentActivity() {
         val first = model.firstStart()
         // The queue last played on another device, asked for when the app starts and when it comes back into view.
         player.pickUpQueue(refocused = !first)
-        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update, to recognize a song or to play something else.
+        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update, to see new releases, to recognize a song or to play something else.
         val opensSomething = freshLaunch &&
-            intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action, RECOGNIZE_ACTION, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Releases.ACTION_OPEN, Shortcut.Shuffle.action, RECOGNIZE_ACTION, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
         if (first && model.jamLink.value == null && model.openLink.value == null && model.themes.link.value == null && !opensSomething) player.resumeOnOpen()
     }
 

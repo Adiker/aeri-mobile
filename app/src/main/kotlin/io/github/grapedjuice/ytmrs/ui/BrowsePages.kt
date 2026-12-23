@@ -33,7 +33,7 @@ import io.github.grapedjuice.ytmrs.player.SourceKind
  * title scrolls away. [tokens] tints it (a mood's color), else it keeps the app's.
  */
 @Composable
-private fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.() -> Unit) {
+internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.() -> Unit) {
     val ui = LocalUi.current
     YtmTheme(tokens ?: Ytm.theme.to) {
         val list = rememberLazyListState()

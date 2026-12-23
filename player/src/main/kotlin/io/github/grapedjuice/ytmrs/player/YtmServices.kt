@@ -17,6 +17,7 @@ import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.player.elsewhere.Elsewhere
 import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import io.github.grapedjuice.ytmrs.player.link.linkKinds
+import io.github.grapedjuice.ytmrs.player.releases.Releases
 import io.github.grapedjuice.ytmrs.player.sources.Sources
 import io.github.grapedjuice.ytmrs.player.themes.ThemeNotesOnDisk
 import io.github.grapedjuice.ytmrs.player.themes.ThemeSite
@@ -83,6 +84,9 @@ class YtmServices private constructor(context: Context) {
 
     /** Where long songs and episodes were left. */
     val resume: ResumeStore by lazy { ResumeStore { File(context.filesDir, "resume_points.json") } }
+
+    /** New releases from the artists the account follows. */
+    val releases: Releases by lazy { Releases(context, this) }
 
     /** The installed themes. */
     val themes: Themes = Themes { File(context.filesDir, "themes") }

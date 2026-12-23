@@ -32,6 +32,7 @@ class NavSaveTest {
         Route.History,
         Route.Stats,
         Route.Forgotten,
+        Route.FollowedReleases,
         Route.Recap(2026),
         Route.Import,
         Route.LocalPlaylist("local-1"),

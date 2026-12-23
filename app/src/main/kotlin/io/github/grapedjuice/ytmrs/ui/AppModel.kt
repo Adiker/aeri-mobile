@@ -113,6 +113,9 @@ class AppModel private constructor(context: Context) {
     /** The notification about an update was tapped: Settings › About is to open. */
     val openUpdates = MutableStateFlow(false)
 
+    /** The notification about new releases was tapped: the page with them is to open. */
+    val openReleases = MutableStateFlow(false)
+
     /** What a shortcut on the app's icon asked for, waiting for the screen to do it. */
     val shortcut = MutableStateFlow<Shortcut?>(null)
 

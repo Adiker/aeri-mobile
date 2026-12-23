@@ -32,6 +32,7 @@ internal fun PageContent(e: Entry, model: AppModel, player: PlayerController, st
         Route.History -> HistoryPage(model)
         Route.Stats -> StatsPage(model)
         Route.Forgotten -> ForgottenPage(e, model)
+        Route.FollowedReleases -> FollowedReleasesPage(model)
         is Route.Recap -> RecapPage(r.year, model)
         Route.Import -> ImportPage(model)
         is Route.LocalPlaylist -> LocalPlaylistPage(e, r, model)
