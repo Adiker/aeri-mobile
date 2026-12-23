@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.cast.CastLinkException
 import io.github.grapedjuice.ytmrs.cast.CastProtocol
 import io.github.grapedjuice.ytmrs.cast.CastServer
 import io.github.grapedjuice.ytmrs.cast.CastVolume
+import io.github.grapedjuice.ytmrs.cast.ChromecastLink
 import io.github.grapedjuice.ytmrs.cast.DlnaLink
 import io.github.grapedjuice.ytmrs.cast.FCastLink
 import io.github.grapedjuice.ytmrs.cast.IdleCountdown
@@ -310,7 +311,7 @@ class Casting internal constructor(private val context: Context, private val ser
         return when (device.protocol) {
             CastProtocol.DLNA -> DlnaLink(device, closing, LanHttp(sockets))
             CastProtocol.FCAST -> FCastLink(device, closing, FCastLink.Sender(Build.MODEL, APP_NAME, YtmServices.build.version), sockets)
-            CastProtocol.CHROMECAST -> throw IllegalArgumentException("no way to cast to a Chromecast yet")
+            CastProtocol.CHROMECAST -> ChromecastLink(device, closing, sockets, userAgent = APP_NAME)
         }
     }
 

@@ -8,6 +8,7 @@ import android.util.Log
 import io.github.grapedjuice.ytmrs.cast.CastDevice
 import io.github.grapedjuice.ytmrs.cast.CastDevices
 import io.github.grapedjuice.ytmrs.cast.CastProtocol
+import io.github.grapedjuice.ytmrs.cast.Chromecast
 import io.github.grapedjuice.ytmrs.cast.DlnaDiscovery
 import io.github.grapedjuice.ytmrs.cast.FCast
 import kotlinx.coroutines.CancellationException
@@ -25,9 +26,9 @@ import java.net.InetAddress
 import javax.net.SocketFactory
 
 /**
- * Looks for speakers and TVs on the Wi-Fi between [start] and [stop]: FCast receivers by the
- * system's own service discovery, and DLNA ones by asking the network every [SEARCH_EVERY_MS].
- * A search that fails has found nothing; the other goes on.
+ * Looks for speakers and TVs on the Wi-Fi between [start] and [stop]: Chromecasts and FCast
+ * receivers by the system's own service discovery, and DLNA ones by asking the network every
+ * [SEARCH_EVERY_MS]. A search that fails has found nothing; the others go on.
  */
 internal class CastSearch(context: Context, private val scope: CoroutineScope, private val network: CastNetwork) {
     private val nsd by lazy { context.getSystemService(NsdManager::class.java) }
@@ -114,6 +115,7 @@ internal class CastSearch(context: Context, private val scope: CoroutineScope, p
 
     private fun publish() {
         _devices.value = CastDevices.merge(
+            chromecast = services.getValue(CastProtocol.CHROMECAST).values,
             fcast = services.getValue(CastProtocol.FCAST).values,
             dlna = dlna,
         )
@@ -189,6 +191,9 @@ internal class CastSearch(context: Context, private val scope: CoroutineScope, p
         const val SEARCH_EVERY_MS = 10_000L
 
         /** What each kind of receiver calls itself in service discovery. */
-        val SERVICES = mapOf(CastProtocol.FCAST to FCast.SERVICE_TYPE)
+        val SERVICES = mapOf(
+            CastProtocol.CHROMECAST to Chromecast.SERVICE_TYPE,
+            CastProtocol.FCAST to FCast.SERVICE_TYPE,
+        )
     }
 }

@@ -169,7 +169,10 @@ interface ReceiverLink {
     /** The receiver's volume, from 0 to 1. */
     suspend fun setVolume(level: Float)
 
-    /** Hangs up. Safe to call more than once, from any thread. */
+    /**
+     * Hangs up. Safe to call more than once, from any thread but the main one: a Chromecast is
+     * told goodbye first, which can take a second or two.
+     */
     fun close()
 }
 
