@@ -1,0 +1,108 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.player.PlayerController
+import io.github.grapedjuice.ytmrs.player.PlayerState
+
+/**
+ * Something to say in a toast, from anywhere that has the [AppModel]: emit it to
+ * [AppModel.notices]. [undo], when set, is offered as Undo. A list, a page or a menu that has
+ * the [Ui] at hand calls [Ui.toast] instead.
+ */
+class Notice private constructor(
+    private val text: String?,
+    @param:StringRes private val id: Int,
+    private val args: Array<out Any>,
+    val undo: (() -> Unit)?,
+) {
+    constructor(text: String, undo: (() -> Unit)? = null) : this(text, 0, emptyArray(), undo)
+
+    constructor(@StringRes id: Int, vararg args: Any, undo: (() -> Unit)? = null) : this(null, id, args, undo)
+
+    /** The toast's words. */
+    fun words(ui: Ui): String = text ?: ui.string(id, *args)
+}
+
+/** The sheets kept open when the activity is made again: they show nothing but the player's own state. */
+private val KEPT_SHEETS = setOf(Sheet.Queue, Sheet.Sleep, Sheet.LyricsOptions)
+
+/**
+ * What the app does in answer to something other than a tap, for as long as it is on screen:
+ * toasts for what the models have to say, links from other apps, and what stays open when the
+ * activity is made again.
+ */
+@Composable
+internal fun AppEffects(model: AppModel, player: PlayerController, state: PlayerState, ui: Ui) {
+    val context = LocalContext.current
+
+    // A queue brought in from another device says so, and that Play carries on.
+    LaunchedEffect(player) {
+        player.pickedUp.collect { ui.toast(ui.string(R.string.toast_picked_up, it.title)) }
+    }
+
+    // Playback that stopped on an error says why: offline (it starts again by itself once back online), or not.
+    LaunchedEffect(state.failed) {
+        if (!state.failed) return@LaunchedEffect
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val online = cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        // An upload that failed after every way of asking for it as the account: say which kind of song it was.
+        val upload = player.queue.value.current?.item?.toTrack()?.uploaded == true
+        ui.toast(ui.string(if (upload && online) R.string.upload_failed else if (online) R.string.playback_failed else R.string.playback_offline))
+    }
+
+    // What the account has to say (signed out by Google, a sign-in that did not take).
+    LaunchedEffect(Unit) { model.account.notes.collect { ui.toast(ui.string(it)) } }
+    // Last.fm and ListenBrainz connecting (or not).
+    LaunchedEffect(Unit) { model.connections.notes.collect { ui.toast(it) } }
+    // Whatever any other part of the app has to say.
+    LaunchedEffect(Unit) { model.notices.collect { ui.toast(it.words(ui), it.undo) } }
+
+    // Listen together: what the room has to say, a link's code for the Jam sheet, and the
+    // account's name for others to see when none is typed.
+    LaunchedEffect(Unit) { player.jam.notes.collect { ui.toast(jamNoteText(ui, it)) } }
+    LaunchedEffect(Unit) {
+        model.jamLink.collect { code ->
+            if (code != null) {
+                model.jamLink.value = null
+                ui.openJam(code)
+            }
+        }
+    }
+    // A link from another app (opened, or shared to the app): a song plays, a page opens.
+    LaunchedEffect(Unit) {
+        model.openLink.collect { text ->
+            if (text != null) {
+                model.openLink.value = null
+                ui.openLink(text)
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
+    }
+
+    // Now Playing, Lyrics and the sheets that need nothing else (Up next, the sleep timer, the
+    // lyrics options) stay open when the activity is made again. Menus close: their actions can't be kept.
+    var npSaved by rememberSaveable { mutableStateOf(false) }
+    var lyricsSaved by rememberSaveable { mutableStateOf(false) }
+    var sheetSaved by rememberSaveable { mutableStateOf(Sheet.None) }
+    LaunchedEffect(ui) {
+        if (npSaved) ui.np.snapTo(1f)
+        if (npSaved && lyricsSaved) ui.lyr.snapTo(1f)
+        if (sheetSaved != Sheet.None) ui.show(sheetSaved)
+        launch { snapshotFlow { ui.lyricsOpen }.collect { lyricsSaved = it } }
+        launch { snapshotFlow { ui.sheet }.collect { sheetSaved = if (it in KEPT_SHEETS) it else Sheet.None } }
+        snapshotFlow { ui.nowPlayingOpen }.collect { npSaved = it }
+    }
+}

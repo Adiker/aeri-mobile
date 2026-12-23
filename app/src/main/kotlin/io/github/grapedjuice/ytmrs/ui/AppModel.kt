@@ -21,8 +21,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -72,6 +70,12 @@ class AppModel private constructor(context: Context) {
      */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /**
+     * What any part of the app has to say in a toast: `notices.tryEmit(Notice(R.string.x))`, from
+     * any thread. One said while no screen is there to show it is dropped.
+     */
+    val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 8)
+
     /** Who is signed in. */
     val account = AccountModel(services, scope)
     /** Likes, history and playlists: the phone's, or the account's while signed in. */
@@ -99,10 +103,6 @@ class AppModel private constructor(context: Context) {
     /** Last.fm and ListenBrainz: signing in and out. */
     val connections = ConnectionsModel(context, services.scrobbler)
 
-    private val _updateNotes = MutableSharedFlow<String>(extraBufferCapacity = 1)
-
-    /** A newer version the day's own check found, to say in a toast. */
-    val updateNotes: SharedFlow<String> = _updateNotes.asSharedFlow()
     /** Changes to the account's playlists and library. */
     val editor = PlaylistEditor(api, scope, pages, library)
 
@@ -324,7 +324,7 @@ class AppModel private constructor(context: Context) {
 
     init {
         // Once a day, with "Automatic updates" on: a newer version is only said, in a toast and on Settings' About row.
-        services.updates.autoCheck { _updateNotes.tryEmit(context.getString(R.string.update_available, it.version)) }
+        services.updates.autoCheck { notices.tryEmit(Notice(R.string.update_available, it.version)) }
     }
 
     init {
