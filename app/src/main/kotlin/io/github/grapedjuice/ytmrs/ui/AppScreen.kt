@@ -157,6 +157,12 @@ fun rememberCoverTokens(artwork: Any?, whileLoading: Tokens? = null): Tokens {
 @Composable
 fun AppScreen(model: AppModel, player: PlayerController) {
     val state by player.state.collectAsState()
+    AppLook(model, state) { AppContent(model, player, state) }
+}
+
+/** What every screen of the app is drawn with: the playing cover's colors, the motion and touch settings, and what is hidden. */
+@Composable
+internal fun AppLook(model: AppModel, state: PlayerState, content: @Composable () -> Unit) {
     val motion by model.motionPrefs.motion.collectAsState()
     // The colors follow a new cover at the track change's +360 ms step (or when they are worked out, if later).
     var tintArt by remember { mutableStateOf(state.artworkUri) }
@@ -171,10 +177,17 @@ fun AppScreen(model: AppModel, player: PlayerController) {
         LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model), LocalListedId provides state.listedId,
         LocalHaptics provides model.haptics, androidx.compose.ui.platform.LocalHapticFeedback provides feedback,
     ) {
-        YtmTheme(rememberCoverTokens(tintArt)) {
-            AppContent(model, player, state)
-        }
+        YtmTheme(rememberCoverTokens(tintArt), content)
     }
+}
+
+/** The overlays of one screen of the app, and what they act on. */
+@Composable
+internal fun rememberUi(model: AppModel, player: PlayerController): Ui {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val motion = rememberUpdatedState(LocalMotion.current)
+    return remember { Ui(context, player, model.library, model.nav, model.lyrics, model.services.offline, scope, model::playlistTracks, model::allPlaylistTracks, model.pages, model.lookup, model.editor) { motion.value } }
 }
 
 @Composable
@@ -186,10 +199,9 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val searchList = rememberLazyListState()
     val libraryList = rememberLazyListState()
     val density = LocalDensity.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val motion = rememberUpdatedState(LocalMotion.current)
-    val ui = remember { Ui(context, player, model.library, nav, model.lyrics, model.services.offline, scope, model::playlistTracks, model::allPlaylistTracks, model.pages, model.lookup, model.editor) { motion.value } }
+    val ui = rememberUi(model, player)
     var dockHeight by remember { mutableStateOf(0.dp) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     var miniCover by remember { mutableStateOf(Rect.Zero) }

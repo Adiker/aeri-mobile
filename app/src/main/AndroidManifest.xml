@@ -91,6 +91,13 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:windowSoftInputMode="adjustResize" />
+        <!-- The lyrics in full screen: the one part of the app that is held sideways. -->
+        <activity
+            android:name=".LyricsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            tools:ignore="DiscouragedApi" />
         <!-- The home screen widgets. Launchers keep them by these names. -->
         <receiver
             android:name=".widget.StripWidget"

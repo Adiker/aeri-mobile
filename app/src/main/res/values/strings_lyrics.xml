@@ -42,6 +42,9 @@
     <string name="lyrics_share_picture">Share as a picture</string>
     <string name="lyrics_share_failed">Couldn\'t share the picture</string>
 
+    <string name="lyrics_sideways">Full screen, sideways</string>
+    <string name="lyrics_upright">Back to upright</string>
+
     <!-- The look -->
     <string name="grp_lyrics_look">Look</string>
     <string name="lyrics_look">Look</string>

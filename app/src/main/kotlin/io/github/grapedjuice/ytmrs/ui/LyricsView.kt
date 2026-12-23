@@ -165,7 +165,7 @@ fun rememberSongLyrics(ui: Ui, queue: QueueView): SongLyrics? {
 
 /** Where the lyrics are now, in ms: every frame while [run], else once (and on a seek or song change). */
 @Composable
-private fun lyricsClock(ui: Ui, state: PlayerState, run: Boolean): () -> Long {
+internal fun lyricsClock(ui: Ui, state: PlayerState, run: Boolean): () -> Long {
     var pos by remember { mutableLongStateOf(ui.player.positionMs()) }
     LaunchedEffect(run, state.mediaId, state.isPlaying, state.jumps) {
         pos = ui.player.positionMs()
@@ -188,21 +188,13 @@ private const val LENGTH_WAIT_MS = 15_000L
  */
 @Composable
 fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?, shown: Boolean) {
-    val density = LocalDensity.current
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
     val options = song?.shown ?: LyricsOptions()
     val lyrics = song?.lyrics
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
     val playing = state.isPlaying && shown
     val clock = lyricsClock(ui, state, playing && sync != LyricsSync.None)
-    val offset = song?.offsetMs ?: 0
-
-    // Keep the screen on while the lyrics are up, when asked to.
-    val view = LocalView.current
-    DisposableEffect(shown, options.keepScreenOn) {
-        view.keepScreenOn = shown && options.keepScreenOn
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(shown && options.keepScreenOn)
 
     // Bumped by every touch: the controls go a while after the last.
     var touches by remember { mutableIntStateOf(0) }
@@ -216,7 +208,50 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
         LaunchedEffect(shown) { if (!shown) picking.clear() }
         val stay = !options.hideControls || !playing || sync == LyricsSync.None || picking.on || ui.sheet != Sheet.None || ui.over != Sheet.None
         HidingBars(ui.lyricsBars, stay, touches)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LyricsPane(
+            ui, song, sync, options, clock,
+            sheetOpen = ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions || ui.sheet == Sheet.Custom,
+            follow, Modifier.weight(1f).fillMaxWidth(), picking, texts,
+        ) { if (song != null) ui.openLyricsSearch(song.track) }
+        Box(Modifier.graphicsLayer { alpha = ui.lyricsBars.value }) {
+            if (picking.on && song != null) PickBar(ui, picking, song.track, texts) else LyricsBottomBar(ui, state)
+        }
+        Spacer(Modifier.height(navInset))
+    }
+}
+
+/** Keeps the screen on while [on] and what calls it is up. */
+@Composable
+internal fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/**
+ * The lyrics themselves, fading out at both ends, or why there are none; and the way back to the
+ * line being sung. With [sheetOpen] that line is held higher, where it still shows. Lines can be
+ * picked when there is a [picking], and other lyrics looked for with [onSearch].
+ */
+@Composable
+internal fun LyricsPane(
+    ui: Ui,
+    song: SongLyrics?,
+    sync: LyricsSync,
+    options: LyricsOptions,
+    clock: () -> Long,
+    sheetOpen: Boolean,
+    follow: Follow,
+    modifier: Modifier = Modifier,
+    picking: Picking? = null,
+    texts: List<String> = emptyList(),
+    onSearch: (() -> Unit)? = null,
+) {
+    val density = LocalDensity.current
+    val lyrics = song?.lyrics
+    Box(modifier) {
         BoxWithConstraints(
             Modifier.fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -233,19 +268,14 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
                 song == null -> {}
                 song.load is Load.Loading -> Loading(Modifier.align(Alignment.Center))
                 song.load is Load.Failed && lyrics == null -> Failed(song.load.message, onRetry = song.retry, modifier = Modifier.align(Alignment.Center))
-                lyrics == null -> NoLyrics(Modifier.align(Alignment.Center)) { ui.openLyricsSearch(song.track) }
+                lyrics == null -> NoLyrics(Modifier.align(Alignment.Center), onSearch)
                 else -> key(song.track.id, lyrics.provider) {
-                    LyricsBody(ui, lyrics, sync, options, offset, clock, viewH, ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions || ui.sheet == Sheet.Custom, follow, picking, texts)
+                    LyricsBody(ui, lyrics, sync, options, song.offsetMs, clock, viewH, sheetOpen, follow, picking, texts)
                 }
             }
         }
         // Outside the faded box, so it stays solid.
-        if (lyrics != null && sync != LyricsSync.None && !picking.on) BackToLinePill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
-        }
-        Box(Modifier.graphicsLayer { alpha = ui.lyricsBars.value }) {
-            if (picking.on && song != null) PickBar(ui, picking, song.track, texts) else LyricsBottomBar(ui, state)
-        }
-        Spacer(Modifier.height(navInset))
+        if (lyrics != null && sync != LyricsSync.None && picking?.on != true) BackToLinePill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
     }
 }
 
@@ -265,6 +295,8 @@ private fun LyricsTopBar(ui: Ui, state: PlayerState, song: SongLyrics?, sync: Ly
                 }
             }
         }
+        val context = LocalContext.current
+        LyricsIcon(LyricsIcons.Expand, stringResource(R.string.lyrics_sideways), 40.dp, enabled = song?.lyrics != null) { openLyricsSideways(context) }
         LyricsIcon(Icons.Sliders, stringResource(R.string.lyrics_options), 44.dp, enabled = song != null) { ui.show(Sheet.LyricsOptions) }
     }
 }
@@ -307,13 +339,14 @@ internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 }
 
 @Composable
-private fun NoLyrics(modifier: Modifier, onSearch: () -> Unit) {
+private fun NoLyrics(modifier: Modifier, onSearch: (() -> Unit)?) {
     Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Mic, contentDescription = null, tint = PDim, modifier = Modifier.size(36.dp))
         Spacer(Modifier.height(14.dp))
         Text(stringResource(R.string.no_lyrics), color = PText, style = tight(20.sp, FontWeight.ExtraBold), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.no_lyrics_note), color = PDim, fontSize = 14.sp, textAlign = TextAlign.Center)
+        if (onSearch == null) return@Column
         Spacer(Modifier.height(16.dp))
         Row(
             Modifier.heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(PText.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onSearch).padding(start = 16.dp, end = 20.dp),
@@ -337,9 +370,10 @@ private fun LyricsBody(
     viewH: Float,
     sheetOpen: Boolean,
     follow: Follow,
-    picking: Picking,
+    picking: Picking?,
     texts: List<String>,
 ) {
+    val picks = picking?.on == true
     val lines = lyrics.lines
     val density = LocalDensity.current
     val motion = LocalMotion.current
@@ -355,8 +389,8 @@ private fun LyricsBody(
     val anchor = if (sheetOpen) 0.2f else 0.37f
 
     // Follow the sung line, unless the person is reading elsewhere.
-    LaunchedEffect(current, manual, anchor, contentH, picking.on) {
-        if (manual || picking.on || !timed || current < 0 || contentH == 0f) return@LaunchedEffect
+    LaunchedEffect(current, manual, anchor, contentH, picks) {
+        if (manual || picks || !timed || current < 0 || contentH == 0f) return@LaunchedEffect
         // A line's top is within the padded column, which starts [TOP_PAD] of the view down.
         val target = (viewH * TOP_PAD + tops[current] - viewH * anchor).coerceIn(-viewH, contentH)
         if (scroll.value == 0f && scroll.targetValue == 0f && current == 0) scroll.snapTo(target) else {
@@ -378,8 +412,9 @@ private fun LyricsBody(
     }
 
     fun pick(i: Int) {
-        when (val p = LyricsShare.toggle(picking.lines, i, texts)) {
-            is LyricsShare.Pick.Picked -> picking.lines = p.lines
+        val into = picking ?: return
+        when (val p = LyricsShare.toggle(into.lines, i, texts)) {
+            is LyricsShare.Pick.Picked -> into.lines = p.lines
             LyricsShare.Pick.Full -> ui.toast(ui.string(R.string.lyrics_pick_full, LyricsShare.MOST_LINES))
             LyricsShare.Pick.Empty -> {}
         }
@@ -416,11 +451,11 @@ private fun LyricsBody(
                 Box(Modifier.onPlaced { tops[i] = it.positionInParentY() }) {
                     LyricLineView(
                         line, i == current, sync, options, pos,
-                        rest = LyricsLook.rest(i, current, options.dimFar, manual || picking.on),
-                        picked = if (picking.on) i in picking.lines else null,
+                        rest = LyricsLook.rest(i, current, options.dimFar, manual || picks),
+                        picked = picking?.takeIf { it.on }?.let { i in it.lines },
                         onClick = when {
                             line.instrumental -> null
-                            picking.on -> ({ pick(i) })
+                            picks -> ({ pick(i) })
                             timed -> ({
                                 manual = false
                                 resume?.cancel()
@@ -428,7 +463,7 @@ private fun LyricsBody(
                             })
                             else -> null
                         },
-                        onLongClick = if (line.instrumental) null else ({ pick(i) }),
+                        onLongClick = if (line.instrumental || picking == null) null else ({ pick(i) }),
                     )
                 }
             }
@@ -537,7 +572,7 @@ private fun Attribution(lyrics: Lyrics) {
 
 /** Play and the seek bar and Next, small, under the lyrics. */
 @Composable
-private fun LyricsBottomBar(ui: Ui, state: PlayerState) {
+internal fun LyricsBottomBar(ui: Ui, state: PlayerState) {
     val player = ui.player
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val playing = state.playWhenReady
