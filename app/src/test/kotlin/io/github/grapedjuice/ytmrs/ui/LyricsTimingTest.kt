@@ -66,6 +66,8 @@ class LyricsTimingTest {
         assertEquals(-200, LyricsTiming.nudge(0, -2))
         assertEquals(3000, LyricsTiming.nudge(2950, 1))
         assertEquals(-3000, LyricsTiming.nudge(-3000, -1))
+        assertEquals(3100, LyricsTiming.nudge(3000, 1, LyricsTiming.MAX_SONG_OFFSET_MS))
+        assertEquals(-30_000, LyricsTiming.nudge(-29_950, -1, LyricsTiming.MAX_SONG_OFFSET_MS))
     }
 
     @Test

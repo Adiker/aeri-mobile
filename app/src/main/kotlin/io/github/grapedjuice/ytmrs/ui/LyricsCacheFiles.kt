@@ -27,13 +27,9 @@ class DiskLyricsCache(
     // The first write looks over what earlier runs left.
     private var writes = 0
 
-    /** A video id is letters, digits, `-` and `_`: anything else never names a file. */
-    private fun file(videoId: String): File? =
-        if (videoId.length in 1..32 && videoId.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }) File(folder, videoId + SUFFIX) else null
+    private fun file(videoId: String): File? = LyricsFiles.file(folder, videoId)
 
-    private fun read(f: File): KeptLyrics? = runCatching {
-        InnerTube.json.decodeFromString(KeptLyrics.serializer(), f.inputStream().use { GZIPInputStream(it).readBytes().decodeToString() })
-    }.getOrNull()
+    private fun read(f: File): KeptLyrics? = LyricsFiles.read(f)
 
     @Synchronized
     override fun get(videoId: String): LyricsSet? {
@@ -54,16 +50,9 @@ class DiskLyricsCache(
     override fun put(videoId: String, set: LyricsSet) {
         remember(videoId, set)
         val f = file(videoId) ?: return
-        val part = File(folder, "$videoId.part")
-        try {
-            val text = InnerTube.json.encodeToString(KeptLyrics.serializer(), KeptLyrics(videoId, now(), set, KeptLyrics.VERSION))
-            GZIPOutputStream(part.outputStream()).use { it.write(text.encodeToByteArray()) }
-            if (!part.renameTo(f)) part.delete()
-            f.setLastModified(now() * 1000)
-        } catch (_: java.io.IOException) {
-            // A full disk only costs the cache.
-            part.delete()
-        }
+        // A full disk only costs the cache.
+        LyricsFiles.write(f, KeptLyrics(videoId, now(), set, KeptLyrics.VERSION))
+        f.setLastModified(now() * 1000)
         if (writes++ % TRIM_EVERY == 0) trim()
     }
 
@@ -74,7 +63,7 @@ class DiskLyricsCache(
 
     /** Lets go of what is too old or cannot be read, then of the least recently used past [maxBytes]. */
     private fun trim() {
-        val (good, gone) = folder.listFiles().orEmpty().partition { it.name.endsWith(SUFFIX) && read(it)?.good(now()) == true }
+        val (good, gone) = folder.listFiles().orEmpty().partition { it.name.endsWith(LyricsFiles.SUFFIX) && read(it)?.good(now()) == true }
         gone.forEach { it.delete() }
         var left = good.sumOf { it.length() }
         for (f in good.sortedBy { it.lastModified() }) {
@@ -95,7 +84,52 @@ class DiskLyricsCache(
     }
 
     private companion object {
-        const val SUFFIX = ".json.gz"
         const val TRIM_EVERY = 25
+    }
+}
+
+/**
+ * Lyrics picked by hand, or read from a file, for a song: kept with the app's own files, not the
+ * cache, until they are taken off again. Read and written only off the main thread.
+ */
+class OwnLyrics(dir: () -> File, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
+    private val folder by lazy { dir().also { it.mkdirs() } }
+
+    fun get(videoId: String): LyricsSet? =
+        LyricsFiles.file(folder, videoId)?.takeIf { it.isFile }?.let { LyricsFiles.read(it) }?.set?.takeIf { it.best != null }
+
+    /** False when they could not be written (a full disk). */
+    fun put(videoId: String, set: LyricsSet): Boolean {
+        val f = LyricsFiles.file(folder, videoId) ?: return false
+        return LyricsFiles.write(f, KeptLyrics(videoId, now(), set, KeptLyrics.VERSION))
+    }
+
+    fun remove(videoId: String) {
+        LyricsFiles.file(folder, videoId)?.delete()
+    }
+}
+
+/** A song's lyrics as a small file named after it. */
+private object LyricsFiles {
+    const val SUFFIX = ".json.gz"
+
+    /** A video id is letters, digits, `-` and `_`: anything else never names a file. */
+    fun file(folder: File, videoId: String): File? =
+        if (videoId.length in 1..32 && videoId.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }) File(folder, videoId + SUFFIX) else null
+
+    fun read(f: File): KeptLyrics? = runCatching {
+        InnerTube.json.decodeFromString(KeptLyrics.serializer(), f.inputStream().use { GZIPInputStream(it).readBytes().decodeToString() })
+    }.getOrNull()
+
+    /** Written whole, then moved into place. */
+    fun write(f: File, kept: KeptLyrics): Boolean {
+        val part = File(f.parentFile, "${kept.videoId}.part")
+        return try {
+            GZIPOutputStream(part.outputStream()).use { it.write(InnerTube.json.encodeToString(KeptLyrics.serializer(), kept).encodeToByteArray()) }
+            part.renameTo(f).also { if (!it) part.delete() }
+        } catch (_: java.io.IOException) {
+            part.delete()
+            false
+        }
     }
 }

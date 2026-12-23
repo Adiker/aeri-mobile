@@ -218,8 +218,8 @@ class LyricsStreamTest {
         assertEquals(
             listOf(
                 "bLyrics-richsynced", "unison-richsynced", "binimum-richsynced", "unison-wordsynced", "portato-richsynced",
-                "bLyrics-synced", "unison-synced", "binimum-synced", "lrclib-synced", "legato-synced", "original-retimed",
-                "unison-plain", "lrclib-plain", "yt-lyrics",
+                "netease-wordsynced", "bLyrics-synced", "unison-synced", "binimum-synced", "lrclib-synced", "legato-synced", "netease-synced", "original-retimed",
+                "unison-plain", "lrclib-plain", "netease-plain", "yt-lyrics",
             ),
             LyricsProvider.ORDER.map { it.key },
         )
@@ -331,6 +331,7 @@ class LyricsStreamTest {
                 "proxy.test" -> proxy(r)
                 "unison.test" -> reply(r, 200, unison)
                 "lrclib.test" -> reply(r, 200, lrclib)
+                "netease.test" -> reply(r, 200, if (r.url.encodedPath.endsWith("/v1")) NETEASE_LYRICS else NETEASE_SONGS)
                 // YouTube Music: its page has the visitor id, and the song has no Lyrics tab.
                 else -> reply(r, 200, if (r.method == "GET") """{"INNERTUBE_CONTEXT_GL":"US","VISITOR_DATA":"x"}""" else "{}")
             }
@@ -340,17 +341,64 @@ class LyricsStreamTest {
     }
 
     private companion object {
+        const val NETEASE_SONGS = """{"result":{"songs":[{"name":"Song","ar":[{"name":"Artist"}],"dt":200000,"id":7}]}}"""
+        const val NETEASE_LYRICS = """{"yrc":{"lyric":"[1000,900](1000,900,0)from netease"}}"""
+
         fun reply(r: Request, code: Int, body: String, vararg headers: Pair<String, String>): Response =
             Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(code).message("").body(body.toResponseBody("text/plain".toMediaType()))
                 .apply { for ((k, v) in headers) header(k, v) }.build()
     }
 
-    private fun client(net: Net, cache: LyricsCache = MemoryLyricsCache(), grace: Long = 20, wait: Long = 100): LyricsClient {
+    private fun client(net: Net, cache: LyricsCache = MemoryLyricsCache(), grace: Long = 20, wait: Long = 100, netease: () -> Boolean = { false }): LyricsClient {
         val http = OkHttpClient.Builder().addInterceptor(net).build()
         return LyricsClient(
             InnerTube(http = http), http, cache, unisonUrl = "http://unison.test/lyrics", lrclibUrl = "http://lrclib.test/api/search",
-            proxyUrl = "http://proxy.test/", graceMs = grace, streamWaitMs = wait,
+            proxyUrl = "http://proxy.test/", graceMs = grace, streamWaitMs = wait, neteaseUrl = "http://netease.test", netease = netease,
         )
+    }
+
+    @Test
+    fun neteaseIsAskedOnlyWhileItIsOn() = runBlocking<Unit> {
+        val net = Net { r -> reply(r, 200, META + DONE) }
+        val cache = MemoryLyricsCache()
+        var on = false
+        val c = client(net, cache) { on }
+        assertNull(c.fetch(track).get(LyricsProvider.NeteaseWord))
+        assertEquals(0, net.count("netease.test"))
+        assertNotNull(c.cached("v"))
+        // Switched on, what was kept without it is asked for again.
+        on = true
+        assertNull(c.cached("v"))
+        assertEquals("from netease", c.fetch(track).best!!.lines.first { !it.instrumental }.text)
+        assertEquals(2, net.count("netease.test"))
+        assertNotNull(c.cached("v"))
+        on = false
+        assertNotNull(c.cached("v"))
+    }
+
+    @Test
+    fun aSearchByHandAsksEverySourceAndKeepsNothing() = runBlocking<Unit> {
+        val net = Net { r -> reply(r, 200, META + event("golyrics", "lyrics" to WORD_TTML) + DONE) }
+        val cache = MemoryLyricsCache()
+        val c = client(net, cache)
+        // Without a length, LRCLib's first hit is taken.
+        val got = c.search("v", " Song ", "", durationSec = null)
+        assertEquals(listOf(LyricsProvider.BetterRich, LyricsProvider.LrclibSynced, LyricsProvider.UnisonPlain), got.map { it.provider })
+        assertNull(cache.get("v"))
+        // With one, only a hit of about that length.
+        assertEquals(listOf(LyricsProvider.BetterRich, LyricsProvider.UnisonPlain), c.search("v", "Song", "Artist", durationSec = 100).map { it.provider })
+    }
+
+    @Test
+    fun aSearchThatNobodyAnsweredIsNotNoLyrics() = runBlocking<Unit> {
+        val net = Net { throw IOException("unreachable") }
+        net.unison = """{"data":null}"""
+        net.lrclib = "[]"
+        assertTrue(runCatching { client(net).search("v", "Song", "Artist") }.exceptionOrNull() is IOException)
+        val none = Net { r -> reply(r, 200, META + DONE) }
+        none.unison = """{"data":null}"""
+        none.lrclib = "[]"
+        assertTrue(client(none).search("v", "Song", "Artist").isEmpty())
     }
 
     private val track = Track("v", "Song", listOf(Link("Artist")), duration = 200)

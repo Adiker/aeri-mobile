@@ -12,6 +12,9 @@ object LyricsTiming {
     /** A line counts as started this much before its time, so it lights as it is sung, not after. */
     const val LEAD_MS = 50L
     const val MAX_OFFSET_MS = 3000
+
+    /** The most one song's lyrics move: a file may be timed for another cut of it. */
+    const val MAX_SONG_OFFSET_MS = 30_000
     const val OFFSET_STEP_MS = 100
 
     /** A song is heard this long before its lyrics are asked for, so songs skipped past ask for none. */
@@ -61,8 +64,8 @@ object LyricsTiming {
         return found
     }
 
-    /** [ms] moved by [steps] of 100 ms, kept within ±3 s. */
-    fun nudge(ms: Int, steps: Int): Int = (ms + steps * OFFSET_STEP_MS).coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
+    /** [ms] moved by [steps] of 100 ms, kept within ±[max] (3 s). */
+    fun nudge(ms: Int, steps: Int, max: Int = MAX_OFFSET_MS): Int = (ms + steps * OFFSET_STEP_MS).coerceIn(-max, max)
 
     /** The offset as the options sheet writes it: "+0.3 s", "−1.2 s", "0.0 s". */
     fun offsetLabel(ms: Int): String {

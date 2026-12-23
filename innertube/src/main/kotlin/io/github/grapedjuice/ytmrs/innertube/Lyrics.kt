@@ -11,28 +11,49 @@ enum class LyricsSync { None, Line, Word }
  * line-timed, then plain text.
  */
 @Serializable
-enum class LyricsProvider(val key: String) {
-    BetterRich("bLyrics-richsynced"),
-    UnisonRich("unison-richsynced"),
-    BiniRich("binimum-richsynced"),
-    UnisonWord("unison-wordsynced"),
-    PortatoRich("portato-richsynced"),
-    BetterSynced("bLyrics-synced"),
-    UnisonSynced("unison-synced"),
-    BiniSynced("binimum-synced"),
-    LrclibSynced("lrclib-synced"),
-    LegatoSynced("legato-synced"),
+enum class LyricsProvider(
+    val key: String,
+    /** How finely its lyrics are timed. */
+    val sync: LyricsSync,
+) {
+    BetterRich("bLyrics-richsynced", LyricsSync.Word),
+    UnisonRich("unison-richsynced", LyricsSync.Word),
+    BiniRich("binimum-richsynced", LyricsSync.Word),
+    UnisonWord("unison-wordsynced", LyricsSync.Word),
+    PortatoRich("portato-richsynced", LyricsSync.Word),
+    NeteaseWord("netease-wordsynced", LyricsSync.Word),
+    BetterSynced("bLyrics-synced", LyricsSync.Line),
+    UnisonSynced("unison-synced", LyricsSync.Line),
+    BiniSynced("binimum-synced", LyricsSync.Line),
+    LrclibSynced("lrclib-synced", LyricsSync.Line),
+    LegatoSynced("legato-synced", LyricsSync.Line),
+    NeteaseSynced("netease-synced", LyricsSync.Line),
 
     /** The original's, timed for a slowed or sped up version. */
-    OriginalRetimed("original-retimed"),
-    UnisonPlain("unison-plain"),
-    LrclibPlain("lrclib-plain"),
-    YoutubePlain("yt-lyrics"),
+    OriginalRetimed("original-retimed", LyricsSync.Line),
+    UnisonPlain("unison-plain", LyricsSync.None),
+    LrclibPlain("lrclib-plain", LyricsSync.None),
+    NeteasePlain("netease-plain", LyricsSync.None),
+    YoutubePlain("yt-lyrics", LyricsSync.None),
+
+    /** A lyrics file from the phone, with times. */
+    LocalSynced("local-synced", LyricsSync.Line),
+
+    /** One without. */
+    LocalPlain("local-plain", LyricsSync.None),
     ;
+
+    /** A file from the phone: never asked for, and not in the order of sources. */
+    val local: Boolean get() = this == LocalSynced || this == LocalPlain
+
+    /** NetEase is only asked while one of these is on; they start off. */
+    val netease: Boolean get() = this == NeteaseWord || this == NeteaseSynced || this == NeteasePlain
 
     companion object {
         /** Highest priority first. */
-        val ORDER: List<LyricsProvider> = entries
+        val ORDER: List<LyricsProvider> = entries.filter { !it.local }
+
+        fun fromKey(key: String): LyricsProvider? = entries.firstOrNull { it.key == key }
     }
 }
 
@@ -96,12 +117,16 @@ data class LyricsSet(
     val sources: List<Lyrics> = emptyList(),
     /** A source did not answer (or not yet): there may be more, so the song is asked for again. */
     val incomplete: Boolean = false,
+    /** NetEase was among those asked. */
+    val netease: Boolean = false,
+    /** Picked by hand, or read from a file: shown whatever sources are switched off. */
+    val chosen: Boolean = false,
 ) {
     fun get(provider: LyricsProvider): Lyrics? = sources.firstOrNull { it.provider == provider }
 
-    /** The usable lyrics of the best source, by [LyricsProvider.ORDER]. */
+    /** The usable lyrics of the best source, by [LyricsProvider.ORDER]; a file from the phone after those. */
     val best: Lyrics?
-        get() = LyricsProvider.ORDER.firstNotNullOfOrNull { p -> sources.firstOrNull { it.provider == p && it.usable } }
+        get() = LyricsProvider.entries.firstNotNullOfOrNull { p -> sources.firstOrNull { it.provider == p && it.usable } }
 }
 
 /** Lyrics as a cache keeps them between runs, and for how long. No sources: nobody had any. */

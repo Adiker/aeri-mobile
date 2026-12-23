@@ -35,6 +35,7 @@ class NavSaveTest {
         Route.LocalPlaylist("local-1"),
         Route.Settings(),
         Route.Settings(SettingsPage.Lyrics),
+        Route.Settings(SettingsPage.LyricsSources),
         Route.Root(Tab.Library),
     )
 

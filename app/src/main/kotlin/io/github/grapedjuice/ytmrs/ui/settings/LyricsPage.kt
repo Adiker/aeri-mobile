@@ -23,6 +23,7 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.LyricsOptions
 import io.github.grapedjuice.ytmrs.ui.LyricsTiming
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SmallButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -35,7 +36,7 @@ internal val lyricsSection = SettingsSection(
     icon = Icons.Mic,
     title = R.string.set_lyrics,
     detail = { stringResource(R.string.set_lyrics_detail) },
-    words = "karaoke romanization translation translate language timing offset word sync",
+    words = "karaoke romanization translation translate language timing offset word sync sources order better lyrics unison lrclib netease",
 ) { LyricsPage(it) }
 
 @Composable
@@ -78,5 +79,8 @@ private fun LyricsPage(model: AppModel) {
             Toggle(stringResource(R.string.keep_screen_on), stringResource(R.string.keep_screen_on_detail), o.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
         }
         Note(stringResource(R.string.lyrics_defaults_note))
+        Group(stringResource(R.string.grp_lyrics_from)) {
+            NavRow(Icons.ListMusic, stringResource(R.string.lyrics_sources), stringResource(R.string.lyrics_sources_detail)) { ui.go(Route.Settings(SettingsPage.LyricsSources)) }
+        }
     }
 }

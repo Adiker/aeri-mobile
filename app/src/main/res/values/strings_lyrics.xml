@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Choosing lyrics by hand -->
+    <string name="lyrics_search">Search lyrics</string>
+    <string name="lyrics_search_title">Title</string>
+    <string name="lyrics_search_artist">Artist</string>
+    <string name="lyrics_search_album">Album (optional)</string>
+    <string name="lyrics_search_length">Length, 3:45</string>
+    <string name="lyrics_search_go">Search</string>
+    <string name="lyrics_searching">Searching…</string>
+    <string name="lyrics_search_none">No lyrics found. Try another spelling of the title or artist, or open a file.</string>
+    <string name="lyrics_search_failed">Couldn\'t reach the lyrics sources. Check your connection and try again.</string>
+    <string name="lyrics_use">Use these lyrics</string>
+    <string name="lyrics_saved">Lyrics saved for this song</string>
+    <string name="lyrics_not_saved">Not enough storage to keep these lyrics</string>
+    <string name="lyrics_open_file">Open a file</string>
+    <string name="lyrics_use_sources">Back to the sources</string>
+    <string name="lyrics_back_to_sources">Using the lyrics sources again</string>
+    <string name="lyrics_file_unreadable">Couldn\'t open that file</string>
+    <string name="lyrics_file_too_large">That file is too large to be lyrics (over 2 MB)</string>
+    <string name="lyrics_file_not_text">That file isn\'t text, so it can\'t be read as lyrics</string>
+    <string name="lyrics_file_empty">There are no lyrics in that file</string>
+    <string name="lyrics_no_file_picker">This phone has no app to pick a file with</string>
+    <string name="lyrics_offset_reset">Reset timing</string>
+    <plurals name="lyrics_lines">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <string name="source_netease">NetEase Cloud Music</string>
+    <string name="source_file">From a file</string>
+    <string name="lyrics_from_file">Lyrics from a file on this phone</string>
+
+    <!-- Settings > Lyrics > Lyrics sources -->
+    <string name="grp_lyrics_from">Where they come from</string>
+    <string name="lyrics_sources">Lyrics sources</string>
+    <string name="lyrics_sources_detail">Their order, and which are used</string>
+    <string name="grp_lyrics_order">Tried in this order</string>
+    <string name="lyrics_sources_note">Drag a source to move it, or switch it off to skip it. Lyrics options picks a different one for a single song.</string>
+    <string name="lyrics_netease_note">NetEase finds the song by its title, artist and length. It is strong on Chinese songs, and often has a Chinese translation and romanization. It is only asked while one of its sources is on.</string>
+    <string name="lyrics_sources_reset">Reset to the usual order</string>
+    <string name="lyrics_source_up">Move up</string>
+    <string name="lyrics_source_down">Move down</string>
+</resources>
