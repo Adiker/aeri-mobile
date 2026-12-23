@@ -206,7 +206,7 @@ class LyricsProxy(
     }
 
     companion object {
-        const val URL = "https://ytm-rs-lyrics.grapedjuice.workers.dev/"
+        const val URL = "https://lyrics.aerimusic.app/"
         const val TIMEOUT_MS = 20_000L
 
         /** How long a proxy that failed is not asked again. */
