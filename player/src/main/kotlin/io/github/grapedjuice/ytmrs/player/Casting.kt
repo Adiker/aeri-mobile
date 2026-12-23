@@ -13,6 +13,7 @@ import io.github.grapedjuice.ytmrs.cast.CastDevice
 import io.github.grapedjuice.ytmrs.cast.CastLinkException
 import io.github.grapedjuice.ytmrs.cast.CastProtocol
 import io.github.grapedjuice.ytmrs.cast.CastServer
+import io.github.grapedjuice.ytmrs.cast.CastVolume
 import io.github.grapedjuice.ytmrs.cast.DlnaLink
 import io.github.grapedjuice.ytmrs.cast.FCastLink
 import io.github.grapedjuice.ytmrs.cast.IdleCountdown
@@ -108,6 +109,11 @@ class Casting internal constructor(private val context: Context, private val ser
     private val _notes = MutableSharedFlow<CastNote>(extraBufferCapacity = 8)
     val notes: SharedFlow<CastNote> = _notes.asSharedFlow()
 
+    private val _volume = MutableStateFlow<Int?>(null)
+
+    /** The speaker's own volume, 0 to [CastVolume.MAX]; null on the phone, and on one whose volume only its remote sets. */
+    val volume: StateFlow<Int?> = _volume.asStateFlow()
+
     private var player: SwapPlayer? = null
     private var connecting: Job? = null
     private var session: Session? = null
@@ -130,12 +136,26 @@ class Casting internal constructor(private val context: Context, private val ser
         onTimeout = { giveUp(CastEnd.IDLE) { CastNote.Idle(it) } },
     )
     private val idleWatch = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = countIdle()
+        override fun onEvents(player: Player, events: Player.Events) {
+            countIdle()
+            showVolume()
+        }
     }
 
     private fun countIdle() {
         val cast = session?.cast ?: return
         idle.update(cast.playWhenReady, cast.phase)
+    }
+
+    private fun showVolume() {
+        _volume.value = session?.takeIf { it.link.caps.hasVolume }?.cast?.deviceVolume
+    }
+
+    /** Turns the speaker itself to [steps], 0 to [CastVolume.MAX]. */
+    fun setVolume(steps: Int) {
+        val on = session?.takeIf { it.link.caps.hasVolume } ?: return
+        on.cast.setDeviceVolume(steps.coerceIn(0, CastVolume.MAX), 0)
+        showVolume()
     }
 
     private fun note(n: CastNote) {
@@ -234,6 +254,7 @@ class Casting internal constructor(private val context: Context, private val ser
         connecting = null
         player.addListener(idleWatch)
         countIdle()
+        showVolume()
         _state.value = CastState.On(link.device)
         remember(link.device)
     }
@@ -279,6 +300,7 @@ class Casting internal constructor(private val context: Context, private val ser
             stopping += ended.link.device to job
             locks.release()
         }
+        showVolume()
         _state.value = CastState.Off
     }
 
@@ -306,11 +328,15 @@ class Casting internal constructor(private val context: Context, private val ser
 
     private var looking: Job? = null
 
+    /** How many sheets look: one slides away while the next is opened. */
+    private var lookers = 0
+
     /** Cast to before, the latest first: asked directly, as some never answer a search. Null until read. */
     private var recent: List<CastDevice>? = null
 
-    /** Looks for speakers and TVs until [stopLooking]. */
+    /** Looks for speakers and TVs until [stopLooking], which every call of this needs. */
     fun look() {
+        lookers++
         if (looking != null) return
         search.start()
         looking = scope.launch {
@@ -334,6 +360,7 @@ class Casting internal constructor(private val context: Context, private val ser
     }
 
     fun stopLooking() {
+        if (--lookers > 0) return
         looking?.cancel()
         looking = null
         search.stop()

@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -48,10 +47,12 @@ import io.github.grapedjuice.ytmrs.ui.ActionMenu
 import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.PlaceIcons
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
-import io.github.grapedjuice.ytmrs.ui.openOutputSwitcher
+import io.github.grapedjuice.ytmrs.ui.openPlayOn
+import io.github.grapedjuice.ytmrs.ui.playsElsewhere
 import io.github.grapedjuice.ytmrs.ui.rememberOutputName
 import io.github.grapedjuice.ytmrs.ui.tight
 
@@ -113,10 +114,12 @@ private val sleepAction = NpAction { scene ->
     NpButton(Icons.Moon, sleepLabel, sleep != Sleep.Off) { if (jam.active) ui.toast(ui.string(R.string.jam_sleep_off)) else ui.show(Sheet.Sleep) }
 }
 
-private val outputAction = NpAction {
-    val context = LocalContext.current
+// Where the music plays: a speaker, TV or computer, the headphones, or this phone. Opens the sheet that moves it.
+private val outputAction = NpAction { scene ->
+    val ui = scene.ui
+    val away = playsElsewhere(ui)
     val output = rememberOutputName()
-    NpButton(Icons.Headphones, output ?: stringResource(R.string.this_phone), output != null) { openOutputSwitcher(context) }
+    NpButton(if (away != null) PlaceIcons.Cast else Icons.Headphones, away ?: output ?: stringResource(R.string.this_phone), away != null || output != null) { ui.openPlayOn() }
 }
 
 /**

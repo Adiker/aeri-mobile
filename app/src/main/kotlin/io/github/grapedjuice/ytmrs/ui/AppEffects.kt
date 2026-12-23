@@ -86,6 +86,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     // Listen together: what the room has to say, a link's code for the Jam sheet, and the
     // account's name for others to see when none is typed.
     LaunchedEffect(Unit) { player.jam.notes.collect { ui.toast(jamNoteText(ui, it)) } }
+    // Playing on a speaker or TV: one that can't be reached, or went away.
+    LaunchedEffect(Unit) { model.services.casting.notes.collect { ui.toast(castNoteText(ui, it)) } }
     LaunchedEffect(Unit) {
         model.jamLink.collect { code ->
             if (code != null) {
