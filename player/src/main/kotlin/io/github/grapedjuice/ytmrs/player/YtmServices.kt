@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.innertube.YtLocale
 import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
+import io.github.grapedjuice.ytmrs.player.themes.Themes
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,9 @@ class YtmServices private constructor(context: Context) {
 
     /** Every play on this phone: when, how much of it was heard and how it ended. */
     val listening: Listening = Listening(context, history)
+
+    /** The installed themes. */
+    val themes: Themes = Themes { File(context.filesDir, "themes") }
 
     /** Songs downloaded for offline play. */
     val offline: Offline = Offline(context, this)
