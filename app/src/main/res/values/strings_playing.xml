@@ -7,4 +7,10 @@
     <string name="played_songs_space">Space for played songs</string>
     <string name="size_mb">%1$d MB</string>
     <string name="size_gb">%1$d GB</string>
+
+    <!-- Settings > Playback: parts of music videos that are not music -->
+    <string name="grp_music_videos">Music videos</string>
+    <string name="skip_parts">Skip non-music parts</string>
+    <string name="skip_parts_detail">Jump over talking, skits and sponsor breaks in music videos, as marked by the SponsorBlock community. Album songs don\'t have any.</string>
+    <string name="toast_part_skipped">Skipped a part that isn\'t music</string>
 </resources>

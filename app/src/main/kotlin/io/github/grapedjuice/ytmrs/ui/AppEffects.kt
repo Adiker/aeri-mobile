@@ -70,6 +70,12 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     // Whatever any other part of the app has to say.
     LaunchedEffect(Unit) { model.notices.collect { ui.toast(it.words(ui), it.undo) } }
 
+    // A part of a music video that isn't music was skipped: said, with the way back.
+    LaunchedEffect(Unit) {
+        val skips = model.services.partSkips
+        skips.skipped.collect { ui.toast(ui.string(R.string.toast_part_skipped), { skips.undo(it) }) }
+    }
+
     // Listen together: what the room has to say, a link's code for the Jam sheet, and the
     // account's name for others to see when none is typed.
     LaunchedEffect(Unit) { player.jam.notes.collect { ui.toast(jamNoteText(ui, it)) } }

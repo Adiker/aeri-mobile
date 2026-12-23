@@ -137,6 +137,7 @@ class PlaybackService : MediaSessionService() {
             PlayLog(services, main, onPlay = rules::heard),
             HiddenSkip(services),
             ListenPart(services, main),
+            SkipPart(services, main),
             LikeWatch(services, main),
             PlayingNowPart(applicationContext, services, main),
         )

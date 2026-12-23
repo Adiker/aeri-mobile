@@ -28,10 +28,16 @@ class PlayingPrefs(context: Context) {
     /** The most space played songs are kept in, in MB: one of [SongCacheSize.CHOICES], 0 to keep none. */
     val songCacheMb: StateFlow<Int> = _songCacheMb.asStateFlow()
 
+    private val _skipParts = MutableStateFlow(false)
+
+    /** Skip the parts of music videos that aren't music ([PartSkips]). */
+    val skipParts: StateFlow<Boolean> = _skipParts.asStateFlow()
+
     init {
         scope.launch {
             try {
                 _songCacheMb.value = SongCacheSize.nearest(prefs.getInt(SONG_CACHE_MB, SongCacheSize.DEFAULT_MB))
+                _skipParts.value = prefs.getBoolean(SKIP_PARTS, false)
             } finally {
                 loaded.complete(Unit)
             }
@@ -43,7 +49,13 @@ class PlayingPrefs(context: Context) {
         scope.launch { prefs.edit { putInt(SONG_CACHE_MB, mb) } }
     }
 
+    fun setSkipParts(on: Boolean) {
+        _skipParts.value = on
+        scope.launch { prefs.edit { putBoolean(SKIP_PARTS, on) } }
+    }
+
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"
+        const val SKIP_PARTS = "skip_parts"
     }
 }

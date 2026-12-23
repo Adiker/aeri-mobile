@@ -75,6 +75,9 @@ class YtmServices private constructor(context: Context) {
     @androidx.annotation.OptIn(UnstableApi::class)
     val songCache: SongCache = SongCache(context, this) { offline.db }
 
+    /** Parts of music videos that aren't music, and skipping them. */
+    val partSkips: PartSkips = PartSkips(http)
+
     /** The signed-in session's encrypted file. */
     val vault: SessionVault = SessionVault(context)
 
