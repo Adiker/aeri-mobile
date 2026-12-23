@@ -438,6 +438,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
      * add to the list (switched on), unless one of [there] has the address. Throws [SourceNotAdded].
      */
     suspend fun check(pasted: String, there: List<UserSource> = emptyList()): UserSource {
+        var atHome = false
         try {
             val base = normalize(pasted)
             if (there.any { it.url == base.toString() }) throw AddFailed(AddError.AlreadyAdded)
@@ -446,6 +447,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
                 val place = stoppable { client.whereIs(base) }
                 if (place == Place.Never) throw AddFailed(AddError.BadAddress)
                 val local = place == Place.Local
+                atHome = local && !onThisPhone(base)
                 val m = parseManifest(client.json(endpoint(base, listOf("manifest.json")), local, times.adding))
                 // One that describes itself and then answers no search would leave every song to YouTube without a word.
                 m to client.json(searchUrl(base, m, TRIAL), local, (until - now()).coerceAtLeast(1))
@@ -454,7 +456,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
             state.manifests.keep(base.toString(), SourceClient.REMEMBER, m)
             return UserSource(base.toString(), m.name, m.id, enabled = true, allowDownloads = m.allowDownloads)
         } catch (e: AddFailed) {
-            throw SourceNotAdded(e.why)
+            throw SourceNotAdded(e.why, atHome)
         } catch (e: SourceFail) {
             // Not now (429, 5xx) is said as not reached: it may answer another time.
             throw SourceNotAdded(
@@ -463,6 +465,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
                     Why.Declined -> AddError.Declined
                     Why.Refused, Why.Unusable, Why.Gone -> AddError.NotASource
                 },
+                atHome,
             )
         }
     }
@@ -487,5 +490,8 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
     }
 }
 
-/** Why an address the user gave can't be added, for the settings page to say. */
-class SourceNotAdded(val why: AddError) : Exception(why.name)
+/**
+ * Why an address the user gave can't be added, for the settings page to say. [atHome]: it is on the home
+ * network, even when its name doesn't show it.
+ */
+class SourceNotAdded(val why: AddError, val atHome: Boolean = false) : Exception(why.name)

@@ -22,7 +22,7 @@ internal val playbackSection = SettingsSection(
     icon = Icons.CirclePlay,
     title = R.string.set_playback,
     detail = { stringResource(R.string.set_playback_detail) },
-    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth",
+    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth audio sources source of your own add-on address server lossless flac alac hi-res download from sources",
 ) { PlaybackPage(it) }
 
 /** The quality choices, best first. */
@@ -68,6 +68,8 @@ private fun PlaybackPage(model: AppModel) {
                     ) { prefs.setMobileQuality(options[it]) },
                 )
             }
+            Divider()
+            SourcesRow(model)
             Divider()
             Opt(stringResource(R.string.normalization), stringResource(R.string.normalization_detail)) {
                 Segmented(listOf(stringResource(R.string.off), stringResource(R.string.norm_normal), stringResource(R.string.norm_quiet)), norm.ordinal) { prefs.setNormalization(Normalization.entries[it]) }

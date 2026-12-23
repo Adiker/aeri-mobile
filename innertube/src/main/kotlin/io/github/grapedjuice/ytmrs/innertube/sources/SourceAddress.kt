@@ -197,10 +197,14 @@ internal fun normalize(pasted: String): HttpUrl {
 /** Whether what a user typed leads to the home network (and not to this phone), as far as the address itself says. */
 fun onHomeNetwork(pasted: String): Boolean = try {
     val url = normalize(pasted)
-    placeOf(url) == Place.Local && tidy(url.host).let { it != "localhost" && !it.endsWith(".localhost") } && literal(url.host)?.isLoopbackAddress != true
+    placeOf(url) == Place.Local && !onThisPhone(url)
 } catch (_: AddFailed) {
     false
 }
+
+/** Whether [url] is this phone's own, which needs no permission. */
+internal fun onThisPhone(url: HttpUrl): Boolean =
+    tidy(url.host).let { it == "localhost" || it.endsWith(".localhost") } || literal(url.host)?.isLoopbackAddress == true
 
 /**
  * `{base}/{segments}`, each segment a single one whatever it holds ("/" and "?" included), with the

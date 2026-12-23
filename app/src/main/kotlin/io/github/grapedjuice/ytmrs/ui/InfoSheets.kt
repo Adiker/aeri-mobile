@@ -84,6 +84,7 @@ fun SongInfoSheet(ui: Ui, track: Track) {
                     InfoLabel(stringResource(R.string.song_info_duration))
                     Text(formatTime(d * 1000L), color = Ytm.text, fontSize = 14.5.sp)
                 }
+                SoundLabel(track)
                 LoudnessInfo(ui, track)
                 when (val c = credits) {
                     Credits.Loading -> Text(stringResource(R.string.loading), color = Ytm.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
