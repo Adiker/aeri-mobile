@@ -42,6 +42,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.HistoryShelf
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.player.Backups
 import io.github.grapedjuice.ytmrs.player.DayName
 import io.github.grapedjuice.ytmrs.player.HistoryDay
 import io.github.grapedjuice.ytmrs.player.HistoryDays
@@ -203,6 +204,8 @@ private fun HistoryOff(onClick: () -> Unit) {
 internal fun askToClearHistory(model: AppModel, ui: Ui) = ui.ask(
     ConfirmAsk(ui.string(R.string.history_clear_title), ui.string(R.string.history_clear_body), ui.string(R.string.clear_history)) {
         model.services.listening.clear()
+        // The plays are in the copy a restore can be undone from too.
+        Backups.get(ui.context).forgetUndo()
         ui.toast(ui.string(R.string.toast_history_cleared))
     },
 )

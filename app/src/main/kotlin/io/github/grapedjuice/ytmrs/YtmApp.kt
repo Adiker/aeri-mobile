@@ -20,6 +20,7 @@ import coil3.toBitmap
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.scrobble.LastFm
+import io.github.grapedjuice.ytmrs.player.Backups
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.Likes
 import io.github.grapedjuice.ytmrs.widget.Widgets
@@ -33,6 +34,8 @@ class YtmApp : Application(), SingletonImageLoader.Factory {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // A backup made ready to restore takes its place first, before anything has read what it replaces.
+        Backups.finishRestore(this)
         YtmServices.artworkLoader = { context, direct -> CoverBitmapLoader(context, direct) }
         YtmServices.libraryOf = { context -> Likes.get(context) }
         YtmServices.onPlayingNow = { context -> Widgets.refresh(context) }

@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.settings.BackupNotices
 import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
 
 /**
@@ -93,6 +94,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     OpenUpdates(model, ui)
     // A shortcut on the app's icon.
     OpenShortcuts(model, ui)
+    // How restoring a backup went: the app has started again for it.
+    BackupNotices(ui)
     LaunchedEffect(Unit) {
         model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
     }

@@ -29,13 +29,14 @@ internal val dataSection = SettingsSection(
     icon = Icons.History,
     title = R.string.set_data,
     detail = { stringResource(R.string.set_data_detail) },
-    words = "listening history plays keep clear private stats statistics recap",
+    words = "listening history plays keep clear private stats statistics recap backup restore export import file folder weekly",
 ) { DataPage(it) }
 
 @Composable
 private fun DataPage(model: AppModel) {
     Column {
         HistoryGroup(model)
+        BackupGroup()
     }
 }
 
