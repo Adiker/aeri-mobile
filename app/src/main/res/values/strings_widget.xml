@@ -10,4 +10,7 @@
     <string name="widget_sample_title">Song title</string>
     <string name="widget_sample_artist">Artist</string>
     <string name="widget_sample_album">Album</string>
+    <!-- The Quick Settings tile, as screen readers say it. -->
+    <string name="tile_playing">Playing</string>
+    <string name="tile_paused">Paused</string>
 </resources>
