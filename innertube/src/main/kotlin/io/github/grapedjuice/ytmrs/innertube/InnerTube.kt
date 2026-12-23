@@ -397,7 +397,7 @@ class InnerTube(
         }
 
     /** Recently played on the account, newest first. */
-    suspend fun history(): List<Track> = AccountParse.history(
+    suspend fun history(): List<HistoryShelf> = AccountParse.history(
         callSignedIn("browse", buildJsonObject {
             put("browseId", "FEmusic_history")
             put("params", "oggECgIIAQ%3D%3D")

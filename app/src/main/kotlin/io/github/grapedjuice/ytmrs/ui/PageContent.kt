@@ -25,7 +25,7 @@ internal fun PageContent(e: Entry, model: AppModel, player: PlayerController, st
         is Route.Cards -> CardsPage(r)
         Route.Charts -> ChartsPage(model)
         Route.Liked -> LikedPage(e, model)
-        Route.History -> HistoryPage(e, model)
+        Route.History -> HistoryPage(model)
         is Route.LocalPlaylist -> LocalPlaylistPage(e, r, model)
         is Route.Settings -> SettingsScreen(r.page, model)
     }

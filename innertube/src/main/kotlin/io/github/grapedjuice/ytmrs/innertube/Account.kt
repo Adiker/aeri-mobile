@@ -166,6 +166,9 @@ data class AccountInfo(val name: String?, val photo: String?, val handle: String
 /** One of the signed-in Google account's channels: its own (no [pageId]) or a brand channel it manages. */
 data class Channel(val name: String, val handle: String?, val hasChannel: Boolean, val pageId: String?)
 
+/** A group of the account's play history, under YouTube Music's own words for when (Today, Last week). */
+data class HistoryShelf(val title: String, val tracks: List<Track>)
+
 /** Readers of the signed-in answers. */
 object AccountParse {
     /** Whether YouTube answered a signed-in request as signed out. */
@@ -272,12 +275,10 @@ object AccountParse {
         return CardPage(more["contents"].items.mapNotNull { Parse.listCard(it["musicResponsiveListItemRenderer"]) }, Parse.continuation(more))
     }
 
-    /** Recently played, newest first, each song once. */
-    fun history(v: JsonElement?): List<Track> {
-        val seen = HashSet<String>()
-        return tabSections(v).flatMap { it["musicShelfRenderer"]["contents"].items }
-            .mapNotNull { Parse.listItem(it["musicResponsiveListItemRenderer"]) }
-            .filter { seen.add(it.id) }
+    /** Recently played, newest first, in YouTube Music's own groups (Today, Yesterday, a month), each song once in each. */
+    fun history(v: JsonElement?): List<HistoryShelf> = tabSections(v).map { it["musicShelfRenderer"] }.mapNotNull { shelf ->
+        val tracks = shelf["contents"].items.mapNotNull { Parse.listItem(it["musicResponsiveListItemRenderer"]) }.distinctBy { it.id }
+        if (tracks.isEmpty()) null else HistoryShelf(Parse.text(shelf["title"]).orEmpty(), tracks)
     }
 
     /** Whether a write was taken (`status` is missing or says it succeeded). */

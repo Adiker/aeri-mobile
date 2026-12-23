@@ -127,4 +127,20 @@ class AccountTest {
         assertEquals(listOf("Mira" to null, "Brand" to "222"), channels.map { it.name to it.pageId })
         assertEquals("@mira", channels.first().handle)
     }
+
+    @Test
+    fun theHistoryKeepsItsGroups() {
+        fun row(id: String) = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"flexColumns":[
+            {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song $id","navigationEndpoint":{"watchEndpoint":{"videoId":"$id"}}}]}}},
+            {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Ann"}]}}}]}}"""
+        fun shelf(title: String, vararg ids: String) = """{"musicShelfRenderer":{"title":{"runs":[{"text":"$title"}]},"contents":[${ids.joinToString(",") { row(it) }}]}}"""
+        val v = InnerTube.json.parseToJsonElement(
+            """{"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+              ${shelf("Today", "a", "b", "a")},${shelf("Empty")},${shelf("Yesterday", "a", "c")}]}}}}]}}}""",
+        )
+        val h = AccountParse.history(v)
+        assertEquals(listOf("Today", "Yesterday"), h.map { it.title })
+        assertEquals(listOf("a", "b"), h[0].tracks.map { it.id })
+        assertEquals(listOf("a", "c"), h[1].tracks.map { it.id })
+    }
 }

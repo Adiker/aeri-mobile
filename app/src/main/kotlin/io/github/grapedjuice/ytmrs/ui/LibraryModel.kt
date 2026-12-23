@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.AddResult
 import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.HistoryShelf
 import io.github.grapedjuice.ytmrs.innertube.Dedupe
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.YtmServices
@@ -29,7 +30,7 @@ data class RemoteLibrary(
     val playlists: Load<List<Card>> = Load.Loading,
     val albums: Load<List<Card>> = Load.Loading,
     val artists: Load<List<Card>> = Load.Loading,
-    val history: Load<List<Track>> = Load.Loading,
+    val history: Load<List<HistoryShelf>> = Load.Loading,
 )
 
 /**
@@ -43,7 +44,7 @@ internal suspend fun loadRemoteParts(
     playlists: suspend () -> Load<List<Card>>,
     albums: suspend () -> Load<List<Card>>,
     artists: suspend () -> Load<List<Card>>,
-    history: suspend () -> Load<List<Track>>,
+    history: suspend () -> Load<List<HistoryShelf>>,
 ) = coroutineScope {
     launch { val l = liked(); into.update { it.copy(liked = l) } }
     launch { val l = playlists(); into.update { it.copy(playlists = l) } }

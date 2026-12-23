@@ -184,7 +184,6 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
 
     val likedLoad: Load<List<Track>> = if (signedIn) remote.liked else Load.Ready(localLiked)
     val likedCount = (likedLoad as? Load.Ready)?.value?.size
-    val historyLoad: Load<List<Track>> = if (signedIn) remote.history else Load.Ready(history)
     val counts by model.services.history.counts.collectAsState()
     // Plays are this phone's own, signed in or not.
     val plays = remember(history, counts) { Plays(history, counts) }
@@ -264,17 +263,15 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                             ) { ui.go(Route.Liked) },
                         )
                     }
-                    if (matches(ui.string(R.string.recently_played))) {
-                        val n = (historyLoad as? Load.Ready)?.value?.size
+                    if (matches(ui.string(R.string.history))) {
                         add(
                             LibItem(
-                                "history", ui.string(R.string.recently_played),
-                                n?.let { ui.string(R.string.auto_playlist_count, ui.plural(R.plurals.songs_count, it, it)) } ?: ui.string(R.string.auto_playlist),
+                                "history", ui.string(R.string.history),
+                                ui.string(R.string.auto_playlist_count, ui.plural(R.plurals.songs_count, history.size, history.size)),
                                 emptyList(), art = { m -> HistoryArt(m) },
                                 onLong = {
-                                    val songs = (historyLoad as? Load.Ready)?.value.orEmpty()
-                                    val name = ui.string(R.string.recently_played)
-                                    ui.openActions(songsMenu(ui, name, songs, PlaySource(SourceKind.Songs, name)))
+                                    val name = ui.string(R.string.history)
+                                    ui.openActions(songsMenu(ui, name, history, PlaySource(SourceKind.Songs, name)))
                                 },
                             ) { ui.go(Route.History) },
                         )
@@ -688,39 +685,6 @@ fun LikedPage(entry: Entry, model: AppModel) {
             editing = Editing(remove = { _, t -> ui.toggleLike(t) }, move = null),
             empty = stringResource(R.string.no_liked_songs),
             download = Downloadable(if (signedIn) "LM" else null) { l },
-        )
-    }
-    CollectionScreen(entry, title, emptyList(), c, load, hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { lib.loadRemote() })
-}
-
-/** Recently played: what this phone played (newest first), or the account's history while signed in. */
-@Composable
-fun HistoryPage(entry: Entry, model: AppModel) {
-    val ui = LocalUi.current
-    val lib = model.library
-    val account by model.account.state.collectAsState()
-    val signedIn = account is AccountState.SignedIn
-    val local by lib.history.collectAsState()
-    val remote by lib.remote.collectAsState()
-    val load: Load<List<Track>> = if (signedIn) remote.history else Load.Ready(local)
-    val tracks = (load as? Load.Ready)?.value
-    val title = stringResource(R.string.recently_played)
-    val meta = tracks?.let { listOf(stringResource(R.string.auto_playlist), pluralString(R.plurals.songs_count, it.size, it.size)).joinToString(" · ") }.orEmpty()
-    val c = tracks?.let { l ->
-        Collection(
-            title = title, thumbs = emptyList(), by = emptyList(), meta = meta, description = null,
-            tracks = l, numbered = false, more = emptyList(),
-            source = PlaySource(SourceKind.Songs, title),
-            radio = null,
-            shareUrl = null,
-            art = { m -> HistoryArt(m) },
-            extra = if (signedIn || l.isEmpty()) emptyList() else listOf(
-                Action(Icons.Trash, ui.string(R.string.clear_history)) {
-                    model.services.listening.clear()
-                    ui.toast(ui.string(R.string.toast_history_cleared))
-                },
-            ),
-            empty = stringResource(R.string.no_history),
         )
     }
     CollectionScreen(entry, title, emptyList(), c, load, hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { lib.loadRemote() })

@@ -87,6 +87,16 @@ data class Play(
     val counts: Boolean get() = PlayRule.counts(heardMs, lengthMs)
 
     val skipped: Boolean get() = PlayRule.skipped(heardMs, ended)
+
+    /** When it started by the clock on the wall there and then, as if that were UTC. */
+    val localMs: Long get() = startedMs + utcOffsetMin * 60_000L
+
+    /** The day it started on, there and then: days since 1970. */
+    val day: Long get() = Math.floorDiv(localMs, DAY_MS)
+
+    private companion object {
+        const val DAY_MS = 86_400_000L
+    }
 }
 
 /** What counts, worked out when reading and never kept: the desktop app's rules. */

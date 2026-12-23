@@ -24,7 +24,7 @@ class RemoteLibraryTest {
                 playlists = { gates.getValue("playlists").await(); Load.Ready(emptyList<Card>()) },
                 albums = { gates.getValue("albums").await(); Load.Ready(emptyList<Card>()) },
                 artists = { gates.getValue("artists").await(); Load.Ready(emptyList<Card>()) },
-                history = { gates.getValue("history").await(); Load.Ready(emptyList<Track>()) },
+                history = { gates.getValue("history").await(); Load.Ready(emptyList()) },
             )
         }
         // Every load starts and waits before any finishes, as network loads do.

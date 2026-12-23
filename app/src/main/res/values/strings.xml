@@ -218,7 +218,6 @@
     <string name="grid_or_list">Switch between grid and list</string>
     <string name="find_in_library">Find in library</string>
     <string name="liked_songs">Liked songs</string>
-    <string name="recently_played">Recently played</string>
     <string name="auto_playlist">Auto playlist</string>
     <string name="auto_playlist_count">Auto playlist · %1$s</string>
     <string name="playlist_count">Playlist · %1$s</string>

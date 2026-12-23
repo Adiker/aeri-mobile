@@ -13,11 +13,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.AppModel
-import io.github.grapedjuice.ytmrs.ui.ConfirmAsk
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
+import io.github.grapedjuice.ytmrs.ui.askToClearHistory
 import io.github.grapedjuice.ytmrs.ui.pluralString
 import java.text.NumberFormat
 
@@ -58,12 +58,7 @@ private fun HistoryGroup(model: AppModel) {
         Opt(stringResource(R.string.history_data), detail) {
             val recent by model.services.history.tracks.collectAsState()
             SheetButton(stringResource(R.string.clear_history), filled = false, enabled = (k?.first ?: 0) > 0 || recent.isNotEmpty()) {
-                ui.ask(
-                    ConfirmAsk(ui.string(R.string.history_clear_title), ui.string(R.string.history_clear_body), ui.string(R.string.clear_history)) {
-                        listening.clear()
-                        ui.toast(ui.string(R.string.toast_history_cleared))
-                    },
-                )
+                askToClearHistory(model, ui)
             }
         }
     }
