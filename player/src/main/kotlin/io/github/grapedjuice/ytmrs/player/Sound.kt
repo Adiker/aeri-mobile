@@ -6,7 +6,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -14,9 +13,9 @@ import kotlinx.coroutines.launch
 /** How songs sound, from the settings: each song's normalized volume, skipped silence, and speed and pitch. */
 @OptIn(UnstableApi::class)
 internal class Sound(private val services: YtmServices, private val main: Handler, private val fader: PauseFader) : PlaybackPart, Player.Listener {
-    private lateinit var player: ExoPlayer
+    private lateinit var player: SwapPlayer
 
-    override fun attach(player: ExoPlayer, scope: CoroutineScope) {
+    override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
         player.addListener(this)
         scope.launch {
@@ -49,7 +48,7 @@ internal class Sound(private val services: YtmServices, private val main: Handle
     }
 
     /** The song's volume for normalization, from its loudness once its stream is known. */
-    private fun applyGain(player: ExoPlayer) {
+    private fun applyGain(player: SwapPlayer) {
         val id = player.currentMediaItem?.mediaId ?: return
         fader.setBase(services.playbackPrefs.normalization.value.gain(services.loudness[id]))
     }

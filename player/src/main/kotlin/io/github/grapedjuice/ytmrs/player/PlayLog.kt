@@ -3,7 +3,6 @@ package io.github.grapedjuice.ytmrs.player
 import android.os.Handler
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,7 +13,7 @@ import kotlinx.coroutines.withContext
  * hears where it is while it plays. [onPlay] is told each song's id as it starts.
  */
 internal class PlayLog(private val services: YtmServices, private val main: Handler, private val onPlay: (String) -> Unit) : PlaybackPart, Player.Listener {
-    private lateinit var player: ExoPlayer
+    private lateinit var player: SwapPlayer
 
     /** Tells YouTube about each play (signed in), and how much of it was heard. */
     private lateinit var reporter: PlayReporter
@@ -32,7 +31,7 @@ internal class PlayLog(private val services: YtmServices, private val main: Hand
         }
     }
 
-    override fun attach(player: ExoPlayer, scope: CoroutineScope) {
+    override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
         reporter = PlayReporter(services.api, services.scripts, scope) {
             withContext(Dispatchers.Main) {

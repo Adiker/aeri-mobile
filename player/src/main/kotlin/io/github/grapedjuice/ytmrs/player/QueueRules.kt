@@ -7,7 +7,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -18,7 +17,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(UnstableApi::class)
 internal class QueueRules(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
-    private lateinit var player: ExoPlayer
+    private lateinit var player: SwapPlayer
     private lateinit var scope: CoroutineScope
 
     /** Songs (by id) that started playing in the queue as it is: "Shuffle only unplayed album tracks" leaves them behind. */
@@ -27,7 +26,7 @@ internal class QueueRules(private val services: YtmServices, private val main: H
     /** Smart shuffle's fetch of songs to mix in. */
     private var mixJob: Job? = null
 
-    override fun attach(player: ExoPlayer, scope: CoroutineScope) {
+    override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
         this.scope = scope
         player.addListener(this)
@@ -84,7 +83,7 @@ internal class QueueRules(private val services: YtmServices, private val main: H
      * to come, one after every three ([ShuffleRules.mixSlots]). Not in a jam.
      */
     @OptIn(UnstableApi::class)
-    private fun smartMix(player: ExoPlayer) {
+    private fun smartMix(player: SwapPlayer) {
         mixJob?.cancel()
         if (!mixable(player)) return
         val seed = player.currentMediaItem?.mediaId ?: return
@@ -123,13 +122,13 @@ internal class QueueRules(private val services: YtmServices, private val main: H
      * to come already (a queue put back at launch keeps its own). Not in a jam, whose queue is
      * everyone's.
      */
-    private fun mixable(player: ExoPlayer): Boolean =
+    private fun mixable(player: SwapPlayer): Boolean =
         services.playbackPrefs.smartShuffle.value && player.shuffleModeEnabled && !services.jam.active &&
             upcoming(player).none { player.getMediaItemAt(it).mixed }
 
     /** The list indices of the songs still to come, in the order they will play. */
     @OptIn(UnstableApi::class)
-    private fun upcoming(player: ExoPlayer): List<Int> {
+    private fun upcoming(player: SwapPlayer): List<Int> {
         val timeline = player.currentTimeline
         val out = ArrayList<Int>()
         if (timeline.isEmpty) return out
@@ -142,14 +141,14 @@ internal class QueueRules(private val services: YtmServices, private val main: H
     }
 
     /** Debug builds say what plays next after a shuffle: each song's place in the list, a mixed-in one starred. */
-    private fun logOrder(player: ExoPlayer, why: String) {
+    private fun logOrder(player: SwapPlayer, why: String) {
         if (!BuildConfig.DEBUG) return
         val order = upcoming(player).joinToString(" ") { if (player.getMediaItemAt(it).mixed) "$it*" else "$it" }
         Log.d(TAG, "play order ($why): at ${player.currentMediaItemIndex}, then $order")
     }
 
     /** Smart shuffle's songs go again once shuffle (or the setting) is switched off: all but the one playing and those already heard. */
-    private fun dropMixed(player: ExoPlayer) {
+    private fun dropMixed(player: SwapPlayer) {
         mixJob?.cancel()
         if (services.jam.guest) return
         val current = player.currentMediaItemIndex

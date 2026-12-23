@@ -3,7 +3,6 @@ package io.github.grapedjuice.ytmrs.player
 import android.os.Handler
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import java.util.TimeZone
 
@@ -64,7 +63,7 @@ internal class ListenMeter {
 
 /** Notes every play in the listening history, while it is kept ([Listening.keep]). */
 internal class ListenPart(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
-    private lateinit var player: ExoPlayer
+    private lateinit var player: SwapPlayer
     private val listening = services.listening
     private val meter = ListenMeter()
 
@@ -83,7 +82,7 @@ internal class ListenPart(private val services: YtmServices, private val main: H
         }
     }
 
-    override fun attach(player: ExoPlayer, scope: CoroutineScope) {
+    override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
         player.addListener(this)
     }

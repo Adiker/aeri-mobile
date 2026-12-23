@@ -125,16 +125,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_playback) })
         services = YtmServices.get(this)
-        val attributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-        val player = ExoPlayer.Builder(this, AudioChain.renderers(this, services))
-            .setAudioAttributes(attributes, /* handleAudioFocus = */ true)
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope, ::startsAt))
-            .build()
+        val player = SwapPlayer(newPlayer(handleAudioFocus = true), main)
         fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value })
         player.addListener(Recovery(player))
         watchNetwork(player)
@@ -176,8 +167,7 @@ class PlaybackService : MediaSessionService() {
         val direct = DataSourceBitmapLoader.Builder(this).setDataSourceFactory(network).build()
         val artwork = YtmServices.artworkLoader?.invoke(this, direct) ?: direct
         buttons = SessionButtons(sessionButtons(services), main)
-        // A jam guest's controls (the notification's, a headset's, the app's) become requests to the host.
-        val builder = MediaSession.Builder(this, JamGuardPlayer(player, services.jam, fader))
+        val builder = MediaSession.Builder(this, sessionPlayer(player))
             .setBitmapLoader(CacheBitmapLoader(artwork))
             .setCallback(Callback())
         // Tapping the notification opens the app's launcher activity.
@@ -188,6 +178,28 @@ class PlaybackService : MediaSessionService() {
         }
         session = builder.build().also { buttons.attach(it, scope) }
     }
+
+    /** A player as the app uses them: the one it starts with, or one that takes over from it. Each has a sound chain of its own. */
+    @OptIn(UnstableApi::class)
+    private fun newPlayer(handleAudioFocus: Boolean): ExoPlayer {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        return ExoPlayer.Builder(this, AudioChain.renderers(this, services))
+            .setAudioAttributes(attributes, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope, ::startsAt))
+            .build()
+    }
+
+    /**
+     * What the media session is given to control: the only place that chooses it. A jam guest's
+     * controls (the notification's, a headset's, the app's) become requests to the host.
+     */
+    @OptIn(UnstableApi::class)
+    private fun sessionPlayer(player: SwapPlayer): Player = JamGuardPlayer(player, services.jam, fader)
 
     /** How far into [item] the player is to start it: 0 unless it is the current song, waiting to load. */
     private suspend fun startsAt(item: MediaItem): Long = withContext(Dispatchers.Main) {
@@ -281,7 +293,7 @@ class PlaybackService : MediaSessionService() {
                 // The service may only just have started: its own restore goes first, so the two never mix.
                 restored.await()
                 main.post {
-                    val player = exoPlayer(mediaSession.player)
+                    val player = ownPlayer(mediaSession.player)
                     val queue = player?.let(::queueNow)?.takeIf { it.allowed(services.playbackPrefs.hideExplicit.value) }
                     if (player == null || queue == null) {
                         result.setException(UnsupportedOperationException("nothing to resume"))
@@ -306,10 +318,10 @@ class PlaybackService : MediaSessionService() {
 
     /** The player itself, behind the one the session hands out ([JamGuardPlayer]). */
     @OptIn(UnstableApi::class)
-    private fun exoPlayer(player: Player?): ExoPlayer? = (if (player is JamGuardPlayer) player.wrappedPlayer else player) as? ExoPlayer
+    private fun ownPlayer(player: Player?): SwapPlayer? = (if (player is JamGuardPlayer) player.wrappedPlayer else player) as? SwapPlayer
 
     /** Puts the saved queue back, paused where it stopped, unless something was played meanwhile. */
-    private fun restoreQueue(player: ExoPlayer) {
+    private fun restoreQueue(player: SwapPlayer) {
         scope.launch {
             val saved = try {
                 // Once the settings are read: until then hidden songs only look allowed.
@@ -337,7 +349,7 @@ class PlaybackService : MediaSessionService() {
      * before it) stay where they were.
      */
     @OptIn(UnstableApi::class)
-    private fun readyFor(player: ExoPlayer, queue: SavedQueue) {
+    private fun readyFor(player: SwapPlayer, queue: SavedQueue) {
         services.queueSettings.source.value = queue.source
         queue.shuffleOrder()?.let { player.setShuffleOrder(QueueShuffleOrder.restoring(it)) }
         player.shuffleModeEnabled = queue.shuffle
@@ -446,7 +458,7 @@ class PlaybackService : MediaSessionService() {
      * this network); a song that keeps failing is skipped. The song blamed is the one the
      * error belongs to, which near a song's end can be the next one.
      */
-    private inner class Recovery(private val player: ExoPlayer) : Player.Listener {
+    private inner class Recovery(private val player: SwapPlayer) : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
                 player.currentMediaItem?.let { retries.remove(it.mediaId) }
@@ -563,7 +575,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Starts the song again when the network comes back after playback stopped for it. */
-    private fun watchNetwork(player: ExoPlayer) {
+    private fun watchNetwork(player: SwapPlayer) {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
