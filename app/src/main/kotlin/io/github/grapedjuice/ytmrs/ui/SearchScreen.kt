@@ -143,6 +143,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     // the field keeps focus (as it does after a hardware keyboard's Enter).
     val searched by model.searched.collectAsState()
     val filter by model.filter.collectAsState()
+    val podcasts by model.contentPrefs.podcasts.collectAsState()
     val filtered by model.filtered.collectAsState()
     val filteredFlow: StateFlow<Load<Paged<Unit, *>>>? = remember(filtered) {
         when (val f = filtered) {
@@ -279,7 +280,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                     ui.openCardMenu(c)
                 })
                 searched != null && field.text.isNotEmpty() -> {
-                    item(key = "chips") { FilterChips(filter, model::setFilter) }
+                    item(key = "chips") { FilterChips(filter, podcasts, model::setFilter) }
                     if (filter == SearchFilter.All) {
                         when (val r = results) {
                             is Load.Loading -> item { SearchSkeleton() }
@@ -552,6 +553,16 @@ private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui
         val m = next()
         item { SectionTitle(stringResource(R.string.videos), m.padding(top = 20.dp, bottom = 4.dp)) }
         items(r.videos.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+    }
+    if (r.podcasts.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.podcasts), m.padding(top = 20.dp, bottom = 10.dp)) }
+        item { Box(m) { CardRow(r.podcasts, withKind = true) { c, o -> openCard(c, ui, o) } } }
+    }
+    if (r.episodes.isNotEmpty()) {
+        val m = next()
+        item { SectionTitle(stringResource(R.string.episodes), m.padding(top = 20.dp, bottom = 4.dp)) }
+        items(r.episodes.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
     }
 }
 

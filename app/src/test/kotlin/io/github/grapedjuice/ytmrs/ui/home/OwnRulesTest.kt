@@ -29,6 +29,8 @@ class OwnRulesTest {
             // Twice is no favorite, and neither is what was always skipped.
             listOf(40, 50).map { play(song("twice"), it) } +
             listOf(40, 50, 60).map { play(song("skipped"), it, 20_000) } +
+            // An episode is heard and done with.
+            listOf(40, 50, 60).map { play(song("episode", Link("A show", "MPSPPL1")), it) } +
             listOf(1, 2, 3).map { play(song("new"), it) }
         assertEquals(listOf("nearly", "gone"), OwnRules.forgotten(plays, now).map { it.id })
         assertEquals(1, OwnRules.forgotten(plays, now, max = 1).size)

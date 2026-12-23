@@ -17,6 +17,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.grapedjuice.ytmrs.cast.CastDevice
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.show
 import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -435,7 +436,8 @@ class PlayerController(context: Context) {
     fun startRadio(track: Track, startMs: Long = 0) {
         if (away.on) return away.play(track, startMs)
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Add(track))
-        services.queueSettings.source.value = PlaySource(SourceKind.Radio, track.title)
+        // An episode has no radio after it: it plays from its show.
+        services.queueSettings.source.value = track.show?.let { PlaySource(SourceKind.Playlist, it.name, it.id) } ?: PlaySource(SourceKind.Radio, track.title)
         services.hidden.playing(emptyList(), null)
         services.hidden.picked = track.id
         play(track.toMediaItem(radio = true), startMs)

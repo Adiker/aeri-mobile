@@ -207,7 +207,8 @@ object Parse {
         return Track(
             id = id,
             title = title,
-            artists = artists,
+            // An episode is by its show; the date before it is no artist.
+            artists = Podcasts.shows(col(1)).ifEmpty { artists },
             album = album,
             duration = duration,
             thumbs = thumbs(r["thumbnail"]["musicThumbnailRenderer"]),
@@ -226,7 +227,8 @@ object Parse {
         val id = r["videoId"].str ?: return null
         val title = text(r["title"]) ?: return null
         val byline = r["longBylineText"]
-        val artists = artistLinks(byline).ifEmpty {
+        // An episode names its show there.
+        val artists = artistLinks(byline).ifEmpty { Podcasts.shows(byline) }.ifEmpty {
             listOfNotNull(runs(byline).firstOrNull()?.get("text").str?.let { Link(it) })
         }
         val album = runs(byline).firstOrNull { pageType(it) == ALBUM }?.let { Link(it["text"].str.orEmpty(), browseId(it)) }
@@ -252,7 +254,8 @@ object Parse {
             ARTIST, USER_CHANNEL -> Target.Artist(id)
             "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" -> Target.Artist(id.removePrefix("MPLA"))
             "MUSIC_PAGE_TYPE_PLAYLIST" -> Target.Playlist(id.removePrefix("VL"))
-            else -> null
+            // A show opens as the playlist it is, by its own page.
+            else -> if (Podcasts.shown && Podcasts.opensShow(nav)) Target.Playlist(id) else null
         }
     }
 
@@ -275,7 +278,7 @@ object Parse {
                 Track(
                     id = videoId,
                     title = title,
-                    artists = artistLinks(r["subtitle"]),
+                    artists = artistLinks(r["subtitle"]).ifEmpty { Podcasts.shows(r["subtitle"]) },
                     thumbs = thumbs,
                     musicVideo = musicVideo(listOf(nav)),
                     video = hasVideo(listOf(nav)),
@@ -297,8 +300,8 @@ object Parse {
      * (English only; other languages' releases read as albums).
      */
     fun kindOf(target: Target, detail: String): ItemKind = when (target) {
-        is Target.Song -> if (target.track.video) ItemKind.Video else ItemKind.Song
-        is Target.Playlist -> ItemKind.Playlist
+        is Target.Song -> if (target.track.episode) ItemKind.Episode else if (target.track.video) ItemKind.Video else ItemKind.Song
+        is Target.Playlist -> if (Podcasts.isShow(target.id)) ItemKind.Podcast else ItemKind.Playlist
         is Target.Artist -> ItemKind.Artist
         is Target.Album -> when (detail.substringBefore(" • ").trim().lowercase()) {
             "single" -> ItemKind.Single
@@ -340,14 +343,17 @@ object Parse {
     // ------------------------------------------------------------------ pages
 
     /** A shelf without its videos; with [videos], one that is nothing but videos keeps them. */
-    fun shelf(s: JsonElement?, videos: Boolean = false): Shelf? {
+    fun shelf(s: JsonElement?, videos: Boolean = false, podcasts: Boolean = Podcasts.shown): Shelf? {
         val r = s["musicCarouselShelfRenderer"]
         if (r.isNull) return null
         val h = r["header"]["musicCarouselShelfBasicHeaderRenderer"]
         val title = text(h["title"]) ?: return null
         val all = r["contents"].items
         val items = all.filter { !isVideo(it) }.ifEmpty { if (videos) all else emptyList() }
-        val kind: ShelfKind = if (items.any { !it["musicResponsiveListItemRenderer"].isNull }) {
+        val kind: ShelfKind = if (podcasts && items.any { !it["musicMultiRowListItemRenderer"].isNull }) {
+            val rows = r["numItemsPerColumn"].str?.toIntOrNull() ?: 3
+            ShelfKind.Songs(items.mapNotNull { Podcasts.episode(it["musicMultiRowListItemRenderer"]) }, rows)
+        } else if (items.any { !it["musicResponsiveListItemRenderer"].isNull }) {
             val rows = r["numItemsPerColumn"].str?.toIntOrNull() ?: 4
             ShelfKind.Songs(items.mapNotNull { listItem(it["musicResponsiveListItemRenderer"]) }, rows)
         } else {
@@ -382,7 +388,7 @@ object Parse {
         val sec = v["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
         val chips = sec["header"]["chipCloudRenderer"]["chips"].items
             .map { it["chipCloudChipRenderer"] }
-            .filter { !podcastsChip(it) }
+            .filter { Podcasts.shown || !podcastsChip(it) }
             .mapNotNull { c ->
                 val selected = c["isSelected"].bool ?: false
                 // A selected chip's own endpoint re-selects it; deselecting returns to the default feed.
@@ -445,15 +451,19 @@ object Parse {
         }
 
     /** The suggestions' second section: what the typed words most likely mean. */
-    fun suggestedHits(v: JsonElement?): List<Card> =
-        v["contents"][1]["searchSuggestionsSectionRenderer"]["contents"].items.mapNotNull { suggestedHit(it["musicResponsiveListItemRenderer"]) }
+    fun suggestedHits(v: JsonElement?, podcasts: Boolean = Podcasts.shown): List<Card> =
+        v["contents"][1]["searchSuggestionsSectionRenderer"]["contents"].items.mapNotNull { suggestedHit(it["musicResponsiveListItemRenderer"], podcasts) }
 
-    private fun suggestedHit(r: JsonElement?): Card? {
+    private fun suggestedHit(r: JsonElement?, podcasts: Boolean): Card? {
         listCard(r)?.let { return it }
         val detail = r["flexColumns"][1]["musicResponsiveListItemFlexColumnRenderer"]["text"]
         val detailRuns = runs(detail)
-        // Episodes name their show where a song names its artists; podcasts are not shown.
-        if (detailRuns.any { pageType(it) == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" }) return null
+        // Episodes name their show where a song names its artists.
+        if (detailRuns.any(Podcasts::opensShow)) {
+            val e = Podcasts.episodeRow(r)?.takeIf { podcasts } ?: return null
+            val line = detailRuns.mapNotNull { it["text"].str }.joinToString("")
+            return Card(e.title, line, e.thumbs, Target.Song(e), round = false, links = e.artists, kind = ItemKind.Episode, detail = line)
+        }
         var t = listItem(r) ?: return null
         // These rows lead with their kind ("Song • Daft Punk"), in the language asked for.
         val kind = detailRuns.getOrNull(0)

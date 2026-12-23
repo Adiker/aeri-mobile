@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player
 
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.show
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** What a song's own sound is kept under: its id, or for an episode its show's, so that all of them share it. */
+val Track.soundKey: String get() = show?.id ?: id
 
 /**
  * Songs remembered with a sound of their own, and outputs with an equalizer of theirs
@@ -31,6 +35,9 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
     private val layers = SoundLayers()
     private var ready = false
     private var playing: String? = null
+
+    /** The name of the show, while an episode plays. */
+    private var show: String? = null
 
     /** A sound is being put in, one setting after another: what they are meanwhile is nobody's. */
     private var putting = false
@@ -64,7 +71,7 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
             layers.outputs = sound.outputs
             _songs.value = saved
             _outputs.value = layers.outputs
-            layers.play(playing)
+            layers.play(playing, show)
             ready = true
             settle()
             launch {
@@ -100,10 +107,16 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
     /** Takes in what the controls were changed to. */
     private fun note() {
         layers.change(now())
-        show()
+        if (layers.own != null && !_own.value) {
+            // The show that plays has kept the speed just picked: the usual one is as before it.
+            settle()
+            saveUsual()
+        } else {
+            tell()
+        }
     }
 
-    private fun show() {
+    private fun tell() {
         _own.value = layers.own != null
         _songs.value = layers.songs
         _outputs.value = layers.outputs
@@ -122,7 +135,7 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
         if (!ownEq) playback.savingEq = true
         // What was there before was another sound's.
         if (own != _own.value) before = null
-        show()
+        tell()
     }
 
     private fun put(to: SoundSet) {
@@ -137,13 +150,14 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
         sound.saving = on
     }
 
-    /** Song [id] plays now. */
-    fun play(id: String?) {
+    /** Song [id] plays now, or an episode of the show [id], called [show] ([soundKey]). */
+    fun play(id: String?, show: String? = null) {
         playing = id
+        this.show = show
         if (!ready) return
         // First, as the last change may have come just before the song did.
         note()
-        layers.play(id)
+        layers.play(id, show)
         settle()
     }
 
@@ -179,9 +193,10 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
 
     /** "Remember for this song" switched on, for [track], which plays; [tempoInUse]: the speed and effects are heard now. */
     fun remember(track: Track, tempoInUse: Boolean) {
-        if (!ready || track.id != layers.song) return
+        if (!ready || track.soundKey != layers.song) return
         note()
-        layers.remember(track.title, track.artists.joinToString(", ") { it.name }, tempoInUse)
+        val show = track.show
+        if (show != null) layers.remember(show.name, "", tempoInUse) else layers.remember(track.title, track.artistLine, tempoInUse)
         settle()
         saveUsual()
     }

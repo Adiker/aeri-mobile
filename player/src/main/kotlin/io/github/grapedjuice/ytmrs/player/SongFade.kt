@@ -19,6 +19,8 @@ internal fun YtmServices.joinAhead(player: SwapPlayer): SongJoin? {
     val index = player.currentMediaItemIndex
     val nextIndex = nextShown(player)
     val next = if (nextIndex < 0) null else player.getMediaItemAt(nextIndex)
+    // Talk is not faded, nor a song that starts where it was left.
+    if (item.episode || next != null && (next.episode || resume.at(next.mediaId) != null)) return null
     fun side(at: Int, of: MediaItem, durationMs: Long): FadeSide = FadeSide(at, albumOf(of.toTrack()), durationMs, of.origin == Origin.Auto)
     return SongJoin(
         secs = playingPrefs.fadeSecs.value,

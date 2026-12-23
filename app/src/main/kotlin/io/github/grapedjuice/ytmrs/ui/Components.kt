@@ -331,6 +331,8 @@ fun kindWord(kind: ItemKind): String? = when (kind) {
     ItemKind.Ep -> R.string.kind_ep
     ItemKind.Playlist -> R.string.kind_playlist
     ItemKind.Artist -> R.string.kind_artist
+    ItemKind.Podcast -> R.string.kind_podcast
+    ItemKind.Episode -> R.string.kind_episode
     ItemKind.Other -> null
 }?.let { stringResource(it) }
 

@@ -7,12 +7,13 @@ import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.Tempo
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.episode
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.SpeedSheet
 
 /**
  * The song's sound: opens the speed sheet. There while "Speed and effects" is on, or the song that
- * plays is remembered with a sound of its own, which a dot says.
+ * plays is remembered with a sound of its own, which a dot says, or is an episode.
  */
 internal val soundAction = NpAction { scene ->
     val ui = scene.ui
@@ -23,7 +24,8 @@ internal val soundAction = NpAction { scene ->
     val transpose by services.playbackPrefs.transpose.collectAsState()
     val reverb by services.soundPrefs.reverb.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
-    if (scene.empty || scene.away || !(inUse || own)) return@NpAction null
+    val episode = scene.queue.current?.item?.episode == true
+    if (scene.empty || scene.away || !(inUse || own || episode)) return@NpAction null
     val heard = inUse && !jam.active
     NpButton(
         Icons.Gauge, if (heard && speed != 1f) Tempo.times(speed) else stringResource(R.string.set_sound),

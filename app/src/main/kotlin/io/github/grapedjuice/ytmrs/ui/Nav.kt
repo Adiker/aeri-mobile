@@ -236,6 +236,8 @@ fun routeFor(link: Link): Route? {
         io.github.grapedjuice.ytmrs.innertube.Uploads.isArtist(id) -> Route.Artist(id, link.name)
         id.startsWith("UC") -> Route.Artist(id, link.name)
         id.startsWith("VL") -> Route.Playlist(id.removePrefix("VL"), link.name)
+        // An episode's show.
+        io.github.grapedjuice.ytmrs.innertube.Podcasts.isShow(id) -> Route.Playlist(id, link.name)
         id.startsWith("PL") || id.startsWith("OLAK") || id.startsWith("RD") -> Route.Playlist(id, link.name)
         else -> null
     }

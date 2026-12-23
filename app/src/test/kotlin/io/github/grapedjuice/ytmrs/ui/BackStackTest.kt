@@ -82,6 +82,7 @@ class BackStackTest {
         assertEquals(Route.Artist("UC1", "B"), routeFor(Link("B", "UC1")))
         assertEquals(Route.Playlist("PL1", "C"), routeFor(Link("C", "VLPL1")))
         assertEquals(Route.Playlist("OLAK5uy_1", "D"), routeFor(Link("D", "OLAK5uy_1")))
+        assertEquals(Route.Playlist("MPSPPL1", "F"), routeFor(Link("F", "MPSPPL1")))
         assertNull(routeFor(Link("E")))
         assertNull(routeFor(Link("F", "FEmusic_home")))
     }

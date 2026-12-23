@@ -55,6 +55,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -120,6 +121,8 @@ data class Collection(
     val tintFromSongs: Boolean = false,
     /** Null where saving does not apply (signed out, your own playlist, a mix). */
     val save: SaveToggle? = null,
+    /** False for a list of episodes: none of them starts a radio. */
+    val hasRadio: Boolean = true,
     /** The page as a card, to pin to the speed dial; null for what no card opens. */
     val pin: Card? = null,
 )
@@ -171,14 +174,19 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
     val src = remember(route.id) { model.pages.playlist(route.id) }
     val load by src.state.collectAsState()
     val paged = (load as? Load.Ready)?.value
-    val count = paged?.let { (it.head.count ?: it.items.size.toLong()).toInt() }
-    val songs = count?.let { pluralString(R.plurals.songs_count, it, it) }
+    val show = Podcasts.isShow(route.id)
+    val episodes = Podcasts.listsEpisodes(route.id)
+    // How many episodes there are is not always said: then only once they are all loaded.
+    val count = paged?.let { p -> (p.head.count ?: p.items.size.toLong().takeIf { !episodes || p.token == null })?.toInt() }
+    val songs = count?.let { pluralString(if (episodes) R.plurals.episodes_count else R.plurals.songs_count, it, it) }
     // The length only once every song is loaded: a total of the first pages would grow as it scrolls.
     val minutes = paged?.takeIf { it.token == null }?.let { p -> p.items.sumOf { it.duration ?: 0 }.takeIf { it > 0 }?.let { durationWords(it) } }
-    val playlistWord = stringResource(R.string.kind_playlist)
+    val playlistWord = stringResource(if (show) R.string.kind_podcast else R.string.kind_playlist)
     val ui = LocalUi.current
     val remote by ui.library.remote.collectAsState()
     val signedIn = ui.library.signedIn
+    // Whether this one is saved is read off them.
+    LaunchedEffect(show, remote.podcasts) { if (show && remote.podcasts is Load.Loading) ui.library.loadPodcasts() }
     val c = paged?.let { p ->
         val h = p.head
         // One of the account's own playlists (not Liked Music or a mix): its songs can be taken out and moved, and it renamed or deleted.
@@ -200,8 +208,9 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             source = PlaySource(SourceKind.Playlist, h.title, route.id),
             // A mix goes on for as long as it is asked: there is no whole list to put in order.
             sortId = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else route.id,
-            radio = "RDAMPL${route.id}",
-            shareUrl = "https://music.youtube.com/playlist?list=${route.id}",
+            radio = if (episodes) null else "RDAMPL${route.id}",
+            hasRadio = !episodes,
+            shareUrl = "https://music.youtube.com/playlist?list=${Podcasts.listId(route.id)}",
             // A mix has no end: not one to download.
             download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
             editing = if (own) {
@@ -224,7 +233,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             },
             empty = if (own) ui.string(R.string.playlist_empty) else null,
             save = saved?.let { sv -> SaveToggle(sv) { ui.savePlaylist(route.id, h.title, h.thumbs, h.owners.firstOrNull()?.name.orEmpty(), !sv) } },
-            pin = h.owners.joinToString(", ") { it.name }.let { by -> Card(h.title, by, h.thumbs, io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), round = false, kind = ItemKind.Playlist, detail = by) },
+            pin = h.owners.joinToString(", ") { it.name }.let { by -> Card(h.title, by, h.thumbs, io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), round = false, kind = if (show) ItemKind.Podcast else ItemKind.Playlist, detail = by) },
         )
     }
     CollectionScreen(
@@ -401,7 +410,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
         actions = listOfNotNull(
             Action(Icons.Play, ui.string(R.string.play), enabled = any) { play(false) },
             Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { play(true) },
-            Action(Icons.Radio, ui.string(R.string.start_radio)) { radio() },
+            if (c.hasRadio) Action(Icons.Radio, ui.string(R.string.start_radio)) { radio() } else null,
             Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
@@ -534,7 +543,7 @@ private fun Header(
             c?.save?.let { SaveButton(it) }
             c?.download?.let { DownloadButton(c, it) }
             IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = playable)
-            IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
+            if (c?.hasRadio != false) IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
         }
     }
 }

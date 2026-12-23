@@ -47,7 +47,7 @@ sealed interface Target {
 }
 
 /** What a card, row or page is. The app maps it to its own words; the module has none. */
-enum class ItemKind { Song, Video, Album, Single, Ep, Playlist, Artist, Other }
+enum class ItemKind { Song, Video, Album, Single, Ep, Playlist, Artist, Podcast, Episode, Other }
 
 data class Card(
     val title: String,
@@ -103,9 +103,12 @@ data class SearchResults(
     val artists: List<Card>,
     val playlists: List<Card>,
     val videos: List<Track>,
+    /** Shows and episodes: only asked for while podcasts are shown ([Podcasts.shown]). */
+    val podcasts: List<Card> = emptyList(),
+    val episodes: List<Track> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && videos.isEmpty()
+        get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && videos.isEmpty() && podcasts.isEmpty() && episodes.isEmpty()
 
     /** The first artist when the query names one, otherwise the first song. */
     val top: Card?
@@ -222,4 +225,4 @@ private fun ytimgParts(url: String): Pair<String, String>? {
  * Whether the playlist [id] is an endless mix ("RD..." radios and "My Mix"), not a list with an
  * end. YouTube Music's own playlists ("RDCLAK5uy_...") start with RD too but are fixed lists.
  */
-fun isEndlessMix(id: String): Boolean = id.startsWith("RD") && !id.startsWith("RDCLAK")
+fun isEndlessMix(id: String): Boolean = id.startsWith("RD") && !id.startsWith("RDCLAK") && id != Podcasts.NEW

@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import io.github.grapedjuice.ytmrs.innertube.show
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -66,7 +67,9 @@ internal class Sound(private val services: YtmServices, private val main: Handle
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-        services.soundMemory.play(mediaItem?.mediaId)
+        val track = mediaItem?.toTrack()
+        // In a jam the speed is everyone's: a show does not take it for its own there.
+        services.soundMemory.play(track?.soundKey, track?.show?.name.takeUnless { services.jam.active })
         if (mediaItem != null) applyGain(player)
     }
 

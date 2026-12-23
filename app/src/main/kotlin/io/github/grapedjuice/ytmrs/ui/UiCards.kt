@@ -4,6 +4,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.AlbumPage
 import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
@@ -101,6 +102,7 @@ fun Ui.openCardMenu(card: Card) {
         return
     }
     val collection = t is Target.Album || t is Target.Playlist
+    val show = t is Target.Playlist && Podcasts.isShow(t.id)
     val mix = t is Target.Playlist && io.github.grapedjuice.ytmrs.innertube.isEndlessMix(t.id)
     val uploaded = when (t) {
         is Target.Album -> io.github.grapedjuice.ytmrs.innertube.Uploads.isAlbum(t.id)
@@ -109,14 +111,14 @@ fun Ui.openCardMenu(card: Card) {
     }
     val shareUrl = when (t) {
         is Target.Album -> "https://music.youtube.com/browse/${t.id}"
-        is Target.Playlist -> "https://music.youtube.com/playlist?list=${t.id}"
+        is Target.Playlist -> "https://music.youtube.com/playlist?list=${Podcasts.listId(t.id)}"
         is Target.Artist -> "https://music.youtube.com/channel/${t.id}"
         is Target.Song -> null
     }.takeIf { !uploaded }
     val pageLabel = when (t) {
         is Target.Album -> R.string.go_to_album
         is Target.Artist -> R.string.go_to_artist
-        else -> R.string.go_to_playlist
+        else -> if (show) R.string.go_to_podcast else R.string.go_to_playlist
     }
     openActions(
         ActionMenu(
@@ -124,7 +126,7 @@ fun Ui.openCardMenu(card: Card) {
             listOfNotNull(
                 Action(Icons.Play, string(R.string.play)) { playCard(card, shuffle = false) },
                 Action(Icons.Shuffle, string(R.string.shuffle)) { playCard(card, shuffle = true) },
-                Action(Icons.Radio, string(R.string.start_radio)) { cardRadio(card) },
+                if (t is Target.Playlist && Podcasts.listsEpisodes(t.id)) null else Action(Icons.Radio, string(R.string.start_radio)) { cardRadio(card) },
                 if (collection) Action(Icons.ListStart, string(R.string.play_next)) { queueCard(card, next = true) } else null,
                 if (collection) Action(Icons.ListPlus, string(R.string.add_to_queue)) { queueCard(card, next = false) } else null,
                 if (collection && !mix) Action(Icons.Download, string(R.string.download)) { downloadCard(card) } else null,

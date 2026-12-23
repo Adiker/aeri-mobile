@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.HomePage
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.SearchResults
 import io.github.grapedjuice.ytmrs.innertube.Suggestion
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -46,9 +47,13 @@ sealed interface Load<out T> {
 /** The chips over search results: everything, or one kind with its own paged list. */
 enum class SearchFilter(val api: InnerTube.Filter?) {
     All(null), Songs(InnerTube.Filter.Songs), Videos(InnerTube.Filter.Videos), Albums(InnerTube.Filter.Albums),
-    Artists(InnerTube.Filter.Artists), Playlists(InnerTube.Filter.Playlists);
+    Artists(InnerTube.Filter.Artists), Playlists(InnerTube.Filter.Playlists),
+    Podcasts(InnerTube.Filter.Podcasts), Episodes(InnerTube.Filter.Episodes);
 
-    val tracks: Boolean get() = this == Songs || this == Videos
+    val tracks: Boolean get() = this == Songs || this == Videos || this == Episodes
+
+    /** Only there while podcasts are shown. */
+    val podcasts: Boolean get() = this == Podcasts || this == Episodes
 }
 
 /** One kind of result, loading page by page. */
@@ -207,6 +212,7 @@ class AppModel private constructor(context: Context) {
         feed.clear()
         pages.clear()
         clearResults()
+        if (_filter.value.podcasts && !contentPrefs.podcasts.value) _filter.value = SearchFilter.All
         loadHome()
     }
 
@@ -277,7 +283,7 @@ class AppModel private constructor(context: Context) {
                     PagedSource(
                         scope,
                         first = { api.searchTracks(q, kind).let { Paged(Unit, it.tracks, it.continuation) } },
-                        next = { t -> api.searchMore(t).let { it.tracks to it.continuation } },
+                        next = { t -> (if (f == SearchFilter.Episodes) api.searchEpisodesMore(t) else api.searchMore(t)).let { it.tracks to it.continuation } },
                     ),
                 )
             } else {
@@ -400,7 +406,8 @@ class AppModel private constructor(context: Context) {
 
     /** A playlist's songs, as the player's queue gets them; null when it could not be read. */
     suspend fun playlistTracks(playlistId: String): List<Track>? = try {
-        io { api.queue(playlistId) }
+        // A show has no queue of its own: its page is what lists the episodes.
+        io { if (Podcasts.isShow(playlistId)) api.playlistStart(playlistId).tracks else api.queue(playlistId) }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

@@ -76,6 +76,9 @@ class YtmServices private constructor(context: Context) {
     /** Every play on this phone: when, how much of it was heard and how it ended. */
     val listening: Listening = Listening(context, history)
 
+    /** Where long songs and episodes were left. */
+    val resume: ResumeStore by lazy { ResumeStore { File(context.filesDir, "resume_points.json") } }
+
     /** The installed themes. */
     val themes: Themes = Themes { File(context.filesDir, "themes") }
 

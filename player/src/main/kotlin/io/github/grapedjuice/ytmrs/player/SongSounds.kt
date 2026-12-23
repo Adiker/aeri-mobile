@@ -130,9 +130,12 @@ class SoundLayers {
     var output: Output? = null
         private set
 
-    /** The song that plays. */
+    /** The song that plays, or the show of the episode that does ([soundKey]). */
     var song: String? = null
         private set
+
+    /** The name of that show. */
+    private var show: String? = null
 
     /** The sound of songs without one of their own when the song that plays came on. */
     private var cameIn = SoundSet()
@@ -149,7 +152,9 @@ class SoundLayers {
     /** The sound to put in now. */
     val live: SoundSet get() = own?.let { SoundSet(it.eq, it.tempo ?: usual.tempo) } ?: here
 
-    fun play(id: String?) {
+    /** Song [id] plays now, or an episode of the show [id], called [show]. */
+    fun play(id: String?, show: String? = null) {
+        this.show = show
         if (id == song) return
         song = id
         cameIn = here
@@ -202,11 +207,22 @@ class SoundLayers {
         if (o.eq != to.eq) outputs = outputs.map { if (it.output.key == o.output.key) it.copy(eq = to.eq) else it }
     }
 
-    /** The controls were changed to [to]: the remembered song that plays keeps it, else the output does, else it is the usual sound now. */
+    /**
+     * The controls were changed to [to]: the remembered song that plays keeps it, else the output
+     * does, else it is the usual sound now. A show keeps the speed it is played at without being
+     * asked to: the next songs go on as before it.
+     */
     fun change(to: SoundSet) {
         val s = own
         if (s == null) {
+            val before = usual.tempo
             setHere(to)
+            val id = song
+            val name = show
+            if (id != null && name != null && to.tempo != before) {
+                songs = SongSounds.add(songs, SongSound(id, name, "", to.eq, to.tempo))
+                usual = usual.copy(tempo = cameIn.tempo)
+            }
             return
         }
         val tempo = if (s.tempo != null || to.tempo != usual.tempo) to.tempo else null

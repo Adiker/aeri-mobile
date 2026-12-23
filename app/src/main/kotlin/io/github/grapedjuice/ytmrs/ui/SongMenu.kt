@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.episode
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.ui.home.pinSongItem
 import kotlin.math.roundToInt
@@ -71,16 +72,16 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
     },
     SongMenuItem(70) { ui, track, _ ->
         val artist = track.artists.firstOrNull { it.id != null }
-        MenuItem(Icons.User, stringResource(R.string.go_to_artist), enabled = artist != null) { ui.closeAll(); ui.goToArtist(track) }
+        MenuItem(if (track.episode) Icons.ListMusic else Icons.User, stringResource(if (track.episode) R.string.go_to_podcast else R.string.go_to_artist), enabled = artist != null) { ui.closeAll(); ui.goToArtist(track) }
     },
-    SongMenuItem(80) { ui, track, _ ->
+    SongMenuItem(80, show = { _, track, _ -> !track.episode }) { ui, track, _ ->
         MenuItem(Icons.Radio, stringResource(R.string.start_radio)) {
             ui.closeSheet()
             ui.player.play(track)
             ui.toast(ui.string(R.string.toast_radio, track.title))
         }
     },
-    SongMenuItem(90, show = { _, track, _ -> track.artists.isNotEmpty() }) { ui, track, _ ->
+    SongMenuItem(90, show = { _, track, _ -> track.artists.isNotEmpty() && !track.episode }) { ui, track, _ ->
         MenuItem(Icons.Ban, stringResource(R.string.dont_recommend_artist)) { ui.closeSheet(); ui.banArtist(track) }
     },
     hideSongItem,

@@ -8,8 +8,9 @@ import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import io.github.grapedjuice.ytmrs.innertube.episode
 
-/** Request extra: when this song is played alone, its radio follows it. */
+/** Request extra: when this song is played alone, its radio follows it. Never an episode's: that ends by itself. */
 internal const val EXTRA_RADIO = "aeri.radio"
 
 // Metadata extras: they travel with the item between the UI and the service.
@@ -53,11 +54,11 @@ fun Track.toMediaItem(radio: Boolean = false, origin: Origin = Origin.Context): 
         .setDurationMs(duration?.let { it * 1000L })
         .setIsPlayable(true)
         .setIsBrowsable(false)
-        .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+        .setMediaType(if (episode) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_MUSIC)
         .setExtras(extras)
         .build()
     val request = MediaItem.RequestMetadata.Builder()
-        .setExtras(Bundle().apply { putBoolean(EXTRA_RADIO, radio) })
+        .setExtras(Bundle().apply { putBoolean(EXTRA_RADIO, radio && !episode) })
         .build()
     return MediaItem.Builder()
         .setMediaId(id)

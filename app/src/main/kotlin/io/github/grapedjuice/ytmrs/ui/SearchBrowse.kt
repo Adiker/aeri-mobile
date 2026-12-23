@@ -70,14 +70,14 @@ fun rememberBrowse(model: AppModel): Browse {
 
 /** The chips over the results: All, then one kind each. */
 @Composable
-fun FilterChips(selected: SearchFilter, onPick: (SearchFilter) -> Unit) {
+fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter) -> Unit) {
     val theme = Ytm.theme
     LazyRow(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(CHIPS) { f ->
+        items(if (podcasts) CHIPS + PODCAST_CHIPS else CHIPS) { f ->
             val on = f == selected
             // Drawn 36 tall, tapped in 48 ([minTouchTarget]); the press shows on the drawn chip only.
             val press = remember { MutableInteractionSource() }
@@ -129,6 +129,7 @@ fun FilterChips(selected: SearchFilter, onPick: (SearchFilter) -> Unit) {
 
 /** The kinds as chips, in the design's order; Videos is a separate toggle after them. */
 private val CHIPS = listOf(SearchFilter.All, SearchFilter.Songs, SearchFilter.Albums, SearchFilter.Artists, SearchFilter.Playlists)
+private val PODCAST_CHIPS = SearchFilter.entries.filter { it.podcasts }
 
 private fun SearchFilter.label(): Int = when (this) {
     SearchFilter.All -> R.string.filter_all
@@ -137,6 +138,8 @@ private fun SearchFilter.label(): Int = when (this) {
     SearchFilter.Albums -> R.string.albums
     SearchFilter.Artists -> R.string.artists
     SearchFilter.Playlists -> R.string.playlists
+    SearchFilter.Podcasts -> R.string.podcasts
+    SearchFilter.Episodes -> R.string.episodes
 }
 
 /** One kind of result, as a list that loads more as it is scrolled. Its first rows come in with [arrival]. */

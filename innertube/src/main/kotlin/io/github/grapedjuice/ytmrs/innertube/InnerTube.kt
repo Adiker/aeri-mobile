@@ -368,7 +368,7 @@ class InnerTube(
 
     // ------------------------------------------------------------------ library (signed in)
 
-    private suspend fun allCards(first: CardPage, more: suspend (String) -> CardPage): List<Card> {
+    internal suspend fun allCards(first: CardPage, more: suspend (String) -> CardPage): List<Card> {
         val cards = first.cards.toMutableList()
         var token = first.continuation
         var pages = 0
@@ -555,6 +555,8 @@ class InnerTube(
         Artists("EgWKAQIgAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
         Playlists("EgeKAQQoADgBahIQAxAEEAkQDhAKEAUQERAQEBU%3D"),
         Videos("EgWKAQIQAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
+        Podcasts("EgWKAQJQAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
+        Episodes("EgWKAQJIAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D"),
     }
 
     private suspend fun search(query: String, filter: Filter): JsonObject = call("search", buildJsonObject {
@@ -569,6 +571,9 @@ class InnerTube(
     /** The page after [token] of a song or video search. */
     suspend fun searchMore(token: String): SearchPage = Parse.trackPage(call("search", buildJsonObject { put("continuation", token) }))
 
+    /** The page after [token] of a search for episodes. */
+    suspend fun searchEpisodesMore(token: String): SearchPage = Podcasts.episodePage(call("search", buildJsonObject { put("continuation", token) }))
+
     /** Albums, artists or playlists for [query]. */
     suspend fun searchCards(query: String, filter: Filter): List<Card> = Parse.cardRows(search(query, filter))
 
@@ -579,7 +584,10 @@ class InnerTube(
         val artists = async { runCatching { searchCards(query, Filter.Artists) }.getOrDefault(emptyList()) }
         val playlists = async { runCatching { searchCards(query, Filter.Playlists) }.getOrDefault(emptyList()) }
         val videos = async { runCatching { searchVideos(query).tracks }.getOrDefault(emptyList()) }
-        SearchResults(query, songs.await(), albums.await(), artists.await(), playlists.await(), videos.await())
+        val shown = Podcasts.shown
+        val podcasts = async { if (shown) runCatching { searchCards(query, Filter.Podcasts) }.getOrDefault(emptyList()) else emptyList<Card>() }
+        val episodes = async { if (shown) runCatching { searchTracks(query, Filter.Episodes).tracks }.getOrDefault(emptyList()) else emptyList<Track>() }
+        SearchResults(query, songs.await(), albums.await(), artists.await(), playlists.await(), videos.await(), podcasts.await(), episodes.await())
     }
 
     /** A song's radio, as YouTube Music's own autoplay continues it: at least [limit] songs when it has them. */
@@ -643,10 +651,11 @@ class InnerTube(
 
     // ------------------------------------------------------------------ search, by kind
 
-    /** One page of songs or videos for [query], with the token for the next. */
+    /** One page of songs, videos or episodes for [query], with the token for the next. */
     suspend fun searchTracks(query: String, filter: Filter): SearchPage {
-        require(filter == Filter.Songs || filter == Filter.Videos) { "$filter is not a list of tracks" }
-        return Parse.trackPage(search(query, filter))
+        require(filter == Filter.Songs || filter == Filter.Videos || filter == Filter.Episodes) { "$filter is not a list of tracks" }
+        val v = search(query, filter)
+        return if (filter == Filter.Episodes) Podcasts.episodePage(v) else Parse.trackPage(v)
     }
 
     /** The first page of albums, artists or playlists for [query], with the token for the next. */

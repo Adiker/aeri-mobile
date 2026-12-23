@@ -147,6 +147,7 @@ class PlaybackService : MediaLibraryService() {
             PlayLog(services, main, onPlay = rules::heard),
             HiddenSkip(services),
             ListenPart(services, main),
+            ResumePart(services, main),
             RadioRefill(services, main) { rules.heardIds },
             RepeatPart(services, main),
             SkipPart(services, main),

@@ -76,6 +76,9 @@ enum class LibChip(val label: Int, val needsAccount: Boolean) {
     Downloaded(R.string.lib_downloaded, false),
     Albums(R.string.lib_albums, true),
     Artists(R.string.lib_artists, true),
+
+    /** Only there while podcasts are shown. */
+    Podcasts(R.string.podcasts, true),
     Uploads(R.string.lib_uploads, true);
 
     /** A list of songs, not of playlists or the like. */
@@ -171,7 +174,8 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     val history by lib.history.collectAsState()
     val remote by lib.remote.collectAsState()
     var chip by rememberSaveable { mutableStateOf(LibChip.Playlists) }
-    if (chip.needsAccount && !signedIn) chip = LibChip.Playlists
+    val podcasts by model.contentPrefs.podcasts.collectAsState()
+    if (chip.needsAccount && !signedIn || chip == LibChip.Podcasts && !podcasts) chip = LibChip.Playlists
     // Each chip has its own order, kept for next time.
     val sorts by lib.sorts.sorts.collectAsState()
     val sort = ListSorts.of(sorts, chip.sortId)?.let { name -> LibSort.entries.firstOrNull { it.name == name } } ?: LibSort.Recent
@@ -195,6 +199,8 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
         }
     }
     LaunchedEffect(chip, signedIn) { if (chip == LibChip.Uploads) lib.loadUploads() }
+    // Again after the library was cleared for another account.
+    LaunchedEffect(chip, remote.podcasts) { if (chip == LibChip.Podcasts && remote.podcasts is Load.Loading) lib.loadPodcasts() }
 
     val likedLoad: Load<List<Track>> = if (signedIn) remote.liked else Load.Ready(localLiked)
     val likedCount = (likedLoad as? Load.Ready)?.value?.size
@@ -226,6 +232,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
         LibChip.Songs -> likedLoad is Load.Ready
         LibChip.Albums -> remote.albums is Load.Ready
         LibChip.Artists -> remote.artists is Load.Ready
+        LibChip.Podcasts -> remote.podcasts is Load.Ready
         LibChip.Uploads -> uploads is Load.Ready
     }
     val cascade = rememberCascade(if (ready) chip else null)
@@ -242,7 +249,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
                 ) {
-                    items(LibChip.entries.filter { signedIn || !it.needsAccount }) { c ->
+                    items(LibChip.entries.filter { (signedIn || !it.needsAccount) && (podcasts || it != LibChip.Podcasts) }) { c ->
                         FilterChip(stringResource(c.label), c == chip) { chip = c }
                     }
                 }
@@ -392,6 +399,12 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                 libItems(cards.map { cardItem(it, ui) }, grid, cascade)
                 if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.User, stringResource(R.string.no_artists)) else notFound() }
                 loadState(remote.artists, grid = grid, round = true) { lib.loadRemote() }
+            }
+            LibChip.Podcasts -> {
+                val cards = sorted((remote.podcasts as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }, sort, plays)
+                libItems(cards.map { cardItem(it, ui) }, grid, cascade)
+                if (cards.isEmpty() && remote.podcasts is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Mic, stringResource(R.string.no_podcasts)) else notFound() }
+                loadState(remote.podcasts, grid = grid) { lib.loadPodcasts(again = true) }
             }
         }
     }

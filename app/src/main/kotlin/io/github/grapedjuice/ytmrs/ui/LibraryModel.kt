@@ -6,7 +6,9 @@ import io.github.grapedjuice.ytmrs.innertube.AddResult
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.HistoryShelf
 import io.github.grapedjuice.ytmrs.innertube.Dedupe
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.savedPodcasts
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.home.HomePrefs
 import kotlinx.coroutines.CancellationException
@@ -32,6 +34,8 @@ data class RemoteLibrary(
     val albums: Load<List<Card>> = Load.Loading,
     val artists: Load<List<Card>> = Load.Loading,
     val history: Load<List<HistoryShelf>> = Load.Loading,
+    /** Saved shows: read only once they are looked at ([LibraryModel.loadPodcasts]). */
+    val podcasts: Load<List<Card>> = Load.Loading,
 )
 
 /**
@@ -85,6 +89,7 @@ class LibraryModel(
     val remote: StateFlow<RemoteLibrary> = _remote.asStateFlow()
     private var remoteJob: Job? = null
     private var remoteLoaded = false
+    private var podcastsJob: Job? = null
 
     val signedIn: Boolean get() = account.signedIn
 
@@ -111,6 +116,7 @@ class LibraryModel(
         scope.launch {
             account.epoch.drop(1).collect {
                 remoteJob?.cancel()
+                podcastsJob?.cancel()
                 remoteLoaded = false
                 _remote.value = RemoteLibrary()
                 likes.accountChanged()
@@ -181,6 +187,17 @@ class LibraryModel(
     fun reloadAlbums() {
         if (!account.signedIn) return
         scope.launch { val l = loadOf { api.savedAlbums() }; if (l is Load.Ready) _remote.update { it.copy(albums = l) } }
+    }
+
+    /** Loads the saved podcasts when they are not there yet, or again with [again]; what is there stays until the answer. */
+    fun loadPodcasts(again: Boolean = false) {
+        if (!account.signedIn || (!again && (podcastsJob?.isActive == true || _remote.value.podcasts is Load.Ready))) return
+        podcastsJob?.cancel()
+        if (_remote.value.podcasts is Load.Failed) _remote.update { it.copy(podcasts = Load.Loading) }
+        podcastsJob = scope.launch {
+            val l = loadOf { api.savedPodcasts() }
+            _remote.update { if (l is Load.Ready || it.podcasts !is Load.Ready) it.copy(podcasts = l) else it }
+        }
     }
 
     /** Loads the uploads the first time they are asked for, or again with [again]. */
@@ -271,7 +288,7 @@ class LibraryModel(
         (_remote.value.playlists as? Load.Ready)?.value.orEmpty()
             .mapNotNull { c -> (c.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.let { PlaylistChoice(it.id, c.title, false) } }
             // Liked Music and the like are not edited by hand.
-            .filter { it.id != "LM" && !it.id.startsWith("RD") && it.id != "SE" }
+            .filter { it.id != "LM" && !it.id.startsWith("RD") && it.id != "SE" && !Podcasts.isShow(it.id) }
     } else {
         playlists.all.value.map { PlaylistChoice(it.id, it.name, true) }
     }

@@ -55,6 +55,28 @@ class SongSoundsTest {
     }
 
     @Test
+    fun aShowKeepsTheSpeedItsEpisodesArePlayedAt() {
+        val l = SoundLayers()
+        l.play("MPSPPL1", "Radiolab")
+        // The equalizer alone is the usual one's, as with any song.
+        l.change(SoundSet(bass))
+        assertNull(l.own)
+        l.change(SoundSet(bass, TempoSound(speed = 1.5f)))
+        assertEquals("Radiolab", l.own?.title)
+        assertEquals(1.5f, l.live.tempo.speed)
+        assertEquals(SoundSet(bass), l.usual, "songs go on at their own speed")
+        l.play("song")
+        assertEquals(SoundSet(bass), l.live)
+        l.change(SoundSet(bass, TempoSound(speed = 0.9f)))
+        assertNull(l.own, "a song is only remembered when asked")
+        // Another episode of it.
+        l.play("MPSPPL1", "Radiolab")
+        assertEquals(1.5f, l.live.tempo.speed)
+        l.forget(setOf("MPSPPL1"))
+        assertEquals(0.9f, l.live.tempo.speed)
+    }
+
+    @Test
     fun aSpeedOutOfUseIsNotRemembered() {
         val l = SoundLayers()
         l.play("a")

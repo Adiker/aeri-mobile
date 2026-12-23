@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.YtLocale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,11 @@ class ContentPrefs(context: Context, private val api: InnerTube) {
     private val _restricted = MutableStateFlow(false)
     val restricted: StateFlow<Boolean> = _restricted.asStateFlow()
 
+    private val _podcasts = MutableStateFlow(false)
+
+    /** Podcasts are listed: a feed of them on Home, shows and episodes in search, saved shows in the Library. */
+    val podcasts: StateFlow<Boolean> = _podcasts.asStateFlow()
+
     /** Bumped when a change means pages should load again. */
     private val _epoch = MutableStateFlow(0)
     val epoch: StateFlow<Int> = _epoch.asStateFlow()
@@ -45,6 +51,7 @@ class ContentPrefs(context: Context, private val api: InnerTube) {
             _language.value = prefs.getString(LANGUAGE, "").orEmpty()
             _country.value = prefs.getString(COUNTRY, "").orEmpty()
             _restricted.value = prefs.getBoolean(RESTRICTED, false)
+            _podcasts.value = prefs.getBoolean(PODCASTS, false)
             apply()
             loaded.complete(Unit)
         }
@@ -60,6 +67,7 @@ class ContentPrefs(context: Context, private val api: InnerTube) {
         val sys = system()
         api.locale = YtLocale.fromCodes(_language.value.ifEmpty { sys.hl }, _country.value.ifEmpty { sys.gl })
         api.restricted = _restricted.value
+        Podcasts.shown = _podcasts.value
     }
 
     fun setLanguage(code: String) = set(_language, code, LANGUAGE)
@@ -82,10 +90,19 @@ class ContentPrefs(context: Context, private val api: InnerTube) {
         scope.launch { prefs.edit { putBoolean(RESTRICTED, on) } }
     }
 
+    fun setPodcasts(on: Boolean) {
+        if (_podcasts.value == on) return
+        _podcasts.value = on
+        apply()
+        _epoch.value++
+        scope.launch { prefs.edit { putBoolean(PODCASTS, on) } }
+    }
+
     companion object {
         private const val LANGUAGE = "language"
         private const val COUNTRY = "country"
         private const val RESTRICTED = "restricted"
+        private const val PODCASTS = "podcasts"
 
         /** The languages offered, as YouTube Music codes (the names come from the system). */
         val LANGUAGES = listOf(

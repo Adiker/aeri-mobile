@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Privacy
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -146,7 +147,7 @@ class PlaylistEditor(
         if (!library.signedIn) return null
         val cards = when (target) {
             is Target.Album -> remote.albums
-            is Target.Playlist -> remote.playlists
+            is Target.Playlist -> if (Podcasts.isShow(target.id)) remote.podcasts else remote.playlists
             else -> return null
         } as? Load.Ready ?: return null
         return cards.value.any { sameTarget(it.target, target) }
@@ -162,22 +163,32 @@ class PlaylistEditor(
      * saves it by (an album's own playlist). It shows in the library lists at once, as [card].
      */
     fun save(target: Target, listId: String, card: Card, save: Boolean, onError: (Int) -> Unit) {
+        val show = target is Target.Playlist && Podcasts.isShow(target.id)
+        fun reload() = when {
+            target is Target.Album -> library.reloadAlbums()
+            show -> library.loadPodcasts(again = true)
+            else -> library.reloadPlaylists()
+        }
         library.editRemote { lib ->
             fun change(load: Load<List<Card>>): Load<List<Card>> {
                 val l = load as? Load.Ready ?: return load
                 val without = l.value.filter { !sameTarget(it.target, target) }
                 return Load.Ready(if (save) listOf(card) + without else without)
             }
-            if (target is Target.Album) lib.copy(albums = change(lib.albums)) else lib.copy(playlists = change(lib.playlists))
+            when {
+                target is Target.Album -> lib.copy(albums = change(lib.albums))
+                show -> lib.copy(podcasts = change(lib.podcasts))
+                else -> lib.copy(playlists = change(lib.playlists))
+            }
         }
         scope.launch {
             try {
                 io { api.saveToLibrary(listId, save) }
-                if (target is Target.Album) library.reloadAlbums() else library.reloadPlaylists()
+                reload()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (target is Target.Album) library.reloadAlbums() else library.reloadPlaylists()
+                reload()
                 onError(AppModel.messageFor(e))
             }
         }
@@ -191,7 +202,7 @@ class PlaylistEditor(
     /** What the library lists a playlist as, until the account's own list is read again. */
     @Suppress("DEPRECATION")
     fun playlistCard(id: String, title: String, thumbs: List<io.github.grapedjuice.ytmrs.innertube.Thumb>, owner: String): Card =
-        Card(title, owner, thumbs, Target.Playlist(id), round = false, kind = ItemKind.Playlist, detail = owner)
+        Card(title, owner, thumbs, Target.Playlist(id), round = false, kind = if (Podcasts.isShow(id)) ItemKind.Podcast else ItemKind.Playlist, detail = owner)
 
     companion object {
         /** The playlists that cannot be edited by hand: Liked Music, mixes, Episodes for later. */

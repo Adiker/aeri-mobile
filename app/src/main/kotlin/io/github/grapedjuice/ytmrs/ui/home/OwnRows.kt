@@ -6,6 +6,7 @@ import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.episode
 import io.github.grapedjuice.ytmrs.player.ArtistNames
 import io.github.grapedjuice.ytmrs.player.Play
 import io.github.grapedjuice.ytmrs.player.YtmServices
@@ -102,6 +103,8 @@ internal object OwnRules {
         class Sum(var song: Track, var before: Long = 0, var since: Long = 0, var times: Int = 0)
         val sums = LinkedHashMap<String, Sum>()
         for (p in plays) {
+            // An episode is heard once, and none is missed for it.
+            if (p.song.episode) continue
             val s = sums.getOrPut(p.song.id) { Sum(p.song) }
             s.song = p.song
             if (p.startedMs < now - AWAY_MS) {

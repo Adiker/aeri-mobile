@@ -35,11 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.show
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.QuickSound
 import io.github.grapedjuice.ytmrs.player.RoomSize
 import io.github.grapedjuice.ytmrs.player.TempoSound
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.soundKey
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
 import io.github.grapedjuice.ytmrs.ui.settings.Toggle
@@ -120,11 +122,15 @@ internal fun RememberSong(ui: Ui) {
     val jam by ui.player.jam.state.collectAsState()
     val queue by ui.player.queue.collectAsState()
     val track = queue.current?.item?.toTrack() ?: return
-    Toggle(stringResource(R.string.remember_song), stringResource(R.string.remember_song_detail, track.title), own) { on ->
+    // An episode's is its show's, which keeps its speed by itself.
+    val show = track.show?.name
+    val title = stringResource(if (show != null) R.string.remember_podcast else R.string.remember_song)
+    val detail = stringResource(if (show != null) R.string.remember_podcast_detail else R.string.remember_song_detail, show ?: track.title)
+    Toggle(title, detail, own) { on ->
         if (on) {
             memory.remember(track, tempoInUse = inUse && !jam.active)
         } else {
-            val gone = memory.forget(setOf(track.id))
+            val gone = memory.forget(setOf(track.soundKey))
             if (gone.isNotEmpty()) ui.toast(ui.plural(R.plurals.song_sounds_forgotten, 1, 1)) { memory.putBack(gone) }
         }
     }

@@ -145,9 +145,11 @@ object PageParse {
 
     // ------------------------------------------------------------------ playlist
 
-    /** A page's song rows (other row kinds, like podcast episodes, are left out) and its next token. */
-    private fun songRows(items: List<JsonElement>): TrackPage =
-        TrackPage(items.mapNotNull { Parse.listItem(it["musicResponsiveListItemRenderer"]) }, Parse.itemToken(items))
+    /** A page's song rows, or a show's episodes, and its next token. */
+    private fun songRows(items: List<JsonElement>): TrackPage = TrackPage(
+        items.mapNotNull { Parse.listItem(it["musicResponsiveListItemRenderer"]) ?: Podcasts.episode(it["musicMultiRowListItemRenderer"]) },
+        Parse.itemToken(items),
+    )
 
     fun playlist(v: JsonElement?, id: String): PlaylistPage? {
         val two = v["contents"]["twoColumnBrowseResultsRenderer"]
@@ -174,7 +176,8 @@ object PageParse {
             title = title,
             owners = owners,
             thumbs = thumbs,
-            count = songCount(h["secondSubtitle"]) ?: first.tracks.size.toLong().takeIf { it > 0 },
+            // A show does not say how many episodes it has: its first page's are not all of them.
+            count = songCount(h["secondSubtitle"]) ?: first.tracks.size.toLong().takeIf { it > 0 && !(token != null && Podcasts.isShow(id)) },
             durationSec = first.tracks.sumOf { it.duration ?: 0 },
             description = description(h),
             tracks = first.tracks,
