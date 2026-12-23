@@ -67,6 +67,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
+import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
 
 /** The Library's chips. Albums, Artists and Uploads come from the account, so only show signed in. */
 enum class LibChip(val label: Int, val needsAccount: Boolean) {
@@ -665,6 +666,7 @@ private fun localPlaylistMenu(ui: Ui, lib: LibraryModel, p: LocalPlaylist): Acti
             Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(p.tracks, source, p.name, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(p.tracks, source, p.name, next = false) },
             Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.download(p.tracks) },
+            ui.exportAction(p.name, any) { p.tracks },
         ) + editActions(ui, lib, p),
     )
 }

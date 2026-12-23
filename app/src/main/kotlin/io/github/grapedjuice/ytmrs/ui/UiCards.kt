@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
+import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -129,6 +130,7 @@ fun Ui.openCardMenu(card: Card) {
                 if (collection && !mix) Action(Icons.Download, string(R.string.download)) { downloadCard(card) } else null,
                 pinAction(card),
                 albumSaveAction(card),
+                if (t is Target.Playlist && !mix) exportAction(card.title) { allTracksOf(t.id) } else null,
                 routeFor(card)?.let { r -> Action(when (t) { is Target.Artist -> Icons.User; is Target.Album -> Icons.Disc; else -> Icons.ListMusic }, string(pageLabel)) { go(r) } },
                 shareUrl?.let { url -> Action(Icons.Share, string(R.string.share)) { shareLink(card.title, url) } },
             ),

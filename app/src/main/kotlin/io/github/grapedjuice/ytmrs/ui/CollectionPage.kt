@@ -67,6 +67,7 @@ import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
+import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
 
 /**
  * A list the user can change: swipe a song away, or drag its grip to move it. [remove] gets
@@ -388,7 +389,7 @@ private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {
 
 /**
  * The page's ⋮ menu: the same rows as a card's long press (Play, Shuffle, Start radio, Play
- * next, Add to queue, Download, Select songs, Go to artist, Share), then the page's own ([Collection.extra]).
+ * next, Add to queue, Download, Select songs, Export, Go to artist, Share), then the page's own ([Collection.extra]).
  */
 private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio: () -> Unit, select: () -> Unit): ActionMenu {
     val any = c.tracks.isNotEmpty()
@@ -406,6 +407,8 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
             selectAction(ui, any, select),
             c.pin?.let { ui.pinAction(it) },
+            // Every song in the list's own order, however it is looked at now.
+            c.download?.takeIf { c.source.kind == SourceKind.Playlist }?.let { d -> ui.exportAction(c.title, any, d.all) },
             c.save?.let { sv -> Action(Icons.Library, ui.string(if (sv.saved) R.string.remove_from_library else R.string.save_to_library)) { sv.toggle() } },
             c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
                 Action(Icons.User, ui.string(R.string.go_to_artist)) { routeFor(a)?.let { ui.go(it) } }

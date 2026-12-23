@@ -18,6 +18,7 @@ import io.github.grapedjuice.ytmrs.ui.recognize.OpenRecognize
 import io.github.grapedjuice.ytmrs.ui.settings.BackupNotices
 import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
 import io.github.grapedjuice.ytmrs.ui.settings.ThemeQuestions
+import io.github.grapedjuice.ytmrs.ui.transfer.ExportPicker
 import io.github.grapedjuice.ytmrs.ui.transfer.ImportNotices
 
 /**
@@ -119,6 +120,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     BackupNotices(ui)
     // Importing playlists goes on, and says when it needs an answer or is done.
     ImportNotices(model, ui)
+    // Where a playlist is saved to as a file.
+    ExportPicker(model, ui)
     LaunchedEffect(Unit) {
         model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
     }
