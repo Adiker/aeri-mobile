@@ -241,3 +241,8 @@ private fun ArcCard(
         content()
     }
 }
+
+/** Where a card [x] from the center sits on the swipe arc: -1.4 .. 1.4 screen widths. */
+internal fun arcT(x: Float, w: Float): Float = (x / w).coerceIn(-1.4f, 1.4f)
+
+internal fun dip(x: Float, w: Float, dpPx: Float): Float { val t = arcT(x, w); return 28f * dpPx * t * t }

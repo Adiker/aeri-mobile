@@ -1,4 +1,4 @@
-package io.github.grapedjuice.ytmrs.ui
+package io.github.grapedjuice.ytmrs.ui.np
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

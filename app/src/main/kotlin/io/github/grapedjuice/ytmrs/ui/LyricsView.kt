@@ -106,6 +106,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import io.github.grapedjuice.ytmrs.ui.np.PText
+import io.github.grapedjuice.ytmrs.ui.np.PDim
+import io.github.grapedjuice.ytmrs.ui.np.CompactSeek
 
 /** The song shown and its lyrics: the set every source gave, the ones picked, and the song's own settings. */
 class SongLyrics(

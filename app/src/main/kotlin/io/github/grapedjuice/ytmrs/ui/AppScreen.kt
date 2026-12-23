@@ -74,6 +74,7 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import io.github.grapedjuice.ytmrs.ui.np.NowPlayingLayer
 
 enum class Tab { Home, Search, Library }
 

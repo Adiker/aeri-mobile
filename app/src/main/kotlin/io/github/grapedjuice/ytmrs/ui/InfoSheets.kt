@@ -49,6 +49,7 @@ import io.github.grapedjuice.ytmrs.innertube.Credit
 import io.github.grapedjuice.ytmrs.innertube.Privacy
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.np.formatTime
 
 /** What a song's credits are, as the sheet shows them. */
 private sealed interface Credits {
