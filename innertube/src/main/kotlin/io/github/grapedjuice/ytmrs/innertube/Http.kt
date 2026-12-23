@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.innertube
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
@@ -13,13 +14,15 @@ import kotlin.coroutines.resumeWithException
 /**
  * The shared HTTP client's settings: quick to give up connecting, patient while reading. HTTP/2
  * connections are pinged every 10 s, so one that died with the network (Wi-Fi off and on, a
- * switch to mobile data) is noticed in seconds rather than after minutes of timeouts.
+ * switch to mobile data) is noticed in seconds rather than after minutes of timeouts. It speaks
+ * https only: plain http is for the user's own sources, which have a client of their own.
  */
 fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(5, TimeUnit.SECONDS)
     .readTimeout(20, TimeUnit.SECONDS)
     .writeTimeout(10, TimeUnit.SECONDS)
     .pingInterval(10, TimeUnit.SECONDS)
+    .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
     .build()
 
 /**
