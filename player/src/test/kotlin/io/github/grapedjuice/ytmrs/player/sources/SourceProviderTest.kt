@@ -45,7 +45,7 @@ private fun wav(seconds: Int): ByteArray {
 }
 
 /** A source on this computer that has one song of 447 seconds, as [file], which it serves in parts. */
-private class AddOn(private val file: ByteArray = wav(447)) : AutoCloseable {
+private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
     private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val address = "127.0.0.1:${server.localPort}"
 
@@ -186,6 +186,16 @@ class SourceProviderTest {
         assertNotNull(play())
         // One that doesn't say how long it runs isn't taken either.
         assertFalse(provider.accepts(song, audio, null, null))
+    }
+
+    /** A speaker is sent the file as it is: no player on the phone would notice that it's something else. */
+    @Test fun aSpeakersFileIsCheckedBeforeItIsGiven() {
+        fun cast() = quickly { provider.find(AudioRequest(song, AudioRequest.Purpose.Cast, Quality.Standard)) }
+        assertEquals("Good", provider.nameOf(assertNotNull(cast())))
+        ahead += 11 * 60_000
+        good.file = wav(30)
+        assertNull(cast())
+        assertEquals("Other", provider.nameOf(assertNotNull(cast())))
     }
 
     @Test fun somePlaysAreYouTubes() {

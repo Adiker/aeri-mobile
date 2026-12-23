@@ -55,7 +55,7 @@ internal class CastSongs(private val services: YtmServices) : CastSource {
                 youtube()
             } else {
                 val quality = services.playbackPrefs.streamQuality(services.isMetered())
-                services.audio.play(AudioRequest(track, AudioRequest.Purpose.Play, quality), youtube)
+                services.audio.play(AudioRequest(track, AudioRequest.Purpose.Cast, quality), youtube)
             }
         }
         return when (found) {
@@ -106,7 +106,6 @@ internal class CastSongs(private val services: YtmServices) : CastSource {
 
     private fun external(track: Track, found: Resolved.External): CastSong {
         val stream = ExternalStream(track, found, services.audio[found.provider])
-        if (!stream.accepted(null, null)) throw CastUnavailableException("the audio source has another song")
         return song(track.id, null, found.size ?: -1, services.songCache.external(track.id, found, ExternalDataSource.Factory(services.http, stream)))
     }
 

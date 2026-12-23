@@ -29,7 +29,14 @@ internal data class AudioRequest(
     /** Where in the song it starts (ms): past 0 for a queue picked up again, or a song whose audio failed part way. */
     val startMs: Long = 0,
 ) {
-    enum class Purpose { Play, Download }
+    enum class Purpose {
+        /** The player opens it, and asks whether it is the song ([AudioProvider.accepts]). */
+        Play,
+
+        /** For a speaker, which is sent the file as it is. */
+        Cast,
+        Download,
+    }
 }
 
 /**
@@ -45,7 +52,8 @@ internal interface AudioProvider {
      * The audio of the song, or null (or a failure) to leave it to the next provider and to
      * YouTube. A play waits [AudioProviders.HEAD_START_MS] at most, then this is cancelled: a
      * search worth finishing, or sharing with the next ask, runs in the provider's own scope.
-     * A download waits as long as it takes, and [accepts] is not asked about its file: check it here.
+     * A download waits as long as it takes. [accepts] is not asked about the file of a download or
+     * a cast: check it here.
      */
     suspend fun find(request: AudioRequest): Resolved.External?
 
@@ -161,7 +169,7 @@ internal class AudioProviders(
         return null
     }
 
-    /** Whether [audio], a manifest, is of use: to play, when its pieces are known. A download is kept as the file it came in. */
+    /** Whether [audio], a manifest, is of use: to play, when its pieces are known. A download or a cast is of one file. */
     @OptIn(UnstableApi::class)
     private fun inPieces(p: AudioProvider, audio: Resolved.External, request: AudioRequest): Boolean =
         request.purpose == AudioRequest.Purpose.Play && p.pieces(audio) != null

@@ -129,7 +129,25 @@ internal class SourceProvider(
         request.purpose == AudioRequest.Purpose.Download -> save(request.track)
         // Picked up partway: another file may be another master of the song.
         request.startMs > 0 -> null
+        request.purpose == AudioRequest.Purpose.Cast -> toCast(request.track)
         else -> lookUp(request.track)?.await()?.audio
+    }
+
+    /** The song's file for a speaker, held to the song's length here: no player on the phone opens it. */
+    private suspend fun toCast(track: Track): Resolved.External? {
+        val o = lookUp(track)?.await() ?: return null
+        // In pieces, which a speaker can't be sent.
+        if (o.pieces != null) return null
+        try {
+            inspect(track.id, o)
+            return o.audio
+        } catch (e: SourceFail) {
+            ready.remove(track.id)
+            finder.forget(o.found)
+            if (e.unreached) finder.coolOff(o.found)
+            passOver(track.id, o.found, e.mayPass)
+            return null
+        }
     }
 
     /** The lookup of [track], joined if it's going on. Null when no source is asked for it. */
@@ -373,7 +391,7 @@ internal class SourceProvider(
             }
         } ?: throw SourceFail(Why.Slow)
         val why = wrong(o.found, seen.durationMs, seen.format.sampleMimeType) ?: return
-        log("download $id: not the song at the source ${o.found.source.name} ($why)")
+        log("$id: not the song at the source ${o.found.source.name} ($why)")
         throw SourceFail(Why.Unusable)
     }
 
