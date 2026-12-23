@@ -13,6 +13,8 @@ import io.github.grapedjuice.ytmrs.innertube.Suggestion
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.Unavailable
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.home.HomeMore
+import io.github.grapedjuice.ytmrs.ui.home.HomePaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -126,9 +128,11 @@ class AppModel private constructor(context: Context) {
     private val disk = Dispatchers.IO.limitedParallelism(1)
     private val prefs by lazy { context.getSharedPreferences("search", Context.MODE_PRIVATE) }
 
-    private val _home = MutableStateFlow<Load<HomePage>>(Load.Loading)
-    val home: StateFlow<Load<HomePage>> = _home.asStateFlow()
-    private var homeJob: Job? = null
+    private val feed = HomePaging(scope, first = { p -> io { api.home(p) } }, next = { t -> io { api.homeMore(t) } }, message = { messageFor(it) })
+    val home: StateFlow<Load<HomePage>> = feed.page
+
+    /** Whether more of Home's shelves are on their way. */
+    val homeMore: StateFlow<HomeMore> = feed.more
 
     private val _suggestions = MutableStateFlow(Suggestions("", emptyList(), emptyList()))
     val suggestions: StateFlow<Suggestions> = _suggestions.asStateFlow()
@@ -173,13 +177,13 @@ class AppModel private constructor(context: Context) {
         // Home that could not load (the app opened offline) loads by itself once a network is
         // back, as Try again does.
         scope.launch {
-            services.networkReturns.drop(1).collect { if (_home.value is Load.Failed) loadHome() }
+            services.networkReturns.drop(1).collect { if (home.value is Load.Failed) loadHome() }
         }
     }
 
     /** Everything fetched as someone else (or in another language) goes. */
     private fun reloadAll() {
-        _home.value = Load.Loading
+        feed.clear()
         pages.clear()
         clearResults()
         loadHome()
@@ -187,29 +191,11 @@ class AppModel private constructor(context: Context) {
 
     private suspend fun <T> io(block: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.IO, block)
 
-    /** Home, or with [params] one of its mood chips' feeds. Follows a page or two of continuations so the feed is not short. */
-    fun loadHome(params: String? = null) {
-        homeJob?.cancel()
-        if (_home.value !is Load.Ready || params != null) _home.value = Load.Loading
-        homeJob = scope.launch {
-            try {
-                var page = io { api.home(params) }
-                _home.value = Load.Ready(page)
-                var pages = 0
-                while (page.shelves.size < MIN_SHELVES && pages < 3) {
-                    val token = page.continuation ?: break
-                    val more = io { api.homeMore(token) }
-                    page = page.copy(shelves = page.shelves + more.shelves, continuation = more.continuation)
-                    _home.value = Load.Ready(page)
-                    pages++
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (_home.value !is Load.Ready || params != null) _home.value = Load.Failed(messageFor(e))
-            }
-        }
-    }
+    /** Home, or with [params] one of its mood chips' feeds. */
+    fun loadHome(params: String? = null) = feed.load(params)
+
+    /** Home's next shelves. */
+    fun moreHome() = feed.more()
 
     /** The typed text changed: suggestions for it, shortly after typing pauses. */
     fun type(query: String) {
@@ -418,7 +404,6 @@ class AppModel private constructor(context: Context) {
         private const val SAVED_TEXT = "search_text"
         private const val SAVED_SEARCHED = "searched"
         private const val MAX_RECENT = 20
-        private const val MIN_SHELVES = 8
         private const val SUGGEST_DELAY_MS = 150L
 
         @Volatile private var instance: AppModel? = null

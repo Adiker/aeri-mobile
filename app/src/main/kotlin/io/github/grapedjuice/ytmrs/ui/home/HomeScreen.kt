@@ -25,6 +25,7 @@ import androidx.compose.runtime.State
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cascade
 import io.github.grapedjuice.ytmrs.ui.Load
+import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
@@ -80,6 +81,8 @@ internal class HomeFeed(
     val list: LazyListState,
     /** The artists the account follows. */
     val artists: List<Card>,
+    /** What the end of the feed is doing. */
+    val more: HomeMore,
     /** Read inside an item, so that only the item follows it. */
     val online: State<Boolean>,
     /** The mood chips, and whether they have cascaded in already. */
@@ -121,6 +124,7 @@ private val homeSections: List<HomeSection> = listOf(
     mixesSection,
     artistsSection,
     shelvesSection,
+    endSection,
 )
 
 @Composable
@@ -158,10 +162,12 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
         model.loadHome(params)
     }
     val online = model.services.online.collectAsState()
+    val more by model.homeMore.collectAsState()
+    LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
         val now = home
         val feed = HomeFeed(
-            model, player, state, ui, now, if (now is Load.Ready) layout else null, feedKey, list, artists, online,
+            model, player, state, ui, now, if (now is Load.Ready) layout else null, feedKey, list, artists, more, online,
             chips, chipsSettled, pick, menu, cardMenu, cascade,
         )
         for (section in homeSections) section.items(this, feed)
