@@ -15,6 +15,7 @@ import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.player.link.LinkSession
+import io.github.grapedjuice.ytmrs.player.link.linkKinds
 import io.github.grapedjuice.ytmrs.player.sources.Sources
 import io.github.grapedjuice.ytmrs.player.themes.ThemeNotesOnDisk
 import io.github.grapedjuice.ytmrs.player.themes.ThemeSite
@@ -196,7 +197,7 @@ class YtmServices private constructor(context: Context) {
     val casting: Casting by lazy { Casting(context, this) }
 
     /** Aeri on the computers this phone is paired with. */
-    val link: LinkSession = LinkSession(context, SecretVault(context), build.version)
+    val link: LinkSession = LinkSession(context, SecretVault(context), build.version) { linkKinds(this, it) }
 
     // Above the block below: what that block sets up can ask for it from another thread.
     private val connectivity by lazy { context.getSystemService(android.net.ConnectivityManager::class.java) }

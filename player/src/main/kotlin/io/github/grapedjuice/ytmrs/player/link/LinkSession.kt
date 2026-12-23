@@ -21,8 +21,10 @@ import io.github.grapedjuice.ytmrs.link.LinkException
 import io.github.grapedjuice.ytmrs.link.LinkFail
 import io.github.grapedjuice.ytmrs.link.LinkHello
 import io.github.grapedjuice.ytmrs.link.LinkIn
+import io.github.grapedjuice.ytmrs.link.LinkKind
 import io.github.grapedjuice.ytmrs.link.LinkPairing
 import io.github.grapedjuice.ytmrs.link.LinkQueue
+import io.github.grapedjuice.ytmrs.link.LinkSync
 import io.github.grapedjuice.ytmrs.link.LinkWire
 import io.github.grapedjuice.ytmrs.link.Paired
 import io.github.grapedjuice.ytmrs.link.SocketMaker
@@ -105,6 +107,9 @@ sealed interface LinkNews {
 
     /** It was picked and has been gone for too long: the phone shows its own player again. */
     data class Lost(override val name: String) : LinkNews
+
+    /** [count] of its audio sources are this phone's now, too. */
+    data class Sources(override val name: String, val count: Int) : LinkNews
 }
 
 /**
@@ -114,7 +119,13 @@ sealed interface LinkNews {
  * nothing runs: no search, no socket, no network watch. Lives in the services, outliving the
  * screen; everything here runs on the main thread, and the work of a connection off it.
  */
-class LinkSession internal constructor(context: Context, vault: Credentials, private val version: String) {
+class LinkSession internal constructor(
+    context: Context,
+    vault: Credentials,
+    private val version: String,
+    /** What syncs, given what to tell when sources came: how many. */
+    kinds: ((Int) -> Unit) -> List<LinkKind>,
+) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -140,6 +151,7 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
 
     private val _news = MutableSharedFlow<LinkNews>(extraBufferCapacity = 8)
     val news: SharedFlow<LinkNews> = _news.asSharedFlow()
+    private val syncing = LinkSyncing(scope, disk, store, kinds) { name, count -> _news.tryEmit(LinkNews.Sources(name, count)) }
 
     // ------------------------------------------------------------------ when it is up
 
@@ -222,6 +234,8 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
     private fun follow() {
         val wanted = awake && kept.isNotEmpty()
         if (wanted != watching) watchNetworks(wanted)
+        // What is changed here is noted even while the app is away: its time counts.
+        syncing.follow(kept.flatMapTo(HashSet()) { syncing.offers(it.computer.shareSources) })
         for (id in lines.keys - kept.map { it.computer.id }.toSet()) lines.remove(id)?.follow(null)
         val network = networks.lastOrNull()
         for (k in kept) {
@@ -299,10 +313,21 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
         scope.launch {
             keep(kept.filter { it.computer.id != id })
             follow()
+            if (kept.isEmpty()) syncing.forget()
         }
     }
 
-    /** Changes what is kept of the computer [id], and saves it. */
+    /** Shares this phone's sources with the computer [id], or stops to. What was sent stays there. */
+    fun shareSources(id: String, on: Boolean) {
+        val now = kept.firstOrNull { it.computer.id == id }?.computer ?: return
+        if (now.shareSources == on) return
+        edit(id) { it.copy(shareSources = on) }
+        // Each session says at its start what is shared in it.
+        lines[id]?.restart()
+        follow()
+    }
+
+    /** Changes what is kept of the computer [id], at once, and saves it. */
     private fun edit(id: String, change: (Computer) -> Computer) {
         val old = kept.firstOrNull { it.computer.id == id } ?: return
         val new = change(old.computer)
@@ -479,6 +504,9 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
 
         private val state: ComputerState? get() = _now.value.of(id)
 
+        /** What this session's `hello` said the phone can do. */
+        private var offered: Set<String> = emptySet()
+
         private fun show(change: (ComputerState) -> ComputerState) = _now.update { now ->
             now.copy(computers = now.computers.map { if (it.computer.id == id) change(it) else it })
         }
@@ -595,14 +623,15 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
 
         private suspend fun open(on: Network, address: LinkAddress): LinkConnection {
             val k = kept.firstOrNull { it.computer.id == id } ?: throw LinkException(LinkFail.Unreachable)
-            val hello = LinkHello("mobile", version, phoneName(), System.currentTimeMillis(), offers(k.computer))
+            offered = setOf(LinkCaps.REMOTE, LinkCaps.PLAY) + syncing.offers(k.computer.shareSources)
+            val hello = LinkHello("mobile", version, phoneName(), System.currentTimeMillis(), offered)
             return LinkConnection.open(sockets(on), address, phoneId(), Paired(id, k.computer.name, k.key), hello = hello)
         }
 
         /** Runs the session until it ends. */
         private suspend fun serve(c: LinkConnection) = coroutineScope {
             val k = kept.firstOrNull { it.computer.id == id } ?: return@coroutineScope
-            val both = c.hello.caps intersect offers(k.computer)
+            val both = c.hello.caps intersect offered
             Log.i(TAG, "link: connected to $id, ${both.sorted()}")
             show { it.copy(on = true, trouble = null, caps = both) }
             followPicked()
@@ -611,6 +640,9 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
             remote = r
             r.wantsQueue = _now.value.picked == id
             val inbox = Channel<LinkIn>(INBOX)
+            // Syncing may wait for the disk, or for a source to answer; what plays must not wait for it.
+            val synced = Channel<LinkIn>(INBOX)
+            launch { syncing.serve(LinkSync.Peer(both - LinkCaps.REMOTE - LinkCaps.PLAY) { c.send(it) }, { state?.computer?.name ?: k.computer.name }, synced) }
             launch {
                 val why = c.run { inbox.trySendBlocking(it) }
                 Log.i(TAG, "link: the connection to $id ended: $why")
@@ -619,7 +651,7 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
             try {
                 for (m in inbox) {
                     if (m is LinkIn.No && m.code == LinkMoves.JAM) _news.tryEmit(LinkNews.InJam(state?.computer?.name ?: k.computer.name))
-                    r.hear(m)
+                    if (m is LinkIn.Items || m is LinkIn.Get || m is LinkIn.Put) synced.send(m) else r.hear(m)
                 }
             } finally {
                 // The connection's thread may be waiting for room in it.
@@ -629,9 +661,6 @@ class LinkSession internal constructor(context: Context, vault: Credentials, pri
             }
         }
     }
-
-    /** What the phone offers [computer]. */
-    private fun offers(computer: Computer): Set<String> = setOf(LinkCaps.REMOTE, LinkCaps.PLAY)
 
     private companion object {
         const val TAG = "aeri"

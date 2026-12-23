@@ -202,6 +202,9 @@ fun onHomeNetwork(pasted: String): Boolean = try {
     false
 }
 
+/** Whether a source's address leads to this phone itself, as far as the address says: on another device it would mean that one. */
+fun onThisPhone(address: String): Boolean = addressOf(address)?.let { onThisPhone(it) } == true
+
 /** Whether [url] is this phone's own, which needs no permission. */
 internal fun onThisPhone(url: HttpUrl): Boolean =
     tidy(url.host).let { it == "localhost" || it.endsWith(".localhost") } || literal(url.host)?.isLoopbackAddress == true

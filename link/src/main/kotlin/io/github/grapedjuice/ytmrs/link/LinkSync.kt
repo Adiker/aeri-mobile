@@ -1,8 +1,11 @@
 package io.github.grapedjuice.ytmrs.link
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 
 /** What taking an item in came to. */
@@ -15,6 +18,9 @@ enum class Taken {
 
     /** The phone can't use it: it keeps its own and does not send that back. */
     Unusable,
+
+    /** Not now: it is asked for again the next time the computer connects. */
+    Later,
 }
 
 /**
@@ -34,10 +40,16 @@ interface LinkKind {
      */
     val settles: Boolean
 
-    /** Its ledger holds something private, so it is kept with the secrets. */
+    /**
+     * There is something private in it: it is shared only with the computers it is switched on
+     * for, and its ledger is kept with the secrets.
+     */
     val secret: Boolean get() = false
 
-    /** Emits when an item may have changed, whoever changed it. */
+    /** What there is can be read. A kind that is not ready is not shared, as nothing would look like all deleted. */
+    val ready: Boolean get() = true
+
+    /** Emits when an item may have changed from now on, whoever changed it. */
     val changes: Flow<Any?>
 
     /** Every item there is, by id, with a text that changes when its value does. */
@@ -46,6 +58,9 @@ interface LinkKind {
     /** Item [id] as it is sent, or null when it is gone. */
     suspend fun data(id: String): JsonElement?
 
+    /** [items] of one message are about to be taken: what must be asked elsewhere first is asked here. It may take its time. */
+    suspend fun prepare(items: List<SyncItem>) {}
+
     /**
      * Takes [data] in for [id] (null: delete it). With [first], both had one from before the
      * first sync, and the kind's rule picks. Items of one message come together, so what is
@@ -53,8 +68,8 @@ interface LinkKind {
      */
     suspend fun take(id: String, data: JsonElement?, first: Boolean): Taken
 
-    /** All of a message's items are in. */
-    suspend fun done(taken: Int) {}
+    /** All of a message's items are in. False when they could not be saved: then none was taken. */
+    suspend fun done(): Boolean = true
 }
 
 /**
@@ -71,7 +86,7 @@ class LinkSync(
     private val save: (Set<String>) -> Unit,
 ) {
     private val kinds = kinds.associateBy { it.name }
-    private val peers = LinkedHashSet<Peer>()
+    private val peers = CopyOnWriteArraySet<Peer>()
 
     /** A connected computer: the names of the kinds it shares, and what sends it a message. */
     class Peer(val shares: Set<String>, val send: (JsonObject) -> Unit)
@@ -85,6 +100,7 @@ class LinkSync(
         }
     }
 
+    /** [peer]'s session is over: nothing more is taken from it, not even what is being prepared. From any thread. */
     fun leave(peer: Peer) {
         peers -= peer
     }
@@ -93,9 +109,11 @@ class LinkSync(
     suspend fun look(names: Set<String>) {
         val touched = HashSet<String>()
         for (k in kinds.values) {
-            if (k.name !in names) continue
+            if (k.name !in names || !k.ready) continue
+            // That there was nothing at the first look is worth remembering too.
+            val fresh = k.name !in ledger
             val ids = look(k)
-            if (ids.isEmpty()) continue
+            if (ids.isEmpty() && !fresh) continue
             touched += k.name
             tell(k, ids)
         }
@@ -137,29 +155,52 @@ class LinkSync(
     private fun shared(peer: Peer, kind: String): LinkKind? = kinds[kind]?.takeIf { kind in peer.shares }
 
     private suspend fun take(peer: Peer, k: LinkKind, items: List<SyncItem>) {
+        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now()) }
+        if (due.isEmpty()) return
+        k.prepare(due)
+        // It may be gone by now, or no longer share this.
+        if (peer !in peers) return
+        // What is taken and what is noted of it go together.
+        withContext(NonCancellable) { takeNow(peer, k, due) }
+    }
+
+    private suspend fun takeNow(peer: Peer, k: LinkKind, items: List<SyncItem>) {
         // Changes made here a moment ago count: they may be later than what came.
         val before = look(k)
         val settled = HashSet<String>()
         val unusable = HashSet<String>()
+        val deleted = HashSet<String>()
         val came = LinkedHashMap<String, Long>()
         var taken = 0
         for (item in items) {
-            if (item.data == null && !k.deletions) continue
             if (!ledger.takes(k.name, item.id, item.at, now())) continue
             // Both had it from before they synced: settled here, with the time it is settled at.
             val first = item.data != null && ledger.unsettled(k.name, item.id, item.at)
             val what = k.take(item.id, item.data, first)
+            if (what == Taken.Later) continue
             if (what == Taken.Yes) taken++
+            if (item.data == null) deleted += item.id else deleted -= item.id
             // One that can't be used is known about, so it is not asked for again, but nothing is settled.
             if (what == Taken.Unusable) unusable += item.id else if (first) settled += item.id
             came[item.id] = if (first && what != Taken.Unusable) now() else item.at
         }
-        if (taken > 0) k.done(taken)
+        if (taken > 0 && !k.done()) {
+            // Not saved, and not noted either: it is asked for again the next time.
+            if (before.isNotEmpty()) save(setOf(k.name))
+            tell(k, before)
+            return
+        }
         // What is here now, with the times as they came: neither side takes it for a change made here.
         val values = k.items()
         for ((id, at) in came) {
             val value = values[id]
-            if (value == null && id in unusable) ledger.bad(k.name, id, at, now()) else ledger.put(k.name, id, value, at, now())
+            // One that came and is not here all the same was not deleted.
+            if (value == null && id !in deleted) {
+                unusable += id
+                ledger.bad(k.name, id, at, now())
+            } else {
+                ledger.put(k.name, id, value, at, now())
+            }
         }
         // Taking one can change another (a list's order, with a new item in it): that is a change made here.
         val more = look(k)

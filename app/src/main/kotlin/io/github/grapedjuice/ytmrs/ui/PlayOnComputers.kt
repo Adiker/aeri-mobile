@@ -125,13 +125,11 @@ private fun ComputerVolume(name: String, volume: Float, onChange: (Float) -> Uni
 }
 
 /** What to say when something about a computer did not go as asked. */
-internal fun linkNewsText(ui: Ui, news: LinkNews): String = ui.string(
-    when (news) {
-        is LinkNews.NotThere -> R.string.link_not_there
-        is LinkNews.NotHere -> R.string.link_not_here
-        is LinkNews.NotPlayed -> R.string.link_not_played
-        is LinkNews.InJam -> R.string.link_in_jam
-        is LinkNews.Lost -> R.string.link_lost
-    },
-    news.name,
-)
+internal fun linkNewsText(ui: Ui, news: LinkNews): String = when (news) {
+    is LinkNews.NotThere -> ui.string(R.string.link_not_there, news.name)
+    is LinkNews.NotHere -> ui.string(R.string.link_not_here, news.name)
+    is LinkNews.NotPlayed -> ui.string(R.string.link_not_played, news.name)
+    is LinkNews.InJam -> ui.string(R.string.link_in_jam, news.name)
+    is LinkNews.Lost -> ui.string(R.string.link_lost, news.name)
+    is LinkNews.Sources -> ui.plural(R.plurals.link_sources_added, news.count, news.count, news.name)
+}

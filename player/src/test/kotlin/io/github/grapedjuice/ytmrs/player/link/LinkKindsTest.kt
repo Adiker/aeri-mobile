@@ -1,0 +1,242 @@
+package io.github.grapedjuice.ytmrs.player.link
+
+import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
+import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
+import io.github.grapedjuice.ytmrs.innertube.sources.AddError
+import io.github.grapedjuice.ytmrs.innertube.sources.SourceNotAdded
+import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
+import io.github.grapedjuice.ytmrs.link.LinkCaps
+import io.github.grapedjuice.ytmrs.link.LinkIn
+import io.github.grapedjuice.ytmrs.link.LinkKind
+import io.github.grapedjuice.ytmrs.link.LinkLedger
+import io.github.grapedjuice.ytmrs.link.LinkSync
+import io.github.grapedjuice.ytmrs.link.LinkWire
+import io.github.grapedjuice.ytmrs.link.SyncItem
+import io.github.grapedjuice.ytmrs.link.Taken
+import io.github.grapedjuice.ytmrs.player.EqSound
+import io.github.grapedjuice.ytmrs.player.Hidden
+import io.github.grapedjuice.ytmrs.player.HiddenArtist
+import io.github.grapedjuice.ytmrs.player.Normalization
+import io.github.grapedjuice.ytmrs.player.sources.SourceList
+import io.github.grapedjuice.ytmrs.player.themes.ThemeSync
+import io.github.grapedjuice.ytmrs.player.themes.Themes
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class LinkKindsTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
+
+    /** What one message of [items] comes to: what each was taken as. */
+    private suspend fun LinkKind.message(vararg items: SyncItem, first: Boolean = false): List<Taken> {
+        prepare(items.toList())
+        val taken = items.map { take(it.id, it.data, first) }
+        if (Taken.Yes in taken) assertTrue(done())
+        return taken
+    }
+
+    // ------------------------------------------------------------------ sound
+
+    @Test
+    fun `the sound is written as the computer writes it`() {
+        val eq = EqSound(true, listOf(3.5f, 0f, -2f) + List(7) { 0f })
+        val all = SoundValues.of(eq, noClip = false, level = Normalization.Quiet)
+        assertEquals(mapOf("eq" to "1", "eq_gains" to "3.5,0,-2,0,0,0,0,0,0,0", "eq_no_clip" to "0", "normalize" to "quiet"), all)
+        for (level in Normalization.entries) assertEquals(level, SoundValues.level(SoundValues.of(eq, true, level).getValue("normalize")))
+        assertNull(SoundValues.level("loud"))
+        assertNull(SoundValues.switch("yes"))
+    }
+
+    // ------------------------------------------------------------------ hidden
+
+    private val song = "dQw4w9WgXcQ"
+    private val other = "aaaaaaaaaaa"
+
+    private fun hidden(start: Hidden) = MutableStateFlow(start).let { state -> state to HiddenKind(state, {}, { state.update(it) }) }
+
+    @Test
+    fun `hidden songs and artists come and go`() = runBlocking {
+        val (state, kind) = hidden(Hidden(setOf(song), mapOf(song to "Kept"), mapOf("UC1" to HiddenArtist("One", "UC1"))))
+        assertEquals(setOf("s:$song", "a:UC1"), kind.items().keys)
+        val taken = kind.message(
+            SyncItem("s:$song", 5, null),
+            SyncItem("s:$other", 5, json("""{"title":" New\u0007 "}""")),
+            SyncItem("a:UC1", 5, null),
+            SyncItem("a:UC2", 5, json("""{"name":"Two","main":"UC3"}""")),
+            SyncItem("s:not a song", 5, json("{}")),
+            SyncItem("a:<b>", 5, json("{}")),
+            SyncItem("x:1", 5, json("{}")),
+        )
+        assertEquals(List(4) { Taken.Yes } + List(3) { Taken.Unusable }, taken)
+        assertEquals(Hidden(setOf(other), mapOf(other to "New"), mapOf("UC2" to HiddenArtist("Two", "UC3"))), state.value)
+        assertEquals(json("""{"title":"New"}"""), kind.data("s:$other"))
+        assertEquals(json("""{"name":"Two","main":"UC3"}"""), kind.data("a:UC2"))
+        assertNull(kind.data("s:$song"))
+    }
+
+    @Test
+    fun `a title that is not known does not take the one here`() = runBlocking {
+        val (state, kind) = hidden(Hidden(setOf(song), mapOf(song to "Kept")))
+        val before = kind.items()
+        kind.message(SyncItem("s:$song", 5, json("""{"title":""}""")), SyncItem("a:UC1", 5, json("""{"name":"One","main":"no id!"}""")))
+        assertEquals("Kept", state.value.titles[song])
+        assertEquals(HiddenArtist("One", "UC1"), state.value.artists["UC1"])
+        assertEquals(before["s:$song"], kind.items()["s:$song"])
+    }
+
+    // ------------------------------------------------------------------ themes
+
+    private fun theme(id: String, name: String, version: Int? = null) =
+        """{ "id": "$id", "name": "$name"${if (version == null) "" else ", \"source\": \"Aeri themes: https://themes.aerimusic.app/theme/$id v$version\""} }"""
+
+    private fun file(theme: String) = JsonObject(mapOf("file" to JsonPrimitive(theme)))
+
+    @Test
+    fun `at first the higher version of a theme stands`() = runBlocking {
+        val themes = Themes { File(temp.root, "themes") }
+        val kind = ThemesKind(ThemeSync(themes))
+        themes.put(theme("test-one", "Mine", 3))
+        themes.put(theme("test-two", "Mine"))
+        assertEquals(file(theme("test-one", "Mine", 3)), kind.data("test-one"))
+        val taken = kind.message(
+            SyncItem("test-one", 0, file(theme("test-one", "Theirs", 2))),
+            SyncItem("test-two", 0, file(theme("test-two", "Theirs"))),
+            first = true,
+        )
+        assertEquals(listOf(Taken.Own, Taken.Yes), taken)
+        assertEquals(mapOf("test-one" to "Mine", "test-two" to "Theirs"), themes.list().associate { it.id to it.name })
+        assertEquals(listOf(Taken.Unusable), kind.message(SyncItem("test-one", 9, file(theme("test-two", "Another one's id")))))
+        assertEquals(listOf(Taken.Unusable), kind.message(SyncItem("test-one", 9, json("""{"file":7}"""))))
+    }
+
+    // ------------------------------------------------------------------ sources
+
+    private class Vault : Credentials {
+        private val kept = ConcurrentHashMap<String, ByteArray>()
+        override fun get(name: String): Stored<ByteArray> = kept[name]?.let { Stored.Found(it) } ?: Stored.None
+        override fun set(name: String, secret: ByteArray): Boolean {
+            kept[name] = secret
+            return true
+        }
+
+        override fun delete(name: String) {
+            kept.remove(name)
+        }
+    }
+
+    private fun source(n: Any, at: String = "https://example.com/$n") = UserSource(at, "S$n", "s$n")
+    private fun id(s: UserSource) = SourcesKind.idOf(s.url)
+    private fun names(list: SourceList) = list.list.value.map { it.name }
+
+    private suspend fun list(vararg all: UserSource) = SourceList(Vault()).also { l ->
+        withTimeout(5000) { l.ready.first { it } }
+        l.change { all.toList() }
+    }
+
+    private fun url(s: UserSource) = JsonObject(mapOf("url" to JsonPrimitive(s.url), "name" to JsonPrimitive("Another name")))
+    private fun order(vararg all: UserSource) = json(all.joinToString(",", """{"ids":[""", "]}") { "\"${id(it)}\"" })
+
+    @Test
+    fun `sources go by a hash, and those on the phone stay`() = runBlocking {
+        val own = source("own", "http://127.0.0.1:8080/key")
+        val kind = SourcesKind(list(own, source(1), source(2)), { error("not asked") }, {})
+        assertEquals(setOf(id(source(1)), id(source(2)), "order"), kind.items().keys)
+        // Neither the ids nor what tells of a change gives an address away.
+        assertFalse(kind.items().toString().contains("example"))
+        assertEquals(order(source(1), source(2)), kind.data("order"))
+        assertNull(kind.data(id(own)))
+        assertEquals(LinkLedger.hash("https://example.com/1"), id(source(1)))
+    }
+
+    @Test
+    fun `a source that comes is asked first`() = runBlocking {
+        var came = 0
+        val asked = ArrayList<String>()
+        val list = list(source(1))
+        val kind = SourcesKind(
+            list,
+            { url ->
+                synchronized(asked) { asked += url }
+                when (url) {
+                    source(2).url -> source(2).copy(allowDownloads = true)
+                    source(3).url -> throw SourceNotAdded(AddError.Unreachable)
+                    source(5).url -> source(6)
+                    else -> throw SourceNotAdded(AddError.NotASource)
+                }
+            },
+            { came += it },
+        )
+        val local = source("pc", "http://localhost:9/")
+        val taken = kind.message(
+            SyncItem(id(source(1)), 5, url(source(1))),
+            SyncItem(id(source(2)), 5, url(source(2))),
+            SyncItem(id(source(3)), 5, url(source(3))),
+            SyncItem(id(source(4)), 5, url(source(4))),
+            // Written another way than the source itself is kept under, not its own id, and the computer's own.
+            SyncItem(id(source(5)), 5, url(source(5))),
+            SyncItem(id(source(1)), 5, url(source(7))),
+            SyncItem(id(local), 5, url(local)),
+        )
+        assertEquals(listOf(Taken.Yes, Taken.Yes, Taken.Later, Taken.Unusable, Taken.Unusable, Taken.Unusable, Taken.Unusable), taken)
+        assertEquals((2..5).map { source(it).url }.toSet(), asked.toSet())
+        assertEquals(listOf(source(1), source(2)), list.list.value)
+        assertEquals(1, came)
+    }
+
+    @Test
+    fun `the order the first time, and after that`() = runBlocking {
+        val list = list(source("a"), source(1), source("b"), source(2))
+        val kind = SourcesKind(list, { error("not asked") }, {})
+        kind.message(SyncItem("order", 5, order(source(2), source(9), source(1))))
+        assertEquals(listOf("Sa", "S2", "Sb", "S1"), names(list))
+        kind.message(SyncItem("order", 0, order(source(1), source(2))), first = true)
+        assertEquals(listOf("S1", "S2", "Sa", "Sb"), names(list))
+        kind.message(SyncItem(id(source(2)), 6, null))
+        assertEquals(listOf("S1", "Sa", "Sb"), names(list))
+    }
+
+    @Test
+    fun `both lists come together, the computer's first`() = runBlocking {
+        val asks: suspend (String) -> UserSource = { url -> source(url.substringAfterLast('/')) }
+        // The computer never asks about what is from before on both sides.
+        class Desk(val kind: SourcesKind) : LinkKind by kind {
+            override val settles = false
+        }
+        val (here, there) = list(source("p"), source("x")) to list(source("x"), source("d"))
+        val sent = List(2) { ArrayDeque<JsonObject>() }
+        val names = setOf(LinkCaps.SOURCES)
+        val phone = LinkSync(LinkLedger(), listOf(SourcesKind(here, asks) {}), { 1_000 }, {})
+        val desk = LinkSync(LinkLedger(), listOf(Desk(SourcesKind(there, asks) {})), { 1_000 }, {})
+        val peers = List(2) { i -> LinkSync.Peer(names) { sent[i] += it } }
+        phone.join(peers[0])
+        desk.join(peers[1])
+        var n = 0
+        while (sent.any { it.isNotEmpty() }) {
+            check(n++ < 100) { "they never stop" }
+            sent[0].removeFirstOrNull()?.let { desk.hear(peers[1], heard(it)) }
+            sent[1].removeFirstOrNull()?.let { phone.hear(peers[0], heard(it)) }
+        }
+        assertEquals(listOf("Sx", "Sd", "Sp"), names(here))
+        assertEquals(names(here), names(there))
+    }
+
+    private fun heard(o: JsonObject): LinkIn = LinkWire.read(o)!!
+}

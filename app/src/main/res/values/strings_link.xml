@@ -30,5 +30,10 @@
     <string name="link_not_played">Couldn\'t play that on %1$s.</string>
     <string name="link_in_jam">%1$s is in a jam.</string>
     <string name="link_lost">Lost the connection to %1$s. Back to this phone.</string>
+    <!-- Audio sources that came from a computer: how many, and its name. -->
+    <plurals name="link_sources_added">
+        <item quantity="one">Added %1$d source from %2$s. It\'s on, but not used for downloads.</item>
+        <item quantity="other">Added %1$d sources from %2$s. They\'re on, but not used for downloads.</item>
+    </plurals>
     <string name="link_no_jam">Listen together needs the music on this phone. Leave it to play on a computer.</string>
 </resources>

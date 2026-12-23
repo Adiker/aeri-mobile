@@ -21,6 +21,12 @@ import kotlinx.serialization.json.put
 object LinkCaps {
     const val REMOTE = "remote"
     const val PLAY = "play"
+
+    // What syncs: the name of each is its kind's as well.
+    const val SOUND = "sound"
+    const val HIDDEN = "hidden"
+    const val SOURCES = "sources"
+    const val THEMES = "themes"
 }
 
 /** Who a side says it is, first thing in a session. */

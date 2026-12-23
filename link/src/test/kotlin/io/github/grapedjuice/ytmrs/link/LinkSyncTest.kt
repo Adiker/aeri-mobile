@@ -25,6 +25,28 @@ class LinkSyncTest {
         val map = LinkedHashMap<String, String>()
         override val changes = emptyFlow<Any?>()
         var took = 0
+
+        /** Not to be had now. */
+        var away: String? = null
+
+        /** Taken in, and then not kept. */
+        var full = false
+        var saves = true
+        var preparing: () -> Unit = {}
+        private var was: Map<String, String>? = null
+
+        override suspend fun prepare(items: List<SyncItem>) {
+            preparing()
+            was = map.toMap()
+        }
+
+        override suspend fun done(): Boolean {
+            if (saves) return true
+            map.clear()
+            map += was!!
+            return false
+        }
+
         override suspend fun items() = map.toMap()
         override suspend fun data(id: String): JsonElement? = map[id]?.let(::JsonPrimitive)
         override suspend fun take(id: String, data: JsonElement?, first: Boolean): Taken {
@@ -34,7 +56,8 @@ class LinkSyncTest {
             else {
                 val v = (data as JsonPrimitive).contentOrNull!!
                 if (v == refuses) return Taken.Unusable
-                map[id] = v
+                if (v == away) return Taken.Later
+                if (!full) map[id] = v
             }
             return Taken.Yes
         }
@@ -169,6 +192,60 @@ class LinkSyncTest {
         dt.map["x"] = "fine"
         talk(a, b)
         assertEquals("fine", pt.map["x"])
+    }
+
+    @Test
+    fun whatCantBeHadNowIsAskedForAtTheNextConnection() {
+        val p = hidden().apply { away = "Two" }
+        val d = hidden().apply { map += mapOf("s:1" to "One", "s:2" to "Two") }
+        val (phone, desk) = side(p) to side(d)
+        talk(phone, desk)
+        assertEquals(setOf("s:1"), p.map.keys)
+        assertEquals(setOf("s:1", "s:2"), d.map.keys, "nor is it taken for deleted")
+        p.away = null
+        clock += 1000
+        talk(phone, desk)
+        assertEquals(setOf("s:1", "s:2"), p.map.keys)
+    }
+
+    @Test
+    fun whatCouldNotBeSavedIsAskedForAgain() {
+        val p = hidden().apply { saves = false }
+        val d = hidden().apply { map["s:1"] = "One" }
+        val (phone, desk) = side(p) to side(d)
+        talk(phone, desk)
+        assertTrue(p.map.isEmpty())
+        p.saves = true
+        clock += 1000
+        talk(phone, desk)
+        assertEquals("One", p.map["s:1"])
+    }
+
+    @Test
+    fun oneThereWasNoRoomForIsNotToldAsDeleted() {
+        val p = hidden().apply { full = true }
+        val d = hidden().apply { map["s:1"] = "One" }
+        val (phone, desk) = side(p) to side(d)
+        talk(phone, desk)
+        clock += 1000
+        talk(phone, desk)
+        assertTrue(p.map.isEmpty())
+        assertEquals("One", d.map["s:1"])
+        assertEquals(1, p.took)
+    }
+
+    @Test
+    fun nothingIsTakenFromOneThatLeftMeanwhile() {
+        val p = hidden()
+        val d = hidden().apply { map["s:1"] = "One" }
+        val (phone, desk) = side(p) to side(d)
+        p.preparing = { phone.sync.leave(phone.peer) }
+        talk(phone, desk)
+        assertTrue(p.map.isEmpty())
+        assertEquals(0, p.took)
+        p.preparing = {}
+        talk(phone, desk)
+        assertEquals("One", p.map["s:1"])
     }
 
     @Test

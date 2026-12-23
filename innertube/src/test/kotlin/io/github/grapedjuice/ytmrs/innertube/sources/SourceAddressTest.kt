@@ -150,5 +150,7 @@ class SourceAddressTest {
     @Test fun theHomeNetworkIsToldFromThisPhone() {
         for (home in listOf("http://192.168.1.5:8080/x", "10.0.0.2", "http://nas.local/a", "http://[fd00::1]/a")) assertTrue(onHomeNetwork(home), home)
         for (not in listOf("http://127.0.0.1:8080/", "http://localhost:9/", "http://[::1]/", "https://example.com", "nothing at all", "http://169.254.1.1/")) assertFalse(onHomeNetwork(not), not)
+        for (own in listOf("http://127.0.0.1:8080/key", "http://localhost:9/", "http://a.localhost/", "http://[::1]/", "http://2130706433/")) assertTrue(onThisPhone(own), own)
+        for (not in listOf("http://192.168.1.5:8080/x", "http://nas.local/a", "https://example.com/", "nothing at all")) assertFalse(onThisPhone(not), not)
     }
 }

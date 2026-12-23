@@ -37,6 +37,9 @@ class LinkLedger(saved: JsonElement? = null) {
         return if (gone || bad || hash != null) Mark(hash.takeIf { !gone && !bad }, (m["at"].long ?: 0).coerceAtLeast(0), gone, bad) else null
     }
 
+    /** Whether there has been a look at [kind]. */
+    operator fun contains(kind: String): Boolean = kind in kinds
+
     /**
      * Looks at [values] (each item of [kind] with a text that differs when its value does): a new
      * or changed one gets the time [now], and so does one that is gone. The first look at a kind

@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.player
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.show
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,9 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
     private val file = JsonFile(path)
     private val layers = SoundLayers()
     private var ready = false
+
+    /** Done once what is saved is read: [usual] and [setUsualEq] count from then on. */
+    val loaded = CompletableDeferred<Unit>()
     private var playing: String? = null
 
     /** The name of the show, while an episode plays. */
@@ -74,6 +78,7 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
             layers.play(playing, show)
             ready = true
             settle()
+            loaded.complete(Unit)
             launch {
                 // A slider being dragged is written once it rests.
                 _songs.drop(1).collectLatest { list ->

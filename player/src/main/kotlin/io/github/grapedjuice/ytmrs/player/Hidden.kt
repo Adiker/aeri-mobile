@@ -172,7 +172,8 @@ class HiddenStore(context: Context) {
     /** Takes in a whole list: from sync or a backup, or as it was before a change (Undo). */
     fun replace(all: Hidden) = change { all }
 
-    private fun change(f: (Hidden) -> Hidden) {
+    /** Makes what [f] says of the list there is, and saves it. */
+    internal fun change(f: (Hidden) -> Hidden) {
         _state.update(f)
         scope.launch {
             val saved = _state.value.saved()

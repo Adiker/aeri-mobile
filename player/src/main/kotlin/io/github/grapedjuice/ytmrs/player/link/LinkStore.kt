@@ -63,10 +63,19 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
         return LinkCrypto.newId().also { prefs.edit(commit = true) { putString(PHONE, it) } }
     }
 
-    fun ledger(): LinkLedger {
-        val open = file.read() as? JsonObject
-        val secret = (vault.get(LEDGER) as? Stored.Found)?.let { parse(it.value) } as? JsonObject
-        return LinkLedger(JsonObject(open.orEmpty() + secret.orEmpty()))
+    /** Null when the secret part of it cannot be read just now. */
+    fun ledger(): LinkLedger? {
+        val secret = when (val saved = vault.get(LEDGER)) {
+            Stored.Unreadable -> return null
+            Stored.None -> null
+            is Stored.Found -> parse(saved.value) as? JsonObject
+        }
+        return LinkLedger(JsonObject((file.read() as? JsonObject).orEmpty() + secret.orEmpty()))
+    }
+
+    fun forgetLedger() {
+        file.delete()
+        vault.delete(LEDGER)
     }
 
     /** Saves [ledger], the kinds named in [secret] with the secrets. */
