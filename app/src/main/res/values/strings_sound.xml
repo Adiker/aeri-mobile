@@ -41,4 +41,21 @@
     <string name="headphones_no_curve">Couldn\'t get the curve for that one</string>
     <string name="headphones_set">Equalizer set for %1$s</string>
     <string name="headphones_note">The curves are from AutoEq, which works them out from published measurements. A model can be listed more than once: each is a different measurement.</string>
+
+    <!-- Settings > Sound > Equalizer > Your presets -->
+    <string name="grp_own_presets">Your presets</string>
+    <string name="save_preset">Save as a preset</string>
+    <string name="save_preset_detail">Keep the bands as they are now under a name</string>
+    <string name="preset_name">Preset name</string>
+    <string name="preset_saved">Saved %1$s</string>
+    <string name="rename_preset">Rename preset</string>
+    <string name="preset_name_taken">Another preset has that name</string>
+    <string name="preset_more">Options for %1$s</string>
+    <string name="copy_as_text">Copy as text</string>
+    <string name="delete_preset">Delete</string>
+    <string name="preset_copied">Preset copied</string>
+    <string name="preset_deleted">Deleted %1$s</string>
+    <string name="paste_preset">Add from the clipboard</string>
+    <string name="paste_preset_detail">A preset copied as text, or GraphicEQ and filter lines from another equalizer</string>
+    <string name="paste_preset_none">There\'s no preset in what you copied</string>
 </resources>

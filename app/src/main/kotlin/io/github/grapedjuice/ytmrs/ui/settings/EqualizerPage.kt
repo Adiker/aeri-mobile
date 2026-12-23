@@ -81,11 +81,14 @@ private fun presetLabel(p: EqMath.Preset): Int = when (p) {
     EqMath.Preset.LateNight -> R.string.eq_late_night
 }
 
-/** The preset these bands are, by name: a ready-made one, the headphones they were set for, or "Custom". */
+/** The preset these bands are, by name: a ready-made one, one of one's own, the headphones they were set for, or "Custom". */
 @Composable
 internal fun eqPresetName(gains: List<Float>): String {
-    val pick by YtmServices.get(LocalContext.current).soundPrefs.headphones.collectAsState()
+    val sound = YtmServices.get(LocalContext.current).soundPrefs
+    val pick by sound.headphones.collectAsState()
+    val own by sound.presets.collectAsState()
     EqMath.presetOf(gains.toFloatArray())?.let { return stringResource(presetLabel(it)) }
+    own.firstOrNull { it.gains == gains }?.let { return it.name }
     return pick?.takeIf { it.gains == gains }?.name ?: stringResource(R.string.eq_custom)
 }
 
@@ -112,11 +115,12 @@ internal fun EqualizerPage(model: AppModel) {
             Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.38f }) {
                 NavRow(Icons.Sliders, stringResource(R.string.eq_preset), eqPresetName(gains)) {
                     if (!on) return@NavRow
-                    val presets = EqMath.Preset.entries
-                    val now = EqMath.presetOf(gains.toFloatArray())
+                    val presets = EqMath.Preset.entries.map { ui.string(presetLabel(it)) to it.gains.toList() } +
+                        model.services.soundPrefs.presets.value.map { it.name to it.gains }
+                    val now = presets.indexOfFirst { it.second == gains }
                     ui.openChoice(
-                        ChoiceMenu(ui.string(R.string.eq_preset), presets.map { Choice(ui.string(presetLabel(it)), null, it == now) }) {
-                            prefs.setEqGains(presets[it].gains.toList())
+                        ChoiceMenu(ui.string(R.string.eq_preset), presets.mapIndexed { i, p -> Choice(p.first, null, i == now) }) {
+                            prefs.setEqGains(presets[it].second)
                         },
                     )
                 }
@@ -139,6 +143,7 @@ internal fun EqualizerPage(model: AppModel) {
             Divider()
             Toggle(stringResource(R.string.prevent_clipping), stringResource(R.string.prevent_clipping_detail), noClip, enabled = on) { prefs.setEqNoClip(it) }
         }
+        OwnPresets(model)
     }
 }
 

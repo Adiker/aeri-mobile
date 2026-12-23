@@ -57,6 +57,11 @@ class SoundPrefs(context: Context, eq: EqParams) {
     /** The headphones last picked for the equalizer; its bands may have moved since. */
     val headphones: StateFlow<HeadphonePick?> = _headphones.asStateFlow()
 
+    private val _presets = MutableStateFlow<List<EqPreset>>(emptyList())
+
+    /** Equalizer presets of one's own. */
+    val presets: StateFlow<List<EqPreset>> = _presets.asStateFlow()
+
     init {
         scope.launch {
             _room.value = RoomSize.fromKey(prefs.getString(ROOM, null))
@@ -64,6 +69,7 @@ class SoundPrefs(context: Context, eq: EqParams) {
             _mono.value = prefs.getBoolean(MONO, false)
             _balance.value = prefs.getInt(BALANCE, 0).coerceIn(-100, 100)
             _headphones.value = HeadphonePick.decode(prefs.getString(HEADPHONES, null))
+            _presets.value = EqPresets.decode(prefs.getString(PRESETS, null))
             applyStereo()
         }
     }
@@ -102,11 +108,17 @@ class SoundPrefs(context: Context, eq: EqParams) {
         scope.launch { prefs.edit { putString(HEADPHONES, pick.encode()) } }
     }
 
+    fun setPresets(list: List<EqPreset>) {
+        _presets.value = list
+        scope.launch { prefs.edit { putString(PRESETS, EqPresets.encode(list)) } }
+    }
+
     private companion object {
         const val ROOM = "reverb_room"
         const val CROSSFEED = "crossfeed"
         const val MONO = "mono"
         const val BALANCE = "balance"
         const val HEADPHONES = "headphones"
+        const val PRESETS = "eq_presets"
     }
 }

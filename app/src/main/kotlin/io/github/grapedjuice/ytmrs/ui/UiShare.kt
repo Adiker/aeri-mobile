@@ -17,6 +17,16 @@ fun Ui.shareLink(title: String, url: String) {
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/** Shares [text] as it is (an equalizer preset). */
+fun Ui.shareText(title: String, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_TITLE, title)
+    }
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 fun Ui.share(track: Track) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

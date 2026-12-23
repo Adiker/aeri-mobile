@@ -101,7 +101,7 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
                 .background(Ytm.surface2).padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (state.text.isEmpty()) Text(stringResource(R.string.playlist_name), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
+            if (state.text.isEmpty()) Text(stringResource(ask.hint), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
