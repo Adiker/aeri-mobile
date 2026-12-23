@@ -334,28 +334,9 @@ fun cardLine(c: Card, withKind: Boolean): String {
     }
 }
 
-/**
- * What shows while something loads: the shape of [rows] song rows (a 48 cover and two lines) in
- * the placeholder color, still, as Home's skeleton. Read out as "Loading".
- */
+/** What shows while a list of songs loads: the shape of [rows] of them ([Skeleton]). */
 @Composable
-fun Loading(modifier: Modifier = Modifier, rows: Int = 6) {
-    val fill = Ytm.placeholder
-    val label = stringResource(R.string.loading)
-    Column(modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { contentDescription = label }) {
-        repeat(rows) { r ->
-            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(Ytm.corners.thumb(10)).background(fill))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Box(Modifier.fillMaxWidth(if (r % 2 == 0) 0.62f else 0.48f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(fill))
-                    Spacer(Modifier.height(7.dp))
-                    Box(Modifier.fillMaxWidth(0.34f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(fill))
-                }
-            }
-        }
-    }
-}
+fun Loading(modifier: Modifier = Modifier, rows: Int = 6) = Skeleton(modifier.padding(vertical = 8.dp)) { RowBones(rows) }
 
 /**
  * A small "loading" mark for inside a button (a card's Play while its songs load): a faint ring

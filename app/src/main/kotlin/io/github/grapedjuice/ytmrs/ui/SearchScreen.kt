@@ -150,7 +150,8 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
             null -> null
         }
     }
-    val filteredLoad = filteredFlow?.collectAsState()?.value
+    // A flow's own: another kind's list never shows for a frame under the new chip.
+    val filteredLoad = androidx.compose.runtime.key(filteredFlow) { filteredFlow?.collectAsState()?.value }
     val content = LocalContentFilter.current
 
     // Back from the results clears them; the query goes with them, so the field and the page
@@ -230,6 +231,8 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     Box(Modifier.fillMaxSize()) {
         // Results cascade in as they arrive.
         val resultCascade = rememberCascade((results as? Load.Ready)?.value)
+        // One kind's list comes in once too, after its skeleton.
+        val filteredArrival = androidx.compose.runtime.key(filteredFlow) { rememberArrival(filteredLoad is Load.Ready) }
         // Back from the results: everything under the field fades in (it and the title stay).
         val fadeIn = Modifier.graphicsLayer {
             compositingStrategy = if (clearing || browseFade.value < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
@@ -278,7 +281,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                     item(key = "chips") { FilterChips(filter, model::setFilter) }
                     if (filter == SearchFilter.All) {
                         when (val r = results) {
-                            is Load.Loading -> item { Loading() }
+                            is Load.Loading -> item { SearchSkeleton() }
                             is Load.Failed -> item { Failed(r.message, onRetry = model::retrySearch) }
                             is Load.Ready -> resultItems(content.search(r.value), state.mediaId, ui, resultCascade)
                             null -> {}
@@ -286,7 +289,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                     } else {
                         val kept = if (filter == SearchFilter.Videos) content.withVideos() else content
                         val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, kept.items(v.items), v.token, v.busy, v.failed)) } ?: filteredLoad
-                        filteredItems(shownLoad, state.mediaId, ui, onRetry = model::retrySearch)
+                        filteredItems(shownLoad, state.mediaId, ui, filteredArrival, onRetry = model::retrySearch, onAll = { model.setFilter(SearchFilter.All) })
                     }
                 }
                 else -> {
@@ -513,14 +516,7 @@ private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui
     var block = 0
     fun next(): Modifier = Modifier.cascade(cascade, block++)
     if (r.isEmpty) {
-        item {
-            Text(
-                stringResource(R.string.no_results),
-                color = Ytm.dim,
-                fontSize = 15.sp,
-                modifier = Modifier.padding(32.dp),
-            )
-        }
+        item { EmptyPage(Icons.Search, stringResource(R.string.no_results)) }
         return
     }
     r.top?.let { top -> val m = next(); item { Box(m) { TopResult(top, onLongClick = { ui.openCardMenu(top) }) { openCard(top, ui, null) } } } }

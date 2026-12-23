@@ -176,6 +176,12 @@ class Cascade internal constructor(done: Boolean) {
         clock.snapTo(Float.MAX_VALUE)
     }
 
+    /** Everything in place, at once. */
+    internal suspend fun settle() {
+        armed = false
+        clock.snapTo(Float.MAX_VALUE)
+    }
+
     /** How far block [index] is in, 0 to 1, eased. */
     internal fun shown(index: Int): Float {
         val c = clock.value
@@ -200,7 +206,11 @@ fun rememberCascade(key: Any?): Cascade {
     val cascade = androidx.compose.runtime.remember { Cascade(done = key == null || played == id) }
     if (key != null && played != id) cascade.armed = true
     androidx.compose.runtime.LaunchedEffect(id) {
-        if (key == null || played == id) return@LaunchedEffect
+        if (key == null || played == id) {
+            // Also when an entrance was cut short (its content went away): nothing stays half shown.
+            cascade.settle()
+            return@LaunchedEffect
+        }
         played = id
         cascade.run(motion.value)
     }

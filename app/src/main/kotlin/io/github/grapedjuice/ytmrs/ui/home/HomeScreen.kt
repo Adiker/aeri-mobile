@@ -45,6 +45,9 @@ internal class HomeLayout(page: HomePage) {
     val listen: List<Card> = (listenShelf?.kind as? ShelfKind.Cards)?.cards?.take(24).orEmpty()
 
     val rest: List<Shelf> = page.shelves.filter { it !== dialShelf && it !== listenShelf }
+
+    /** The feed has nothing to show, and no more is on its way. */
+    val empty: Boolean = dial.isEmpty() && listen.isEmpty() && rest.isEmpty() && page.continuation == null
 }
 
 /**

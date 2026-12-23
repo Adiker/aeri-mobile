@@ -97,8 +97,9 @@ data class Collection(
     val editing: Editing? = null,
     /** More rows for the page's menu (Rename, Delete). */
     val extra: List<Action> = emptyList(),
-    /** Shown when there are no songs. */
+    /** Shown when there are no songs, with [emptyIcon] over it. */
     val empty: String? = null,
+    val emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ListMusic,
     /** Null for what can't be downloaded (a mix, uploads). */
     val download: Downloadable? = null,
     /** With no cover of its own, the page takes its color from the first song's. */
@@ -142,7 +143,7 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
     }
     CollectionScreen(
         entry, route.title.orEmpty(), route.thumbs, c, load,
-        hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { src.load() },
+        hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { src.load() }, numbered = true,
     )
 }
 
@@ -223,6 +224,8 @@ fun CollectionScreen(
     busy: Boolean,
     onMore: () -> Unit,
     onRetry: () -> Unit,
+    /** Its rows are led by numbers, not covers: for what stands in for them while they load. */
+    numbered: Boolean = false,
 ) {
     val ui = LocalUi.current
     val filters = LocalContentFilter.current
@@ -237,6 +240,7 @@ fun CollectionScreen(
         else -> null
     }
     val thumbs = c?.thumbs?.takeIf { it.isNotEmpty() } ?: knownThumbs
+    val arrival = rememberArrival(c != null)
     // The card's own cover first (already loaded), so the page's color is known at once.
     val tintFrom = coverUrl(knownThumbs.ifEmpty { thumbs }.ifEmpty { if (c?.tintFromSongs == true) c.tracks.firstOrNull { it.thumbs.isNotEmpty() }?.thumbs.orEmpty() else emptyList() }, 256)
     YtmTheme(rememberCoverTokens(tintFrom, whileLoading = Ytm.theme.to)) {
@@ -274,31 +278,39 @@ fun CollectionScreen(
         ) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "header") {
-                    Header(entry, title, thumbs, c, list, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
+                    Header(entry, title, thumbs, c, load is Load.Loading, arrival, list, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
                 }
                 when {
                     c != null -> {
                         val ed = c.editing
                         if (ed != null) {
-                            editableRows(c, ed, state.mediaId, reorder, filter)
+                            editableRows(c, ed, state.mediaId, reorder, filter, arrival)
                         } else {
                             items(c.tracks.size, key = { "t$it" }) { i ->
                                 val t = c.tracks[i]
                                 val isNow = i == playingAt
-                                SongRow(
-                                    t, isNow,
-                                    onClick = { ui.player.play(c.tracks, i, c.source) },
-                                    lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
-                                    sub = if (c.numbered) linkedText(t.artistLine, t.artists) else null,
-                                    menuTrack = if (isNow && now != null) now else t,
-                                    dimmed = filter.dims(t),
-                                )
+                                Box(Modifier.arrive(arrival, i + 1)) {
+                                    SongRow(
+                                        t, isNow,
+                                        onClick = { ui.player.play(c.tracks, i, c.source) },
+                                        lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
+                                        sub = if (c.numbered) linkedText(t.artistLine, t.artists) else null,
+                                        menuTrack = if (isNow && now != null) now else t,
+                                        dimmed = filter.dims(t),
+                                    )
+                                }
                             }
                         }
-                        val emptyText = hiddenText ?: c.empty
-                        if (c.tracks.isEmpty() && emptyText != null) {
+                        // Not while more is on its way: a page can start with songs that are hidden.
+                        if (c.tracks.isEmpty() && !hasMore && !busy) {
                             item(key = "empty") {
-                                Text(emptyText, color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp))
+                                Box(Modifier.cascade(arrival, 1)) {
+                                    when {
+                                        hiddenText != null -> EmptyPage(c.emptyIcon, hiddenText)
+                                        c.empty != null -> NoSongs(c.emptyIcon, c.empty)
+                                        else -> EmptyPage(c.emptyIcon, stringResource(R.string.no_songs_here))
+                                    }
+                                }
                             }
                         }
                         if (busy) item(key = "busy") { Loading(rows = 2) }
@@ -307,7 +319,7 @@ fun CollectionScreen(
                         for (s in c.more) shelfItems(s, state.mediaId)
                     }
                     load is Load.Failed -> item(key = "failed") { Failed(load.message, onRetry = onRetry) }
-                    else -> item(key = "loading") { Loading() }
+                    else -> item(key = "loading") { SongsSkeleton(numbered) }
                 }
             }
             LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)
@@ -359,6 +371,8 @@ private fun Header(
     title: String,
     thumbs: List<Thumb>,
     c: Collection?,
+    loading: Boolean,
+    arrival: Cascade,
     list: LazyListState,
     playAnchor: Anchor,
     titleAnchor: Anchor,
@@ -405,16 +419,28 @@ private fun Header(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text(
-            title, color = Ytm.text, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.1.em,
-            textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 16.dp).onPlaced { titleAnchor.target = it },
-        )
+        if (title.isEmpty() && loading) {
+            // Opened from a link: its name isn't known yet.
+            Skeleton { Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) { Bone(Modifier.size(width = 190.dp, height = 22.dp)) } }
+        } else {
+            Text(
+                title, color = Ytm.text, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.1.em,
+                textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp).onPlaced { titleAnchor.target = it },
+            )
+        }
+        // The two lines to come, as tall as they will be, so nothing under them moves.
+        if (c == null && loading) {
+            Skeleton(Modifier.height(62.dp)) {
+                Box(Modifier.fillMaxWidth().height(36.dp).padding(top = 6.dp), contentAlignment = Alignment.Center) { Bone(Modifier.size(width = 120.dp, height = 14.dp)) }
+                Box(Modifier.fillMaxWidth().height(26.dp).padding(top = 2.dp), contentAlignment = Alignment.Center) { Bone(Modifier.size(width = 170.dp, height = 11.dp)) }
+            }
+        }
         val by = c?.by.orEmpty()
         if (by.isNotEmpty()) {
             val first = by.firstOrNull { routeFor(it) != null }
             Row(
-                Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp).clip(Ytm.corners.panel(16))
+                Modifier.cascade(arrival, 0).padding(top = 6.dp, start = 16.dp, end = 16.dp).clip(Ytm.corners.panel(16))
                     .then(if (first != null && by.size == 1) Modifier.clickable { routeFor(first)?.let { ui.go(it) } } else Modifier)
                     .padding(horizontal = 10.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -431,7 +457,7 @@ private fun Header(
             }
         }
         if (!c?.meta.isNullOrEmpty()) {
-            Text(c.meta, color = Ytm.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, start = 16.dp, end = 16.dp), textAlign = TextAlign.Center)
+            Text(c.meta, color = Ytm.dim, fontSize = 13.sp, modifier = Modifier.cascade(arrival, 0).padding(top = 2.dp, start = 16.dp, end = 16.dp), textAlign = TextAlign.Center)
         }
         if (c?.download != null) {
             val p = listDownload(c)
@@ -601,7 +627,7 @@ class Reorder {
 }
 
 /** A list's songs that can be swiped away (with Undo) and moved by their grips. */
-private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Collection, ed: Editing, playing: String?, r: Reorder, filter: ContentFilter) {
+private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Collection, ed: Editing, playing: String?, r: Reorder, filter: ContentFilter, arrival: Cascade) {
     val keys = stableTrackKeys(c.tracks)
     items(c.tracks.size, key = { keys[it] }) { i ->
         val ui = LocalUi.current
@@ -619,6 +645,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(c: Colle
         val isLifted = i == r.lifted
         Box(
             Modifier.animateItem(fadeInSpec = null, placementSpec = if (r.lifted >= 0) null else motion.moveTween(260), fadeOutSpec = null)
+                .arrive(arrival, i + 1)
                 .zIndex(if (isLifted) 5f else 0f)
                 .graphicsLayer {
                     translationY = if (isLifted) r.dy else shiftAnim

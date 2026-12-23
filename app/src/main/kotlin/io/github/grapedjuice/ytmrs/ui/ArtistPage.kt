@@ -81,6 +81,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
     val page = (load as? Load.Ready)?.value
     val filter = LocalContentFilter.current
     val shown = remember(page, filter) { page?.let { filter.forArtist(it).artist(it) } }
+    val arrival = rememberArrival(page != null)
     // Hidden from a song's menu, which knows only one of their ids: the others go too.
     androidx.compose.runtime.LaunchedEffect(page, filter.hidden) {
         if (page == null || !filter.hiddenArtist(page)) return@LaunchedEffect
@@ -107,12 +108,12 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         ) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "hero") {
-                    Hero(page, name, route.thumbs, list, nameAnchor, playAnchor, onPlay = play)
+                    Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, nameAnchor, playAnchor, onPlay = play)
                 }
                 when {
-                    page != null -> artistBody(shown ?: page, state.mediaId, ui, filter.forArtist(page))
+                    page != null -> artistBody(shown ?: page, state.mediaId, ui, filter.forArtist(page), arrival)
                     load is Load.Failed -> item(key = "failed") { Failed((load as Load.Failed).message, onRetry = { src.load() }) }
-                    else -> item(key = "loading") { Loading() }
+                    else -> item(key = "loading") { ArtistSkeleton() }
                 }
             }
             GlassHeader(name, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = page?.let { p -> { ui.openActions(artistMenu(ui, p)) } })
@@ -143,7 +144,7 @@ private fun artistMenu(ui: Ui, p: ArtistPage): ActionMenu = ActionMenu(
 )
 
 @Composable
-private fun Hero(page: ArtistPage?, name: String, thumbs: List<Thumb>, list: LazyListState, nameAnchor: Anchor, playAnchor: Anchor, onPlay: () -> Unit) {
+private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: String, thumbs: List<Thumb>, list: LazyListState, nameAnchor: Anchor, playAnchor: Anchor, onPlay: () -> Unit) {
     val ui = LocalUi.current
     val top = statusTop()
     val theme = Ytm.theme
@@ -228,7 +229,9 @@ private fun Hero(page: ArtistPage?, name: String, thumbs: List<Thumb>, list: Laz
                     modifier = Modifier.onPlaced { nameAnchor.target = it },
                 )
                 val meta = page?.let { audience(ui, it) }
-                if (!meta.isNullOrEmpty()) Text(meta, color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(top = 6.dp))
+                if (!meta.isNullOrEmpty()) Text(meta, color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.cascade(arrival, 0).padding(top = 6.dp))
+                // As tall as the line to come.
+                if (page == null && loading) Skeleton(Modifier.height(30.dp).padding(top = 12.dp)) { Bone(Modifier.size(width = 150.dp, height = 12.dp)) }
             }
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
@@ -308,11 +311,13 @@ private fun Modifier.pullUp(dp: Int): Modifier = layout { m, c ->
 private val plays = CompactDecimalFormat.getInstance(Locale.US, CompactDecimalFormat.CompactStyle.SHORT).apply { maximumFractionDigits = 1 }
 
 /** Top songs (five, with their plays), then the artist's shelves in the order the page has them. */
-private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistPage, playing: String?, ui: Ui, filter: ContentFilter) {
+private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistPage, playing: String?, ui: Ui, filter: ContentFilter, arrival: Cascade) {
     val artist = Link(p.name, p.channelId ?: p.id)
+    var block = 1
     if (p.topSongs.isNotEmpty()) {
+        val m = Modifier.cascade(arrival, block++)
         item(key = "top-title") {
-            SectionTitle(stringResource(R.string.top_songs), Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+            SectionTitle(stringResource(R.string.top_songs), m.padding(top = 8.dp, bottom = 10.dp)) {
                 p.topSongsMore?.let { ref -> MorePill { ui.go(routeForMore(ref, ui.string(R.string.top_songs_of, p.name), artist)) } }
             }
         }
@@ -320,19 +325,23 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistP
         items(top.size, key = { "top$it" }) { i ->
             val t = top[i]
             val sub = t.plays?.let { ui.string(R.string.plays_count, plays.format(it)) }
-            SongRow(
-                t, t.id == playing,
-                onClick = { ui.player.play(p.topSongs, i, artistSource(p)) },
-                lead = Lead.Number(i + 1),
-                sub = sub?.let { androidx.compose.ui.text.AnnotatedString(it) },
-                dimmed = filter.dims(t),
-            )
+            Box(Modifier.cascade(arrival, i + 2)) {
+                SongRow(
+                    t, t.id == playing,
+                    onClick = { ui.player.play(p.topSongs, i, artistSource(p)) },
+                    lead = Lead.Number(i + 1),
+                    sub = sub?.let { androidx.compose.ui.text.AnnotatedString(it) },
+                    dimmed = filter.dims(t),
+                )
+            }
         }
+        block += top.size
     }
     for (s in p.shelves) {
         if (s.cards.isEmpty()) continue
+        val m = Modifier.cascade(arrival, block++)
         item(key = "sh-${s.kind}-${s.title}") {
-            Column {
+            Column(m) {
                 SectionTitle(s.title, Modifier.padding(top = 24.dp, bottom = 10.dp)) {
                     s.more?.let { ref -> MorePill { ui.go(routeForMore(ref, "${p.name} · ${s.title}", artist)) } }
                 }
@@ -345,8 +354,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistP
     val subs = p.subscribersText?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.none { c -> c.isLetter() && c.uppercaseChar() !in "KMB" }) ui.string(R.string.subscribers_count, it) else it }
     val stats = listOfNotNull(subs, p.views?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · ")
     if (desc != null || stats.isNotEmpty()) {
+        val m = Modifier.cascade(arrival, block++)
         item(key = "about") {
-            Column {
+            Column(m) {
                 SectionTitle(stringResource(R.string.about_artist), Modifier.padding(top = 24.dp))
                 if (stats.isNotEmpty()) {
                     Text(stats, color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp))
@@ -354,5 +364,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistP
                 if (desc != null) Description(desc)
             }
         }
+    }
+    if (p.topSongs.isEmpty() && p.shelves.all { it.cards.isEmpty() } && desc == null && stats.isEmpty()) {
+        item(key = "empty") { EmptyPage(Icons.User, stringResource(R.string.artist_empty)) }
     }
 }

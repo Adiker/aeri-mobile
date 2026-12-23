@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -59,9 +58,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInRoot
 import io.github.grapedjuice.ytmrs.ui.np.formatTime
+import io.github.grapedjuice.ytmrs.ui.Bone
 import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.CoverPx
 import io.github.grapedjuice.ytmrs.ui.Cue
+import io.github.grapedjuice.ytmrs.ui.LineBones
 import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.Origin
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
@@ -208,34 +209,24 @@ private fun ListenRow(card: Card, live: Boolean, left: String?, isPlaying: Boole
     }
 }
 
-/** The grid's shape while Home loads: the heading and rows of the same size, still. */
+/** The grid's shape while Home loads: two columns of rows of the same size, the second peeking in as the grid's does. */
 @Composable
-internal fun ListenSkeleton(modifier: Modifier = Modifier) {
-    val fill = Ytm.placeholder
-    Column(modifier) {
-        // As tall as the heading it stands for: 12 above, 32 for the title, 10 under.
-        Box(Modifier.padding(start = 16.dp, top = 18.dp, bottom = 16.dp).size(width = 140.dp, height = 20.dp).clip(RoundedCornerShape(6.dp)).background(fill))
-        BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
-            val columnWidth = listenColumnWidth(maxWidth)
-            // Two columns, the second peeking in past the edge as the grid's does.
-            Row(
-                Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                repeat(2) {
-                    Column(Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(LISTEN_GAP)) {
-                        repeat(LISTEN_ROWS) { r ->
-                            Row(Modifier.fillMaxWidth().height(LISTEN_COVER), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(LISTEN_COVER).clip(Ytm.corners.thumb(8)).background(fill))
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Box(Modifier.fillMaxWidth(if (r % 2 == 0) 0.72f else 0.56f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(fill))
-                                    Spacer(Modifier.height(7.dp))
-                                    Box(Modifier.fillMaxWidth(0.4f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(fill))
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Box(Modifier.size(30.dp).clip(CircleShape).background(fill))
-                            }
+internal fun ListenBones() {
+    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
+        val columnWidth = listenColumnWidth(maxWidth)
+        Row(
+            Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            repeat(2) {
+                Column(Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(LISTEN_GAP)) {
+                    repeat(LISTEN_ROWS) { r ->
+                        Row(Modifier.fillMaxWidth().height(LISTEN_COVER), verticalAlignment = Alignment.CenterVertically) {
+                            Bone(Modifier.size(LISTEN_COVER))
+                            Spacer(Modifier.width(12.dp))
+                            LineBones(r, Modifier.weight(1f))
+                            Spacer(Modifier.width(10.dp))
+                            Bone(Modifier.size(30.dp), CircleShape)
                         }
                     }
                 }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.ui.Bone
 import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalListedId
@@ -75,6 +76,18 @@ private fun SpeedDial(tracks: List<Track>, playing: String?, onPlay: (Track) -> 
                         else -> Spacer(tile)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The grid while Home loads. */
+@Composable
+internal fun DialBones() {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) { Bone(Modifier.weight(1f).aspectRatio(1f), Ytm.corners.card(20)) }
             }
         }
     }

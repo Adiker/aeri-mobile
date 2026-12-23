@@ -139,21 +139,24 @@ private fun SearchFilter.label(): Int = when (this) {
     SearchFilter.Playlists -> R.string.playlists
 }
 
-/** One kind of result, as a list that loads more as it is scrolled. */
-fun LazyListScope.filteredItems(load: Load<Paged<Unit, *>>?, playing: String?, ui: Ui, onRetry: () -> Unit) {
+/** One kind of result, as a list that loads more as it is scrolled. Its first rows come in with [arrival]. */
+internal fun LazyListScope.filteredItems(load: Load<Paged<Unit, *>>?, playing: String?, ui: Ui, arrival: Cascade, onRetry: () -> Unit, onAll: () -> Unit) {
     when (load) {
         null, is Load.Loading -> item(key = "f-loading") { Loading() }
         is Load.Failed -> item(key = "f-failed") { Failed(load.message, onRetry = onRetry) }
         is Load.Ready -> {
             val p = load.value
             if (p.items.isEmpty()) {
-                item(key = "f-none") { Text(stringResource(R.string.no_results), color = Ytm.dim, fontSize = 15.sp, modifier = Modifier.padding(32.dp)) }
+                // Another kind may have it: back to everything.
+                item(key = "f-none") { EmptyPage(Icons.Search, stringResource(R.string.no_results), action = stringResource(R.string.search_everything), onAction = onAll) }
                 return
             }
             items(p.items.size, key = { "f$it" }) { i ->
-                when (val x = p.items[i]) {
-                    is Track -> SongRow(x, x.id == playing, onClick = { ui.player.play(x) })
-                    is Card -> CardListRow(x) { o -> openCard(x, ui, o) }
+                Box(Modifier.arrive(arrival, i)) {
+                    when (val x = p.items[i]) {
+                        is Track -> SongRow(x, x.id == playing, onClick = { ui.player.play(x) })
+                        is Card -> CardListRow(x) { o -> openCard(x, ui, o) }
+                    }
                 }
             }
             if (p.busy) item(key = "f-busy") { Loading(rows = 2) }

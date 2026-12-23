@@ -148,6 +148,8 @@ private class LibItem(
     /** Drawn instead of a cover. */
     val art: (@Composable (Modifier) -> Unit)? = null,
     val pinned: Boolean = false,
+    /** It loads after the rows over it, and comes in when it is there. */
+    val late: Boolean = false,
     val onLong: (() -> Unit)? = null,
     /** Opens it; the [Origin] is where its cover was, for the flight into the page. */
     val open: (Origin?) -> Unit,
@@ -198,8 +200,19 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
 
     fun matches(vararg s: String?) = q.isEmpty() || s.any { it?.contains(q, ignoreCase = true) == true }
 
-    // Picking a chip cascades its rows in.
-    val cascade = rememberCascade(chip)
+    // Picking a chip cascades its rows in, once they are there.
+    val ready = when (chip) {
+        LibChip.Playlists, LibChip.Downloaded -> true
+        LibChip.Songs -> likedLoad is Load.Ready
+        LibChip.Albums -> remote.albums is Load.Ready
+        LibChip.Artists -> remote.artists is Load.Ready
+        LibChip.Uploads -> uploads is Load.Ready
+    }
+    val cascade = rememberCascade(if (ready) chip else null)
+    // The account's playlists come in under Liked songs and History, which are always there.
+    val playlistsIn = rememberArrival(!signedIn || remote.playlists is Load.Ready)
+    // "Find in library" found nothing: its one way on is to look at everything again.
+    val notFound: @Composable () -> Unit = { EmptyPage(Icons.Search, stringResource(R.string.nothing_found), action = stringResource(R.string.clear_search)) { find.clearText() } }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
         item(key = "top") {
             Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {
@@ -287,7 +300,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     if (signedIn) {
                         val cards = (remote.playlists as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }
                         // "Liked Music" is the card above.
-                        addAll(sorted(cards.filter { (it.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.id != "LM" }, sort, plays).map { cardItem(it, ui) })
+                        addAll(sorted(cards.filter { (it.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.id != "LM" }, sort, plays).map { cardItem(it, ui, late = true) })
                     } else {
                         val ps = localPlaylists.filter { p -> matches(p.name) || p.tracks.any { matches(it.title, it.artistLine) } }
                         val ordered = plays.order(ps.sortedByDescending { it.created }, sort, { it.name }, { p -> plays.plays(p.tracks.map { it.id }) }, { p -> plays.last(p.tracks.map { it.id }) })
@@ -304,9 +317,13 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     }
                 }
                 // Liked songs first, as pinned; New playlist after the lists.
-                libItems(items, grid, cascade)
-                if (signedIn) loadState(remote.playlists) { lib.loadRemote() }
-                if (!grid) item(key = "new") { NewPlaylistRow { ui.newPlaylist(null) } }
+                libItems(items, grid, cascade, playlistsIn)
+                if (signedIn) loadState(remote.playlists, grid = grid) { lib.loadRemote() }
+                if (items.isEmpty() && (!signedIn || remote.playlists is Load.Ready)) {
+                    item(key = "none") { notFound() }
+                } else if (!grid) {
+                    item(key = "new") { NewPlaylistRow { ui.newPlaylist(null) } }
+                }
             }
             LibChip.Songs -> {
                 val tracks = (likedLoad as? Load.Ready)?.value.orEmpty()
@@ -317,8 +334,8 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     val t = tracks[i]
                     Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(tracks, i, source) }) }
                 }
-                if (tracks.isEmpty() && likedLoad is Load.Ready) item(key = "none") { Empty(if (q.isEmpty()) R.string.no_liked_songs else R.string.nothing_found) }
-                loadState(likedLoad) { lib.loadRemote() }
+                if (tracks.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_songs)) else notFound() }
+                loadState(likedLoad, songs = true) { lib.loadRemote() }
             }
             LibChip.Downloaded -> {
                 val tracks = downloaded.map { it.track }
@@ -334,7 +351,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     val t = tracks[i]
                     Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(tracks, i, source) }, onRemove = { ui.removeDownload(t) }) }
                 }
-                if (tracks.isEmpty()) item(key = "none") { Empty(if (q.isEmpty() || downloaded.isEmpty()) R.string.no_downloads else R.string.nothing_found) }
+                if (tracks.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads)) else notFound() }
             }
             LibChip.Uploads -> {
                 val load = uploads ?: Load.Loading
@@ -346,20 +363,20 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     val t = tracks[i]
                     Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(tracks, i, source) }) }
                 }
-                if (tracks.isEmpty() && load is Load.Ready) item(key = "none") { Empty(if (q.isEmpty()) R.string.no_uploads else R.string.nothing_found) }
-                loadState(load) { lib.loadUploads(again = true) }
+                if (tracks.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads)) else notFound() }
+                loadState(load, songs = true) { lib.loadUploads(again = true) }
             }
             LibChip.Albums -> {
                 val cards = sorted((remote.albums as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }, sort, plays)
                 libItems(cards.map { cardItem(it, ui) }, grid, cascade)
-                if (cards.isEmpty() && remote.albums is Load.Ready) item(key = "none") { Empty(if (q.isEmpty()) R.string.no_albums else R.string.nothing_found) }
-                loadState(remote.albums) { lib.loadRemote() }
+                if (cards.isEmpty() && remote.albums is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Disc, stringResource(R.string.no_albums)) else notFound() }
+                loadState(remote.albums, grid = grid) { lib.loadRemote() }
             }
             LibChip.Artists -> {
                 val cards = sorted((remote.artists as? Load.Ready)?.value.orEmpty().filter { matches(it.title) }, sort, plays)
                 libItems(cards.map { cardItem(it, ui) }, grid, cascade)
-                if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { Empty(if (q.isEmpty()) R.string.no_artists else R.string.nothing_found) }
-                loadState(remote.artists) { lib.loadRemote() }
+                if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.User, stringResource(R.string.no_artists)) else notFound() }
+                loadState(remote.artists, grid = grid, round = true) { lib.loadRemote() }
             }
         }
     }
@@ -367,33 +384,37 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
 
 private fun sorted(l: List<Card>, sort: LibSort, plays: Plays): List<Card> = plays.order(l, sort, { it.title }, plays::plays, plays::last)
 
-private fun cardItem(c: Card, ui: Ui): LibItem = LibItem(
+private fun cardItem(c: Card, ui: Ui, late: Boolean = false): LibItem = LibItem(
     key = "c-" + c.target.hashCode() + c.title,
     title = c.title,
     sub = c.detail,
     thumbs = c.thumbs,
     round = c.round,
+    late = late,
     // A long press (or its ⋮) opens the card's menu, as everywhere else.
     onLong = { ui.openCardMenu(c) },
 ) { o -> openCard(c, ui, o) }
 
-/** A spinner while a part loads, or why it did not. */
-private fun LazyListScope.loadState(l: Load<*>, retry: () -> Unit) {
+/** The shape of what a part will show while it loads, or why it did not. */
+private fun LazyListScope.loadState(l: Load<*>, songs: Boolean = false, grid: Boolean = false, round: Boolean = false, retry: () -> Unit) {
     when (l) {
-        is Load.Loading -> item(key = "loading") { Loading() }
+        is Load.Loading -> item(key = "loading") { LibrarySkeleton(songs, grid, round) }
         is Load.Failed -> item(key = "failed") { Failed(l.message, onRetry = retry) }
         is Load.Ready -> {}
     }
 }
 
-private fun LazyListScope.libItems(items: List<LibItem>, grid: Boolean, cascade: Cascade) {
+/** [items] as rows or in the [grid], coming in with [cascade]; those that load [LibItem.late], with [arrival] too. */
+private fun LazyListScope.libItems(items: List<LibItem>, grid: Boolean, cascade: Cascade, arrival: Cascade? = null) {
+    fun entrance(item: LibItem, i: Int): Modifier =
+        if (item.late && arrival != null) Modifier.cascade(cascade, i).arrive(arrival, i) else Modifier.cascade(cascade, i)
     if (!grid) {
-        items(items.size, key = { "r-" + items[it].key }) { i -> Box(Modifier.cascade(cascade, i)) { LibRow(items[i]) } }
+        items(items.size, key = { "r-" + items[it].key }) { i -> Box(entrance(items[i], i)) { LibRow(items[i]) } }
         return
     }
     val rows = (items.size + 1) / 2
     items(rows, key = { "g-" + items[it * 2].key }) { r ->
-        Row(Modifier.cascade(cascade, r).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(entrance(items[r * 2], r).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (c in 0 until 2) {
                 val it = items.getOrNull(r * 2 + c)
                 if (it == null) Spacer(Modifier.weight(1f)) else LibTile(it, Modifier.weight(1f))
@@ -532,14 +553,6 @@ fun OfflineNotice(onClick: (() -> Unit)? = null) {
         Spacer(Modifier.width(10.dp))
         Text(stringResource(R.string.offline_notice), color = Ytm.text, style = tight(13.sp, FontWeight.Medium))
     }
-}
-
-@Composable
-private fun Empty(text: Int) {
-    Text(
-        stringResource(text), color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
-    )
 }
 
 /** A filter chip: 36 high, the selected one in the chip colors. */
@@ -694,6 +707,7 @@ fun LikedPage(entry: Entry, model: AppModel) {
             art = { m -> LikedArt(m) },
             editing = Editing(remove = { _, t -> ui.toggleLike(t) }, move = null),
             empty = stringResource(R.string.no_liked_songs),
+            emptyIcon = Icons.Heart,
             download = Downloadable(if (signedIn) "LM" else null) { l },
         )
     }
