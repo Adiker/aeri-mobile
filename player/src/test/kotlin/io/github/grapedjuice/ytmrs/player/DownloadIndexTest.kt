@@ -43,6 +43,14 @@ class DownloadIndexTest {
     }
 
     @Test
+    fun aProvidersFileSaysWhoseItIs() {
+        val list = DownloadsJson.finish(listOf(Downloaded(song, at = 1)), "a1", "audio/flac", 9_000, null, from = "one")
+        assertEquals("one", DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(list))))[0].from)
+        // Downloaded again, from YouTube.
+        assertNull(DownloadsJson.finish(list, "a1", "audio/webm", 3_000, 1f)[0].from)
+    }
+
+    @Test
     fun aBrokenFileIsAnEmptyList() {
         assertEquals(emptyList(), DownloadsJson.decode(TrackJson.read("not json")))
         // An entry without a song is skipped, the rest kept.

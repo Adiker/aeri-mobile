@@ -35,6 +35,8 @@ data class Downloaded(
     /** Bytes; 0 until the file is complete. */
     val size: Long = 0,
     val loudnessDb: Float? = null,
+    /** The audio provider its file is from, by its id; null for YouTube's. */
+    val from: String? = null,
 ) {
     val id: String get() = track.id
 }
@@ -50,6 +52,7 @@ object DownloadsJson {
                 d.mime?.let { put("mime", it) }
                 if (d.size > 0) put("size", d.size)
                 d.loudnessDb?.let { put("loudness", it) }
+                d.from?.let { put("from", it) }
             }
         },
     )
@@ -63,19 +66,20 @@ object DownloadsJson {
             mime = e["mime"].str,
             size = e["size"].long ?: 0,
             loudnessDb = e["loudness"].double?.toFloat(),
+            from = e["from"].str,
         )
     }.distinctBy { it.id }.sortedByDescending { it.at }
 
     /** [list] with [d] in it (asked again: it keeps its place in time unless [d] is newer). */
     fun put(list: List<Downloaded>, d: Downloaded): List<Downloaded> {
         val old = list.firstOrNull { it.id == d.id }
-        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId)
+        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from)
         return (listOf(merged) + list.filter { it.id != d.id }).sortedByDescending { it.at }
     }
 
     /** [list] with [id]'s file recorded as complete. */
-    fun finish(list: List<Downloaded>, id: String, mime: String, size: Long, loudnessDb: Float?): List<Downloaded> =
-        list.map { if (it.id == id) it.copy(mime = mime, size = size, loudnessDb = loudnessDb) else it }
+    fun finish(list: List<Downloaded>, id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null): List<Downloaded> =
+        list.map { if (it.id == id) it.copy(mime = mime, size = size, loudnessDb = loudnessDb, from = from) else it }
 }
 
 /**
@@ -124,7 +128,8 @@ class DownloadIndex(path: () -> File) {
 
     fun add(track: Track, listId: String?, now: Long) = change { DownloadsJson.put(it, Downloaded(track, now, listId)) }
 
-    fun finish(id: String, mime: String, size: Long, loudnessDb: Float?) = change { DownloadsJson.finish(it, id, mime, size, loudnessDb) }
+    fun finish(id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null) =
+        change { DownloadsJson.finish(it, id, mime, size, loudnessDb, from) }
 
     fun remove(id: String) = change { l -> l.filter { it.id != id } }
 

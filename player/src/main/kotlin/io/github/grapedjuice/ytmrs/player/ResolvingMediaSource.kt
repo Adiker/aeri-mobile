@@ -54,8 +54,14 @@ class ResolvingMediaSource(
     private val services: YtmServices,
     private val scope: CoroutineScope,
     private val loadErrorPolicy: LoadErrorHandlingPolicy,
+    /** How far into the song the player is to start it (ms). */
+    private val startsAt: suspend (MediaItem) -> Long,
 ) : CompositeMediaSource<Int>() {
     private var child: MediaSource? = null
+
+    /** An audio provider's file, when that is what [child] plays, and how long it says it is. */
+    private var external: ExternalStream? = null
+    private var externalMs: Long? = null
     private var job: Job? = null
     private var generation = 0
 
@@ -72,7 +78,7 @@ class ResolvingMediaSource(
             val db = d.loudnessDb
             if (db != null) services.loudness[videoId] = db else services.loudness.remove(videoId)
             services.onLoudness?.invoke(videoId)
-            val c = offlineChild(d.mime)
+            val c = offlineChild(d)
             child = c
             prepareChildSource(0, c)
             return
@@ -80,7 +86,7 @@ class ResolvingMediaSource(
         if (BuildConfig.DEBUG) Log.d(TAG, "resolving $videoId")
         job = scope.launch {
             val result = try {
-                Result.success(services.resolver.resolve(videoId, uploaded = item.toTrack().uploaded))
+                Result.success(resolve())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -94,6 +100,7 @@ class ResolvingMediaSource(
                         val db = when (r) {
                             is Resolved.File -> r.stream.loudnessDb
                             is Resolved.Hls -> r.hls.loudnessDb
+                            is Resolved.External -> r.loudnessDb
                         }
                         if (db != null) services.loudness[videoId] = db else services.loudness.remove(videoId)
                         services.onLoudness?.invoke(videoId)
@@ -107,10 +114,21 @@ class ResolvingMediaSource(
         }
     }
 
+    /** The song's stream: from an audio provider when there is one that has it, else from YouTube. */
+    private suspend fun resolve(): Resolved {
+        val track = item.toTrack()
+        val youtube = suspend { services.resolver.resolve(item.mediaId, uploaded = track.uploaded) }
+        // In a jam everyone plays the same audio.
+        if (services.audio.none || services.jam.active) return youtube()
+        val quality = services.playbackPrefs.streamQuality(services.isMetered())
+        return services.audio.play(AudioRequest(track, AudioRequest.Purpose.Play, quality, startsAt(item)), youtube)
+    }
+
     /** What was resolved, for the debug log: no URL in it. */
     private fun Resolved.describe(): String = when (this) {
         is Resolved.File -> "File itag ${stream.itag} from $source (asked ${want.name}, ${if (services.isMetered()) "metered" else "unmetered"} network)"
         is Resolved.Hls -> "Hls"
+        is Resolved.External -> toString()
     }
 
     private fun childFor(r: Resolved): MediaSource = when (r) {
@@ -130,17 +148,24 @@ class ResolvingMediaSource(
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
                 .createMediaSource(item.buildUpon().setUri(r.hls.mediaPlaylistUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
         }
+        is Resolved.External -> {
+            val stream = ExternalStream(item.toTrack(), r, services.audio[r.provider])
+            external = stream
+            ProgressiveMediaSource.Factory(ExternalDataSource.Factory(services.http, stream), ExternalDataSource.EXTRACTORS)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setCustomCacheKey(item.mediaId).build())
+        }
     }
 
     /**
      * The song's downloaded file, read from the downloads cache only: the cache is never
      * written to here, and a part that is missing fails rather than reaching the network.
      */
-    private fun offlineChild(mime: String?): MediaSource {
+    private fun offlineChild(d: Downloaded): MediaSource {
         val read = CacheDataSource.Factory().setCache(services.offline.cache).setCacheWriteDataSinkFactory(null)
-        return ProgressiveMediaSource.Factory(read, EXTRACTORS)
+        return ProgressiveMediaSource.Factory(read, if (d.from == null) EXTRACTORS else ExternalDataSource.EXTRACTORS)
             .setLoadErrorHandlingPolicy(loadErrorPolicy)
-            .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(mime).setCustomCacheKey(item.mediaId).build())
+            .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(d.mime).setCustomCacheKey(item.mediaId).build())
     }
 
     /** A source whose only load fails with [error], so the failure is this song's alone. */
@@ -150,14 +175,17 @@ class ResolvingMediaSource(
             .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).build())
 
     override fun onChildSourceInfoRefreshed(childSourceId: Int, mediaSource: MediaSource, newTimeline: Timeline) {
+        if (external != null) externalMs = newTimeline.getWindow(0, Timeline.Window()).durationMs.takeIf { it != C.TIME_UNSET }
         refreshSourceInfo(newTimeline)
     }
 
-    override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
-        child!!.createPeriod(id, allocator, startPositionUs)
+    override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod {
+        val period = child!!.createPeriod(id, allocator, startPositionUs)
+        return external?.let { CheckedPeriod(period, it) { externalMs } } ?: period
+    }
 
     override fun releasePeriod(mediaPeriod: MediaPeriod) {
-        child?.releasePeriod(mediaPeriod)
+        child?.releasePeriod((mediaPeriod as? CheckedPeriod)?.inner ?: mediaPeriod)
     }
 
     override fun releaseSourceInternal() {
@@ -165,11 +193,18 @@ class ResolvingMediaSource(
         job?.cancel()
         job = null
         child = null
+        external = null
+        externalMs = null
         super.releaseSourceInternal()
     }
 
     /** Builds a [ResolvingMediaSource] for every item the player is given. */
-    class Factory(private val services: YtmServices, private val scope: CoroutineScope) : MediaSource.Factory {
+    class Factory(
+        private val services: YtmServices,
+        private val scope: CoroutineScope,
+        /** How far into a song the player is to start it (ms); asked for only when audio providers are. */
+        private val startsAt: suspend (MediaItem) -> Long = { 0 },
+    ) : MediaSource.Factory {
         private var policy: LoadErrorHandlingPolicy = NoRetryOnRefusal(DefaultLoadErrorHandlingPolicy())
 
         override fun setDrmSessionManagerProvider(drmSessionManagerProvider: DrmSessionManagerProvider): MediaSource.Factory = this
@@ -181,7 +216,7 @@ class ResolvingMediaSource(
 
         override fun getSupportedTypes(): IntArray = intArrayOf(C.CONTENT_TYPE_OTHER, C.CONTENT_TYPE_HLS)
 
-        override fun createMediaSource(mediaItem: MediaItem): MediaSource = ResolvingMediaSource(mediaItem, services, scope, policy)
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource = ResolvingMediaSource(mediaItem, services, scope, policy, startsAt)
     }
 
     /** Throws [error] on open: the stand-in data source of a song that could not be resolved. */
@@ -206,7 +241,7 @@ class ResolvingMediaSource(
 /**
  * [base], except that a refused or unresolvable stream is never retried in place: retrying
  * the same URL cannot help, so the error goes straight to the player's recovery, which
- * resolves the song again.
+ * resolves the song again. The same for an audio provider's file, already tried again.
  */
 @OptIn(UnstableApi::class)
 class NoRetryOnRefusal(private val base: LoadErrorHandlingPolicy) : LoadErrorHandlingPolicy by base {
@@ -214,8 +249,8 @@ class NoRetryOnRefusal(private val base: LoadErrorHandlingPolicy) : LoadErrorHan
         if (isFinal(loadErrorInfo.exception)) C.TIME_UNSET else base.getRetryDelayMsFor(loadErrorInfo)
 
     companion object {
-        /** Whether [e] (or a cause of it) is a refusal or a failed resolve. */
+        /** Whether [e] (or a cause of it) is a refusal, a failed resolve or an audio provider's file that failed. */
         fun isFinal(e: Throwable): Boolean =
-            generateSequence(e) { it.cause }.take(10).any { it is StreamRefused || it is ResolveFailed }
+            generateSequence(e) { it.cause }.take(10).any { it is StreamRefused || it is ResolveFailed || it is ExternalFailed }
     }
 }

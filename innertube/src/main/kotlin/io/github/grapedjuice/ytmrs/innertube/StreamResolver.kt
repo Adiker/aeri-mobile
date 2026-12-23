@@ -9,10 +9,14 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Where a stream came from. The signed-in ones asked as the account, for a song refused signed out. */
+/**
+ * Where a stream came from. The signed-in ones asked as the account, for a song refused signed
+ * out; [External] is not YouTube at all ([Resolved.External]).
+ */
 enum class Source {
     VisionOs, VisionOsHls, IosProducer, VisionOsSignedIn, IosProducerSignedIn,
     TvSignedIn, WebEmbeddedSignedIn, TvCobaltSignedIn, WebMusicSignedIn,
+    External,
 }
 
 /** What to play for a song. */
@@ -23,6 +27,50 @@ sealed interface Resolved {
     data class File(val stream: AudioStream, override val source: Source, val want: Want = Want.Play) : Resolved
     data class Hls(val hls: HlsAudio) : Resolved {
         override val source: Source get() = Source.VisionOsHls
+    }
+
+    /**
+     * Audio from somewhere other than YouTube, found by one of the app's audio providers. What
+     * it is said to be ([codec] to [bitrate]) is a hint: the opened file says what it is.
+     */
+    data class External(
+        /** The provider that found it, by its id. */
+        val provider: String,
+        /**
+         * The provider's own name for the file: the same one at another address keeps it, and no
+         * other file has it. Kept beside a download, and logged: nothing secret in it.
+         */
+        val key: String,
+        /** An https address, or an http one on the local network. It may be secret: never shown or logged. */
+        val url: String,
+        val kind: Kind = Kind.File,
+        /** Sent with each request for it. */
+        val headers: Map<String, String> = emptyMap(),
+        val codec: String? = null,
+        val container: String? = null,
+        /** Bits per sample. */
+        val bitDepth: Int? = null,
+        /** Hz. */
+        val sampleRate: Int? = null,
+        /** kbps. */
+        val bitrate: Int? = null,
+        /** Bytes. */
+        val size: Long? = null,
+        /** dB above YouTube's target, as in [AudioStream.loudnessDb]; null plays it as loud as it is. */
+        val loudnessDb: Float? = null,
+        /** When [url] stops working (ms since 1970), if that is known: it is not used from then on. */
+        val expiresAt: Long? = null,
+    ) : Resolved {
+        /** A plain file, or a [Dash] manifest (which the app can't play yet, so it is passed over). */
+        enum class Kind { File, Dash }
+
+        override val source: Source get() = Source.External
+
+        fun expired(now: Long): Boolean = expiresAt != null && now >= expiresAt
+
+        /** What it is said to be, without its address. */
+        override fun toString(): String =
+            "External $key from $provider ($kind, codec $codec, container $container, $bitDepth-bit, $sampleRate Hz, $bitrate kbps)"
     }
 }
 

@@ -43,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Owns the player. Running as a media session service gives background play,
@@ -132,7 +133,7 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(attributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope))
+            .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope, ::startsAt))
             .build()
         fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value })
         player.addListener(Recovery(player))
@@ -186,6 +187,12 @@ class PlaybackService : MediaSessionService() {
             )
         }
         session = builder.build().also { buttons.attach(it, scope) }
+    }
+
+    /** How far into [item] the player is to start it: 0 unless it is the current song, waiting to load. */
+    private suspend fun startsAt(item: MediaItem): Long = withContext(Dispatchers.Main) {
+        val p = session?.player
+        if (p == null || p.currentMediaItem?.mediaId != item.mediaId || p.playbackState == Player.STATE_READY) 0 else p.currentPosition.coerceAtLeast(0)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -453,6 +460,15 @@ class PlaybackService : MediaSessionService() {
             val causes = generateSequence(error as Throwable) { it.cause }.take(20).toList()
             val index = failedIndex(error, causes) ?: return
             val id = player.getMediaItemAt(index).mediaId
+            // An audio provider's file that failed says nothing about the network or the song:
+            // it goes on where it was, from another file or YouTube.
+            causes.filterIsInstance<ExternalFailed>().firstOrNull()?.let { failed ->
+                Log.w(TAG, "$id goes on from elsewhere: ${redact(causes.joinToString(" <- ") { it.toString() })}")
+                services.audio.failed(failed)
+                if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
+                player.prepare()
+                return
+            }
             // Being offline is not the song's fault: stay on it, paused, and play again once
             // the network is back (or when the person presses play).
             if (isNetworkError(error, causes) || !online() || !player.playWhenReady) {

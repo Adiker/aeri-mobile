@@ -37,6 +37,9 @@ class YtmServices private constructor(context: Context) {
     /** The player script's current version, solved with in QuickJS: for the signed-in clients whose URLs need it. */
     val scripts: PlayerScript = PlayerScript(http, QuickJsSolver(context))
     val resolver: StreamResolver = StreamResolver(api, scripts = scripts)
+
+    /** Where songs' audio is looked for before YouTube. Nowhere, until something adds itself. */
+    internal val audio: AudioProviders = AudioProviders(log = { android.util.Log.w("aeri", it) })
     val queueSettings: QueueSettings = QueueSettings(context)
     val playbackPrefs: PlaybackPrefs = PlaybackPrefs(context)
 
