@@ -306,7 +306,7 @@
     <string name="quality_standard">Standard</string>
     <string name="quality_saver">Data saver</string>
     <string name="normalization">Normalization</string>
-    <string name="normalization_detail">Turns loud songs down to an even level. Quiet goes a little lower.</string>
+    <string name="normalization_detail">Turns loud songs down and quiet ones up to an even level. Quiet goes a little lower.</string>
     <string name="norm_normal">Normal</string>
     <string name="norm_quiet">Quiet</string>
     <string name="skip_silence">Skip silence</string>

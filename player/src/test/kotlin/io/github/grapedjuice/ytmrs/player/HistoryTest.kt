@@ -25,14 +25,23 @@ class HistoryTest {
     }
 
     @Test
-    fun normalizationOnlyTurnsDown() {
+    fun normalizationTurnsLoudSongsDownAndQuietOnesUp() {
         assertEquals(1f, Normalization.Off.gain(6f))
+        assertEquals(1f, Normalization.Off.raise(-6f))
         assertEquals(1f, Normalization.Normal.gain(-4f))
         assertEquals(1f, Normalization.Normal.gain(null))
         assertEquals(0.5012f, Normalization.Normal.gain(6f), 0.001f)
-        // Quiet: a further 5 dB.
+        // Up is the sound chain's to do, and 6 dB at most.
+        assertEquals(1.5849f, Normalization.Normal.raise(-4f), 0.001f)
+        assertEquals(1.9953f, Normalization.Normal.raise(-15f), 0.001f)
+        assertEquals(1f, Normalization.Normal.raise(3f))
+        assertEquals(1f, Normalization.Normal.raise(null))
+        // Quiet: to a level 5 dB lower.
         assertEquals(0.2818f, Normalization.Quiet.gain(6f), 0.001f)
-        assertEquals(0.5623f, Normalization.Quiet.gain(-2f), 0.001f)
+        assertEquals(0.7079f, Normalization.Quiet.gain(-2f), 0.001f)
+        assertEquals(0.5623f, Normalization.Quiet.gain(null), 0.001f)
+        assertEquals(1.2589f, Normalization.Quiet.raise(-7f), 0.001f)
+        assertEquals(-3f, Normalization.Quiet.db(-2f))
     }
 
     @Test

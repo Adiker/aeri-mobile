@@ -17,24 +17,29 @@ enum class Normalization {
     /** As loud as they were made. */
     Off,
 
-    /** Loud songs turned down to YouTube's level. */
+    /** Loud songs turned down to YouTube's level, and quiet ones up to it as far as [MAX_UP_DB] goes. */
     Normal,
 
-    /** All of them turned down a further 5 dB. */
+    /** The same, to a level 5 dB lower. */
     Quiet;
 
-    /**
-     * The player volume (0 to 1) for a song [loudnessDb] above YouTube's target. The player can
-     * only turn songs down, so quieter ones play as they are.
-     */
-    fun gain(loudnessDb: Float?): Float {
-        if (this == Off) return 1f
-        val down = (loudnessDb ?: 0f).coerceAtLeast(0f) + if (this == Quiet) QUIET_DB else 0f
-        return 10.0.pow(-down / 20.0).toFloat().coerceIn(0f, 1f)
+    /** How far a song [loudnessDb] above YouTube's target is turned up (over 0) or down (under it), in dB. */
+    fun db(loudnessDb: Float?): Float {
+        if (this == Off) return 0f
+        return (-(loudnessDb ?: 0f) - if (this == Quiet) QUIET_DB else 0f).coerceAtMost(MAX_UP_DB)
     }
 
-    private companion object {
-        const val QUIET_DB = 5f
+    /** The player volume (0 to 1) for such a song. The player can only turn songs down: [raise] does the rest. */
+    fun gain(loudnessDb: Float?): Float = 10.0.pow(db(loudnessDb).coerceAtMost(0f) / 20.0).toFloat()
+
+    /** What such a song is turned up by (a factor, 1 or more), before the limiter. */
+    fun raise(loudnessDb: Float?): Float = 10.0.pow(db(loudnessDb).coerceAtLeast(0f) / 20.0).toFloat()
+
+    companion object {
+        private const val QUIET_DB = 5f
+
+        /** A quiet song is turned up no further: past that its peaks would only be held down again. */
+        const val MAX_UP_DB = 6f
     }
 }
 

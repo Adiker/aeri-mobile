@@ -22,7 +22,15 @@ internal class Sound(private val services: YtmServices, private val main: Handle
         scope.launch {
             services.playbackPrefs.skipSilence.collect { on -> main.post { player.skipSilenceEnabled = on } }
         }
-        scope.launch { services.playbackPrefs.normalization.collect { main.post { applyGain(player) } } }
+        // Down is the player's volume; up is the sound chain's, where the limiter is behind it.
+        val chain = services.soundPrefs.params
+        chain.raise = { id -> services.playbackPrefs.normalization.value.raise(services.loudness[id]) }
+        scope.launch {
+            services.playbackPrefs.normalization.collect {
+                chain.levelsChanged()
+                main.post { applyGain(player) }
+            }
+        }
         // Speed and pitch, back to normal while in a jam: everyone hears the same moment of the song.
         scope.launch {
             val prefs = services.playbackPrefs
@@ -43,7 +51,10 @@ internal class Sound(private val services: YtmServices, private val main: Handle
             }.collect { (amount, room) -> sound.params.reverb.set(amount, room) }
         }
         // Called on the playback thread as a song resolves: read the player on its own thread.
-        services.onLoudness = { id -> main.post { if (player.currentMediaItem?.mediaId == id) applyGain(player) } }
+        services.onLoudness = { id ->
+            chain.levelsChanged()
+            main.post { if (player.currentMediaItem?.mediaId == id) applyGain(player) }
+        }
     }
 
     override fun detach() {

@@ -169,4 +169,38 @@ class SoundChainTest {
         // Still a sine, not a square: hardly any of it is at the top.
         assertTrue(late.count { abs(it) > 0.88f } < late.size / 5)
     }
+
+    @Test
+    fun aQuietSongIsTurnedUpAndItsPeaksHeld() {
+        val rate = 48_000
+        for (float in listOf(false, true)) {
+            val chain = SoundChain(SoundParams(), rate, 2, float)
+            chain.turnUp(2f, now = true)
+            // Quiet, with loud stretches in between.
+            val song = tone(rate, 2, rate, 440.0, 0.2f)
+            for (i in song.indices) if (i / 9_600 % 4 == 3) song[i] *= 4.5f
+            val out = samples(chain.play(bytes(song, float), 4_096), float)
+            assertTrue(out.maxOf { abs(it) } <= Limiter.CEILING * 1.01f)
+            // The quiet part before the first loud one: twice as loud, to the sample.
+            for (i in 2_000 until 20_000) assertTrue(abs(out[i] - 2f * song[i]) < 1e-4f, "$i: ${out[i]} for ${song[i]}")
+        }
+    }
+
+    @Test
+    fun aNewLevelGlidesAndNormalIsUntouchedAgain() {
+        val rate = 48_000
+        val chain = SoundChain(SoundParams(), rate, 1, true)
+        val input = bytes(tone(rate * 3, 1, rate, 50.0, 0.4f), true)
+        val block = 1_920
+        val out = samples(
+            chain.play(input, block) { k ->
+                if (k == 50) chain.turnUp(1.9f, now = false)
+                if (k == 100) chain.turnUp(1f, now = false)
+            },
+            true,
+        )
+        for (i in 1 until out.size) assertTrue(abs(out[i] - out[i - 1]) < 0.008f, "a jump at $i")
+        assertTrue(chain.idle)
+        assertContentEquals(input.copyOfRange(input.size - block, input.size), bytes(out, true).copyOfRange(input.size - block, input.size))
+    }
 }

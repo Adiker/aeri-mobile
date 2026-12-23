@@ -84,6 +84,7 @@ fun SongInfoSheet(ui: Ui, track: Track) {
                     InfoLabel(stringResource(R.string.song_info_duration))
                     Text(formatTime(d * 1000L), color = Ytm.text, fontSize = 14.5.sp)
                 }
+                LoudnessInfo(ui, track)
                 when (val c = credits) {
                     Credits.Loading -> Text(stringResource(R.string.loading), color = Ytm.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
                     Credits.Failed -> Text(stringResource(R.string.credits_failed), color = Ytm.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
@@ -106,7 +107,7 @@ fun SongInfoSheet(ui: Ui, track: Track) {
 }
 
 @Composable
-private fun InfoLabel(text: String) {
+internal fun InfoLabel(text: String) {
     Text(text, color = Ytm.dim, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 2.dp))
 }
 

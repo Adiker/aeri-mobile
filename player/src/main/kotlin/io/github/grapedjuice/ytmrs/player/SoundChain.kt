@@ -1,6 +1,9 @@
 package io.github.grapedjuice.ytmrs.player
 
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -10,6 +13,17 @@ import kotlin.math.roundToInt
 class SoundParams(val eq: EqParams = EqParams()) {
     val reverb = ReverbParams()
     val stereo = StereoParams()
+
+    /** What a song is turned up by for normalization (a factor, 1 or more), by its id. Asked on the playback thread at each song's start, and again after [levelsChanged]. */
+    @Volatile var raise: (String) -> Float = { 1f }
+    private val levels = AtomicInteger()
+
+    /** [raise] answers differently now: another normalization, or a song's loudness became known. */
+    fun levelsChanged() {
+        levels.incrementAndGet()
+    }
+
+    internal fun levels(): Int = levels.get()
 }
 
 /** Samples in a buffer, 16-bit or float in the buffer's own byte order; 1 is full scale. A 16-bit sample comes back out as it was. */
@@ -22,10 +36,10 @@ internal object Pcm {
 }
 
 /**
- * One player's sound: the equalizer, the reverb, the two sides ([Stereo]) and the [Limiter], in
- * the desktop's order, a frame at a time and in float in between, so nothing clips on the way.
- * With every effect off the music is copied through as it is, bit for bit. All of it is made
- * here, once per stream: nothing is allocated while it plays.
+ * One player's sound: the equalizer, the reverb, the two sides ([Stereo]), how far the song is
+ * turned up and the [Limiter], in the desktop's order, a frame at a time and in float in
+ * between, so nothing clips on the way. With every effect off the music is copied through as it
+ * is, bit for bit. All of it is made here, once per stream: nothing is allocated while it plays.
  */
 class SoundChain(params: SoundParams, rate: Int, private val channels: Int, private val float: Boolean) {
     private val eq = Eq(params.eq, rate, channels)
@@ -35,8 +49,19 @@ class SoundChain(params: SoundParams, rate: Int, private val channels: Int, priv
     private val frame = FloatArray(channels)
     private val frameSize = channels * (if (float) 4 else 2)
 
+    /** What the song is turned up by, and what it is gliding to. */
+    private var level = 1f
+    private var levelTo = 1f
+    private val levelStep = 1f / (rate * LEVEL_MS / 1000f).coerceAtLeast(1f)
+
     /** Every effect is off and done. */
-    val idle: Boolean get() = eq.idle && reverb.idle && (channels < 2 || stereo.idle) && limiter.idle
+    val idle: Boolean get() = level == 1f && levelTo == 1f && eq.idle && reverb.idle && (channels < 2 || stereo.idle) && limiter.idle
+
+    /** Turns the song up by [factor]: at once for the first one ([now]), else over a moment. */
+    fun turnUp(factor: Float, now: Boolean) {
+        levelTo = factor
+        if (now) level = factor
+    }
 
     /** The most bytes [process] writes for [size] of them, and [drain] for none. */
     fun room(size: Int): Int = size + limiter.lookahead * frameSize
@@ -72,10 +97,20 @@ class SoundChain(params: SoundParams, rate: Int, private val channels: Int, priv
             stereo.process(frame)
             if (stereo.boosts) loud = true
         }
+        if (level != levelTo) level = if (level < levelTo) min(level + levelStep, levelTo) else max(level - levelStep, levelTo)
+        if (level != 1f) {
+            for (c in 0 until channels) frame[c] *= level
+            loud = true
+        }
         return loud
     }
 
     private fun put(output: ByteBuffer) {
         for (c in 0 until channels) Pcm.put(output, frame[c], float)
+    }
+
+    private companion object {
+        /** How long it takes to turn a song up twice as loud. */
+        const val LEVEL_MS = 50f
     }
 }

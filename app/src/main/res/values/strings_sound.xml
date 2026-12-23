@@ -58,4 +58,10 @@
     <string name="paste_preset">Add from the clipboard</string>
     <string name="paste_preset_detail">A preset copied as text, or GraphicEQ and filter lines from another equalizer</string>
     <string name="paste_preset_none">There\'s no preset in what you copied</string>
+
+    <!-- A song's info: what normalization does to it. %1$s is a number of decibels. -->
+    <string name="turned_up">Turned up %1$s dB</string>
+    <string name="turned_down">Turned down %1$s dB</string>
+    <string name="loudness_level">Already at the level</string>
+    <string name="loudness_unknown">No loudness figure from YouTube, so it plays as it is</string>
 </resources>
