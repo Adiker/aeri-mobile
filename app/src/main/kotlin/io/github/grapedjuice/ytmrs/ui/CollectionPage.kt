@@ -231,7 +231,11 @@ fun CollectionScreen(
     val c = remember(given, filter) { given?.let { if (it.editing == null) it.copy(tracks = filter.tracks(it.tracks)) else it } }
     // Every song hidden by it: the page says so instead of showing nothing.
     val allHidden = if (given != null && given.editing == null && !hasMore) filter.allExplicit(given.tracks) else 0
-    val hiddenText = if (allHidden > 0) pluralString(R.plurals.all_explicit_hidden, allHidden, allHidden) else null
+    val hiddenText = when {
+        allHidden > 0 -> pluralString(R.plurals.all_explicit_hidden, allHidden, allHidden)
+        given != null && given.editing == null && !hasMore && filter.leavesNothing(given.tracks) -> stringResource(R.string.all_left_out)
+        else -> null
+    }
     val thumbs = c?.thumbs?.takeIf { it.isNotEmpty() } ?: knownThumbs
     // The card's own cover first (already loaded), so the page's color is known at once.
     val tintFrom = coverUrl(knownThumbs.ifEmpty { thumbs }.ifEmpty { if (c?.tintFromSongs == true) c.tracks.firstOrNull { it.thumbs.isNotEmpty() }?.thumbs.orEmpty() else emptyList() }, 256)

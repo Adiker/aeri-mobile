@@ -58,7 +58,7 @@ internal class HiddenSkip(private val services: YtmServices) : PlaybackPart, Pla
         services.hidden.picked = null
         val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
         if (!auto && reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) return
-        if (picked == mediaItem.mediaId || !skips(player.currentMediaItemIndex)) return
+        if ((picked != null && mediaItem.goesBy(picked)) || !skips(player.currentMediaItemIndex)) return
         val timeline = player.currentTimeline
         val at = player.currentMediaItemIndex
         val repeat = if (player.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF

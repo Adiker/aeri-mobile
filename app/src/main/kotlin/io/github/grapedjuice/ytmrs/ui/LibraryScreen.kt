@@ -174,7 +174,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     var grid by rememberSaveable { mutableStateOf(false) }
     val find = rememberTextFieldState()
     val q = find.text.toString().trim()
-    val content = LocalContentFilter.current
+    val content = LocalContentFilter.current.withVideos()
     val online by model.services.online.collectAsState()
     val downloaded by ui.offline.index.entries.collectAsState()
     val uploads by lib.uploads.collectAsState()

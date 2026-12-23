@@ -284,7 +284,8 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                             null -> {}
                         }
                     } else {
-                        val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, content.items(v.items), v.token, v.busy, v.failed)) } ?: filteredLoad
+                        val kept = if (filter == SearchFilter.Videos) content.withVideos() else content
+                        val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, kept.items(v.items), v.token, v.busy, v.failed)) } ?: filteredLoad
                         filteredItems(shownLoad, state.mediaId, ui, onRetry = model::retrySearch)
                     }
                 }

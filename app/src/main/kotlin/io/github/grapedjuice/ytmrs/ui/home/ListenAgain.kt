@@ -95,13 +95,16 @@ internal val listenAgainSection = HomeSection { feed ->
 @Composable
 private fun ListenAgain(feed: List<Card>, state: PlayerState, ui: Ui, onLongPress: (Card) -> Unit, onPlay: (Card) -> Unit, onOpen: (Card, Origin?) -> Unit) {
     val playing = state.mediaId
-    val cards = remember(feed, playing, state.title, state.artworkUri) {
+    val cards = remember(feed, playing, state.listedId, state.title, state.artworkUri) {
         val now = if (playing != null) {
             listOf(Card(state.title.orEmpty(), state.artist.orEmpty(), listOfNotNull(state.artworkUri?.let { Thumb(it, 1200, 1200) }), Target.Song(Track(playing, state.title.orEmpty())), round = false, kind = ItemKind.Song, detail = state.artist.orEmpty()))
         } else {
             emptyList()
         }
-        now + feed.filter { playing == null || (it.target as? Target.Song)?.track?.id != playing }
+        now + feed.filter { c ->
+            val id = (c.target as? Target.Song)?.track?.id
+            playing == null || id == null || (id != playing && id != state.listedId)
+        }
     }
     val columns = remember(cards) { cards.chunked(LISTEN_ROWS) }
     // A new feed (a mood chip, a refresh) starts at its first column; the same feed keeps its place.

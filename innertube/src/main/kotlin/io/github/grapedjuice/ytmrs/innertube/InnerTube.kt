@@ -141,6 +141,9 @@ class InnerTube(
     suspend fun callSignedIn(endpoint: String, body: JsonObject): JsonObject =
         callAs(endpoint, body, null, account ?: throw NotSignedIn())
 
+    /** Like [call], but as nobody: what the app looks up by itself leaves no trace in the account. */
+    suspend fun callSignedOut(endpoint: String, body: JsonObject, hl: String? = null): JsonObject = callAs(endpoint, body, hl, null)
+
     private suspend fun callAs(endpoint: String, body: JsonObject, hl: String?, session: Session?): JsonObject {
         try {
             return callOnce(endpoint, body, hl, fresh = false, session)

@@ -48,6 +48,8 @@ data class PlayerState(
     val durationMs: Long = 0,
     /** The song's video id. */
     val mediaId: String? = null,
+    /** The id lists have it by, when that is another one: a music video's that plays as its song. */
+    val listedId: String? = null,
     /** Waiting for the stream. */
     val buffering: Boolean = false,
     val hasNext: Boolean = false,
@@ -688,6 +690,7 @@ class PlayerController(context: Context) {
             // shows until the player knows it.
             durationMs = player.duration.takeIf { it > 0 } ?: meta.durationMs?.takeIf { it > 0 } ?: 0,
             mediaId = player.currentMediaItem?.mediaId,
+            listedId = player.currentMediaItem?.let { item -> item.listedId.takeIf { it != item.mediaId } },
             buffering = player.playbackState == Player.STATE_BUFFERING,
             hasNext = player.hasNextMediaItem(),
             hasPrevious = player.hasPreviousMediaItem(),

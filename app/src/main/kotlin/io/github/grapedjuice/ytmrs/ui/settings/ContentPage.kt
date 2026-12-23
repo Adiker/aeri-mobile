@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -7,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.player.ListPrefs
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
@@ -24,7 +26,7 @@ internal val contentSection = SettingsSection(
     icon = Icons.Languages,
     title = R.string.set_content,
     detail = { stringResource(R.string.set_content_detail) },
-    words = "explicit restricted hidden songs artists hide unhide block language country region share links youtube copy",
+    words = "explicit restricted hidden songs artists hide unhide block music videos shorts disliked dim language country region share links youtube copy",
 ) { ContentPage(it) }
 
 @Composable
@@ -32,6 +34,7 @@ private fun ContentPage(model: AppModel) {
     val ui = LocalUi.current
     val content = model.contentPrefs
     val prefs = model.services.playbackPrefs
+    val lists = model.services.lists
     val hide by prefs.hideExplicit.collectAsState()
     val restricted by content.restricted.collectAsState()
     val language by content.language.collectAsState()
@@ -45,6 +48,15 @@ private fun ContentPage(model: AppModel) {
             Toggle(stringResource(R.string.restricted_mode), stringResource(R.string.restricted_mode_detail), restricted) { content.setRestricted(it) }
             Divider()
             NavRow(HideIcons.EyeOff, stringResource(R.string.set_hidden), hiddenCount(model)) { ui.go(Route.Settings(SettingsPage.Hidden)) }
+        }
+        Group(stringResource(R.string.grp_lists)) {
+            ListToggle(lists.playSongs, R.string.play_songs, R.string.play_songs_detail)
+            Divider()
+            ListToggle(lists.hideVideos, R.string.hide_videos, R.string.hide_videos_detail)
+            Divider()
+            ListToggle(lists.hideShorts, R.string.hide_shorts, R.string.hide_shorts_detail)
+            Divider()
+            ListToggle(lists.dimDisliked, R.string.dim_disliked, R.string.dim_disliked_detail)
         }
         Group(stringResource(R.string.grp_region)) {
             NavRow(Icons.Languages, stringResource(R.string.content_language), if (language.isEmpty()) "$phone · ${languageName(sys.hl)}" else languageName(language)) {
@@ -67,6 +79,13 @@ private fun ContentPage(model: AppModel) {
             Toggle(stringResource(R.string.youtube_links), stringResource(R.string.youtube_links_detail), ytLinks) { prefs.setYoutubeLinks(it) }
         }
     }
+}
+
+/** One of [ListPrefs]'s switches. */
+@Composable
+private fun ListToggle(switch: ListPrefs.Switch, @StringRes title: Int, @StringRes detail: Int) {
+    val on by switch.on.collectAsState()
+    Toggle(stringResource(title), stringResource(detail), on) { switch.set(it) }
 }
 
 /** A YouTube Music language code's name, in that language ("Deutsch", "日本語"). */

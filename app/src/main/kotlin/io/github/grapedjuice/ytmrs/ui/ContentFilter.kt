@@ -16,10 +16,10 @@ import io.github.grapedjuice.ytmrs.innertube.ShelfKind
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Hidden
-import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.ListPrefs
 
 /**
- * What the lists leave out: explicit songs while those are hidden, and songs by a hidden artist.
+ * What the lists leave out: explicit songs and music videos while those are hidden, and songs by a hidden artist.
  * Every list of songs or cards goes through it before it is drawn. Playing a list goes through
  * the player, which leaves them out on its own (`PlayerController.play`, `HiddenSkip`), as do
  * autoplay's additions. A song hidden itself (Hide song) stays in its lists, dimmed.
@@ -28,14 +28,23 @@ import io.github.grapedjuice.ytmrs.player.YtmServices
 data class ContentFilter(
     val explicit: Boolean = false,
     val hidden: Hidden = Hidden.NONE,
+    /** Music videos, and any other video, are left out. */
+    val videos: Boolean = false,
+    /** Home's row of songs heard in Shorts is left out. */
+    val shorts: Boolean = false,
+    /** Disliked songs, by id, when those are to be dimmed. */
+    val disliked: Set<String> = emptySet(),
 ) {
     /** Nothing is left out. */
-    val off: Boolean get() = !explicit && hidden.artists.isEmpty()
+    val off: Boolean get() = !explicit && !videos && hidden.artists.isEmpty()
 
-    fun shows(t: Track): Boolean = !(explicit && t.explicit) && !hidden.byArtist(t)
+    fun shows(t: Track): Boolean = !(explicit && t.explicit) && !(videos && ListPrefs.isVideo(t)) && !hidden.byArtist(t)
 
-    /** [t] is drawn dimmed where it is listed: playback goes past it. */
-    fun dims(t: Track): Boolean = hidden.hides(t)
+    /** [t] is drawn dimmed where it is listed: playback goes past it, or it is disliked. */
+    fun dims(t: Track): Boolean = hidden.hides(t) || t.id in disliked
+
+    /** Where videos stay: in the listener's own library, playlists and downloads, and in a search for videos. */
+    fun withVideos(): ContentFilter = if (videos) copy(videos = false) else this
 
     fun shows(c: Card): Boolean = (c.target as? Target.Song)?.let { shows(it.track) } ?: true
 
@@ -60,7 +69,10 @@ data class ContentFilter(
     fun artist(p: ArtistPage): ArtistPage =
         if (off) p else p.copy(topSongs = tracks(p.topSongs), shelves = p.shelves.map { s -> s.copy(cards = cards(s.cards)) })
 
-    fun home(page: HomePage): HomePage = if (off) page else page.copy(shelves = shelves(page.shelves))
+    fun home(page: HomePage): HomePage {
+        val kept = if (shorts) page.shelves.filterNot { it.kind is ShelfKind.Songs && ShortsShelf.named(it.title) } else page.shelves
+        return if (off && !shorts) page else page.copy(shelves = shelves(kept))
+    }
 
     /** Shelves of what YouTube Music offers; one left empty goes. */
     fun shelves(l: List<Shelf>): List<Shelf> = if (off) l else l.mapNotNull(::shelf)
@@ -86,19 +98,53 @@ data class ContentFilter(
      */
     fun allExplicit(l: List<Track>): Int = if (explicit && l.isNotEmpty() && l.all { it.explicit }) l.size else 0
 
+    /** Every song of [l] is left out, not all of them for being explicit. */
+    fun leavesNothing(l: List<Track>): Boolean = !off && l.isNotEmpty() && l.none(::shows)
+
     companion object {
         /** Every channel id artist [p] goes by. */
         fun idsOf(p: ArtistPage): List<String> = Hidden.artistIds(p.id, p.name, p.channelId, p.topSongs)
     }
 }
 
+/** The row of songs heard in Shorts. YouTube Music gives it no id, so its title is all there is to know it by. */
+internal object ShortsShelf {
+    private const val WORD = "shorts"
+
+    /** The name YouTube uses in other scripts: Japanese, Korean, Hindi. */
+    private val ELSEWHERE = listOf("\u30b7\u30e7\u30fc\u30c8", "\uc1fc\uce20", "\u0936\u0949\u0930\u094d\u091f\u094d\u0938")
+
+    fun named(title: String): Boolean {
+        val t = title.lowercase()
+        var at = t.indexOf(WORD)
+        while (at >= 0) {
+            // The word itself: in languages written without spaces it can touch other letters.
+            val end = at + WORD.length
+            if ((at == 0 || !latin(t[at - 1])) && (end == t.length || !latin(t[end]))) return true
+            at = t.indexOf(WORD, at + 1)
+        }
+        return ELSEWHERE.any { it in title }
+    }
+
+    private fun latin(c: Char): Boolean = c.code < 0x0250 && c.isLetterOrDigit()
+}
+
 /** What the lists leave out now. */
 val LocalContentFilter = compositionLocalOf { ContentFilter() }
 
-/** Follows the settings and the hidden list. */
+/** The id lists have the playing song by, when it is not its own: a music video's that plays as its song. */
+val LocalListedId = compositionLocalOf<String?> { null }
+
+/** Follows the settings, the hidden list and the dislikes. */
 @Composable
-internal fun rememberContentFilter(services: YtmServices): ContentFilter {
-    val explicit by services.playbackPrefs.hideExplicit.collectAsState()
-    val hidden by services.hidden.state.collectAsState()
-    return remember(explicit, hidden) { ContentFilter(explicit, hidden) }
+internal fun rememberContentFilter(model: AppModel): ContentFilter {
+    val lists = model.services.lists
+    val explicit by model.services.playbackPrefs.hideExplicit.collectAsState()
+    val hidden by model.services.hidden.state.collectAsState()
+    val videos by lists.hideVideos.on.collectAsState()
+    val shorts by lists.hideShorts.on.collectAsState()
+    val dim by lists.dimDisliked.on.collectAsState()
+    val disliked by model.library.disliked.collectAsState()
+    val dimmed = if (dim) disliked else emptySet()
+    return remember(explicit, hidden, videos, shorts, dimmed) { ContentFilter(explicit, hidden, videos, shorts, dimmed) }
 }

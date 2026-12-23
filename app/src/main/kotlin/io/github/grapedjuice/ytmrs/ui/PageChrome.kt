@@ -339,6 +339,8 @@ fun SongRow(
     dimmed: Boolean = LocalContentFilter.current.dims(t),
 ) {
     val ui = LocalUi.current
+    // A music video that plays as its song goes by the song's id there.
+    val lit = playing || (t.musicVideo && t.id == LocalListedId.current)
     val line = sub ?: linkedText(t.artistLine, t.artists)
     // Only this row's download: rows don't redraw for every other song's progress.
     val downloads = ui.offline.states.collectAsState()
@@ -364,7 +366,7 @@ fun SongRow(
             })
             when (lead) {
                 is Lead.Number -> Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-                    if (playing) {
+                    if (lit) {
                         EqBars(false, Ytm.accent)
                     } else {
                         Text(lead.n.toString(), color = Ytm.dim, style = tight(14.sp, FontWeight.Bold))
@@ -372,7 +374,7 @@ fun SongRow(
                 }
                 Lead.Cover -> Box(Modifier.size(48.dp)) {
                     Cover(t.thumbs, 48.dp, Modifier.size(48.dp), Ytm.corners.thumb(12))
-                    if (playing) {
+                    if (lit) {
                         Box(Modifier.size(48.dp).clip(Ytm.corners.thumb(12)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                             EqBars(false, Color.White)
                         }
@@ -383,7 +385,7 @@ fun SongRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        t.title, color = if (playing) Ytm.accent else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        t.title, color = if (lit) Ytm.accent else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = tight(15.sp, FontWeight.SemiBold, (-0.005).em), modifier = Modifier.weight(1f, fill = false),
                     )
                     if (t.explicit) {

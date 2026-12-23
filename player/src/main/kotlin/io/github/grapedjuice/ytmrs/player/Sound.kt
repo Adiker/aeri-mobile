@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
@@ -52,6 +53,11 @@ internal class Sound(private val services: YtmServices, private val main: Handle
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (mediaItem != null) applyGain(player)
+    }
+
+    // A music video that plays as its song has another id from here on.
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) applyGain(player)
     }
 
     /** The song's volume for normalization, from its loudness once its stream is known. */

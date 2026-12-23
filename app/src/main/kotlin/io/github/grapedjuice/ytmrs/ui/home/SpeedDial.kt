@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalListedId
 import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.windowWidth
@@ -61,6 +62,7 @@ internal val speedDialSection = HomeSection { feed ->
 /** A 3 x 3 grid of the feed's first songs; the last tile shuffles them. */
 @Composable
 private fun SpeedDial(tracks: List<Track>, playing: String?, onPlay: (Track) -> Unit, onLongPress: (Track) -> Unit, onShuffle: () -> Unit) {
+    val listed = LocalListedId.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (row in 0 until 3) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,7 +70,7 @@ private fun SpeedDial(tracks: List<Track>, playing: String?, onPlay: (Track) -> 
                     val i = row * 3 + col
                     val tile = Modifier.weight(1f).aspectRatio(1f)
                     when {
-                        i < tracks.size && i < 8 -> DialTile(tracks[i], tracks[i].id == playing, tile, { onLongPress(tracks[i]) }) { onPlay(tracks[i]) }
+                        i < tracks.size && i < 8 -> DialTile(tracks[i], tracks[i].id == playing || tracks[i].id == listed, tile, { onLongPress(tracks[i]) }) { onPlay(tracks[i]) }
                         i == 8 -> ShuffleTile(tile, onShuffle)
                         else -> Spacer(tile)
                     }

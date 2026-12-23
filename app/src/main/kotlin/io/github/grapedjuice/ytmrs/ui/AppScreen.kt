@@ -168,7 +168,7 @@ fun AppScreen(model: AppModel, player: PlayerController) {
     val platform = androidx.compose.ui.platform.LocalHapticFeedback.current
     val feedback = remember(platform) { CueFeedback(model.haptics, platform) }
     CompositionLocalProvider(
-        LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model.services),
+        LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model), LocalListedId provides state.listedId,
         LocalHaptics provides model.haptics, androidx.compose.ui.platform.LocalHapticFeedback provides feedback,
     ) {
         YtmTheme(rememberCoverTokens(tintArt)) {

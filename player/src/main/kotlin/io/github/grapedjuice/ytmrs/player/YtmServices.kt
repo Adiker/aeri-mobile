@@ -48,6 +48,12 @@ class YtmServices private constructor(context: Context) {
     /** Songs and artists hidden from their menus. */
     val hidden: HiddenStore = HiddenStore(context)
 
+    /** What lists leave out or dim. */
+    val lists: ListPrefs = ListPrefs(context)
+
+    /** The songs music videos play as. */
+    val songVersions: SongVersions = SongVersions(this)
+
     val soundPrefs: SoundPrefs = SoundPrefs(context, playbackPrefs.eqParams)
 
     /** Equalizer curves for headphones, by model. */

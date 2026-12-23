@@ -19,6 +19,8 @@ private const val EXTRA_ARTIST_IDS = "aeri.artistIds"
 private const val EXTRA_ARTIST_NAMES = "aeri.artistNames"
 private const val EXTRA_ALBUM_ID = "aeri.albumId"
 private const val EXTRA_VIDEO = "aeri.video"
+private const val EXTRA_MUSIC_VIDEO = "aeri.musicVideo"
+private const val EXTRA_LISTED = "aeri.listed"
 private const val EXTRA_UPLOAD = "aeri.upload"
 private const val EXTRA_MIXED = "aeri.mixed"
 
@@ -37,6 +39,7 @@ fun Track.toMediaItem(radio: Boolean = false, origin: Origin = Origin.Context): 
         putInt(EXTRA_ORIGIN, origin.ordinal)
         putBoolean(EXTRA_EXPLICIT, explicit)
         putBoolean(EXTRA_VIDEO, video)
+        putBoolean(EXTRA_MUSIC_VIDEO, musicVideo)
         putStringArray(EXTRA_ARTIST_IDS, artists.map { it.id.orEmpty() }.toTypedArray())
         putStringArray(EXTRA_ARTIST_NAMES, artists.map { it.name }.toTypedArray())
         album?.id?.let { putString(EXTRA_ALBUM_ID, it) }
@@ -84,6 +87,21 @@ fun MediaItem.withMixed(mixed: Boolean): MediaItem {
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 
+/** The id it was asked for by: a music video's, when it plays as its song ([asSong]). */
+val MediaItem.listedId: String
+    get() = mediaMetadata.extras?.getString(EXTRA_LISTED) ?: mediaId
+
+/** Whether [id] is this item's, by either of its ids. */
+internal fun MediaItem.goesBy(id: String): Boolean = mediaId == id || listedId == id
+
+/** The music video this item is, as [song] instead: in the queue for the same reason, and still known by its own id. */
+internal fun MediaItem.asSong(song: Track): MediaItem {
+    val made = song.toMediaItem(radio = requestMetadata.extras?.getBoolean(EXTRA_RADIO) ?: false, origin = origin).withMixed(mixed)
+    val extras = Bundle(made.mediaMetadata.extras ?: Bundle())
+    extras.putString(EXTRA_LISTED, listedId)
+    return made.buildUpon().setMediaMetadata(made.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
 /** The artists' channel ids, where known (empty strings where not). */
 val MediaItem.artistIds: List<String>
     get() = mediaMetadata.extras?.getStringArray(EXTRA_ARTIST_IDS)?.toList().orEmpty()
@@ -104,6 +122,7 @@ fun MediaItem.toTrack(): Track {
         album = album,
         duration = m.durationMs?.let { (it / 1000).toInt() },
         thumbs = listOfNotNull(m.artworkUri?.toString()?.let { Thumb(it, 1200, 1200) }),
+        musicVideo = x?.getBoolean(EXTRA_MUSIC_VIDEO) ?: false,
         video = x?.getBoolean(EXTRA_VIDEO) ?: false,
         explicit = x?.getBoolean(EXTRA_EXPLICIT) ?: false,
         uploadEntity = x?.getString(EXTRA_UPLOAD),

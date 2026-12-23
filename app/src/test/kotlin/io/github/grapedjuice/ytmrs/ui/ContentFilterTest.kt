@@ -48,6 +48,38 @@ class ContentFilterTest {
     }
 
     @Test
+    fun leavesOutVideosButNotUploads() {
+        val f = ContentFilter(videos = true)
+        val video = Track("v", "Live", listOf(Link("Guest", "UC2")), video = true)
+        val upload = video.copy(id = "u", uploadEntity = "e")
+        assertEquals(listOf(other, upload), f.tracks(listOf(other, video, upload)))
+        assertTrue(f.leavesNothing(listOf(video)) && !f.leavesNothing(listOf(video, other)) && !f.leavesNothing(emptyList()))
+        // In the listener's own lists they stay.
+        assertEquals(listOf(video), f.withVideos().tracks(listOf(video)))
+    }
+
+    @Test
+    fun dimsDislikedSongs() {
+        val f = ContentFilter(disliked = setOf("b"))
+        assertTrue(f.dims(other) && !f.dims(theirs))
+        assertEquals(listOf(other), f.tracks(listOf(other)))
+    }
+
+    @Test
+    fun theShortsRowIsKnownByItsTitle() {
+        for (t in listOf("Heard in Shorts", "Shorts", "Escuchado en Shorts", "\u30b7\u30e7\u30fc\u30c8\u3067\u8074\u3044\u305f\u66f2", "Shorts\uc5d0\uc11c \ub4e4\uc740 \ub178\ub798")) assertTrue(t, ShortsShelf.named(t))
+        for (t in listOf("Quick picks", "Shortstop anthems", "Short songs", "")) assertFalse(t, ShortsShelf.named(t))
+        val songs = ShelfKind.Songs(listOf(other), 4)
+        val page = HomePage(
+            emptyList(),
+            listOf(Shelf("Heard in Shorts", kind = songs), Shelf("Quick picks", kind = songs), Shelf("Shorts mixes", kind = ShelfKind.Cards(listOf(card(Target.Playlist("p")))))),
+            null,
+        )
+        assertEquals(listOf("Quick picks", "Shorts mixes"), ContentFilter(shorts = true).home(page).shelves.map { it.title })
+        assertSame(page, ContentFilter().home(page))
+    }
+
+    @Test
     fun homeOffersNothingOfAHiddenArtist() {
         val f = ContentFilter(hidden = hidden)
         val cards = listOf(card(Target.Song(theirs)), card(Target.Artist("UC1")), card(Target.Album("MPRE1"), listOf(hiddenLink)), card(Target.Album("MPRE2"), listOf(Link("Guest", "UC2"))))

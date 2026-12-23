@@ -452,10 +452,12 @@ class PlaybackService : MediaSessionService() {
             val banned = services.queueSettings.banned.value
             val clean = services.playbackPrefs.hideExplicit.value
             val hidden = services.hidden.state.value
-            val items = tracks.filter { it.id != seed && !it.isBannedBy(banned) && !hidden.hides(it) && !(clean && it.explicit) }.map { it.toMediaItem(origin = Origin.Auto) }
+            val items = tracks.filter { it.id != seed && !it.isBannedBy(banned) && !hidden.hides(it) && !services.lists.leavesOut(it) && !(clean && it.explicit) }
+                .map { it.toMediaItem(origin = Origin.Auto) }
             main.post {
                 val p = session?.player ?: return@post
-                if (radioQueue(seed)) p.addMediaItems(items)
+                // A music video's radio can hold the song it plays as.
+                if (radioQueue(seed)) p.addMediaItems(items.filter { it.mediaId != p.getMediaItemAt(0).mediaId })
             }
         }
     }
@@ -463,7 +465,7 @@ class PlaybackService : MediaSessionService() {
     /** The queue is still [seed] and songs the person added: anything else played instead means its radio is not wanted. */
     private fun radioQueue(seed: String): Boolean {
         val p = session?.player ?: return false
-        return p.mediaItemCount >= 1 && p.getMediaItemAt(0).mediaId == seed &&
+        return p.mediaItemCount >= 1 && p.getMediaItemAt(0).goesBy(seed) &&
             (1 until p.mediaItemCount).all { p.getMediaItemAt(it).origin == Origin.User }
     }
 

@@ -50,7 +50,8 @@ import java.io.IOException
  */
 @OptIn(UnstableApi::class)
 class ResolvingMediaSource(
-    private val item: MediaItem,
+    /** What plays: the song asked for, or the song of the music video asked for, once that is found. */
+    @Volatile private var item: MediaItem,
     private val services: YtmServices,
     private val scope: CoroutineScope,
     private val loadErrorPolicy: LoadErrorHandlingPolicy,
@@ -86,7 +87,7 @@ class ResolvingMediaSource(
         if (BuildConfig.DEBUG) Log.d(TAG, "resolving $videoId")
         job = scope.launch {
             val result = try {
-                Result.success(resolve().let { it to reading(it) })
+                Result.success(resolve())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -95,16 +96,20 @@ class ResolvingMediaSource(
             handler.post {
                 if (gen != generation) return@post
                 val c = result.fold(
-                    onSuccess = { (r, reading) ->
-                        if (BuildConfig.DEBUG) Log.d(TAG, "resolved $videoId: ${r.describe()}")
+                    onSuccess = { found ->
+                        // The child's timeline carries the item, so the queue learns of a change by it.
+                        item = found.item
+                        val id = found.item.mediaId
+                        val r = found.resolved
+                        if (BuildConfig.DEBUG) Log.d(TAG, "resolved $videoId${if (id == videoId) "" else " as its song $id"}: ${r.describe()}")
                         val db = when (r) {
                             is Resolved.File -> r.stream.loudnessDb
                             is Resolved.Hls -> r.hls.loudnessDb
                             is Resolved.External -> r.loudnessDb
                         }
-                        if (db != null) services.loudness[videoId] = db else services.loudness.remove(videoId)
-                        services.onLoudness?.invoke(videoId)
-                        childFor(r, reading)
+                        if (db != null) services.loudness[id] = db else services.loudness.remove(id)
+                        services.onLoudness?.invoke(id)
+                        childFor(r, found.reading)
                     },
                     onFailure = { e -> failedChild(ResolveFailed(videoId, e)) },
                 )
@@ -114,16 +119,50 @@ class ResolvingMediaSource(
         }
     }
 
-    /** The song's stream: from an audio provider when there is one that has it, else from YouTube. */
-    private suspend fun resolve(): Resolved {
+    /** What plays, and its stream: a music video's song when it has one that can be had, else what was asked for. */
+    private suspend fun resolve(): Found {
+        val song = songInstead()
+        if (song != null) {
+            try {
+                return found(song)
+            } catch (_: IOException) {
+                // The song does not play here: the video does, perhaps.
+            }
+        }
+        return found(item)
+    }
+
+    private suspend fun found(song: MediaItem): Found {
+        val r = streamOf(song)
+        return Found(song, r, reading(song, r))
+    }
+
+    /** What there is to play: [item], its stream, and how that is read. */
+    private class Found(val item: MediaItem, val resolved: Resolved, val reading: FileReading?)
+
+    /**
+     * The song to play in place of a music video ([SongVersions]). Not in a jam: everyone there
+     * plays what was added.
+     */
+    private suspend fun songInstead(): MediaItem? {
         val track = item.toTrack()
+        if (!track.musicVideo || services.jam.active) return null
+        services.lists.loaded.await()
+        services.playbackPrefs.loaded.await()
+        if (!services.lists.playSongs.on.value) return null
+        return services.songVersions.of(track, clean = services.playbackPrefs.hideExplicit.value)?.let { item.asSong(it) }
+    }
+
+    /** The stream of [song]: from an audio provider when there is one that has it, else from YouTube. */
+    private suspend fun streamOf(song: MediaItem): Resolved {
+        val track = song.toTrack()
         // One played before may still be here, whole: then YouTube is not asked for anything.
         services.songCache.ready()
         val online = services.online.value
-        fun kept() = services.songCache.whole(item.mediaId, services.resolver.wantNow(), online)
+        fun kept() = services.songCache.whole(song.mediaId, services.resolver.wantNow(), online)
         // Offline nobody else has to be asked first.
         if (!online) kept()?.let { return it }
-        val youtube = suspend { kept() ?: services.resolver.resolve(item.mediaId, uploaded = track.uploaded) }
+        val youtube = suspend { kept() ?: services.resolver.resolve(song.mediaId, uploaded = track.uploaded) }
         // In a jam everyone plays the same audio.
         if (services.audio.none || services.jam.active) return youtube()
         val quality = services.playbackPrefs.streamQuality(services.isMetered())
@@ -141,18 +180,18 @@ class ResolvingMediaSource(
     private class FileReading(val through: SongCache.Reading, val external: ExternalStream? = null)
 
     /** Null for HLS, which is not a file. Looks into the cache, so not on the playback thread. */
-    private fun reading(r: Resolved): FileReading? = when (r) {
+    private fun reading(song: MediaItem, r: Resolved): FileReading? = when (r) {
         is Resolved.File -> {
             val s = r.stream
-            val stream = FileStream(item.mediaId, r.source, s.url, s.size, s.userAgent) {
-                runBlocking { services.resolver.refresh(item.mediaId, r.source, s.size, r.want).url }
+            val stream = FileStream(song.mediaId, r.source, s.url, s.size, s.userAgent) {
+                runBlocking { services.resolver.refresh(song.mediaId, r.source, s.size, r.want).url }
             }
-            FileReading(services.songCache.youtube(item.mediaId, r, ChunkedDataSource.Factory(services.http, stream)))
+            FileReading(services.songCache.youtube(song.mediaId, r, ChunkedDataSource.Factory(services.http, stream)))
         }
         is Resolved.Hls -> null
         is Resolved.External -> {
-            val stream = ExternalStream(item.toTrack(), r, services.audio[r.provider])
-            FileReading(services.songCache.external(item.mediaId, r, ExternalDataSource.Factory(services.http, stream)), stream)
+            val stream = ExternalStream(song.toTrack(), r, services.audio[r.provider])
+            FileReading(services.songCache.external(song.mediaId, r, ExternalDataSource.Factory(services.http, stream)), stream)
         }
     }
 
