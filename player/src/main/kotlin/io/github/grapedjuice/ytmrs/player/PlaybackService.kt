@@ -138,6 +138,7 @@ class PlaybackService : MediaSessionService() {
             HiddenSkip(services),
             ListenPart(services, main),
             LikeWatch(services, main),
+            PlayingNowPart(applicationContext, services, main),
         )
         parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }

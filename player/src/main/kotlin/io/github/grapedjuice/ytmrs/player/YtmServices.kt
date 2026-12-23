@@ -283,6 +283,9 @@ class YtmServices private constructor(context: Context) {
         /** Gives the library the app keeps, for the notification, the widgets and the car (set before any service starts). */
         @Volatile var libraryOf: ((Context) -> AppLibrary)? = null
 
+        /** Runs (on the main thread) when [PlayingNowStore] has something new: the app draws its widgets again. */
+        @Volatile var onPlayingNow: ((Context) -> Unit)? = null
+
         fun get(context: Context): YtmServices = instance ?: synchronized(this) {
             instance ?: YtmServices(context.applicationContext).also { instance = it }
         }
