@@ -89,6 +89,9 @@ class YtmServices private constructor(context: Context) {
     @androidx.annotation.OptIn(UnstableApi::class)
     val songCache: SongCache = SongCache(context, this) { offline.db }
 
+    /** The queue something else was just played in place of, for Undo. */
+    val lastQueue: LastQueue = LastQueue()
+
     /** A part of the playing song on repeat. */
     val abRepeat: AbRepeat = AbRepeat()
 

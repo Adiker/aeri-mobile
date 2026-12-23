@@ -70,6 +70,12 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     // Whatever any other part of the app has to say.
     LaunchedEffect(Unit) { model.notices.collect { ui.toast(it.words(ui), it.undo) } }
 
+    // Something was played in place of a queue with songs the person had added: it can come back.
+    LaunchedEffect(Unit) {
+        val last = model.services.lastQueue
+        last.replaced.collect { ui.toast(ui.string(R.string.toast_queue_replaced), { last.putBack() }) }
+    }
+
     // A part of a music video that isn't music was skipped: said, with the way back.
     LaunchedEffect(Unit) {
         val skips = model.services.partSkips

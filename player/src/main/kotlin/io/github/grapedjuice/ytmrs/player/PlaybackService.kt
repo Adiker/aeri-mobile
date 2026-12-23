@@ -59,6 +59,7 @@ class PlaybackService : MediaSessionService() {
     /** What runs beside the player, in the order it hears the player's events: a feature adds its own. */
     private var parts: List<PlaybackPart> = emptyList()
     private lateinit var rules: QueueRules
+    private lateinit var lastQueue: LastQueuePart
 
     /** The buttons the notification and the system's controls show besides Play and skip. */
     private lateinit var buttons: SessionButtons
@@ -131,8 +132,10 @@ class PlaybackService : MediaSessionService() {
         watchNetwork(player)
         player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
         rules = QueueRules(services, main)
+        lastQueue = LastQueuePart(services, { queueNow(player) }) { queue, play -> putBack(player, queue, play) }
         parts = listOf(
             rules,
+            lastQueue,
             Sound(services, main, fader),
             PlayLog(services, main, onPlay = rules::heard),
             HiddenSkip(services),
@@ -306,6 +309,7 @@ class PlaybackService : MediaSessionService() {
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val items = mediaItems.map(::playable)
+            lastQueue.replacing()
             radioJob?.cancel()
             radioPending = null
             rules.newQueue()
@@ -396,6 +400,20 @@ class PlaybackService : MediaSessionService() {
         queue.shuffleOrder()?.let { player.setShuffleOrder(QueueShuffleOrder.restoring(it)) }
         player.shuffleModeEnabled = queue.shuffle
         player.repeatMode = queue.repeatMode
+    }
+
+    /** Puts [queue] in the place of whatever is there (Undo), playing on when [play]. */
+    @OptIn(UnstableApi::class)
+    private fun putBack(player: SwapPlayer, queue: SavedQueue, play: Boolean) {
+        radioJob?.cancel()
+        radioPending = null
+        rules.newQueue()
+        // Into an empty player, so the shuffle order waiting there is the one the songs get.
+        player.clearMediaItems()
+        readyFor(player, queue)
+        player.setMediaItems(queue.mediaItems(), queue.index, queue.positionMs)
+        player.prepare()
+        player.playWhenReady = play
     }
 
     /** The queue and the place in it as they are now, or null when it is empty. */
