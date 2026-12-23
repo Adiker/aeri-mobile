@@ -101,6 +101,7 @@ import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.YtLink
 import io.github.grapedjuice.ytmrs.player.PlayerController
+import io.github.grapedjuice.ytmrs.ui.recognize.openRecognize
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import io.github.grapedjuice.ytmrs.player.PlayerState
@@ -312,6 +313,11 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
             state = field,
             stuck = stuck,
             onSearch = { submit(field.text.toString()) },
+            onListen = {
+                keyboard?.hide()
+                focusManager.clearFocus()
+                ui.openRecognize(model)
+            },
             onClear = {
                 field.clearText()
                 model.clearResults()
@@ -335,7 +341,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
 }
 
 @Composable
-private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> Unit, onClear: () -> Unit, modifier: Modifier, outer: Modifier) {
+private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> Unit, onListen: () -> Unit, onClear: () -> Unit, modifier: Modifier, outer: Modifier) {
     val motion = LocalMotion.current
     // Once the page scrolls under it, the field turns solid and casts the mockup's shadow (0 10 26 -12).
     val lift by animateFloatAsState(if (stuck) 1f else 0f, motion.fadeTween(220, ColorEase), label = "fieldLift")
@@ -386,6 +392,8 @@ private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> U
         }
         if (state.text.isNotEmpty()) {
             IconButton(Icons.Close, stringResource(R.string.clear_search), onClick = onClear, size = 40.dp, iconSize = 20.dp)
+        } else {
+            IconButton(LyricsIcons.Listen, stringResource(R.string.recognize), onClick = onListen, size = 40.dp, iconSize = 20.dp)
         }
     }
 }

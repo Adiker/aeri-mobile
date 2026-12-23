@@ -27,6 +27,7 @@ import io.github.grapedjuice.ytmrs.ui.AppLinks
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.AppScreen
 import io.github.grapedjuice.ytmrs.ui.Shortcut
+import io.github.grapedjuice.ytmrs.ui.recognize.RECOGNIZE_ACTION
 import io.github.grapedjuice.ytmrs.ui.themeIn
 import kotlinx.coroutines.launch
 
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
             readLink(intent)
             readUpdate(intent)
             readShortcut(intent)
+            readRecognize(intent)
             readSpoken(intent)
         }
         openInstallWindows()
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
         readLink(intent)
         readUpdate(intent)
         readShortcut(intent)
+        readRecognize(intent)
         readSpoken(intent)
     }
 
@@ -129,6 +132,11 @@ class MainActivity : ComponentActivity() {
         Shortcut.of(intent?.action)?.let { AppModel.get(this).shortcut.value = it }
     }
 
+    /** The Quick Settings tile that recognizes a song: its sheet opens, and asks for the microphone if it has to. */
+    private fun readRecognize(intent: Intent?) {
+        if (intent?.action == RECOGNIZE_ACTION) AppModel.get(this).openRecognize.value = true
+    }
+
     /** "Play X", said to the assistant with this app picked for it. */
     private fun readSpoken(intent: Intent?) {
         if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
@@ -169,9 +177,9 @@ class MainActivity : ComponentActivity() {
         val first = model.firstStart()
         // The queue last played on another device, asked for when the app starts and when it comes back into view.
         player.pickUpQueue(refocused = !first)
-        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update or to play something else.
+        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update, to recognize a song or to play something else.
         val opensSomething = freshLaunch &&
-            intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action, RECOGNIZE_ACTION, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
         if (first && model.jamLink.value == null && model.openLink.value == null && model.themes.link.value == null && !opensSomething) player.resumeOnOpen()
     }
 

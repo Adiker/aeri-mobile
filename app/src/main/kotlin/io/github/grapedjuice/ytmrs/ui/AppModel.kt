@@ -16,6 +16,7 @@ import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.home.HomeMore
 import io.github.grapedjuice.ytmrs.ui.home.HomePaging
 import io.github.grapedjuice.ytmrs.ui.home.OwnRows
+import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +109,9 @@ class AppModel private constructor(context: Context) {
     /** What a shortcut on the app's icon asked for, waiting for the screen to do it. */
     val shortcut = MutableStateFlow<Shortcut?>(null)
 
+    /** The Quick Settings tile was tapped: the song around the phone is to be recognized. */
+    val openRecognize = MutableStateFlow(false)
+
     /** The Search field is to take the keyboard. */
     val focusSearch = MutableStateFlow(false)
 
@@ -124,6 +128,8 @@ class AppModel private constructor(context: Context) {
     val lookup = Lookup(api)
     /** Last.fm and ListenBrainz: signing in and out. */
     val connections = ConnectionsModel(context, services.scrobbler)
+    /** Recognizing a song with the microphone; made when its sheet first opens. */
+    val recognize by lazy { RecognizeModel(context, services, scope) }
 
     /** Changes to the account's playlists and library. */
     val editor = PlaylistEditor(api, scope, pages, library)

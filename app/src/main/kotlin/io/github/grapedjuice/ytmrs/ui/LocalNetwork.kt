@@ -47,7 +47,8 @@ fun rememberLocalNetwork(): LocalNetwork {
     return remember(allowed, launcher) { LocalNetwork(allowed) { launcher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) } }
 }
 
-private fun activity(context: Context): ComponentActivity? {
+/** The activity [context] is in. */
+internal fun activity(context: Context): ComponentActivity? {
     var c: Context? = context
     while (c is ContextWrapper) {
         if (c is ComponentActivity) return c
@@ -56,7 +57,8 @@ private fun activity(context: Context): ComponentActivity? {
     return null
 }
 
-private fun openAppSettings(context: Context) {
+/** The app's own page in Android's settings, where a permission turned down for good can be given. */
+internal fun openAppSettings(context: Context) {
     try {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     } catch (_: ActivityNotFoundException) {

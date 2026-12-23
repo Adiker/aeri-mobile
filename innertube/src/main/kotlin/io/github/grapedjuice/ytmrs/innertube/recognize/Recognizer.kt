@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.innertube.recognize
 
 import io.github.grapedjuice.ytmrs.innertube.Track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +139,10 @@ class Recognizer(
                 onPhase(Phase.Identifying)
                 val track = try {
                     find(heard)
-                } catch (_: IOException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Its name is still worth showing.
                     null
                 }
                 if (track != null) Phase.Found(track, heard) else Phase.Unsure(heard)

@@ -52,7 +52,7 @@ private fun Ui.uncover() {
 }
 
 /** Goes to [tab]'s own first page. */
-private fun Ui.showTab(tab: Tab) {
+internal fun Ui.showTab(tab: Tab) {
     uncover()
     nav.select(tab)
     // Picked again, a tab goes back to its first page.

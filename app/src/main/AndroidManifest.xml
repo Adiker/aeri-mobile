@@ -4,6 +4,11 @@
 
     <!-- Short buzzes on touches (Settings › Motion and effects › Vibration). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Recognizing the song around the phone; asked for the first time that is used. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <application
         android:name=".YtmApp"
@@ -165,6 +170,18 @@
             <meta-data
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
+        </service>
+
+        <!-- The Quick Settings tile that recognizes the song around the phone. Only the system can connect to it. -->
+        <service
+            android:name=".widget.RecognizeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_recognize"
+            android:label="@string/recognize"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
 
         <!-- Opens one folder of the cache to the app a file is shared to; nothing else of the app's can be read through it. -->
