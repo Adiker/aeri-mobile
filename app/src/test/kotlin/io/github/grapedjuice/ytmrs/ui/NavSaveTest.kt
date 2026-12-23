@@ -31,6 +31,7 @@ class NavSaveTest {
         Route.Liked,
         Route.History,
         Route.Stats,
+        Route.Forgotten,
         Route.Recap(2026),
         Route.LocalPlaylist("local-1"),
         Route.Settings(),

@@ -92,5 +92,9 @@ class BackStackTest {
         val grid = routeForMore(BrowseRef("MPADUC1", "p"), "Albums", Link("X", "UC1"))
         assertTrue(grid is Route.Releases)
         assertTrue(routeForMore(BrowseRef("UC1", "p"), "Videos", null) is Route.Browse)
+        // Home's: an endless grid, and the artist or album a shelf is about.
+        assertEquals(Route.Releases(BrowseRef("FEmusic_listen_again", "p"), null, "Listen again"), routeForMore(BrowseRef("FEmusic_listen_again", "p"), "Listen again", null))
+        assertEquals(Route.Artist("UC1", "X"), routeForMore(BrowseRef("UC1"), "X", null))
+        assertEquals(Route.Album("MPRE1", "Y"), routeForMore(BrowseRef("MPRE1"), "Y", null))
     }
 }

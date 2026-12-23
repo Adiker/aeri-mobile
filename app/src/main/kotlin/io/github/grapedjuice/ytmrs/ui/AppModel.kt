@@ -15,6 +15,7 @@ import io.github.grapedjuice.ytmrs.innertube.Unavailable
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.home.HomeMore
 import io.github.grapedjuice.ytmrs.ui.home.HomePaging
+import io.github.grapedjuice.ytmrs.ui.home.OwnRows
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +127,9 @@ class AppModel private constructor(context: Context) {
 
     /** Changes to the account's playlists and library. */
     val editor = PlaylistEditor(api, scope, pages, library)
+
+    /** The rows Home makes from the listening history. */
+    internal val ownRows = OwnRows(services)
 
     /** Read and written only on [disk], one thing at a time: opening it reads the disk. */
     private val disk = Dispatchers.IO.limitedParallelism(1)

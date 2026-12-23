@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.innertube.HistoryShelf
 import io.github.grapedjuice.ytmrs.innertube.Dedupe
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.home.HomePrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,9 @@ class LibraryModel(
 
     /** The order each song list was last put in. */
     val sorts = ListSorts(context)
+
+    /** What is pinned to Home, hidden from it and moved on it. */
+    val home = HomePrefs(context)
     val history: StateFlow<List<Track>> = services.history.tracks
 
     private val _remote = MutableStateFlow(RemoteLibrary())

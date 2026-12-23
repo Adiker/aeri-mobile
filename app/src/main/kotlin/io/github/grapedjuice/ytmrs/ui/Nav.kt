@@ -51,6 +51,8 @@ sealed interface Route {
     /** The listening statistics, and a look back on one year of them. */
     data object Stats : Route
     data class Recap(val year: Int) : Route
+    /** Songs heard a lot some time ago and hardly since. */
+    data object Forgotten : Route
     /** A playlist kept on the phone. */
     data class LocalPlaylist(val id: String) : Route
     data class Settings(val page: SettingsPage = SettingsPage.Root) : Route
@@ -60,7 +62,7 @@ sealed interface Route {
 }
 
 /** The Settings screens. */
-enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections, Data, Hidden, Sound, Headphones, LyricsSources, SongSounds, Sources, Theme, Appearance, ThemeGallery }
+enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections, Data, Hidden, Sound, Headphones, LyricsSources, SongSounds, Sources, Theme, Appearance, ThemeGallery, HomeSections }
 
 /** Where a page was opened from: the tapped cover, so it can fly into the page's header. */
 class Origin(val bounds: Rect, val url: String?, val radiusDp: Float)
@@ -237,8 +239,14 @@ fun routeFor(link: Link): Route? {
     }
 }
 
-/** Where an artist shelf's "More" goes: a playlist, a release grid, or a page of shelves. */
+/** YouTube Music's pages that are one grid of cards going on as it is scrolled. */
+private val GRIDS = setOf("FEmusic_listen_again", "FEmusic_mixed_for_you", "FEmusic_new_releases_albums")
+
+/** Where a shelf's "More" goes: a playlist, a release grid, an artist or album it is about, or a page of shelves. */
 fun routeForMore(ref: BrowseRef, title: String, artist: Link?): Route = when {
+    ref.browseId in GRIDS -> Route.Releases(ref, null, title)
+    ref.browseId.startsWith("UC") && ref.params == null -> Route.Artist(ref.browseId, title)
+    ref.browseId.startsWith("MPRE") -> Route.Album(ref.browseId, title)
     ref.browseId.startsWith("VL") || ref.pageType == "MUSIC_PAGE_TYPE_PLAYLIST" -> Route.Playlist(ref.browseId.removePrefix("VL"), title)
     ref.browseId.startsWith("MPAD") || ref.pageType == "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY" -> Route.Releases(ref, artist, title)
     else -> Route.Browse(ref, title)
@@ -266,6 +274,7 @@ internal object RouteCodec {
         Route.Liked -> obj("liked") {}
         Route.History -> obj("history") {}
         Route.Stats -> obj("stats") {}
+        Route.Forgotten -> obj("forgotten") {}
         is Route.Recap -> obj("recap") { put("year", r.year) }
         is Route.LocalPlaylist -> obj("local") { put("id", r.id) }
         is Route.Settings -> obj("settings") { put("page", r.page.name) }
@@ -289,6 +298,7 @@ internal object RouteCodec {
             "liked" -> Route.Liked
             "history" -> Route.History
             "stats" -> Route.Stats
+            "forgotten" -> Route.Forgotten
             "recap" -> Route.Recap(o["year"]!!.jsonPrimitive.int)
             "local" -> Route.LocalPlaylist(o.str("id")!!)
             "settings" -> Route.Settings(SettingsPage.valueOf(o.str("page")!!))

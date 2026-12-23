@@ -26,7 +26,7 @@ internal val contentSection = SettingsSection(
     icon = Icons.Languages,
     title = R.string.set_content,
     detail = { stringResource(R.string.set_content_detail) },
-    words = "explicit restricted hidden songs artists hide unhide block music videos shorts disliked dim language country region share links youtube copy",
+    words = "explicit restricted hidden songs artists hide unhide block music videos shorts disliked dim language country region share links youtube copy home sections order move speed dial",
 ) { ContentPage(it) }
 
 @Composable
@@ -57,6 +57,9 @@ private fun ContentPage(model: AppModel) {
             ListToggle(lists.hideShorts, R.string.hide_shorts, R.string.hide_shorts_detail)
             Divider()
             ListToggle(lists.dimDisliked, R.string.dim_disliked, R.string.dim_disliked_detail)
+        }
+        Group(stringResource(R.string.nav_home)) {
+            NavRow(Icons.Home, stringResource(R.string.home_sections), stringResource(R.string.home_sections_detail)) { ui.go(Route.Settings(SettingsPage.HomeSections)) }
         }
         Group(stringResource(R.string.grp_region)) {
             NavRow(Icons.Languages, stringResource(R.string.content_language), if (language.isEmpty()) "$phone · ${languageName(sys.hl)}" else languageName(language)) {

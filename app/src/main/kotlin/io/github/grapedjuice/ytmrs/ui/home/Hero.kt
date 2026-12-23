@@ -101,10 +101,10 @@ internal val heroSection = HomeSection { feed ->
     val picks = layout.hero
     if (feed.state.mediaId == null && picks.isEmpty()) return@HomeSection
     val m = feed.next()
-    val top = feed.headingTop()
+    val head = feed.heading(m)
     // The dots leave the room under them themselves.
     feed.gap = 0.dp
-    item(key = "title/$HERO_KEY", contentType = "title") { HeroTitle(m.padding(top = top, bottom = 10.dp)) }
+    item(key = "title/$HERO_KEY", contentType = "title") { HeroTitle(head) }
     item(key = HERO_KEY) { Box(m) { Hero(picks, feed.which, feed.state, feed.ui, feed.list, feed.cardMenu) } }
 }
 

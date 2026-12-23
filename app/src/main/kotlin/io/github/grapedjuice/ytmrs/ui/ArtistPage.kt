@@ -1,6 +1,9 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.ui.graphics.RectangleShape
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.ItemKind
+import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +69,7 @@ import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import android.icu.text.CompactDecimalFormat
+import io.github.grapedjuice.ytmrs.ui.home.pinAction
 import java.util.Locale
 import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
@@ -139,6 +143,7 @@ private fun artistMenu(ui: Ui, p: ArtistPage): ActionMenu = ActionMenu(
         Action(Icons.Radio, ui.string(R.string.start_radio)) { radio(ui, p) },
         // An uploaded artist's page is the account's own: no link to share.
         if (io.github.grapedjuice.ytmrs.innertube.Uploads.isArtist(p.id)) null else Action(Icons.Share, ui.string(R.string.share)) { ui.shareLink(p.name, "https://music.youtube.com/channel/${p.channelId ?: p.id}") },
+        ui.pinAction(Card(p.name, "", p.banner, Target.Artist(p.id), round = true, kind = ItemKind.Artist)),
         hideArtistAction(ui, p),
     ),
 )

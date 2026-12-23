@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.home.ForgottenPage
 import io.github.grapedjuice.ytmrs.ui.settings.SettingsScreen
 import io.github.grapedjuice.ytmrs.ui.home.HomeScreen
 import io.github.grapedjuice.ytmrs.ui.stats.RecapPage
@@ -29,6 +30,7 @@ internal fun PageContent(e: Entry, model: AppModel, player: PlayerController, st
         Route.Liked -> LikedPage(e, model)
         Route.History -> HistoryPage(model)
         Route.Stats -> StatsPage(model)
+        Route.Forgotten -> ForgottenPage(e, model)
         is Route.Recap -> RecapPage(r.year, model)
         is Route.LocalPlaylist -> LocalPlaylistPage(e, r, model)
         is Route.Settings -> SettingsScreen(r.page, model)

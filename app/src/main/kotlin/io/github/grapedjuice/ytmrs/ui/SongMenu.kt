@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
+import io.github.grapedjuice.ytmrs.ui.home.pinSongItem
 import kotlin.math.roundToInt
 
 /**
@@ -59,6 +60,7 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
     SongMenuItem(30) { ui, track, _ ->
         MenuItem(Icons.PlaylistAdd, stringResource(R.string.add_to_playlist)) { ui.closeSheet(); ui.addToPlaylist(track) }
     },
+    pinSongItem,
     SongMenuItem(40) { _, _, _ ->
         Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Ytm.line))
     },

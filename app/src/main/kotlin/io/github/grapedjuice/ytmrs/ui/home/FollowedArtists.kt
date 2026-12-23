@@ -1,11 +1,9 @@
 package io.github.grapedjuice.ytmrs.ui.home
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.ui.CardItem
@@ -25,11 +23,11 @@ internal val artistsSection = HomeSection { feed ->
     val ui = feed.ui
     val menu = feed.cardMenu
     val m = feed.next()
-    val top = feed.headingTop()
+    val head = feed.heading(m)
     item(key = "title/artists", contentType = "title") {
         val title = stringResource(R.string.artists_you_follow)
         val more: (@Composable () -> Unit)? = if (artists.size > ARTISTS_SHOWN) ({ MorePill { ui.go(Route.Cards(title, artists)) } }) else null
-        SectionTitle(title, m.padding(top = top, bottom = 10.dp), trailing = more)
+        SectionTitle(title, head, trailing = more)
     }
     item(key = "artists") {
         val shown: List<Card> = remember(artists) { artists.take(ARTISTS_SHOWN) }

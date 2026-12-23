@@ -1,13 +1,17 @@
 package io.github.grapedjuice.ytmrs.ui.home
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Chip
 import io.github.grapedjuice.ytmrs.innertube.HomePage
@@ -24,9 +28,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.State
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cascade
+import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
+import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
@@ -34,6 +40,7 @@ import io.github.grapedjuice.ytmrs.ui.distinctKeys
 import io.github.grapedjuice.ytmrs.ui.dockPadding
 import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.rememberCascade
+import kotlinx.coroutines.delay
 
 /** Home's parts, picked from the feed: the big cards, the speed dial, the "Listen again" grid, the mixes and the other shelves. */
 internal class HomeLayout(page: HomePage) {
@@ -81,6 +88,14 @@ internal class HomeFeed(
     val list: LazyListState,
     /** The artists the account follows. */
     val artists: List<Card>,
+    /** What the listener changed about Home, as far as it goes for this feed. */
+    val setup: HomeSetup,
+    /** What the app made of the listening history. */
+    val own: Own,
+    /** The titled parts to show, in the listener's order. */
+    val parts: List<HomePart>,
+    /** Opens a part's menu. */
+    val partMenu: (HomePart) -> Unit,
     /** What the end of the feed is doing. */
     val more: HomeMore,
     /** Read inside an item, so that only the item follows it. */
@@ -102,8 +117,16 @@ internal class HomeFeed(
     /** The room over the next section's heading: less over the first one, which is right under the chips. */
     var gap: Dp = 12.dp
 
-    /** [gap], once, for the heading of the section being added. */
-    fun headingTop(): Dp = gap.also { gap = 24.dp }
+    /** The part being added. */
+    var part: HomePart? = null
+
+    /** For the heading of the part being added, [m] being its block's: [gap] over it, once, and the part's menu on a long press. */
+    fun heading(m: Modifier): Modifier {
+        val top = gap
+        gap = 24.dp
+        val menu = part?.let { p -> m.partOptions(p, ui.string(R.string.section_options), partMenu) } ?: m
+        return menu.padding(top = top, bottom = 10.dp)
+    }
 }
 
 /**
@@ -118,14 +141,13 @@ private val homeSections: List<HomeSection> = listOf(
     offlineSection,
     chipsSection,
     statusSection,
-    heroSection,
-    speedDialSection,
-    listenAgainSection,
-    mixesSection,
-    artistsSection,
-    shelvesSection,
+    // Everything with a title, in the listener's order ([HomeParts]).
+    partsSection,
     endSection,
+    editSection,
 )
+
+private const val OWN_ROWS_DELAY_MS = 1500L
 
 @Composable
 fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, list: LazyListState) {
@@ -142,6 +164,33 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val mood = page?.chips?.any { it.selected } == true
     val artists = remember(library.artists, filter, mood) {
         if (mood) emptyList() else filter.cards((library.artists as? Load.Ready)?.value.orEmpty())
+    }
+    val saved by model.library.home.setup.collectAsState()
+    // The pins belong to Home itself, not to a mood's feed.
+    val setup = remember(saved, mood) { if (mood) saved.copy(pins = emptyList()) else saved }
+    val made by model.ownRows.own.collectAsState()
+    val own = remember(made, filter, mood) { if (mood) Own() else made.by(filter) }
+    // Looked at a moment after the feed came or could not, and again after a song was heard.
+    val plays by model.services.listening.changes.collectAsState()
+    val here = home !is Load.Loading
+    LaunchedEffect(plays, here) {
+        if (!here) return@LaunchedEffect
+        delay(OWN_ROWS_DELAY_MS)
+        model.ownRows.refresh()
+    }
+    val loaded = state.mediaId != null
+    // While the feed loads its shape stands for everything; when it can't, what the phone has shows.
+    val parts = remember(home is Load.Loading, layout, setup, own, artists, loaded, mood) {
+        if (home is Load.Loading) emptyList() else HomeParts.of(layout, !mood, setup, own, artists, loaded) { ui.string(it) }
+    }
+    val shown = remember(parts, setup) { HomeParts.shown(parts, setup) }
+    val now by rememberUpdatedState(parts to shown)
+    val haptics = LocalHaptics.current
+    val partMenu: (HomePart) -> Unit = remember(ui, haptics) {
+        { p ->
+            haptics.play(Cue.LongPress)
+            ui.openPartMenu(p, now.first, now.second)
+        }
     }
     // The blocks (chips, big cards, speed dial, shelves) cascade in when a feed arrives.
     // Which feed shows (Home or a mood chip's) and how it starts: more shelves arriving under it, or
@@ -165,9 +214,8 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val more by model.homeMore.collectAsState()
     LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
-        val now = home
         val feed = HomeFeed(
-            model, player, state, ui, now, if (now is Load.Ready) layout else null, feedKey, list, artists, more, online,
+            model, player, state, ui, home, layout, feedKey, list, artists, setup, own, shown, partMenu, more, online,
             chips, chipsSettled, pick, menu, cardMenu, cascade,
         )
         for (section in homeSections) section.items(this, feed)

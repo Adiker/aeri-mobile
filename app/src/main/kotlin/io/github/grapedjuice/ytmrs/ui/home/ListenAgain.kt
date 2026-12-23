@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -69,9 +68,9 @@ internal val listenAgainSection = HomeSection { feed ->
     val cardMenu = feed.cardMenu
     if (layout.listen.isNotEmpty()) {
         val m = feed.next()
-        val top = feed.headingTop()
+        val head = feed.heading(m)
         val shelf = layout.listenShelf!!
-        item(key = "title/listen", contentType = "title") { SectionTitle(shelf.title, m.padding(top = top, bottom = 10.dp), trailing = moreOf(shelf, ui)) }
+        item(key = "title/listen", contentType = "title") { SectionTitle(shelf.title, head, trailing = moreOf(shelf, ui)) }
         item(key = "listen") { Box(m) { ListenAgain(layout.listen, state, ui, cardMenu, onPlay = ui::playCard) { c, o -> openCard(c, ui, o) } } }
     }
 }

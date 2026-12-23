@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Thumb
@@ -64,6 +66,7 @@ import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.home.pinAction
 
 /**
  * A list the user can change: swipe a song away, or drag its grip to move it. [remove] gets
@@ -116,6 +119,8 @@ data class Collection(
     val tintFromSongs: Boolean = false,
     /** Null where saving does not apply (signed out, your own playlist, a mix). */
     val save: SaveToggle? = null,
+    /** The page as a card, to pin to the speed dial; null for what no card opens. */
+    val pin: Card? = null,
 )
 
 /** An album, single or EP. */
@@ -150,6 +155,7 @@ fun AlbumPage(entry: Entry, route: Route.Album, model: AppModel) {
             download = Downloadable(route.id) { p.tracks },
             // Saved by the album's own playlist; an album the page gives none for cannot be.
             save = if (saved != null && p.playlistId != null) SaveToggle(saved) { ui.saveAlbum(route.id, p, !saved) } else null,
+            pin = p.artists.joinToString(", ") { it.name }.let { by -> Card(p.title, by, p.thumbs, io.github.grapedjuice.ytmrs.innertube.Target.Album(route.id), round = false, links = p.artists, kind = p.kind, detail = by) },
         )
     }
     CollectionScreen(
@@ -217,6 +223,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             },
             empty = if (own) ui.string(R.string.playlist_empty) else null,
             save = saved?.let { sv -> SaveToggle(sv) { ui.savePlaylist(route.id, h.title, h.thumbs, h.owners.firstOrNull()?.name.orEmpty(), !sv) } },
+            pin = h.owners.joinToString(", ") { it.name }.let { by -> Card(h.title, by, h.thumbs, io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), round = false, kind = ItemKind.Playlist, detail = by) },
         )
     }
     CollectionScreen(
@@ -398,6 +405,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
             selectAction(ui, any, select),
+            c.pin?.let { ui.pinAction(it) },
             c.save?.let { sv -> Action(Icons.Library, ui.string(if (sv.saved) R.string.remove_from_library else R.string.save_to_library)) { sv.toggle() } },
             c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
                 Action(Icons.User, ui.string(R.string.go_to_artist)) { routeFor(a)?.let { ui.go(it) } }

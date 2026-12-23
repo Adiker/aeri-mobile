@@ -9,4 +9,34 @@
     <string name="for_evening">For this evening</string>
     <string name="for_night">For tonight</string>
     <string name="artists_you_follow">Artists you follow</string>
+    <!-- Rows the app makes from the listening history. -->
+    <string name="forgotten_favorites">Forgotten favorites</string>
+    <string name="forgotten_favorites_detail">Songs you played a lot, but not in the last month.</string>
+    <string name="forgotten_favorites_none">Nothing yet. Songs you used to play a lot show up here once you haven\'t for a month.</string>
+    <string name="from_your_artists">More from artists you play</string>
+    <!-- Pinning to the speed dial. -->
+    <string name="pin_dial">Pin to speed dial</string>
+    <string name="unpin_dial">Unpin from speed dial</string>
+    <string name="toast_pinned">%s is on your speed dial</string>
+    <string name="toast_unpinned">%s is off your speed dial</string>
+    <string name="toast_dial_full">Your speed dial is full. Unpin something first.</string>
+    <!-- Hiding and moving Home's sections. -->
+    <string name="home_sections">Home sections</string>
+    <string name="home_sections_detail">Hide sections or change their order</string>
+    <string name="edit_home">Edit Home</string>
+    <string name="section_options">Section options</string>
+    <string name="section_on_home">Section on Home</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="move_up_name">Move %s up</string>
+    <string name="move_down_name">Move %s down</string>
+    <string name="hide_section">Hide this section</string>
+    <string name="toast_section_hidden">%s is hidden from Home</string>
+    <string name="sections_now">On Home now</string>
+    <string name="sections_hidden">Hidden</string>
+    <string name="sections_none">Home hasn\'t loaded yet.</string>
+    <string name="sections_note">You can also long press a section\'s title on Home. YouTube Music changes its sections from day to day: a hidden one stays hidden when it comes back.</string>
+    <string name="sections_reset">Reset Home</string>
+    <string name="sections_reset_detail">Shows every section, in the usual order. Your pins stay.</string>
+    <string name="toast_sections_reset">Home is back to how it was</string>
 </resources>
