@@ -19,6 +19,7 @@ internal class Sound(private val services: YtmServices, private val main: Handle
     override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
         player.addListener(this)
+        services.outputs.follow()
         scope.launch {
             services.playbackPrefs.skipSilence.collect { on -> main.post { player.skipSilenceEnabled = on } }
         }
@@ -58,6 +59,7 @@ internal class Sound(private val services: YtmServices, private val main: Handle
     }
 
     override fun detach() {
+        services.outputs.unfollow()
         services.soundMemory.play(null)
         services.onLoudness = null
         player.removeListener(this)

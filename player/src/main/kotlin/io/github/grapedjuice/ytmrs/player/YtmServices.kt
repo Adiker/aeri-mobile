@@ -61,6 +61,9 @@ class YtmServices private constructor(context: Context) {
     /** Songs remembered with a sound of their own. */
     val soundMemory: SoundMemory by lazy { SoundMemory(playbackPrefs, soundPrefs) { context.filesDir } }
 
+    /** Where the music comes out: each output can keep an equalizer. */
+    val outputs: OutputWatch by lazy { OutputWatch(context) { soundMemory.output(it) } }
+
     /** Equalizer curves for headphones, by model. */
     val headphoneCurves: HeadphoneCurves by lazy { HeadphoneCurves(http) { File(context.cacheDir, "headphones") } }
 

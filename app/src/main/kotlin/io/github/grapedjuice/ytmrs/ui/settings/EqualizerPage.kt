@@ -149,6 +149,7 @@ internal fun EqualizerPage(model: AppModel) {
                 RememberSong(ui)
             }
         }
+        OutputSounds(model)
         OwnPresets(model)
     }
 }

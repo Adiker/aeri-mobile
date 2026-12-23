@@ -16,9 +16,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Songs remembered with a sound of their own ([SoundLayers]): puts it in the settings the player
- * and the controls read ([PlaybackPrefs], [SoundPrefs]) when one plays, and the usual sound back
- * after it. Meanwhile those settings are heard but not saved: the usual ones are.
+ * Songs remembered with a sound of their own, and outputs with an equalizer of theirs
+ * ([SoundLayers]): puts it in the settings the player and the controls read ([PlaybackPrefs],
+ * [SoundPrefs]) when one plays, and the usual sound back after it. Meanwhile those settings are
+ * heard but not saved: the usual ones are.
  *
  * Everything runs on the main thread, but for the file.
  */
@@ -44,6 +45,14 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
 
     /** The song that plays has a sound of its own. */
     val own: StateFlow<Boolean> = _own.asStateFlow()
+    private val _outputs = MutableStateFlow<List<OutputEq>>(emptyList())
+
+    /** The outputs with an equalizer of their own. */
+    val outputs: StateFlow<List<OutputEq>> = _outputs.asStateFlow()
+    private val _output = MutableStateFlow<Output?>(null)
+
+    /** Where the music comes out, while something follows it ([OutputWatch]). */
+    val output: StateFlow<Output?> = _output.asStateFlow()
 
     init {
         scope.launch {
@@ -52,7 +61,9 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
             val saved = withContext(disk) { read() }
             layers.usual = now()
             layers.songs = saved
+            layers.outputs = sound.outputs
             _songs.value = saved
+            _outputs.value = layers.outputs
             layers.play(playing)
             ready = true
             settle()
@@ -61,6 +72,12 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
                 _songs.drop(1).collectLatest { list ->
                     delay(SAVE_MS)
                     withContext(disk) { if (list.isEmpty()) file.delete() else file.write(SongSounds.encode(list)) }
+                }
+            }
+            launch {
+                _outputs.drop(1).collectLatest { list ->
+                    delay(SAVE_MS)
+                    sound.saveOutputs(list)
                 }
             }
             merge(playback.eqOn, playback.eqGains, playback.speed, playback.keepPitch, playback.transpose, sound.reverb, sound.room).collect { if (!putting) note() }
@@ -83,21 +100,29 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
     /** Takes in what the controls were changed to. */
     private fun note() {
         layers.change(now())
+        show()
+    }
+
+    private fun show() {
+        _own.value = layers.own != null
         _songs.value = layers.songs
+        _outputs.value = layers.outputs
     }
 
     /** Puts in the sound that belongs in now, and says so. */
     private fun settle() {
         val own = layers.own != null
+        val ownEq = own || layers.ownOutput != null
         // Before the sound goes in, so that it is not saved as the usual one.
         if (own) saving(false)
+        if (ownEq) playback.savingEq = false
         val live = layers.live
         if (live != now()) put(live)
         if (!own) saving(true)
+        if (!ownEq) playback.savingEq = true
         // What was there before was another sound's.
         if (own != _own.value) before = null
-        _own.value = own
-        _songs.value = layers.songs
+        show()
     }
 
     private fun put(to: SoundSet) {
@@ -119,6 +144,36 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
         // First, as the last change may have come just before the song did.
         note()
         layers.play(id)
+        settle()
+    }
+
+    /** The music comes out at [output] now. */
+    fun output(output: Output?) {
+        _output.value = output
+        if (output == layers.output) return
+        if (ready) note()
+        layers.at(output)
+        if (ready) settle()
+    }
+
+    /** "Keep for this output" switched on. */
+    fun keepForOutput() {
+        if (!ready) return
+        note()
+        layers.keepForOutput()
+        settle()
+    }
+
+    /** The output [key] goes back to the usual equalizer: what it had, for [putBackOutput]. */
+    fun forgetOutput(key: String): OutputEq? {
+        if (!ready) return null
+        note()
+        return layers.forgetOutput(key).also { settle() }
+    }
+
+    fun putBackOutput(gone: OutputEq) {
+        note()
+        layers.putBackOutput(gone)
         settle()
     }
 
@@ -164,14 +219,14 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
         if (ready) note()
     }
 
-    /** The sound of songs without one of their own, whatever is in now. */
+    /** The sound of songs and outputs without one of their own, whatever is in now. */
     val usual: SoundSet get() = if (ready) layers.also { it.change(now()) }.usual else now()
 
     /** Sets the usual equalizer from elsewhere (another device's), whatever is in now. */
     fun setUsualEq(eq: EqSound) {
         if (!ready) return
         note()
-        layers.usual = layers.usual.copy(eq = eq)
+        layers.setUsualEq(eq)
         settle()
         saveUsual()
     }

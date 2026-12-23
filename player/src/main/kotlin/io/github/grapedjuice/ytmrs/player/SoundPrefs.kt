@@ -67,6 +67,10 @@ class SoundPrefs(context: Context, eq: EqParams) {
     /** Equalizer presets of one's own. */
     val presets: StateFlow<List<EqPreset>> = _presets.asStateFlow()
 
+    /** The outputs with an equalizer of their own as they were saved, for [SoundMemory], which looks after them. */
+    internal var outputs: List<OutputEq> = emptyList()
+        private set
+
     /** Completes once the saved settings are read. Above the block that reads them, which can be done before the constructor is. */
     internal val loaded = CompletableDeferred<Unit>()
 
@@ -80,6 +84,7 @@ class SoundPrefs(context: Context, eq: EqParams) {
             params.night.on = _night.value
             _headphones.value = HeadphonePick.decode(prefs.getString(HEADPHONES, null))
             _presets.value = EqPresets.decode(prefs.getString(PRESETS, null))
+            outputs = OutputEqs.decode(prefs.getString(OUTPUTS, null))
             applyStereo()
             loaded.complete(Unit)
         }
@@ -144,6 +149,10 @@ class SoundPrefs(context: Context, eq: EqParams) {
         scope.launch { prefs.edit { putString(PRESETS, EqPresets.encode(list)) } }
     }
 
+    internal fun saveOutputs(list: List<OutputEq>) {
+        scope.launch { prefs.edit { putString(OUTPUTS, OutputEqs.encode(list)) } }
+    }
+
     private companion object {
         const val ROOM = "reverb_room"
         const val CROSSFEED = "crossfeed"
@@ -152,5 +161,6 @@ class SoundPrefs(context: Context, eq: EqParams) {
         const val NIGHT = "night"
         const val HEADPHONES = "headphones"
         const val PRESETS = "eq_presets"
+        const val OUTPUTS = "eq_outputs"
     }
 }

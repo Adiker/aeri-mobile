@@ -17,6 +17,19 @@ import kotlinx.serialization.json.putJsonObject
 /** The equalizer: whether it is on, and its bands in dB. */
 data class EqSound(val on: Boolean = false, val gains: List<Float> = List(EqMath.COUNT) { 0f })
 
+internal fun EqSound.json(): JsonElement = buildJsonObject {
+    put("on", on)
+    putJsonArray("gains") { gains.forEach { add(it) } }
+}
+
+/** [v] as [json] made it, within what the sliders allow, or null when it is not that. */
+internal fun eqSoundOf(v: JsonElement?): EqSound? {
+    val on = v["on"].bool ?: return null
+    val gains = v["gains"].items.map { it.double?.toFloat()?.takeIf(Float::isFinite) ?: return null }
+    if (gains.size != EqMath.COUNT) return null
+    return EqSound(on, gains.map { it.coerceIn(-EqMath.MAX_DB, EqMath.MAX_DB) })
+}
+
 /** What the speed sheet sets. */
 data class TempoSound(
     val speed: Float = 1f,
@@ -59,10 +72,7 @@ object SongSounds {
                 put("id", s.id)
                 put("title", s.title)
                 put("artist", s.artist)
-                putJsonObject("eq") {
-                    put("on", s.eq.on)
-                    putJsonArray("gains") { s.eq.gains.forEach { add(it) } }
-                }
+                put("eq", s.eq.json())
                 s.tempo?.let { t ->
                     putJsonObject("tempo") {
                         put("speed", t.speed)
@@ -79,14 +89,12 @@ object SongSounds {
     /** What the file holds, within what the sliders allow. A song that does not read costs only itself. */
     fun decode(v: JsonElement?): List<SongSound> = v.items.mapNotNull { e ->
         val id = e["id"].str?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-        val gains = e["eq"]["gains"].items.map { it.double?.toFloat()?.takeIf(Float::isFinite) ?: return@mapNotNull null }
-        if (gains.size != EqMath.COUNT) return@mapNotNull null
         val t = e["tempo"]
         SongSound(
             id = id,
             title = e["title"].str.orEmpty(),
             artist = e["artist"].str.orEmpty(),
-            eq = EqSound(e["eq"]["on"].bool ?: return@mapNotNull null, gains.map { it.coerceIn(-EqMath.MAX_DB, EqMath.MAX_DB) }),
+            eq = eqSoundOf(e["eq"]) ?: return@mapNotNull null,
             tempo = t["speed"].double?.toFloat()?.takeIf(Float::isFinite)?.let { speed ->
                 TempoSound(
                     speed = Tempo.speed(speed),
@@ -104,39 +112,101 @@ object SongSounds {
  * Which sound is in: the usual one, or that of the remembered song that plays. What the
  * controls show is always what is heard ([live]): while a remembered song plays that is its own
  * sound, and changing it changes the song's; the usual one waits aside meanwhile, and comes back
- * with the next song that has none. Plain data, no Android.
+ * with the next song that has none. The equalizer has a layer in between: the speaker or the
+ * headphones in use can keep one, which goes before the usual one and behind a song's own.
+ * Plain data, no Android.
  */
 class SoundLayers {
-    /** The sound of songs without one of their own: what the settings save. */
+    /** The sound of songs and outputs without one of their own: what the settings save. */
     var usual = SoundSet()
 
     /** The remembered songs, the one saved longest ago first. */
     var songs: List<SongSound> = emptyList()
 
+    /** The outputs with an equalizer of their own. */
+    var outputs: List<OutputEq> = emptyList()
+
+    /** Where the music comes out. */
+    var output: Output? = null
+        private set
+
     /** The song that plays. */
     var song: String? = null
         private set
 
-    /** The usual sound when the song that plays came on. */
+    /** The sound of songs without one of their own when the song that plays came on. */
     private var cameIn = SoundSet()
 
     /** The remembered song that plays. */
     val own: SongSound? get() = song?.let { id -> songs.firstOrNull { it.id == id } }
 
+    /** The output in use, if it has an equalizer of its own. */
+    val ownOutput: OutputEq? get() = output?.let { o -> outputs.firstOrNull { it.output.key == o.key } }
+
+    /** The sound here of songs without one of their own. */
+    private val here: SoundSet get() = ownOutput?.let { usual.copy(eq = it.eq) } ?: usual
+
     /** The sound to put in now. */
-    val live: SoundSet get() = own?.let { SoundSet(it.eq, it.tempo ?: usual.tempo) } ?: usual
+    val live: SoundSet get() = own?.let { SoundSet(it.eq, it.tempo ?: usual.tempo) } ?: here
 
     fun play(id: String?) {
         if (id == song) return
         song = id
-        cameIn = usual
+        cameIn = here
     }
 
-    /** The controls were changed to [to]: the remembered song that plays keeps it, else it is the usual sound now. */
+    /** The music comes out at [to] now. */
+    fun at(to: Output?) {
+        output = to
+        eqMoved()
+    }
+
+    /** Another equalizer is the one of songs without their own. */
+    private fun eqMoved() {
+        cameIn = cameIn.copy(eq = here.eq)
+    }
+
+    /** Sets the usual equalizer. */
+    fun setUsualEq(eq: EqSound) {
+        usual = usual.copy(eq = eq)
+        eqMoved()
+    }
+
+    /** The output in use keeps the equalizer songs have on it now. */
+    fun keepForOutput() {
+        val o = output ?: return
+        if (ownOutput == null) outputs = outputs + OutputEq(o, here.eq)
+    }
+
+    /** The output [key] goes back to the usual equalizer. What it had, for [putBackOutput]. */
+    fun forgetOutput(key: String): OutputEq? {
+        val gone = outputs.firstOrNull { it.output.key == key } ?: return null
+        outputs = outputs - gone
+        eqMoved()
+        return gone
+    }
+
+    fun putBackOutput(gone: OutputEq) {
+        if (outputs.none { it.output.key == gone.output.key }) outputs = outputs + gone
+        eqMoved()
+    }
+
+    /** Songs without a sound of their own have [to] here from now on. */
+    private fun setHere(to: SoundSet) {
+        val o = ownOutput
+        if (o == null) {
+            usual = to
+            return
+        }
+        usual = usual.copy(tempo = to.tempo)
+        if (o.eq != to.eq) outputs = outputs.map { if (it.output.key == o.output.key) it.copy(eq = to.eq) else it }
+    }
+
+    /** The controls were changed to [to]: the remembered song that plays keeps it, else the output does, else it is the usual sound now. */
     fun change(to: SoundSet) {
         val s = own
         if (s == null) {
-            usual = to
+            setHere(to)
             return
         }
         val tempo = if (s.tempo != null || to.tempo != usual.tempo) to.tempo else null
@@ -152,7 +222,7 @@ class SoundLayers {
         val id = song ?: return
         val now = live
         songs = SongSounds.add(songs, SongSound(id, title, artist, now.eq, if (tempoInUse) now.tempo else null))
-        usual = SoundSet(cameIn.eq, if (tempoInUse) cameIn.tempo else now.tempo)
+        setHere(SoundSet(cameIn.eq, if (tempoInUse) cameIn.tempo else now.tempo))
     }
 
     /** Forgets the songs [ids]; the one that plays goes back to the usual sound. What was forgotten, for [putBack]. */

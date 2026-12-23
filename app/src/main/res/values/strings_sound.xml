@@ -92,4 +92,14 @@
     <string name="sped_up">Sped up</string>
     <string name="night">Night</string>
     <string name="night_detail">Loud parts are turned down and there is less bass, to listen without waking anyone</string>
+
+    <!-- The equalizer kept for an output: the phone's speaker, wired headphones, a Bluetooth device. %1$s is its name. -->
+    <string name="grp_outputs">Speaker and headphones</string>
+    <string name="output_speaker">Phone speaker</string>
+    <string name="output_wired">Wired headphones</string>
+    <string name="keep_for_output">Keep for this output</string>
+    <string name="keep_for_output_detail">%1$s: music there always plays with this equalizer</string>
+    <string name="keep_for_output_song">%1$s: every song but this one, which has its own equalizer</string>
+    <string name="equalizer_off">Equalizer off</string>
+    <string name="output_forgotten">Forgot the equalizer for %1$s</string>
 </resources>

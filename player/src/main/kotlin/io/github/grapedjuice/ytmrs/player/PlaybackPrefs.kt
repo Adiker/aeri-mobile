@@ -223,8 +223,9 @@ class PlaybackPrefs(context: Context) {
         }
     }
 
-    /** Whether the equalizer and Keep the pitch are saved as they are changed: not while a sound other than the usual one is in ([SoundMemory]). */
+    /** Whether Keep the pitch, and the equalizer, are saved as they are changed: not while another than the usual one is in ([SoundMemory]). */
     internal var saving = true
+    internal var savingEq = true
 
     /** Puts another sound in: heard and shown, not saved. */
     internal fun put(eq: EqSound, tempo: TempoSound) {
@@ -253,7 +254,7 @@ class PlaybackPrefs(context: Context) {
     fun setEqOn(on: Boolean) {
         _eqOn.value = on
         applyEq()
-        if (saving) scope.launch { prefs.edit { putBoolean(EQ, on) } }
+        if (savingEq) scope.launch { prefs.edit { putBoolean(EQ, on) } }
     }
 
     /** The bands in dB, in band order; saved once the finger lets go ([save]), heard at once. */
@@ -261,7 +262,7 @@ class PlaybackPrefs(context: Context) {
         val g = List(EqMath.COUNT) { (gains.getOrNull(it) ?: 0f).coerceIn(-EqMath.MAX_DB, EqMath.MAX_DB) }
         _eqGains.value = g
         applyEq()
-        if (save && saving) scope.launch { prefs.edit { putString(EQ_GAINS, g.joinToString(",")) } }
+        if (save && savingEq) scope.launch { prefs.edit { putString(EQ_GAINS, g.joinToString(",")) } }
     }
 
     fun setEqNoClip(on: Boolean) {
