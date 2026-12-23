@@ -1,24 +1,20 @@
-package io.github.grapedjuice.ytmrs.ui
+package io.github.grapedjuice.ytmrs.ui.settings
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,17 +24,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -47,20 +39,31 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.EqMath
-import io.github.grapedjuice.ytmrs.player.Tempo
-import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.Choice
+import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
+import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.SettingsPage
+import io.github.grapedjuice.ytmrs.ui.SheetButton
+import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.tight
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-// ---------------------------------------------------------------------------- equalizer
+/** Settings › Playback › Equalizer: opened from Playback, whose row a search finds it by. */
+internal val equalizerSection = SettingsSection(
+    page = SettingsPage.Equalizer,
+    group = null,
+    icon = Icons.Sliders,
+    title = R.string.equalizer,
+) { EqualizerPage(it) }
 
 private fun presetLabel(p: EqMath.Preset): Int = when (p) {
     EqMath.Preset.Flat -> R.string.eq_flat
@@ -260,166 +263,4 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
 private fun bandAt(y: Float, height: Float, pad: Float): Float {
     val t = ((y - pad) / (height - 2f * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
     return EqMath.snap(EqMath.MAX_DB - 2f * EqMath.MAX_DB * t)
-}
-
-// ---------------------------------------------------------------------------- speed
-
-/**
- * A line to drag a knob along, in steps: the app's own, 40 high. A tap puts the knob there;
- * [normal] is where the line's fill starts from (1× for the speed, 0 for the transpose).
- */
-@Composable
-internal fun LineSlider(
-    value: Float, from: Float, to: Float, step: Float, normal: Float, enabled: Boolean,
-    label: String, valueText: String, ring: Color, modifier: Modifier = Modifier, onChange: (Float) -> Unit,
-) {
-    val put by rememberUpdatedState(onChange)
-    val accent = Ytm.accent
-    val line = Ytm.ov2
-    val steps = ((to - from) / step).roundToInt()
-    fun at(x: Float, width: Float, pad: Float): Float {
-        val t = ((x - pad) / (width - 2f * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
-        return from + (t * steps).roundToInt() * step
-    }
-    Box(
-        modifier.fillMaxWidth().height(40.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-            .semantics {
-                contentDescription = label
-                stateDescription = valueText
-                progressBarRangeInfo = ProgressBarRangeInfo(value, from..to, steps - 1)
-                setProgress { v ->
-                    if (enabled) put(from + ((v - from) / step).roundToInt() * step)
-                    enabled
-                }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures { put(at(it.x, size.width.toFloat(), 12.dp.toPx())) }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectHorizontalDragGestures { change, _ ->
-                    put(at(change.position.x, size.width.toFloat(), 12.dp.toPx()))
-                    change.consume()
-                }
-            }
-            .drawBehind {
-                val pad = 12.dp.toPx()
-                val y = size.height / 2f
-                fun x(v: Float) = pad + (v - from) / (to - from) * (size.width - 2f * pad)
-                val h = 6.dp.toPx()
-                drawRoundRect(line, Offset(pad, y - h / 2f), Size(size.width - 2f * pad, h), CornerRadius(h / 2f))
-                if (value != normal) drawLine(accent, Offset(x(normal), y), Offset(x(value), y), h, StrokeCap.Round)
-                drawCircle(ring, 12.dp.toPx(), Offset(x(value), y))
-                drawCircle(accent, 9.5.dp.toPx(), Offset(x(value), y))
-            },
-    )
-}
-
-/** Minus, the value, plus, and the line under them: the speed's and the transpose's control. */
-@Composable
-private fun Stepped(
-    value: Float, from: Float, to: Float, step: Float, normal: Float, enabled: Boolean,
-    label: String, text: String, less: String, more: String, ring: Color, onChange: (Float) -> Unit,
-) {
-    Column {
-        Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.38f }, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-            SmallButton(less, "−", enabled = enabled && value > from + step / 2f) { onChange((value - step).coerceAtLeast(from)) }
-            Text(
-                text, color = Ytm.text, textAlign = TextAlign.Center,
-                style = tight(15.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), modifier = Modifier.widthIn(min = 60.dp).padding(horizontal = 6.dp),
-            )
-            SmallButton(more, "+", enabled = enabled && value < to - step / 2f) { onChange((value + step).coerceAtMost(to)) }
-        }
-        LineSlider(value, from, to, step, normal, enabled, label, text, ring, onChange = onChange)
-    }
-}
-
-/** The speed and the transpose, as Settings and Now Playing's sheet both show them ([ring]: the color they sit on). */
-@Composable
-private fun SpeedControls(enabled: Boolean, ring: Color) {
-    val prefs = YtmServices.get(LocalContext.current).playbackPrefs
-    val speed by prefs.speed.collectAsState()
-    val keep by prefs.keepPitch.collectAsState()
-    val transpose by prefs.transpose.collectAsState()
-    Column(Modifier.padding(horizontal = 14.dp)) {
-        Stepped(
-            speed, Tempo.MIN_SPEED, Tempo.MAX_SPEED, Tempo.STEP, 1f, enabled,
-            stringResource(R.string.speed), Tempo.times(speed), stringResource(R.string.slower), stringResource(R.string.faster), ring,
-        ) { prefs.setSpeed(Tempo.snap(it)) }
-        Spacer(Modifier.height(6.dp))
-        // Fast with the pitch kept, the transpose only goes so low.
-        val lowest = Tempo.lowestSemitones(speed, keep).toFloat()
-        Stepped(
-            transpose.toFloat(), -Tempo.MAX_SEMITONES.toFloat(), Tempo.MAX_SEMITONES.toFloat(), 1f, 0f, enabled,
-            stringResource(R.string.transpose), Tempo.semitones(transpose), stringResource(R.string.lower), stringResource(R.string.higher), ring,
-        ) { prefs.setTranspose(it.coerceAtLeast(lowest).roundToInt()) }
-    }
-}
-
-/** Settings › Playback's "Speed and effects" group. */
-@Composable
-internal fun SpeedGroup(model: AppModel) {
-    val ui = LocalUi.current
-    val prefs = model.services.playbackPrefs
-    val on by prefs.tempoOn.collectAsState()
-    val keep by prefs.keepPitch.collectAsState()
-    val jam by ui.player.jam.state.collectAsState()
-    val enabled = on && !jam.active
-    Group(stringResource(R.string.grp_speed)) {
-        Toggle(stringResource(R.string.speed_and_effects), stringResource(R.string.speed_and_effects_detail), on) { prefs.setTempoOn(it) }
-        if (jam.active) {
-            Text(stringResource(R.string.speed_jam_note), color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
-        }
-        Divider()
-        Spacer(Modifier.height(12.dp))
-        SpeedControls(enabled, Ytm.surface)
-        Text(
-            stringResource(R.string.transpose_detail), color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f },
-        )
-        Divider()
-        Toggle(stringResource(R.string.keep_pitch), stringResource(R.string.keep_pitch_detail), keep, enabled = enabled) { prefs.setKeepPitch(it) }
-    }
-}
-
-/** Now Playing's menu: the speed, shown while "Speed and effects" is on, for the song that plays. */
-@Composable
-internal fun SpeedMenuItem(ui: Ui, track: Track) {
-    val prefs = YtmServices.get(LocalContext.current).playbackPrefs
-    val on by prefs.tempoOn.collectAsState()
-    val state by ui.player.state.collectAsState()
-    if (!on || state.mediaId != track.id) return
-    val speed by prefs.speed.collectAsState()
-    val jam by ui.player.jam.state.collectAsState()
-    MenuItem(
-        Icons.Gauge, stringResource(R.string.speed_and_effects),
-        trailing = { Text(Tempo.times(if (jam.active) 1f else speed), color = Ytm.dim, style = tight(14.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")) },
-    ) {
-        ui.closeAll()
-        ui.show(Sheet.Speed)
-    }
-}
-
-/** The speed and the transpose, from Now Playing's menu. */
-@Composable
-internal fun SpeedSheet(ui: Ui) {
-    val prefs = YtmServices.get(LocalContext.current).playbackPrefs
-    val speed by prefs.speed.collectAsState()
-    val transpose by prefs.transpose.collectAsState()
-    val jam by ui.player.jam.state.collectAsState()
-    Column(Modifier.padding(bottom = sheetBottom())) {
-        SheetTitle(stringResource(R.string.speed_and_effects))
-        if (jam.active) {
-            Text(stringResource(R.string.speed_jam_note), color = Ytm.dim, fontSize = 13.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
-        }
-        Box(Modifier.padding(horizontal = 6.dp)) { SpeedControls(enabled = !jam.active, ring = Ytm.menu) }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.End) {
-            SheetButton(stringResource(R.string.back_to_normal), filled = false, enabled = !jam.active && Tempo.changed(speed, transpose)) {
-                prefs.setSpeed(1f)
-                prefs.setTranspose(0)
-            }
-        }
-    }
 }

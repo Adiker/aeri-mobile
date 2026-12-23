@@ -1,0 +1,200 @@
+package io.github.grapedjuice.ytmrs.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.IconButton
+import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.Switch
+import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.tight
+
+/** The search field at the top of Settings: 46 high, round. */
+@Composable
+internal fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldState, hint: Int) {
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp))
+            .background(Ytm.surface).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        val placeholder = stringResource(hint)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (state.text.isEmpty()) Text(stringResource(hint), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
+            BasicTextField(
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = TextStyle(color = Ytm.text, fontSize = 15.sp),
+                cursorBrush = SolidColor(Ytm.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                // The placeholder is drawn, not part of the field: TalkBack hears it this way.
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+            )
+        }
+        if (state.text.isNotEmpty()) IconButton(Icons.Close, stringResource(R.string.clear_search), { state.clearText() }, size = 38.dp, iconSize = 18.dp)
+    }
+}
+
+/** A group: its heading (12, extra bold, accent, spaced capitals) over a rounded box. */
+@Composable
+internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
+        Text(
+            title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+        )
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ytm.surface), content = content)
+    }
+}
+
+@Composable
+internal fun Divider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
+}
+
+/** A row that opens something: an icon in a soft square, title and detail, a chevron. */
+@Composable
+internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: Boolean = true, trailing: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+        }
+        val end = trailing ?: if (chevron) Icons.ChevronRight else null
+        if (end != null) Icon(end, contentDescription = null, tint = Ytm.faint, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** An option with its words and a control under them (a segmented row, a button). */
+@Composable
+internal fun Opt(title: String, detail: String?, control: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+        Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), modifier = Modifier.padding(bottom = 2.dp))
+        if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, modifier = Modifier.padding(bottom = 10.dp))
+        control()
+    }
+}
+
+/** An on/off option: its words, and the switch. The whole row toggles it. */
+@Composable
+internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        // The whole row is the switch, so TalkBack says its name and whether it is on.
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+        }
+        Box(Modifier.clearAndSetSemantics {}) { Switch(on, title) { if (enabled) onChange(it) } }
+    }
+}
+
+/** A choice of a few: equal buttons on the overlay color, the chosen one in the chip colors. */
+@Composable
+internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        labels.forEachIndexed { i, l ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ytm.chipSelBg else Color.Transparent)
+                    .selectable(selected = on, role = Role.RadioButton) { onPick(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(l, color = if (on) Ytm.chipSelFg else Ytm.dim, style = tight(13.sp, FontWeight.SemiBold), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A service's name and what it does or who it is connected as, with its button beside them. */
+@Composable
+internal fun Service(title: String, detail: String, button: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
+            Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+        }
+        button()
+    }
+}
+
+/** A radio row: a 22 ring, the accent dot inside when chosen. */
+@Composable
+internal fun Radio(title: String, detail: String?, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(22.dp).border(2.dp, if (on) Ytm.accent else Ytm.dim, CircleShape), contentAlignment = Alignment.Center) {
+            if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Ytm.accent))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A dim line of explanation under a group. */
+@Composable
+internal fun Note(text: String) {
+    Text(text, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 18.dp))
+}
