@@ -22,7 +22,7 @@ internal val playbackSection = SettingsSection(
     icon = Icons.CirclePlay,
     title = R.string.set_playback,
     detail = { stringResource(R.string.set_playback_detail) },
-    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro between songs gapless pause crossfade when skipping fade length style linear smooth",
+    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth",
 ) { PlaybackPage(it) }
 
 /** The quality choices, best first. */
@@ -79,6 +79,7 @@ private fun PlaybackPage(model: AppModel) {
         }
         BetweenSongsGroup(model)
         MusicOnlyGroup(model)
+        UnplugGroup(model)
         Group(stringResource(R.string.grp_queue)) {
             Toggle(stringResource(R.string.autoplay), stringResource(R.string.autoplay_note), autoplay) { ui.player.setAutoplay(it) }
             Divider()

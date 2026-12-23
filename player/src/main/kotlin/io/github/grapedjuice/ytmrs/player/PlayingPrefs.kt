@@ -56,6 +56,16 @@ class PlayingPrefs(context: Context) {
     /** Consecutive songs play without a pause between them. */
     val gapless: StateFlow<Boolean> = _gapless.asStateFlow()
 
+    private val _pauseUnplugged = MutableStateFlow(true)
+
+    /** Pause when the headphones come out (or a Bluetooth one is gone), instead of going on out loud. */
+    val pauseUnplugged: StateFlow<Boolean> = _pauseUnplugged.asStateFlow()
+
+    private val _resumePlugged = MutableStateFlow(false)
+
+    /** Play again when headphones are back soon after that stopped the music ([PlugResume]). */
+    val resumePlugged: StateFlow<Boolean> = _resumePlugged.asStateFlow()
+
     init {
         scope.launch {
             try {
@@ -66,6 +76,8 @@ class PlayingPrefs(context: Context) {
                 _fadeStyle.value = FadeStyle.entries.firstOrNull { it.name == prefs.getString(FADE_STYLE, null) } ?: FadeStyle.Linear
                 _fadeSkips.value = prefs.getBoolean(FADE_SKIPS, false)
                 _gapless.value = prefs.getBoolean(GAPLESS, true)
+                _pauseUnplugged.value = prefs.getBoolean(PAUSE_UNPLUGGED, true)
+                _resumePlugged.value = prefs.getBoolean(RESUME_PLUGGED, false)
             } finally {
                 loaded.complete(Unit)
             }
@@ -109,6 +121,16 @@ class PlayingPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(GAPLESS, on) } }
     }
 
+    fun setPauseUnplugged(on: Boolean) {
+        _pauseUnplugged.value = on
+        scope.launch { prefs.edit { putBoolean(PAUSE_UNPLUGGED, on) } }
+    }
+
+    fun setResumePlugged(on: Boolean) {
+        _resumePlugged.value = on
+        scope.launch { prefs.edit { putBoolean(RESUME_PLUGGED, on) } }
+    }
+
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"
         const val SKIP_PARTS = "skip_parts"
@@ -117,5 +139,7 @@ class PlayingPrefs(context: Context) {
         const val FADE_STYLE = "fade_style"
         const val FADE_SKIPS = "fade_skips"
         const val GAPLESS = "gapless"
+        const val PAUSE_UNPLUGGED = "pause_unplugged"
+        const val RESUME_PLUGGED = "resume_plugged"
     }
 }

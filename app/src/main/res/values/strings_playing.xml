@@ -32,4 +32,11 @@
     <string name="skip_parts">Skip non-music parts</string>
     <string name="skip_parts_detail">Jump over talking, skits and sponsor breaks in music videos, as marked by the SponsorBlock community. Album songs don\'t have any.</string>
     <string name="toast_part_skipped">Skipped a part that isn\'t music</string>
+
+    <!-- Settings > Playback: headphones coming and going -->
+    <string name="grp_unplug">Headphones and speakers</string>
+    <string name="pause_unplugged">Pause when unplugged</string>
+    <string name="pause_unplugged_detail">The music stops when headphones come out or a Bluetooth device is gone, instead of going on out loud.</string>
+    <string name="resume_plugged">Resume when plugged in</string>
+    <string name="resume_plugged_detail">Music that stopped that way plays again when headphones, a speaker or the car are back within half an hour. Music you paused stays paused.</string>
 </resources>

@@ -157,6 +157,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         next.shuffleModeEnabled = old.shuffleModeEnabled
         next.playbackParameters = old.playbackParameters
         next.skipSilenceEnabled = old.skipSilenceEnabled
+        next.setHandleAudioBecomingNoisy(pausesUnplugged)
         next.pauseAtEndOfMediaItems = stopsAtEnd || gapMs > 0
         next.volume = asked * gain
         next.setAudioAttributes(old.audioAttributes, true)
@@ -284,6 +285,13 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         get() = active.skipSilenceEnabled
         set(value) {
             active.skipSilenceEnabled = value
+        }
+
+    /** Pause when the headphones come out, instead of going on out loud. */
+    var pausesUnplugged = true
+        set(value) {
+            field = value
+            active.setHandleAudioBecomingNoisy(value)
         }
 
     val shuffleOrder: ShuffleOrder get() = active.shuffleOrder
