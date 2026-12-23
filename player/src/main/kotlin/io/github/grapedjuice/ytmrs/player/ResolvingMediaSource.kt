@@ -15,6 +15,8 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.dash.DefaultDashChunkSource
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.CompositeMediaSource
@@ -177,7 +179,7 @@ class ResolvingMediaSource(
     /** How the file is read, and what is needed to go on doing so: through what is kept of songs played before. */
     private class FileReading(val through: SongCache.Reading, val external: ExternalStream? = null)
 
-    /** Null for HLS, which is not a file. Looks into the cache, so not on the playback thread. */
+    /** Null for HLS, which reads itself. Looks into the cache, so not on the playback thread. */
     private fun reading(song: MediaItem, r: Resolved): FileReading? = when (r) {
         is Resolved.File -> {
             val s = r.stream
@@ -189,7 +191,12 @@ class ResolvingMediaSource(
         is Resolved.Hls -> null
         is Resolved.External -> {
             val stream = ExternalStream(song.toTrack(), r, services.audio[r.provider])
-            FileReading(services.songCache.external(song.mediaId, r, ExternalDataSource.Factory(services.http, stream)), stream)
+            val through = when (r.kind) {
+                Resolved.External.Kind.File -> services.songCache.external(song.mediaId, r, ExternalDataSource.Factory(services.http, stream))
+                // In pieces, which are not kept.
+                Resolved.External.Kind.Dash -> SongCache.Reading(PieceDataSource.Factory(services.http, stream), song.mediaId)
+            }
+            FileReading(through, stream)
         }
     }
 
@@ -208,10 +215,24 @@ class ResolvingMediaSource(
         }
         is Resolved.External -> {
             external = reading!!.external
-            ProgressiveMediaSource.Factory(reading.through.source, ExternalDataSource.EXTRACTORS)
-                .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setCustomCacheKey(reading.through.key).build())
+            when (r.kind) {
+                Resolved.External.Kind.File ->
+                    ProgressiveMediaSource.Factory(reading.through.source, ExternalDataSource.EXTRACTORS)
+                        .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                        .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setCustomCacheKey(reading.through.key).build())
+                Resolved.External.Kind.Dash -> piecesChild(r, reading)
+            }
         }
+    }
+
+    /** A provider's song that comes in pieces: its manifest is read already, so the player only fetches the pieces. */
+    private fun piecesChild(r: Resolved.External, reading: FileReading): MediaSource {
+        val pieces = services.audio[r.provider]?.pieces(r)
+            // Its provider has let go of it since.
+            ?: return failedChild(reading.external!!.useless(IOException("its pieces are not known any more")))
+        return DashMediaSource.Factory(DefaultDashChunkSource.Factory(reading.through.source), null)
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
+            .createMediaSource(pieces, item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).build())
     }
 
     /**

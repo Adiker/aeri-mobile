@@ -61,7 +61,7 @@ sealed interface Resolved {
         /** When [url] stops working (ms since 1970), if that is known: it is not used from then on. */
         val expiresAt: Long? = null,
     ) : Resolved {
-        /** A plain file, or a [Dash] manifest (which the app can't play yet, so it is passed over). */
+        /** A plain file, or a [Dash] manifest that lists the song in pieces: played, but not downloaded. */
         enum class Kind { File, Dash }
 
         override val source: Source get() = Source.External

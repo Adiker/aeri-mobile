@@ -76,6 +76,24 @@ class ExternalStreamTest {
         assertEquals(1, pauses)
     }
 
+    /** The player asks for a piece again itself: only so many in a row, and then the song goes elsewhere. */
+    @Test
+    fun aPieceThatKeepsBreakingOffIsAFailureForGood() {
+        val p = Fake(at(1))
+        val s = stream(p)
+        val down = SocketTimeoutException("timeout")
+        repeat(ExternalStream.MAX_BREAKS - 1) { assertSame(down, assertFailsWith<SocketTimeoutException> { s.piece { throw down } }) }
+        assertEquals("read", s.piece { "read" })
+        s.wholePiece()
+        // Read whole meanwhile, it starts over.
+        repeat(ExternalStream.MAX_BREAKS - 1) { assertFailsWith<SocketTimeoutException> { s.piece { throw down } } }
+        val e = assertFailsWith<ExternalFailed> { s.piece { throw down } }
+        assertSame(down, e.cause)
+        assertSame(e, assertFailsWith<ExternalFailed> { s.piece { "read" } })
+        assertEquals(0, p.refreshes)
+        assertEquals(0, pauses)
+    }
+
     @Test
     fun aFileThatKeepsFailingIsGivenUp() {
         val p = Fake(at(1), at(2), at(3))

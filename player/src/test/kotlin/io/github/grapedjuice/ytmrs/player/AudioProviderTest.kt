@@ -1,5 +1,8 @@
 package io.github.grapedjuice.ytmrs.player
 
+import androidx.media3.exoplayer.dash.manifest.DashManifest
+import androidx.media3.exoplayer.dash.manifest.Location
+import androidx.media3.exoplayer.dash.manifest.Period
 import io.github.grapedjuice.ytmrs.innertube.AudioStream
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Refused
@@ -32,7 +35,7 @@ class AudioProviderTest {
         Resolved.External(provider, key, url, expiresAt = expiresAt)
 
     /** A provider that answers with [answer], and remembers what it was asked and told. */
-    private class Fake(override val id: String = "one", val answer: suspend (AudioRequest) -> Resolved.External?) : AudioProvider {
+    private class Fake(override val id: String = "one", val pieces: DashManifest? = null, val answer: suspend (AudioRequest) -> Resolved.External?) : AudioProvider {
         val asked = ArrayList<AudioRequest>()
         val failed = ArrayList<Pair<String, Throwable>>()
 
@@ -44,6 +47,8 @@ class AudioProviderTest {
         override fun failed(track: Track, audio: Resolved.External, error: Throwable) {
             failed += audio.key to error
         }
+
+        override fun pieces(audio: Resolved.External): DashManifest? = pieces
     }
 
     /** Long waits by default: a test that needs one to run out would hang, and fail. */
@@ -156,6 +161,10 @@ class AudioProviderTest {
     fun whatCantBeReadIsPassedOver() {
         val dash = audio().copy(kind = Resolved.External.Kind.Dash)
         assertSame(youtube, quickly { providers(Fake { dash }).play(request) { youtube } })
+        // In pieces that are known it plays, but it isn't a file to download.
+        val pieces = DashManifest(0, 200_000, 0, false, 0, 0, 0, 0, null, null, null, emptyList<Period>(), emptyList<Location>())
+        assertSame(dash, quickly { providers(Fake(pieces = pieces) { dash }).play(request) { youtube } })
+        assertNull(quickly { providers(Fake(pieces = pieces) { dash }).download(request.copy(purpose = AudioRequest.Purpose.Download)) })
         assertSame(youtube, quickly { providers(Fake { audio(url = "http://example.com/a") }).play(request) { youtube } })
     }
 

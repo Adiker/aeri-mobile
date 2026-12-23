@@ -62,6 +62,9 @@ internal class ExternalStream(
     private var size: Long? = first.size
     private var refreshes = 0
 
+    /** Pieces that broke off since one was last read whole. */
+    private var broken = 0
+
     /** Set for good once it is no use: every read fails with it from then on. */
     @Volatile var failure: ExternalFailed? = null
         private set
@@ -153,8 +156,32 @@ internal class ExternalStream(
         }
     }
 
+    /**
+     * Runs [read], which reads a piece of a [DASH][Resolved.External.Kind.Dash] one. The player itself
+     * asks again for a piece that fails; once [MAX_BREAKS] in a row have, the song goes on from elsewhere.
+     */
+    fun <T> piece(read: () -> T): T {
+        failure?.let { throw it }
+        try {
+            return read()
+        } catch (e: IOException) {
+            if (interrupted(e) || DataSourceException.isCausedByPositionOutOfRange(e)) throw e
+            throw broke(e)
+        }
+    }
+
+    @Synchronized
+    private fun broke(cause: IOException): IOException = failure ?: if (++broken >= MAX_BREAKS) fail(cause) else cause
+
+    /** A piece was read to its end. */
+    @Synchronized
+    fun wholePiece() {
+        broken = 0
+    }
+
     companion object {
         const val MAX_REFRESHES = 2
+        const val MAX_BREAKS = 3
         const val RETRY_MS = 500L
 
         /** The server answered, and said no: the same address would get the same answer. */
@@ -260,6 +287,53 @@ internal class ExternalDataSource(private val http: OkHttpClient, private val st
                 Mp3Extractor(Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING), AdtsExtractor(AdtsExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING),
             )
         }
+    }
+}
+
+/** Reads the pieces of an [ExternalStream] that comes as a DASH manifest's: each from an address of its own, with the provider's client. */
+@OptIn(UnstableApi::class)
+internal class PieceDataSource(private val http: OkHttpClient, private val stream: ExternalStream) : BaseDataSource(true) {
+    private var uri: Uri? = null
+    private var source: DataSource? = null
+    private var opened = false
+
+    override fun open(dataSpec: DataSpec): Long {
+        uri = dataSpec.uri
+        transferInitializing(dataSpec)
+        val length = stream.piece {
+            val s = OkHttpDataSource.Factory(stream.client(stream.audio, http)).setDefaultRequestProperties(stream.audio.headers).createDataSource()
+            source = s
+            s.open(dataSpec)
+        }
+        opened = true
+        transferStarted(dataSpec)
+        return length
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val s = source ?: return C.RESULT_END_OF_INPUT
+        val n = stream.piece { s.read(buffer, offset, length) }
+        if (n == C.RESULT_END_OF_INPUT) stream.wholePiece() else bytesTransferred(n)
+        return n
+    }
+
+    override fun getUri(): Uri? = uri
+
+    override fun close() {
+        try {
+            source?.close()
+        } catch (_: IOException) {
+        }
+        source = null
+        uri = null
+        if (opened) {
+            opened = false
+            transferEnded()
+        }
+    }
+
+    class Factory(private val http: OkHttpClient, private val stream: ExternalStream) : DataSource.Factory {
+        override fun createDataSource(): DataSource = PieceDataSource(http, stream)
     }
 }
 

@@ -2,9 +2,11 @@ package io.github.grapedjuice.ytmrs.player.sources
 
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.extractor.Extractor
 import io.github.grapedjuice.ytmrs.innertube.Resolved
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -69,8 +71,8 @@ internal class SourceProvider(
     private val client = finder.client
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** A song's file at a source, found and opened. */
-    private class Opened(val found: FoundAudio, val audio: Resolved.External)
+    /** A song's file at a source, found and opened: a manifest is read already ([pieces]). */
+    private class Opened(val found: FoundAudio, val audio: Resolved.External, val pieces: DashManifest? = null)
 
     private class Lookup(val song: SourceSong, val task: Deferred<Opened?>)
 
@@ -192,8 +194,7 @@ internal class SourceProvider(
 
     /** The file's start, to see that it's served, how large it is and that it can be read from anywhere. */
     private suspend fun opened(found: FoundAudio, within: Long): Opened {
-        // One in pieces, listed by a manifest: not read yet.
-        if (found.audio.dash) throw SourceFail(Why.Unusable)
+        if (found.audio.dash) return listed(found, within)
         val head = withTimeoutOrNull(within) { client.head(found.audio.url, found.local) } ?: throw SourceFail(Why.Slow)
         val said = found.audio
         val audio = Resolved.External(
@@ -209,6 +210,33 @@ internal class SourceProvider(
         )
         return Opened(found, audio).also { synchronized(given) { given[audio.key] = it } }
     }
+
+    /** The same for a song in pieces: the manifest that lists them, which says how long it runs. */
+    private suspend fun listed(found: FoundAudio, within: Long): Opened {
+        val (text, at) = try {
+            withTimeoutOrNull(within) { stoppable { stop -> client.read(found.audio.url, found.local, stop) } } ?: throw SourceFail(Why.Slow)
+        } catch (e: SourceFail) {
+            // Its address ran out: the manifest is a file like any other, and not the source itself.
+            throw if (e.why == Why.Declined) SourceFail(Why.Gone) else e
+        }
+        val pieces = SourcePieces.read(text, at)
+        if (wrong(found, pieces.getPeriodDurationMs(0), MimeTypes.AUDIO_FLAC) != null) throw SourceFail(Why.Unusable)
+        val best = pieces.getPeriod(0).adaptationSets[0].representations[0].format
+        val audio = Resolved.External(
+            provider = ID,
+            key = "${hex(found.source.mark)}/${hex(found.trackMark)}/pieces",
+            url = at,
+            kind = Resolved.External.Kind.Dash,
+            codec = found.audio.codec,
+            container = found.audio.container,
+            bitDepth = found.audio.bitDepth?.toInt(),
+            sampleRate = best.sampleRate.takeIf { it > 0 } ?: found.audio.sampleRate?.toInt(),
+            expiresAt = found.audio.expires,
+        )
+        return Opened(found, audio, pieces).also { synchronized(given) { given[audio.key] = it } }
+    }
+
+    override fun pieces(audio: Resolved.External): DashManifest? = given(audio)?.pieces
 
     private fun given(audio: Resolved.External): Opened? = synchronized(given) { given[audio.key] }
 

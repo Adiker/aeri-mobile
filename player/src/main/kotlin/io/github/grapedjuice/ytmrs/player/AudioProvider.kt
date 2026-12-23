@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.player
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.dash.manifest.DashManifest
 import io.github.grapedjuice.ytmrs.innertube.Resolved
 import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlinx.coroutines.CancellationException
@@ -74,6 +75,13 @@ internal interface AudioProvider {
 
     /** What [audio] is fetched with, when not with the app's own client: one that checks each address, say. */
     fun client(audio: Resolved.External): OkHttpClient? = null
+
+    /**
+     * The pieces of [audio], when it is a [DASH][Resolved.External.Kind.Dash] one: its manifest, read
+     * and checked. Each piece is fetched with [client], at whatever address the manifest gives it.
+     */
+    @OptIn(UnstableApi::class)
+    fun pieces(audio: Resolved.External): DashManifest? = null
 }
 
 /**
@@ -147,11 +155,16 @@ internal class AudioProviders(
                 null
             }
             if (audio == null) continue
-            if (usable(audio, clock())) return audio
+            if (usable(audio, clock()) && (audio.kind == Resolved.External.Kind.File || inPieces(p, audio, request))) return audio
             log("${p.id} gave ${request.track.id} an address that can't be used")
         }
         return null
     }
+
+    /** Whether [audio], a manifest, is of use: to play, when its pieces are known. A download is kept as the file it came in. */
+    @OptIn(UnstableApi::class)
+    private fun inPieces(p: AudioProvider, audio: Resolved.External, request: AudioRequest): Boolean =
+        request.purpose == AudioRequest.Purpose.Play && p.pieces(audio) != null
 
     /** [e]: its provider hears of it, and one song failing over and over is left to YouTube for a while. */
     fun failed(e: ExternalFailed) {
@@ -175,9 +188,8 @@ internal class AudioProviders(
         const val MAX_FAILURES = 3
         const val LEFT_ALONE_MS = 10 * 60 * 1000L
 
-        /** Whether [audio] can be read at [now]: a plain file whose address still works, over https or from the local network. */
-        fun usable(audio: Resolved.External, now: Long): Boolean =
-            audio.kind == Resolved.External.Kind.File && !audio.expired(now) && addressAllowed(audio.url)
+        /** Whether [audio] can be read at [now]: its address still works, and is over https or from the local network. */
+        fun usable(audio: Resolved.External, now: Long): Boolean = !audio.expired(now) && addressAllowed(audio.url)
 
         /** https anywhere; plain http only to this phone or the local network. */
         fun addressAllowed(url: String): Boolean {
