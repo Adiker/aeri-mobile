@@ -198,7 +198,7 @@ internal class Crossfader(
     override fun onEvents(player: Player, events: Player.Events) {
         if (fade != null && events.containsAny(
                 Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
-                Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
             )
         ) {
             follow()
@@ -315,14 +315,13 @@ internal class Crossfader(
         step()
     }
 
-    /** The tail plays when the player does, at the same speed. */
+    /** The tail plays when the player does, at the speed it had: the new song can have one of its own. */
     private fun follow() {
         val f = fade ?: return
         if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return finish()
         val plays = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         // Cut short and paused, there is nothing left to turn down.
         if (!plays && f.cutAt != 0L) return finish()
-        if (f.tail.playbackParameters != player.playbackParameters) f.tail.playbackParameters = player.playbackParameters
         if (f.tail.playWhenReady != plays) f.tail.playWhenReady = plays
         main.removeCallbacks(turn)
         if (plays) main.post(turn)
