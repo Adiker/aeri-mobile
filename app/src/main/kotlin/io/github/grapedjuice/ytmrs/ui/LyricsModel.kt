@@ -56,6 +56,8 @@ data class LyricsOptions(
     /** The romanization takes the place of a line instead of going under it. */
     val romanizedOnly: Boolean = false,
     val keepScreenOn: Boolean = false,
+    /** The line being sung shows on Now Playing, above the seek bar. */
+    val nowPlayingLine: Boolean = true,
     /** Added to every song's own timing offset, in ms (Settings > Lyrics > Timing offset). */
     val globalOffsetMs: Int = 0,
 ) {
@@ -177,6 +179,7 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
                     leaveLangs = prefs.getString(LEAVE_LANGS, null).orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
                     romanizedOnly = prefs.getBoolean(ROMAN_ONLY, false),
                     keepScreenOn = prefs.getBoolean(KEEP, false),
+                    nowPlayingLine = prefs.getBoolean(NP_LINE, true),
                     globalOffsetMs = prefs.getInt(GLOBAL_OFS, 0).coerceIn(-LyricsTiming.MAX_OFFSET_MS, LyricsTiming.MAX_OFFSET_MS),
                 )
                 Triple(o, SongLyricsPrefs.read(prefs.all), LyricsSources.parse(prefs.getString(SOURCES, null)))
@@ -340,6 +343,7 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
                 putString(LEAVE_LANGS, o.leaveLangs.sorted().joinToString(","))
                 putBoolean(ROMAN_ONLY, o.romanizedOnly)
                 putBoolean(KEEP, o.keepScreenOn)
+                putBoolean(NP_LINE, o.nowPlayingLine)
                 putInt(GLOBAL_OFS, o.globalOffsetMs)
             }
         }
@@ -382,6 +386,7 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
         const val LEAVE_LANGS = "leaveLangs"
         const val ROMAN_ONLY = "romanizedOnly"
         const val KEEP = "keepScreenOn"
+        const val NP_LINE = "nowPlayingLine"
         const val GLOBAL_OFS = "globalOffset"
         const val SOURCES = "sources"
     }

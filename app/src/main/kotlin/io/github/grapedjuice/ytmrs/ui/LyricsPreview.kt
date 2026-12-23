@@ -49,8 +49,9 @@ fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
     val lyrics = song?.lyrics
     val offset = song?.offsetMs ?: 0
     var line by remember(lyrics) { mutableStateOf(lyrics?.let { previewLine(it, ui.player.positionMs(), offset) }) }
-    LaunchedEffect(lyrics, state.isPlaying, state.mediaId, state.jumps, offset) {
-        if (lyrics == null) {
+    val off = song?.options?.nowPlayingLine == false
+    LaunchedEffect(lyrics, state.isPlaying, state.mediaId, state.jumps, offset, off) {
+        if (lyrics == null || off) {
             line = null
             return@LaunchedEffect
         }
@@ -60,8 +61,8 @@ fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
             line = previewLine(lyrics, ui.player.positionMs(), offset)
         }
     }
-    // No lyrics for certain: nothing playing, or the fetch is done (or failed) without any.
-    val none = song == null || (song.load !is Load.Loading && lyrics == null)
+    // Switched off, or no lyrics for certain: nothing playing, or the fetch is done (or failed) without any.
+    val none = song == null || !song.options.nowPlayingLine || (song.load !is Load.Loading && lyrics == null)
     // The last line shown, kept while the next one loads so it can fade out where it is.
     val last = remember { arrayOf("") }
     line?.let { last[0] = it }

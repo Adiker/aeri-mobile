@@ -109,6 +109,8 @@ private fun LyricsPage(model: AppModel) {
             }
             Divider()
             Toggle(stringResource(R.string.keep_screen_on), stringResource(R.string.keep_screen_on_detail), o.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
+            Divider()
+            Toggle(stringResource(R.string.lyrics_np_line), stringResource(R.string.lyrics_np_line_detail), o.nowPlayingLine) { v -> set { it.copy(nowPlayingLine = v) } }
         }
         Note(stringResource(R.string.lyrics_defaults_note))
         Group(stringResource(R.string.grp_lyrics_translation)) {

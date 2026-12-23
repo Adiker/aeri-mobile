@@ -64,6 +64,9 @@
     <string name="lyrics_hide_controls">Hide the controls</string>
     <string name="lyrics_hide_controls_detail">They go after 8 seconds without a touch while a song plays. A tap brings them back.</string>
 
+    <string name="lyrics_np_line">Line on Now Playing</string>
+    <string name="lyrics_np_line_detail">The line being sung, above the seek bar. A tap on it opens the lyrics.</string>
+
     <!-- Translation -->
     <string name="grp_lyrics_translation">Translation and romanization</string>
     <string name="lyrics_fallback_lang">Fallback language</string>
