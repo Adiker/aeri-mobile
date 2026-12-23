@@ -716,7 +716,7 @@ fun HistoryPage(entry: Entry, model: AppModel) {
             art = { m -> HistoryArt(m) },
             extra = if (signedIn || l.isEmpty()) emptyList() else listOf(
                 Action(Icons.Trash, ui.string(R.string.clear_history)) {
-                    model.services.history.clear()
+                    model.services.listening.clear()
                     ui.toast(ui.string(R.string.toast_history_cleared))
                 },
             ),

@@ -70,20 +70,31 @@ class AccountTest {
     @Test
     fun aSignedInPageGivesTheSlotChannelAndVisitor() {
         val own = Session.fromPage("SAPISID=k", """x"USER_SESSION_ID":"9","SESSION_INDEX":"1","datasyncId":"111||","VISITOR_DATA":"Cgt2aXM%3D"y""")
-        assertEquals(Session("SAPISID=k", 1, null, "Cgt2aXM%3D"), own)
+        assertEquals(Session("SAPISID=k", 1, null, "Cgt2aXM%3D", "111"), own)
         val brand = Session.fromPage("SAPISID=k", """"USER_SESSION_ID":"9","datasyncId":"222||111"""")
         assertEquals("222", brand?.pageId)
+        assertEquals("111", brand?.user)
         assertEquals(0, brand?.sessionIndex)
         assertNull(Session.fromPage("SAPISID=k", """"LOGGED_IN":false"""))
     }
 
     @Test
     fun sessionSurvivesItsFile() {
-        val s = Session("SAPISID=k; SID=s", 3, "page", "visitor")
+        val s = Session("SAPISID=k; SID=s", 3, "page", "visitor", "111")
         assertEquals(s, Session.fromJson(s.toJson()))
         assertNull(Session.fromJson("not json"))
         // The cookies never show in logs.
         assertFalse(s.toString().contains("SAPISID"))
+    }
+
+    @Test
+    fun theHistoryKeyTellsAccountsAndChannelsApart() {
+        val own = Session("SAPISID=k", user = "111")
+        // The first 8 bytes of SHA-256("111|"), as the desktop app makes it.
+        assertEquals("392150d3771ea7fb", own.historyKey())
+        assertEquals(own.historyKey(), own.copy(cookie = "SAPISID=other", sessionIndex = 2).historyKey())
+        assertFalse(own.historyKey() == own.copy(pageId = "222").historyKey())
+        assertNull(Session("SAPISID=k").historyKey())
     }
 
     @Test

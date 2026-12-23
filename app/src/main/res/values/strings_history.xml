@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Your data -->
+    <string name="set_data">Your data</string>
+    <string name="set_data_detail">Listening history kept on this phone</string>
+    <string name="listening_history">Listening history</string>
+    <string name="keep_history">Keep listening history</string>
+    <string name="keep_history_detail">Notes what you play and how much of it you hear, for your history and stats. It stays on this phone. Turned off, nothing new is noted.</string>
+    <string name="history_data">Plays kept</string>
+    <plurals name="plays_count">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <string name="history_clear_title">Clear listening history?</string>
+    <string name="history_clear_body">Every play noted on this phone is deleted, for every account. This can\'t be undone.</string>
+</resources>

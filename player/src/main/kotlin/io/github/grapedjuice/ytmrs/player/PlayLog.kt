@@ -78,7 +78,7 @@ internal class PlayLog(private val services: YtmServices, private val main: Hand
         recorded = item.mediaId
         onPlay(item.mediaId)
         plays++
-        services.history.record(item.toTrack())
+        if (services.listening.keep.value) services.history.record(item.toTrack())
         // A new play for the account's history (not a song picked up part way; a jam guest
         // joining the host's song is one wherever it comes in).
         reporter.started(item.mediaId, player.currentPosition.coerceAtLeast(0) / 1000.0, services.jam.playBegan(item.mediaId))

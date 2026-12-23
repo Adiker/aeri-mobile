@@ -143,6 +143,7 @@ class PlaybackService : MediaSessionService() {
             rules,
             Sound(services, main, fader),
             PlayLog(services, main, onPlay = rules::heard),
+            ListenPart(services, main),
         )
         parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }

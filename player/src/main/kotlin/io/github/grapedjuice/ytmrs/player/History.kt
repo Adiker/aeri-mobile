@@ -102,9 +102,36 @@ class History(path: () -> File) {
         _counts.value = HistoryList.count(_counts.value, t.id)
         scope.launch {
             load()
-            file.write(TrackJson.encodeList(_tracks.value))
-            countFile.write(JsonObject(_counts.value.mapValues { JsonPrimitive(it.value) }))
+            save()
         }
+    }
+
+    /** Takes the songs [ids] out, and what they were counted as. */
+    fun remove(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            load()
+            _tracks.value = _tracks.value.filter { it.id !in ids }
+            _counts.value = _counts.value - ids
+            save()
+        }
+    }
+
+    /** Puts [t] back where it was: before the first song that [older] says played before it. Not when it is there. */
+    fun putBack(t: Track, older: (Track) -> Boolean) {
+        scope.launch {
+            load()
+            val list = _tracks.value
+            if (list.any { it.id == t.id }) return@launch
+            val at = list.indexOfFirst(older).takeIf { it >= 0 } ?: list.size
+            _tracks.value = (list.take(at) + t + list.drop(at)).take(HistoryList.MAX)
+            save()
+        }
+    }
+
+    private fun save() {
+        file.write(TrackJson.encodeList(_tracks.value))
+        countFile.write(JsonObject(_counts.value.mapValues { JsonPrimitive(it.value) }))
     }
 
     fun clear() {

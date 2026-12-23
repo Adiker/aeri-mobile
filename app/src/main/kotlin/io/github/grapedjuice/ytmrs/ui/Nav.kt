@@ -56,7 +56,7 @@ sealed interface Route {
 }
 
 /** The Settings screens. */
-enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections }
+enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections, Data }
 
 /** Where a page was opened from: the tapped cover, so it can fly into the page's header. */
 class Origin(val bounds: Rect, val url: String?, val radiusDp: Float)

@@ -18,7 +18,21 @@ data class Session(
     val sessionIndex: Int = 0,
     val pageId: String? = null,
     val visitorData: String? = null,
+    /**
+     * The Google account's own ID (from `datasyncId`), the same across sign-ins: what the
+     * listening history tells accounts apart by. Null for sessions saved before it was kept.
+     */
+    val user: String? = null,
 ) {
+    /**
+     * Which account and channel the listening history files plays under: a short hash, never
+     * the IDs themselves (the desktop app makes the same one). Null until the account's ID is known.
+     */
+    fun historyKey(): String? {
+        val hash = MessageDigest.getInstance("SHA-256").digest("${user ?: return null}|${pageId.orEmpty()}".toByteArray())
+        return hash.take(8).joinToString("") { "%02x".format(it) }
+    }
+
     /** A cookie's value, or null when the session has no such cookie. */
     fun cookieValue(name: String): String? = cookie.split(';').firstNotNullOfOrNull { kv ->
         val t = kv.trim()
@@ -99,6 +113,7 @@ data class Session(
             put("sessionIndex", sessionIndex)
             pageId?.let { put("pageId", it) }
             visitorData?.let { put("visitorData", it) }
+            user?.let { put("user", it) }
         },
     )
 
@@ -118,6 +133,7 @@ data class Session(
                 sessionIndex = o["sessionIndex"].long?.toInt() ?: 0,
                 pageId = o["pageId"].str,
                 visitorData = o["visitorData"].str,
+                user = o["user"].str,
             )
         }.getOrNull()
 
@@ -128,13 +144,15 @@ data class Session(
         fun fromPage(cookie: String, html: String): Session? {
             if (!html.contains("\"USER_SESSION_ID\":\"")) return null
             // `datasyncId` is "<page>||<user>" for a brand channel and "<user>||" for the account's own.
-            val pageId = between(html, "\"datasyncId\":\"", "\"")?.let { d ->
+            val datasync = between(html, "\"datasyncId\":\"", "\"")?.let { d ->
                 val i = d.indexOf("||")
-                if (i < 0) null else d.substring(0, i).takeIf { d.substring(i + 2).isNotEmpty() }
+                if (i < 0) null else d.substring(0, i) to d.substring(i + 2)
             }
+            val pageId = datasync?.let { (page, user) -> page.takeIf { user.isNotEmpty() } }
+            val user = datasync?.let { (page, user) -> user.ifEmpty { page } }?.takeIf { it.isNotEmpty() }
             val index = between(html, "\"SESSION_INDEX\":\"", "\"")?.toIntOrNull() ?: 0
             val visitor = between(html, "\"VISITOR_DATA\":\"", "\"")?.takeIf { it.isNotEmpty() }
-            return Session(cookie, index, pageId, visitor)
+            return Session(cookie, index, pageId, visitor, user)
         }
 
         fun sha1Hex(s: String): String =

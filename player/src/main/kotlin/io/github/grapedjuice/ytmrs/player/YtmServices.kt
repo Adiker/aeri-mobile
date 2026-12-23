@@ -43,6 +43,9 @@ class YtmServices private constructor(context: Context) {
     /** What played on this phone. */
     val history: History = History { File(context.filesDir, "history.json") }
 
+    /** Every play on this phone: when, how much of it was heard and how it ended. */
+    val listening: Listening = Listening(context, history)
+
     /** Songs downloaded for offline play. */
     val offline: Offline = Offline(context, this)
 

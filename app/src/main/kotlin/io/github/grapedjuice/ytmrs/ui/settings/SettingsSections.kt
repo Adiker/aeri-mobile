@@ -62,5 +62,6 @@ internal val sections: List<SettingsSection> = listOf(
     motionSection,
     connectionsSection,
     storageSection,
+    dataSection,
     aboutSection,
 )
