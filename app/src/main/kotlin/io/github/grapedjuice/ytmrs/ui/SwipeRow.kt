@@ -73,7 +73,6 @@ fun SwipeRow(
 ) {
     val motion = LocalMotion.current
     val scope = rememberCoroutineScope()
-    val haptics = LocalHaptics.current
     val x = remember { Animatable(0f) }
     var width by remember { mutableFloatStateOf(1f) }
     // The gesture below lives as long as the row; it reads the newest callbacks through these,
@@ -128,7 +127,7 @@ fun SwipeRow(
                 .pointerInput(onSwipeLeft != null, onSwipeRight != null) {
                     axisDrags(
                         onTap = { tap() },
-                        onLongPress = if (onLongClick != null) ({ haptics.play(Cue.LongPress); long?.invoke() }) else null,
+                        onLongPress = if (onLongClick != null) ({ long?.invoke() }) else null,
                         accept = { it == Axis.X },
                         onDrag = { _, d ->
                             var dx = d.x

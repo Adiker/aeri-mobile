@@ -47,8 +47,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInRoot
 import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.CoverPx
-import io.github.grapedjuice.ytmrs.ui.Cue
-import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.Origin
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
 import io.github.grapedjuice.ytmrs.ui.PressScale
@@ -149,10 +147,9 @@ private fun ListenRow(card: Card, live: Boolean, playing: Boolean, busy: Boolean
         // The button is drawn 30 at the row's end, as before; its touch area is 48 square and
         // takes in the 10 gap before it. It shrinks a little while held, as the design's play buttons do.
         val press = remember { MutableInteractionSource() }
-        val haptics = LocalHaptics.current
         Box(
             Modifier.size(48.dp)
-                .clickable(press, indication = null, onClickLabel = playLabel, role = Role.Button) { haptics.play(if (pause) Cue.Pause else Cue.Play); onPlay() }
+                .clickable(press, indication = null, onClickLabel = playLabel, role = Role.Button, onClick = onPlay)
                 .semantics { contentDescription = playLabel },
             contentAlignment = Alignment.CenterEnd,
         ) {

@@ -28,11 +28,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.State
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cascade
-import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
-import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
@@ -185,13 +183,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     }
     val shown = remember(parts, setup) { HomeParts.shown(parts, setup) }
     val now by rememberUpdatedState(parts to shown)
-    val haptics = LocalHaptics.current
-    val partMenu: (HomePart) -> Unit = remember(ui, haptics) {
-        { p ->
-            haptics.play(Cue.LongPress)
-            ui.openPartMenu(p, now.first, now.second)
-        }
-    }
+    val partMenu: (HomePart) -> Unit = remember(ui) { { p -> ui.openPartMenu(p, now.first, now.second) } }
     // The blocks (chips, big cards, speed dial, shelves) cascade in when a feed arrives.
     // Which feed shows (Home or a mood chip's) and how it starts: more shelves arriving under it, or
     // the same feed sent again, appear in place; another feed cascades in, once.

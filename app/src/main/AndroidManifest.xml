@@ -2,8 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Short buzzes on touches (Settings › Motion and effects › Vibration). -->
-    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Recognizing the song around the phone; asked for the first time that is used. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature

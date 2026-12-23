@@ -47,9 +47,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.Icons
-import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.Seamless
 import io.github.grapedjuice.ytmrs.ui.Settle
@@ -65,12 +63,10 @@ import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 @Composable
 internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean) {
     val player = ui.player
-    val haptics = LocalHaptics.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun skip(d: Int) {
-        haptics.play(if (d > 0) Cue.Next else Cue.Previous)
         pending += d
         job?.cancel()
         job = scope.launch {
@@ -83,10 +79,7 @@ internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean) {
     Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         ToggleIcon(Icons.ShuffleL, stringResource(R.string.shuffle), state.shuffle, enabled = !empty, onClick = player::toggleShuffle)
         SkipButton(Icons.SkipBack, stringResource(R.string.previous), -1, enabled = !empty) { skip(-1) }
-        PlayPause(state.playWhenReady, enabled = !empty) {
-            haptics.play(if (state.playWhenReady) Cue.Pause else Cue.Play)
-            player.togglePlayPause()
-        }
+        PlayPause(state.playWhenReady, enabled = !empty, onClick = player::togglePlayPause)
         SkipButton(Icons.SkipForward, stringResource(R.string.next), 1, enabled = !empty && state.hasNext) { skip(1) }
         Box {
             ToggleIcon(

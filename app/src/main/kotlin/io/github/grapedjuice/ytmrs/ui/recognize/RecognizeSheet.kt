@@ -55,9 +55,7 @@ import io.github.grapedjuice.ytmrs.innertube.recognize.Trouble
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.BusyRing
-import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.Icons
-import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.PillButton
 import io.github.grapedjuice.ytmrs.ui.SearchFilter
 import io.github.grapedjuice.ytmrs.ui.SectionTitle
@@ -167,10 +165,6 @@ private fun RecognizeSheet(ui: Ui, app: AppModel) {
     }
     // Out of the app, the microphone goes off.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.stop() }
-    val haptics = LocalHaptics.current
-    LaunchedEffect(phase) {
-        if (phase is Phase.Found || phase is Phase.Unsure) haptics.play(Cue.Release)
-    }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
         SheetTitle(stringResource(R.string.recognize))

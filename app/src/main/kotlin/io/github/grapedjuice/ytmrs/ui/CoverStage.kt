@@ -1,5 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.statusBars
@@ -92,7 +94,7 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
     val w = screenWidth
     // Read by the swipe without restarting it when the queue changes mid-drag.
     val queueNow by rememberUpdatedState(queue)
-    val haptics = LocalHaptics.current
+    val haptics = LocalHapticFeedback.current
     // On the Lyrics screen the cover sits as a 44 thumbnail at the top left.
     val lyr = ui.lyr
     val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
@@ -161,10 +163,8 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
                         val sg = sign(x)
                         val target = peek
                         val flick = abs(v.x) > 450.dp.toPx() && sign(v.x) == sg
-                        val far = sg != 0f && (abs(x) > 0.209f * w || flick)
-                        // Past the last song (or before the first) there is nothing to skip to.
-                        if (far) haptics.play(if (target == null) Cue.Refused else if (sg < 0) Cue.Next else Cue.Previous)
-                        if (target != null && far) {
+                        if (target != null && sg != 0f && (abs(x) > 0.209f * w || flick)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             busy = true
                             scope.launch {
                                 sx.animateTo(sg * w, motion.spring(240f, 0.66f, 0.5f), v.x)

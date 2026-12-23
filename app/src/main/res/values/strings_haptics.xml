@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="haptics">Vibration</string>
-    <string name="haptics_detail">A short buzz when you play, skip, seek or hold. It follows your phone\'s touch feedback setting.</string>
-</resources>

@@ -178,12 +178,8 @@ internal fun AppLook(model: AppModel, state: PlayerState, content: @Composable (
         if (tintArt != null) delay(motion.fade(360).toLong())
         tintArt = state.artworkUri
     }
-    // The app's own cues, and Compose's feedback (a long press on a card) through the same ones.
-    val platform = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val feedback = remember(platform) { CueFeedback(model.haptics, platform) }
     CompositionLocalProvider(
         LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model), LocalListedId provides state.listedId,
-        LocalHaptics provides model.haptics, androidx.compose.ui.platform.LocalHapticFeedback provides feedback,
     ) {
         WithLook(model.look) { WithCoverArt(tintArt) { YtmTheme(rememberCoverTokens(tintArt), content) } }
     }

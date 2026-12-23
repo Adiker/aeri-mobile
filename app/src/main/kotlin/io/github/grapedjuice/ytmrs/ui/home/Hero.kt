@@ -71,9 +71,7 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.CoverPx
-import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.EqBars
-import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
 import io.github.grapedjuice.ytmrs.ui.PressScale
@@ -307,12 +305,11 @@ private fun HeroCard(
 private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: Modifier, onPlay: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause_name else R.string.play_name, title)
     val press = remember { MutableInteractionSource() }
-    val haptics = LocalHaptics.current
     Box(
         modifier.size(48.dp).indication(press, PressScale)
             .dropShadow(CircleShape, Shadow(radius = 22.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
             .clip(CircleShape).background(Ytm.accent)
-            .clickable(press, indication = null, enabled = !busy, onClickLabel = label, role = Role.Button) { haptics.play(if (playing) Cue.Pause else Cue.Play); onPlay() }
+            .clickable(press, indication = null, enabled = !busy, onClickLabel = label, role = Role.Button, onClick = onPlay)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

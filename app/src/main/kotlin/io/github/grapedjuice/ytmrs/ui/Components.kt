@@ -457,10 +457,8 @@ fun PlayPauseGlyph(playing: Boolean, tint: Color, size: Dp, solid: Boolean = fal
 fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, size: Dp = 44.dp, iconSize: Dp = 24.dp, enabled: Boolean = true) {
     val description = stringResource(if (playing) R.string.pause else R.string.play)
     val press = remember { MutableInteractionSource() }
-    val haptics = LocalHaptics.current
-    val click = { haptics.play(if (playing) Cue.Pause else Cue.Play); onClick() }
     Box(
-        Modifier.size(size).minTouchTarget().clickable(interactionSource = press, indication = null, enabled = enabled, onClickLabel = description, onClick = click)
+        Modifier.size(size).minTouchTarget().clickable(interactionSource = press, indication = null, enabled = enabled, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

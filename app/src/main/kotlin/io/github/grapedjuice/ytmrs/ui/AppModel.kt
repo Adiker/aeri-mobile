@@ -74,8 +74,6 @@ class AppModel private constructor(context: Context) {
     val services = YtmServices.get(context)
     /** The duration multiplier, Reduce motion and effects. */
     val motionPrefs = MotionPrefs(context)
-    /** Vibration for touches, and its switch. */
-    val haptics = PhoneHaptics(context)
     private val api = services.api
     /**
      * Work starts and publishes on the main thread; every API call runs on the IO pool
