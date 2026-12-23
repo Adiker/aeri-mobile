@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Bundle
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
@@ -15,7 +16,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -25,14 +25,13 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -43,9 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Owns the player. Running as a media session service gives background play,
@@ -58,11 +55,15 @@ class PlaybackService : MediaSessionService() {
     private lateinit var services: YtmServices
     private var radioJob: Job? = null
 
+    /** What runs beside the player, in the order it hears the player's events: a feature adds its own. */
+    private var parts: List<PlaybackPart> = emptyList()
+    private lateinit var rules: QueueRules
+
+    /** The buttons the notification and the system's controls show besides Play and skip. */
+    private lateinit var buttons: SessionButtons
+
     /** Fade when pausing: turns the music down and up around a pause, and holds the song's normalized volume. */
     private lateinit var fader: PauseFader
-
-    /** Tells YouTube about each play (signed in), and how much of it was heard. */
-    private lateinit var reporter: PlayReporter
 
     /**
      * The song whose radio could not be fetched (offline when it started): asked for again when
@@ -78,23 +79,6 @@ class PlaybackService : MediaSessionService() {
                 if (p.duration > 0 && left in 0..RADIO_RETRY_BEFORE_END_MS && !p.hasNextMediaItem()) retryRadio(lazy = true)
                 main.postDelayed(this, RADIO_CHECK_MS)
             }
-        }
-    }
-
-    /** Songs (by id) that started playing in the queue as it is: "Shuffle only unplayed album tracks" leaves them behind. */
-    private val played = HashSet<String>()
-
-    /** Smart shuffle's fetch of songs to mix in. */
-    private var mixJob: Job? = null
-
-    /** Counts the plays, a new number for every song that starts: what scrobbling tells them apart by. */
-    private var plays = 0L
-    private val scrobbleTick = object : Runnable {
-        override fun run() {
-            val p = session?.player ?: return
-            if (!p.isPlaying) return
-            scrobble(p)
-            main.postDelayed(this, SCROBBLE_TICK_MS)
         }
     }
 
@@ -144,37 +128,23 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        // The equalizer sits in the audio chain ahead of the player's own silence skipping and speed change.
-        val eq = EqAudioProcessor(services.playbackPrefs.eqParams)
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(eq))
-                    .build()
-        }
-        val player = ExoPlayer.Builder(this, renderers)
+        val player = ExoPlayer.Builder(this, AudioChain.renderers(this, services))
             .setAudioAttributes(attributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope))
             .build()
         fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value })
-        reporter = PlayReporter(services.api, services.scripts, scope) {
-            withContext(Dispatchers.Main) {
-                PlayPoint(
-                    player.currentMediaItem?.mediaId, player.currentPosition.coerceAtLeast(0) / 1000.0,
-                    over = player.playbackState == Player.STATE_ENDED || player.mediaItemCount == 0,
-                    playing = player.isPlaying,
-                )
-            }
-        }
         player.addListener(Recovery(player))
         watchNetwork(player)
         player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
-        player.addListener(QueueRules(player))
-        player.addListener(Sound(player))
+        rules = QueueRules(services, main)
+        parts = listOf(
+            rules,
+            Sound(services, main, fader),
+            PlayLog(services, main, onPlay = rules::heard),
+        )
+        parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }
         player.addListener(Saver())
         player.addListener(object : Player.Listener {
@@ -191,30 +161,6 @@ class PlaybackService : MediaSessionService() {
         services.jam.attach(player)
         // While in a jam the service stays up, paused or not, so the room is kept.
         services.onJamChanged = { main.post { triggerNotificationUpdate() } }
-        scope.launch {
-            services.playbackPrefs.skipSilence.collect { on -> main.post { player.skipSilenceEnabled = on } }
-        }
-        scope.launch { services.playbackPrefs.normalization.collect { main.post { applyGain(player) } } }
-        // Speed and pitch, back to normal while in a jam: everyone hears the same moment of the song.
-        scope.launch {
-            val prefs = services.playbackPrefs
-            combine(prefs.tempoOn, prefs.speed, prefs.keepPitch, prefs.transpose, services.jam.state) { on, speed, keep, transpose, jam ->
-                Tempo.params(on, jam.active, speed, keep, transpose)
-            }.collect { t ->
-                main.post {
-                    val want = PlaybackParameters(t.speed, t.pitch)
-                    if (player.playbackParameters != want) player.playbackParameters = want
-                }
-            }
-        }
-        // Smart shuffle switched on mixes into the queue as it is; off, its songs still to come go.
-        scope.launch {
-            // Once the saved setting is read: until then it only looks off.
-            services.playbackPrefs.loaded.await()
-            services.playbackPrefs.smartShuffle.collect { on -> main.post { if (on) smartMix(player) else dropMixed(player) } }
-        }
-        // Called on the playback thread as a song resolves: read the player on its own thread.
-        services.onLoudness = { id -> main.post { if (player.currentMediaItem?.mediaId == id) applyGain(player) } }
         services.sleepTimer.target = object : SleepTarget {
             override fun pause() = fader.pause { player.pause() }
             override fun pauseAtEndOfSong(on: Boolean) {
@@ -227,6 +173,7 @@ class PlaybackService : MediaSessionService() {
         val network = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(services.http))
         val direct = DataSourceBitmapLoader.Builder(this).setDataSourceFactory(network).build()
         val artwork = YtmServices.artworkLoader?.invoke(this, direct) ?: direct
+        buttons = SessionButtons(sessionButtons(services), main)
         // A jam guest's controls (the notification's, a headset's, the app's) become requests to the host.
         val builder = MediaSession.Builder(this, JamGuardPlayer(player, services.jam, fader))
             .setBitmapLoader(CacheBitmapLoader(artwork))
@@ -237,7 +184,7 @@ class PlaybackService : MediaSessionService() {
                 PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
             )
         }
-        session = builder.build()
+        session = builder.build().also { buttons.attach(it, scope) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -247,7 +194,8 @@ class PlaybackService : MediaSessionService() {
         main.removeCallbacks(saveSoon)
         main.removeCallbacks(saveWhilePlaying)
         main.removeCallbacks(radioCheck)
-        main.removeCallbacks(scrobbleTick)
+        parts.forEach { it.detach() }
+        buttons.detach()
         saveQueue()
         networkCallback?.let { cb ->
             try {
@@ -257,7 +205,6 @@ class PlaybackService : MediaSessionService() {
         }
         networkCallback = null
         services.sleepTimer.target = null
-        services.onLoudness = null
         services.onJamChanged = null
         session?.player?.let { (it as? JamGuardPlayer)?.wrappedPlayer?.let(services.jam::detach) }
         services.setWaitingForNetwork(false)
@@ -273,6 +220,16 @@ class PlaybackService : MediaSessionService() {
     /** Items from the UI carry only an id and metadata; the stream is resolved when they play. */
     @OptIn(UnstableApi::class)
     private inner class Callback : MediaSession.Callback {
+        override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> =
+            Futures.immediateFuture(buttons.onConnect(session, controller))
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> = buttons.onCustomCommand(session, customCommand, args)
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -291,9 +248,7 @@ class PlaybackService : MediaSessionService() {
             val items = mediaItems.map(::playable)
             radioJob?.cancel()
             radioPending = null
-            mixJob?.cancel()
-            // A new queue: nothing in it has played yet.
-            played.clear()
+            rules.newQueue()
             val only = items.singleOrNull()
             if (only != null && only.requestMetadata.extras?.getBoolean(EXTRA_RADIO) == true && !services.jam.guest) startRadio(only.mediaId)
             return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(items, startIndex, startPositionMs))
@@ -473,180 +428,9 @@ class PlaybackService : MediaSessionService() {
         startRadio(seed)
     }
 
-    /**
-     * Smart shuffle: while shuffling, songs like the one playing are mixed into what is still
-     * to come, one after every three ([ShuffleRules.mixSlots]). Not in a jam.
-     */
-    @OptIn(UnstableApi::class)
-    private fun smartMix(player: ExoPlayer) {
-        mixJob?.cancel()
-        if (!mixable(player)) return
-        val seed = player.currentMediaItem?.mediaId ?: return
-        mixJob = scope.launch {
-            val tracks = try {
-                services.api.radio(seed)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "nothing to mix in for $seed: ${redact(e.toString())}")
-                return@launch
-            }
-            main.post {
-                // Still shuffling the queue this was asked for.
-                if (!mixable(player)) return@post
-                if (player.currentMediaItem?.mediaId != seed) return@post
-                val banned = services.queueSettings.banned.value
-                val clean = services.playbackPrefs.hideExplicit.value
-                val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
-                val fresh = ShuffleRules.mixable(tracks, { it.id }, queued) { it.isBannedBy(banned) || (clean && it.explicit) }
-                val slots = ShuffleRules.mixSlots(upcoming(player).size, fresh.size)
-                slots.forEachIndexed { k, after ->
-                    // The song it follows in the play order: the queue's own `after`-th, past the k mixed in so far.
-                    val before = upcoming(player).getOrNull(after + k - 1) ?: return@forEachIndexed
-                    // Put right behind it in the list, which the shuffle order plays right after it.
-                    player.addMediaItem(before + 1, fresh[k].toMediaItem(origin = Origin.Context).withMixed(true))
-                }
-                if (slots.isNotEmpty()) Log.i(TAG, "smart shuffle mixed in ${slots.size} songs")
-                logOrder(player, "mixed")
-            }
-        }
-    }
-
-    /**
-     * Whether Smart shuffle has something to do: on, shuffling, and nothing mixed into what is
-     * to come already (a queue put back at launch keeps its own). Not in a jam, whose queue is
-     * everyone's.
-     */
-    private fun mixable(player: ExoPlayer): Boolean =
-        services.playbackPrefs.smartShuffle.value && player.shuffleModeEnabled && !services.jam.active &&
-            upcoming(player).none { player.getMediaItemAt(it).mixed }
-
-    /** The list indices of the songs still to come, in the order they will play. */
-    @OptIn(UnstableApi::class)
-    private fun upcoming(player: ExoPlayer): List<Int> {
-        val timeline = player.currentTimeline
-        val out = ArrayList<Int>()
-        if (timeline.isEmpty) return out
-        var i = timeline.getNextWindowIndex(player.currentMediaItemIndex, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
-        while (i != C.INDEX_UNSET && out.size < timeline.windowCount) {
-            out += i
-            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
-        }
-        return out
-    }
-
-    /** Debug builds say what plays next after a shuffle: each song's place in the list, a mixed-in one starred. */
-    private fun logOrder(player: ExoPlayer, why: String) {
-        if (!BuildConfig.DEBUG) return
-        val order = upcoming(player).joinToString(" ") { if (player.getMediaItemAt(it).mixed) "$it*" else "$it" }
-        Log.d(TAG, "play order ($why): at ${player.currentMediaItemIndex}, then $order")
-    }
-
-    /** Smart shuffle's songs go again once shuffle (or the setting) is switched off: all but the one playing and those already heard. */
-    private fun dropMixed(player: ExoPlayer) {
-        mixJob?.cancel()
-        if (services.jam.guest) return
-        val current = player.currentMediaItemIndex
-        for (i in player.mediaItemCount - 1 downTo 0) {
-            val item = player.getMediaItemAt(i)
-            if (item.mixed && i != current && item.mediaId !in played) player.removeMediaItem(i)
-        }
-    }
-
-    /** Tells the scrobbler where the song is. */
-    private fun scrobble(p: Player) {
-        val item = p.currentMediaItem ?: return
-        val track = item.toTrack()
-        val length = p.duration.takeIf { it > 0 } ?: ((track.duration ?: 0) * 1000L)
-        services.scrobbler.tick(plays, track, p.currentPosition.coerceAtLeast(0), length, p.playbackParameters.speed)
-    }
-
     /** While in a jam the service stays in the foreground, paused too, so the room is not dropped. */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         super.onUpdateNotification(session, startInForegroundRequired || services.jam.active)
-    }
-
-    /** The song's volume for normalization, from its loudness once its stream is known. */
-    private fun applyGain(player: ExoPlayer) {
-        val id = player.currentMediaItem?.mediaId ?: return
-        fader.setBase(services.playbackPrefs.normalization.value.gain(services.loudness[id]))
-    }
-
-    /**
-     * Each song gets its normalized volume, and goes into the history once it really plays (a
-     * queue put back at launch does not count until it is played).
-     */
-    private inner class Sound(private val player: ExoPlayer) : Player.Listener {
-        /** The song last put in the history, so a pause and play does not add it again. */
-        private var recorded: String? = null
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (mediaItem == null) return
-            applyGain(player)
-            recorded = null
-            if (player.isPlaying) record()
-        }
-
-        override fun onEvents(player: Player, events: Player.Events) {
-            // A play being reported is not looked at while paused: say when that may have changed.
-            if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_TIMELINE_CHANGED)) {
-                reporter.playbackChanged()
-            }
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            // Where another device's play is judged against: the last moment something played here.
-            services.playbackPrefs.noteListened(System.currentTimeMillis() / 1000)
-            if (isPlaying) record()
-            main.removeCallbacks(scrobbleTick)
-            if (isPlaying) main.post(scrobbleTick)
-        }
-
-        private fun record() {
-            val item = player.currentMediaItem ?: return
-            if (item.mediaId == recorded) return
-            recorded = item.mediaId
-            played += item.mediaId
-            plays++
-            services.history.record(item.toTrack())
-            // A new play for the account's history (not a song picked up part way; a jam guest
-            // joining the host's song is one wherever it comes in).
-            reporter.started(item.mediaId, player.currentPosition.coerceAtLeast(0) / 1000.0, services.jam.playBegan(item.mediaId))
-        }
-    }
-
-    /**
-     * The queue's own rules: shuffling keeps the person's added songs next; with autoplay off,
-     * playback stops where the autoplay songs begin; the sleep timer hears about songs ending.
-     */
-    @OptIn(UnstableApi::class)
-    private inner class QueueRules(private val player: ExoPlayer) : Player.Listener {
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            if (!shuffleModeEnabled) {
-                dropMixed(player)
-                return logOrder(player, "in order")
-            }
-            if (player.mediaItemCount == 0) return
-            val count = player.mediaItemCount
-            val current = player.currentMediaItemIndex
-            val added = (current + 1 until count).takeWhile { player.getMediaItemAt(it).origin == Origin.User }
-            // During an album, with the setting on, only tracks not heard yet in this queue are shuffled.
-            val unplayedOnly = services.playbackPrefs.shuffleUnplayedAlbums.value &&
-                services.queueSettings.source.value?.kind == SourceKind.Album && !services.jam.active
-            val heard = if (unplayedOnly) (0 until count).filterTo(HashSet()) { player.getMediaItemAt(it).mediaId in played } else emptySet()
-            player.setShuffleOrder(QueueShuffleOrder(ShuffleRules.order(count, current, added, heard, unplayedOnly)))
-            logOrder(player, if (unplayedOnly) "shuffled, unplayed only, heard ${heard.sorted()}" else "shuffled")
-            smartMix(player)
-        }
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || mediaItem == null) return
-            if (mediaItem.origin == Origin.Auto && !services.queueSettings.autoplay.value) player.pause()
-        }
-
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) services.sleepTimer.songEnded()
-        }
     }
 
     /**
@@ -796,9 +580,6 @@ class PlaybackService : MediaSessionService() {
 
         /** How often the place in the song is saved while playing. */
         const val SAVE_EVERY_MS = 15_000L
-
-        /** How often the scrobbler hears where the song is while it plays. */
-        const val SCROBBLE_TICK_MS = 1_000L
 
         /** While a radio is owed: how often to look, how near the end to ask again, and how far apart the asks. */
         const val RADIO_CHECK_MS = 5_000L
