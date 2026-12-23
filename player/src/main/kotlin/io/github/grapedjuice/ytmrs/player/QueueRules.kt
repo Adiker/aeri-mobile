@@ -23,6 +23,9 @@ internal class QueueRules(private val services: YtmServices, private val main: H
     /** Songs (by id) that started playing in the queue as it is: "Shuffle only unplayed album tracks" leaves them behind. */
     private val played = HashSet<String>()
 
+    /** The same, for autoplay to leave out. */
+    val heardIds: Set<String> get() = played
+
     /** Smart shuffle's fetch of songs to mix in. */
     private var mixJob: Job? = null
 

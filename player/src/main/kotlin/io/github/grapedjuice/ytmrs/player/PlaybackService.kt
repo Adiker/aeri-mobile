@@ -137,6 +137,7 @@ class PlaybackService : MediaSessionService() {
             PlayLog(services, main, onPlay = rules::heard),
             HiddenSkip(services),
             ListenPart(services, main),
+            RadioRefill(services, main) { rules.heardIds },
             RepeatPart(services, main),
             SkipPart(services, main),
             SongFade(services, main),
@@ -459,12 +460,13 @@ class PlaybackService : MediaSessionService() {
             val banned = services.queueSettings.banned.value
             val clean = services.playbackPrefs.hideExplicit.value
             val hidden = services.hidden.state.value
-            val items = tracks.filter { it.id != seed && !it.isBannedBy(banned) && !hidden.hides(it) && !services.lists.leavesOut(it) && !(clean && it.explicit) }
-                .map { it.toMediaItem(origin = Origin.Auto) }
             main.post {
                 val p = session?.player ?: return@post
-                // A music video's radio can hold the song it plays as.
-                if (radioQueue(seed)) p.addMediaItems(items.filter { it.mediaId != p.getMediaItemAt(0).mediaId })
+                if (!radioQueue(seed)) return@post
+                // Not the song itself, nor the one a music video plays as, nor one the person added meanwhile.
+                val queued = (0 until p.mediaItemCount).flatMapTo(HashSet()) { i -> p.getMediaItemAt(i).let { listOf(it.mediaId, it.listedId) } }
+                val fresh = RadioRules.fresh(tracks, queued) { it.isBannedBy(banned) || hidden.hides(it) || services.lists.leavesOut(it) || (clean && it.explicit) }
+                p.addMediaItems(fresh.map { it.toMediaItem(origin = Origin.Auto) })
             }
         }
     }
