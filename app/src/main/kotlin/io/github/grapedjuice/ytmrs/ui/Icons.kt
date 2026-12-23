@@ -26,6 +26,7 @@ object Icons {
     }
 
     val Home = icon("home", "M4 10.2L12 3.5l8 6.7V19.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z")
+    val Stats = icon("stats", "M5 20v-7", "M12 20V4", "M19 20v-11")
     val Search = icon("search", "M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13z", "M15.5 15.5L20.5 20.5")
     val Library = icon("library", "M5 4v16", "M9.5 4v16", "M14 5l5 15")
     val Play = icon("play", fills = listOf("M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.6-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"))

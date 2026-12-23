@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -47,6 +48,9 @@ sealed interface Route {
     data object Liked : Route
     /** What was played lately. */
     data object History : Route
+    /** The listening statistics, and a look back on one year of them. */
+    data object Stats : Route
+    data class Recap(val year: Int) : Route
     /** A playlist kept on the phone. */
     data class LocalPlaylist(val id: String) : Route
     data class Settings(val page: SettingsPage = SettingsPage.Root) : Route
@@ -261,6 +265,8 @@ internal object RouteCodec {
         Route.Charts -> obj("charts") {}
         Route.Liked -> obj("liked") {}
         Route.History -> obj("history") {}
+        Route.Stats -> obj("stats") {}
+        is Route.Recap -> obj("recap") { put("year", r.year) }
         is Route.LocalPlaylist -> obj("local") { put("id", r.id) }
         is Route.Settings -> obj("settings") { put("page", r.page.name) }
     }
@@ -282,6 +288,8 @@ internal object RouteCodec {
             "charts" -> Route.Charts
             "liked" -> Route.Liked
             "history" -> Route.History
+            "stats" -> Route.Stats
+            "recap" -> Route.Recap(o["year"]!!.jsonPrimitive.int)
             "local" -> Route.LocalPlaylist(o.str("id")!!)
             "settings" -> Route.Settings(SettingsPage.valueOf(o.str("page")!!))
             else -> null

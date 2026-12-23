@@ -317,16 +317,19 @@ class LibraryModel(
     }
 
     /** A new playlist named [name] holding [t] (when given), on the account or the phone. */
-    fun createWith(name: String, t: Track?, done: (String) -> Unit) {
+    fun createWith(name: String, t: Track?, done: (String) -> Unit) = createWith(name, listOfNotNull(t), done)
+
+    /** The same holding all of [tracks]. */
+    fun createWith(name: String, tracks: List<Track>, done: (String) -> Unit) {
         if (PlaylistOps.cleanName(name).isEmpty()) return
         if (!account.signedIn) {
-            playlists.create(name, listOfNotNull(t))
+            playlists.create(name, tracks)
             done(app.getString(R.string.toast_playlist_created, PlaylistOps.cleanName(name)))
             return
         }
         scope.launch {
             try {
-                io { api.createPlaylist(PlaylistOps.cleanName(name), listOfNotNull(t?.id)) }
+                io { api.createPlaylist(PlaylistOps.cleanName(name), tracks.map { it.id }) }
                 done(app.getString(R.string.toast_playlist_created, PlaylistOps.cleanName(name)))
                 // The new one shows in the list once YouTube Music has it.
                 val fresh = loadOf { api.savedPlaylists() }

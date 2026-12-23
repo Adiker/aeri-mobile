@@ -6,6 +6,8 @@ import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.ui.settings.SettingsScreen
 import io.github.grapedjuice.ytmrs.ui.home.HomeScreen
+import io.github.grapedjuice.ytmrs.ui.stats.RecapPage
+import io.github.grapedjuice.ytmrs.ui.stats.StatsPage
 
 /** The page an entry shows: a tab's first page, or one opened from it. */
 @Composable
@@ -26,6 +28,8 @@ internal fun PageContent(e: Entry, model: AppModel, player: PlayerController, st
         Route.Charts -> ChartsPage(model)
         Route.Liked -> LikedPage(e, model)
         Route.History -> HistoryPage(model)
+        Route.Stats -> StatsPage(model)
+        is Route.Recap -> RecapPage(r.year, model)
         is Route.LocalPlaylist -> LocalPlaylistPage(e, r, model)
         is Route.Settings -> SettingsScreen(r.page, model)
     }

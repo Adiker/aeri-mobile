@@ -15,6 +15,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.askToClearHistory
@@ -28,7 +29,7 @@ internal val dataSection = SettingsSection(
     icon = Icons.History,
     title = R.string.set_data,
     detail = { stringResource(R.string.set_data_detail) },
-    words = "listening history plays keep clear private",
+    words = "listening history plays keep clear private stats statistics recap",
 ) { DataPage(it) }
 
 @Composable
@@ -50,6 +51,8 @@ private fun HistoryGroup(model: AppModel) {
     LaunchedEffect(changes) { kept = listening.plays().size to listening.bytes() }
     Group(stringResource(R.string.listening_history)) {
         Toggle(stringResource(R.string.keep_history), stringResource(R.string.keep_history_detail), keep) { listening.setKeep(it) }
+        Divider()
+        NavRow(Icons.Stats, stringResource(R.string.stats), stringResource(R.string.stats_detail)) { ui.go(Route.Stats) }
         Divider()
         val k = kept
         val detail = if (k == null) "…" else {
