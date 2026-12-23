@@ -510,6 +510,7 @@ class PlaybackService : MediaSessionService() {
             // it goes on where it was, from another file or YouTube.
             causes.filterIsInstance<ExternalFailed>().firstOrNull()?.let { failed ->
                 Log.w(TAG, "$id goes on from elsewhere: ${redact(causes.joinToString(" <- ") { it.toString() })}")
+                services.songCache.distrust(id, causes)
                 services.audio.failed(failed)
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
                 player.prepare()
@@ -542,6 +543,7 @@ class PlaybackService : MediaSessionService() {
                 causes.any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode == 403 } ->
                     services.resolver.noteRefusal(id, Source.VisionOsHls)
             }
+            services.songCache.distrust(id, causes)
             val tries = (retries[id] ?: 0) + 1
             retries[id] = tries
             if (tries <= MAX_RETRIES && !needsAccount) {

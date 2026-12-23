@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Playback: songs kept because they were played -->
+    <string name="grp_played_songs">Played songs</string>
+    <string name="played_songs">Keep played songs</string>
+    <string name="played_songs_detail">Songs you play are kept on the phone, so playing one again doesn\'t download it again. Downloads still come first. Kept now: %1$s</string>
+    <string name="played_songs_space">Space for played songs</string>
+    <string name="size_mb">%1$d MB</string>
+    <string name="size_gb">%1$d GB</string>
+</resources>

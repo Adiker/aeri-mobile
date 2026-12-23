@@ -63,6 +63,13 @@ class YtmServices private constructor(context: Context) {
     /** The listener's library, when the app gave one ([libraryOf]). */
     val library: AppLibrary? by lazy { libraryOf?.invoke(context) }
 
+    /** How songs are played: what is kept of them, what is skipped, how one runs into the next. */
+    val playingPrefs: PlayingPrefs = PlayingPrefs(context)
+
+    /** Songs that were played, kept so playing one again doesn't download it again. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    val songCache: SongCache = SongCache(context, this) { offline.db }
+
     /** The signed-in session's encrypted file. */
     val vault: SessionVault = SessionVault(context)
 

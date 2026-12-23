@@ -86,7 +86,7 @@ class ResolvingMediaSource(
         if (BuildConfig.DEBUG) Log.d(TAG, "resolving $videoId")
         job = scope.launch {
             val result = try {
-                Result.success(resolve())
+                Result.success(resolve().let { it to reading(it) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -95,7 +95,7 @@ class ResolvingMediaSource(
             handler.post {
                 if (gen != generation) return@post
                 val c = result.fold(
-                    onSuccess = { r ->
+                    onSuccess = { (r, reading) ->
                         if (BuildConfig.DEBUG) Log.d(TAG, "resolved $videoId: ${r.describe()}")
                         val db = when (r) {
                             is Resolved.File -> r.stream.loudnessDb
@@ -104,7 +104,7 @@ class ResolvingMediaSource(
                         }
                         if (db != null) services.loudness[videoId] = db else services.loudness.remove(videoId)
                         services.onLoudness?.invoke(videoId)
-                        childFor(r)
+                        childFor(r, reading)
                     },
                     onFailure = { e -> failedChild(ResolveFailed(videoId, e)) },
                 )
@@ -117,7 +117,13 @@ class ResolvingMediaSource(
     /** The song's stream: from an audio provider when there is one that has it, else from YouTube. */
     private suspend fun resolve(): Resolved {
         val track = item.toTrack()
-        val youtube = suspend { services.resolver.resolve(item.mediaId, uploaded = track.uploaded) }
+        // One played before may still be here, whole: then YouTube is not asked for anything.
+        services.songCache.ready()
+        val online = services.online.value
+        fun kept() = services.songCache.whole(item.mediaId, services.resolver.wantNow(), online)
+        // Offline nobody else has to be asked first.
+        if (!online) kept()?.let { return it }
+        val youtube = suspend { kept() ?: services.resolver.resolve(item.mediaId, uploaded = track.uploaded) }
         // In a jam everyone plays the same audio.
         if (services.audio.none || services.jam.active) return youtube()
         val quality = services.playbackPrefs.streamQuality(services.isMetered())
@@ -131,16 +137,31 @@ class ResolvingMediaSource(
         is Resolved.External -> toString()
     }
 
-    private fun childFor(r: Resolved): MediaSource = when (r) {
+    /** How the file is read, and what is needed to go on doing so: through what is kept of songs played before. */
+    private class FileReading(val through: SongCache.Reading, val external: ExternalStream? = null)
+
+    /** Null for HLS, which is not a file. Looks into the cache, so not on the playback thread. */
+    private fun reading(r: Resolved): FileReading? = when (r) {
         is Resolved.File -> {
             val s = r.stream
             val stream = FileStream(item.mediaId, r.source, s.url, s.size, s.userAgent) {
                 runBlocking { services.resolver.refresh(item.mediaId, r.source, s.size, r.want).url }
             }
-            val mime = if (s.opus) MimeTypes.AUDIO_WEBM else MimeTypes.AUDIO_MP4
-            ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(services.http, stream), EXTRACTORS)
+            FileReading(services.songCache.youtube(item.mediaId, r, ChunkedDataSource.Factory(services.http, stream)))
+        }
+        is Resolved.Hls -> null
+        is Resolved.External -> {
+            val stream = ExternalStream(item.toTrack(), r, services.audio[r.provider])
+            FileReading(services.songCache.external(item.mediaId, r, ExternalDataSource.Factory(services.http, stream)), stream)
+        }
+    }
+
+    private fun childFor(r: Resolved, reading: FileReading?): MediaSource = when (r) {
+        is Resolved.File -> {
+            val mime = if (r.stream.opus) MimeTypes.AUDIO_WEBM else MimeTypes.AUDIO_MP4
+            ProgressiveMediaSource.Factory(reading!!.through.source, EXTRACTORS)
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(mime).setCustomCacheKey(item.mediaId).build())
+                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(mime).setCustomCacheKey(reading.through.key).build())
         }
         is Resolved.Hls -> {
             val network = OkHttpDataSource.Factory(services.http).setUserAgent(r.hls.userAgent)
@@ -149,11 +170,10 @@ class ResolvingMediaSource(
                 .createMediaSource(item.buildUpon().setUri(r.hls.mediaPlaylistUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
         }
         is Resolved.External -> {
-            val stream = ExternalStream(item.toTrack(), r, services.audio[r.provider])
-            external = stream
-            ProgressiveMediaSource.Factory(ExternalDataSource.Factory(services.http, stream), ExternalDataSource.EXTRACTORS)
+            external = reading!!.external
+            ProgressiveMediaSource.Factory(reading.through.source, ExternalDataSource.EXTRACTORS)
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setCustomCacheKey(item.mediaId).build())
+                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setCustomCacheKey(reading.through.key).build())
         }
     }
 

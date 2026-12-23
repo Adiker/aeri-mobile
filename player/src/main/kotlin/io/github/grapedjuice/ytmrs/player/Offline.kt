@@ -58,7 +58,9 @@ data class DownloadState(val status: DownloadStatus, val fraction: Float = 0f)
 class Offline internal constructor(private val context: Context, private val services: YtmServices) {
     // Found on first use, off the main thread (the folder's lookup touches the disk).
     private val dir by lazy { File(context.filesDir, "downloads") }
-    private val db by lazy { StandaloneDatabaseProvider(context) }
+
+    /** Media3's own database, one for every cache the app has: two on the same file would lock each other out. */
+    internal val db by lazy { StandaloneDatabaseProvider(context) }
 
     /** The downloaded files. Opening it reads the disk: first touched off the main thread. */
     val cache: SimpleCache by lazy { SimpleCache(File(dir, "cache"), NoOpCacheEvictor(), db) }

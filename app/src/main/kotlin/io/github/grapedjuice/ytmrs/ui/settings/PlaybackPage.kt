@@ -34,7 +34,7 @@ internal val playbackSection = SettingsSection(
     icon = Icons.CirclePlay,
     title = R.string.set_playback,
     detail = { stringResource(R.string.set_playback_detail) },
-    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open equalizer bands bass mids treble frequency preset clipping speed pitch transpose semitones shuffle unplayed album smart notification lock screen buttons like repeat radio close",
+    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open equalizer bands bass mids treble frequency preset clipping speed pitch transpose semitones shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear",
 ) { PlaybackPage(it) }
 
 /** The quality choices, best first. */
@@ -110,6 +110,7 @@ private fun PlaybackPage(model: AppModel) {
             Toggle(stringResource(R.string.smart_shuffle), stringResource(R.string.smart_shuffle_detail), smart) { prefs.setSmartShuffle(it) }
         }
         NotificationGroup(model)
+        PlayedSongsGroup(model)
     }
 }
 

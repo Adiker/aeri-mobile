@@ -26,6 +26,7 @@ import java.io.InterruptedIOException
 class FileStream(
     val videoId: String,
     val source: Source,
+    /** Empty for a file kept from before, until a piece of it has to be fetched after all. */
     @Volatile var url: String,
     val size: Long,
     val userAgent: String,
@@ -145,6 +146,10 @@ class ChunkedDataSource(private val http: OkHttpClient, private val stream: File
         val last = Ranges.chunkLast(position, end)
         while (true) {
             val url = stream.url
+            if (url.isEmpty()) {
+                stream.refresh(url)
+                continue
+            }
             val req = Request.Builder()
                 .url("$url&range=$position-$last")
                 .header("User-Agent", stream.userAgent)
