@@ -24,6 +24,8 @@
     <string name="fade_smooth">Smooth</string>
     <string name="crossfade_skips">Crossfade when skipping</string>
     <string name="crossfade_skips_detail">Also fade into the next song when you skip ahead. Going back or picking a song still switches right away.</string>
+    <string name="gapless">Gapless playback</string>
+    <string name="gapless_detail">Play consecutive songs without a pause between them, for albums and live sets that run together.</string>
 
     <!-- Settings > Playback: parts of music videos that are not music -->
     <string name="grp_music_videos">Music videos</string>

@@ -31,6 +31,7 @@ internal fun BetweenSongsGroup(model: AppModel) {
     val secs by prefs.fadeSecs.collectAsState()
     val style by prefs.fadeStyle.collectAsState()
     val skips by prefs.fadeSkips.collectAsState()
+    val gapless by prefs.gapless.collectAsState()
     Group(stringResource(R.string.grp_between_songs)) {
         val detail = when (between) {
             Between.Off -> R.string.between_off_detail
@@ -54,6 +55,9 @@ internal fun BetweenSongsGroup(model: AppModel) {
             Divider()
             Toggle(stringResource(R.string.crossfade_skips), stringResource(R.string.crossfade_skips_detail), skips) { prefs.setFadeSkips(it) }
         }
+        Divider()
+        // Fading, there is no gap to leave.
+        Toggle(stringResource(R.string.gapless), stringResource(R.string.gapless_detail), gapless || between != Between.Off, enabled = between == Between.Off) { prefs.setGapless(it) }
     }
 }
 

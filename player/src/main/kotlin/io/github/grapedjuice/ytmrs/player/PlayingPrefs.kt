@@ -51,6 +51,11 @@ class PlayingPrefs(context: Context) {
     /** Crossfade when skipping ahead too, not only when a song ends. */
     val fadeSkips: StateFlow<Boolean> = _fadeSkips.asStateFlow()
 
+    private val _gapless = MutableStateFlow(true)
+
+    /** Consecutive songs play without a pause between them. */
+    val gapless: StateFlow<Boolean> = _gapless.asStateFlow()
+
     init {
         scope.launch {
             try {
@@ -60,6 +65,7 @@ class PlayingPrefs(context: Context) {
                 _fadeSecs.value = prefs.getInt(FADE_SECS, Fades.DEFAULT_SECS).coerceIn(Fades.MIN_SECS, Fades.MAX_SECS)
                 _fadeStyle.value = FadeStyle.entries.firstOrNull { it.name == prefs.getString(FADE_STYLE, null) } ?: FadeStyle.Linear
                 _fadeSkips.value = prefs.getBoolean(FADE_SKIPS, false)
+                _gapless.value = prefs.getBoolean(GAPLESS, true)
             } finally {
                 loaded.complete(Unit)
             }
@@ -98,6 +104,11 @@ class PlayingPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(FADE_SKIPS, on) } }
     }
 
+    fun setGapless(on: Boolean) {
+        _gapless.value = on
+        scope.launch { prefs.edit { putBoolean(GAPLESS, on) } }
+    }
+
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"
         const val SKIP_PARTS = "skip_parts"
@@ -105,5 +116,6 @@ class PlayingPrefs(context: Context) {
         const val FADE_SECS = "fade_secs"
         const val FADE_STYLE = "fade_style"
         const val FADE_SKIPS = "fade_skips"
+        const val GAPLESS = "gapless"
     }
 }
