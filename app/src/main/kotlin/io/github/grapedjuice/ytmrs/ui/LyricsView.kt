@@ -189,6 +189,10 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
         LyricsTopBar(ui, state, song, sync)
         // Whether the person scrolled away from the sung line; kept per song and source.
         val follow = remember(song?.track?.id, lyrics?.provider) { Follow() }
+        // Lines picked to copy or share, and the text of every line as it would go out.
+        val picking = remember(song?.track?.id, lyrics?.provider) { Picking() }
+        val texts = remember(lyrics) { lyrics?.lines?.map { shownText(it) }.orEmpty() }
+        LaunchedEffect(shown) { if (!shown) picking.clear() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         BoxWithConstraints(
             Modifier.fillMaxSize()
@@ -208,14 +212,14 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
                 song.load is Load.Failed && lyrics == null -> Failed(song.load.message, onRetry = song.retry, modifier = Modifier.align(Alignment.Center))
                 lyrics == null -> NoLyrics(Modifier.align(Alignment.Center)) { ui.openLyricsSearch(song.track) }
                 else -> key(song.track.id, lyrics.provider) {
-                    LyricsBody(ui, lyrics, sync, options, offset, clock, viewH, ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions, follow)
+                    LyricsBody(ui, lyrics, sync, options, offset, clock, viewH, ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions, follow, picking, texts)
                 }
             }
         }
         // Outside the faded box, so it stays solid.
-        if (lyrics != null && sync != LyricsSync.None) BackToLinePill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+        if (lyrics != null && sync != LyricsSync.None && !picking.on) BackToLinePill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         }
-        LyricsBottomBar(ui, state)
+        if (picking.on && song != null) PickBar(ui, picking, song.track, texts) else LyricsBottomBar(ui, state)
         Spacer(Modifier.height(navInset))
     }
 }
@@ -262,7 +266,7 @@ internal fun LyricsSync.label(): Int = when (this) {
 }
 
 @Composable
-private fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: androidx.compose.ui.unit.Dp, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: androidx.compose.ui.unit.Dp, enabled: Boolean = true, onClick: () -> Unit) {
     // Drawn [size] wide; taps land in a 48 box around it, and the press shows on the drawn circle.
     val press = remember { MutableInteractionSource() }
     Box(
@@ -308,6 +312,8 @@ private fun LyricsBody(
     viewH: Float,
     sheetOpen: Boolean,
     follow: Follow,
+    picking: Picking,
+    texts: List<String>,
 ) {
     val lines = lyrics.lines
     val density = LocalDensity.current
@@ -325,8 +331,8 @@ private fun LyricsBody(
     val center = options.center
 
     // Follow the sung line, unless the person is reading elsewhere.
-    LaunchedEffect(current, manual, anchor, contentH) {
-        if (manual || !timed || current < 0 || contentH == 0f) return@LaunchedEffect
+    LaunchedEffect(current, manual, anchor, contentH, picking.on) {
+        if (manual || picking.on || !timed || current < 0 || contentH == 0f) return@LaunchedEffect
         // A line's top is within the padded column, which starts [TOP_PAD] of the view down.
         val target = (viewH * TOP_PAD + tops[current] - viewH * anchor).coerceIn(-viewH, contentH)
         if (scroll.value == 0f && scroll.targetValue == 0f && current == 0) scroll.snapTo(target) else scroll.animateTo(target, motion.moveTween(800, ScrollEase))
@@ -342,6 +348,14 @@ private fun LyricsBody(
         resume = scope.launch {
             delay(RESUME_MS)
             manual = false
+        }
+    }
+
+    fun pick(i: Int) {
+        when (val p = LyricsShare.toggle(picking.lines, i, texts)) {
+            is LyricsShare.Pick.Picked -> picking.lines = p.lines
+            LyricsShare.Pick.Full -> ui.toast(ui.string(R.string.lyrics_pick_full, LyricsShare.MOST_LINES))
+            LyricsShare.Pick.Empty -> {}
         }
     }
 
@@ -376,11 +390,18 @@ private fun LyricsBody(
                 Box(Modifier.onPlaced { tops[i] = it.positionInParentY() }) {
                     LyricLineView(
                         line, i == current, sync, options, pos,
-                        onClick = if (timed && !line.instrumental) ({
-                            manual = false
-                            resume?.cancel()
-                            ui.player.seekTo(LyricsTiming.seekFor(line.startMs, offset))
-                        }) else null,
+                        picked = if (picking.on) i in picking.lines else null,
+                        onClick = when {
+                            line.instrumental -> null
+                            picking.on -> ({ pick(i) })
+                            timed -> ({
+                                manual = false
+                                resume?.cancel()
+                                ui.player.seekTo(LyricsTiming.seekFor(line.startMs, offset))
+                            })
+                            else -> null
+                        },
+                        onLongClick = if (line.instrumental) null else ({ pick(i) }),
                     )
                 }
             }

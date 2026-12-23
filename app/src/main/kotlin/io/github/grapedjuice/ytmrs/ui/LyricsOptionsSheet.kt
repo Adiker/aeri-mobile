@@ -152,9 +152,10 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
                 }
             }
         }
-        // Other lyrics than the sources found, and the way back from them.
+        // All of the text, other lyrics than the sources found, and the way back from them.
         val openFile = rememberLyricsFile(ui, song.track) { ui.useLyrics(id, it) }
         FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (lyrics != null) Pill(Icons.Copy, stringResource(R.string.lyrics_copy_all)) { ui.copyLyrics(LyricsShare.text(lyrics.lines.map { shownText(it) })) }
             Pill(Icons.Search, stringResource(R.string.lyrics_search)) { ui.openLyricsSearch(song.track) }
             Pill(LyricsIcons.File, stringResource(R.string.lyrics_open_file), onClick = openFile)
             if (set?.chosen == true) {
@@ -164,6 +165,7 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
                 }
             }
         }
+        if (lyrics != null) Text(stringResource(R.string.lyrics_pick_note), color = Ytm.dim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
     }
 }
 

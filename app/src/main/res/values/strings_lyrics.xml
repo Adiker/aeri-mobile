@@ -30,6 +30,18 @@
     <string name="source_file">From a file</string>
     <string name="lyrics_from_file">Lyrics from a file on this phone</string>
 
+    <!-- Copying and sharing -->
+    <string name="lyrics_copy">Copy</string>
+    <string name="lyrics_copy_all">Copy all</string>
+    <string name="lyrics_copied">Lyrics copied</string>
+    <string name="lyrics_pick">Pick to copy or share</string>
+    <string name="lyrics_pick_note">Hold a line on the Lyrics screen to copy it, or to share up to five lines as a picture.</string>
+    <string name="lyrics_picked">%1$d of %2$d lines</string>
+    <string name="lyrics_pick_full">A picture takes up to %1$d lines</string>
+    <string name="lyrics_pick_cancel">Stop picking lines</string>
+    <string name="lyrics_share_picture">Share as a picture</string>
+    <string name="lyrics_share_failed">Couldn\'t share the picture</string>
+
     <!-- Settings > Lyrics > Lyrics sources -->
     <string name="grp_lyrics_from">Where they come from</string>
     <string name="lyrics_sources">Lyrics sources</string>

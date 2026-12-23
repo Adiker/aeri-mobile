@@ -1,7 +1,8 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,7 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
@@ -32,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.LyricLine
 import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import io.github.grapedjuice.ytmrs.ui.np.PText
@@ -42,10 +50,22 @@ import io.github.grapedjuice.ytmrs.ui.np.PText
  * with a 16 soft edge and a glow.
  */
 @Composable
-internal fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, options: LyricsOptions, pos: () -> Long, onClick: (() -> Unit)?) {
+internal fun LyricLineView(
+    line: LyricLine,
+    active: Boolean,
+    sync: LyricsSync,
+    options: LyricsOptions,
+    pos: () -> Long,
+    /** Whether the line is picked, while lines are being picked; null when they are not. */
+    picked: Boolean?,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+) {
     val motion = LocalMotion.current
     val k = options.scale
-    val on by animateFloatAsState(if (active || sync == LyricsSync.None) 1f else 0f, motion.moveTween(500, Settle), label = "lineOn")
+    val on by animateFloatAsState(if (picked ?: active || sync == LyricsSync.None) 1f else 0f, motion.moveTween(500, Settle), label = "lineOn")
+    val mark by animateFloatAsState(if (picked == true) 1f else 0f, motion.fadeTween(150), label = "linePicked")
+    val ink = PText
     val align = if (options.center) TextAlign.Center else TextAlign.Start
     val origin = if (options.center) TransformOrigin(0.5f, 0.5f) else TransformOrigin(0f, 0.5f)
     Column(
@@ -57,8 +77,25 @@ internal fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, o
                 scaleY = s
                 transformOrigin = origin
             }
+            .drawBehind {
+                if (mark == 0f) return@drawBehind
+                val dx = 10.dp.toPx()
+                val dy = 6.dp.toPx()
+                drawRoundRect(ink.copy(alpha = 0.12f * mark), Offset(-dx, -dy), Size(size.width + 2 * dx, size.height + 2 * dy), CornerRadius(14.dp.toPx()))
+            }
             .clip(Ytm.corners.thumb(12))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier)
+            .then(
+                if (onClick == null && onLongClick == null) {
+                    Modifier
+                } else {
+                    // Plain lyrics have nowhere to go on a tap, so a tap there shows nothing.
+                    Modifier.combinedClickable(
+                        interactionSource = null, indication = if (onClick != null) LocalIndication.current else null,
+                        onLongClickLabel = stringResource(R.string.lyrics_pick), onLongClick = onLongClick, onClick = onClick ?: {},
+                    )
+                },
+            ),
         horizontalAlignment = if (options.center) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         if (line.instrumental || line.text.isBlank()) {
@@ -68,7 +105,7 @@ internal fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, o
         val style = TextStyle(fontFamily = uiFont, fontSize = (30 * k).sp, fontWeight = FontWeight.ExtraBold, lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
         val text = LyricsTiming.lineText(line)
         // A line of background vocals alone has no words of its own to light: it is lit whole.
-        if (sync == LyricsSync.Word && active && LyricsTiming.mainWords(line).isNotEmpty()) {
+        if (sync == LyricsSync.Word && active && picked == null && LyricsTiming.mainWords(line).isNotEmpty()) {
             WordLine(line, text, style, pos)
         } else {
             Text(text, color = PText, style = style)
@@ -81,6 +118,9 @@ internal fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, o
         }
     }
 }
+
+/** What a line shows, as it is copied and shared: its text, and nothing for a pause. */
+internal fun shownText(line: LyricLine): String = if (line.instrumental) "" else LyricsTiming.lineText(line).trim()
 
 /** The line's translation in [lang]. */
 fun translationOf(line: LyricLine, lang: String?): String? =
