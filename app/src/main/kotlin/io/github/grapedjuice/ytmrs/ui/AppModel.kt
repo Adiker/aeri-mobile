@@ -138,7 +138,7 @@ class AppModel private constructor(context: Context) {
     /** Lyrics and their options. */
     val lyrics = LyricsModel(context, api, scope)
     /** Links, credits and Related. */
-    val lookup = Lookup(api)
+    val lookup = Lookup(api) { services.elsewhere }
     /** Last.fm and ListenBrainz: signing in and out. */
     val connections = ConnectionsModel(context, services.scrobbler)
     /** Recognizing a song with the microphone; made when its sheet first opens. */

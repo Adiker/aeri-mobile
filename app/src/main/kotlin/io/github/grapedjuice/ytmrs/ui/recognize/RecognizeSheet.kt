@@ -337,7 +337,7 @@ private fun words(trouble: Trouble): Int = when (trouble) {
 }
 
 /** Shows what the Search tab has for [query]. */
-private fun Ui.searchFor(app: AppModel, query: String) {
+internal fun Ui.searchFor(app: AppModel, query: String) {
     showTab(Tab.Search)
     app.clearResults()
     app.setFilter(SearchFilter.All)

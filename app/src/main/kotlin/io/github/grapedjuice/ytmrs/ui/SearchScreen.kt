@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import io.github.grapedjuice.ytmrs.player.elsewhere.ElsewhereLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
@@ -430,11 +431,13 @@ private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> U
 
 /**
  * What a link in the field does when opened: Play this song (with the song's cover and name once
- * it is looked up), Open this album, playlist or artist, or Open link.
+ * it is looked up), Open this album, playlist or artist, or Open link. One from another music
+ * service: find its song or album here, or import the playlist.
  */
 @Composable
 private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
     val yt = (link as? AppLink.Yt)?.link
+    val elsewhere = (link as? AppLink.Elsewhere)?.link
     val song = yt as? YtLink.Song
     // The song the link names, for its cover and name; the row says what it does until then.
     val preview by produceState<Track?>(null, song?.id) {
@@ -447,6 +450,9 @@ private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
             yt is YtLink.Page && yt.target is Target.Album -> R.string.link_open_album
             yt is YtLink.Page && yt.target is Target.Playlist -> R.string.link_open_playlist
             yt is YtLink.Page && yt.target is Target.Artist -> R.string.link_open_artist
+            elsewhere is ElsewhereLink.SpotifyAlbum || elsewhere is ElsewhereLink.AppleAlbum -> R.string.elsewhere_album
+            elsewhere is ElsewhereLink.SpotifyPlaylist -> R.string.elsewhere_playlist
+            elsewhere != null && elsewhere !is ElsewhereLink.Short -> R.string.elsewhere_song
             else -> R.string.link_open
         },
     )

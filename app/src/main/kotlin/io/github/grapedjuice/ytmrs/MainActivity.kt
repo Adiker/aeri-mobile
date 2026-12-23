@@ -94,7 +94,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * A link to YouTube Music or YouTube, opened with this app or shared to it as text: a song
-     * plays, an album, playlist or artist opens. The screen does it once it is up.
+     * plays, an album, playlist or artist opens. One to another music service, shared to it, is
+     * found on YouTube Music first. The screen does it once it is up.
      */
     private fun readLink(intent: Intent?) {
         val text = when (intent?.action) {

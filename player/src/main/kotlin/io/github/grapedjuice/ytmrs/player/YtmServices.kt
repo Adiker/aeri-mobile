@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.innertube.YtLocale
 import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
+import io.github.grapedjuice.ytmrs.player.elsewhere.Elsewhere
 import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import io.github.grapedjuice.ytmrs.player.link.linkKinds
 import io.github.grapedjuice.ytmrs.player.sources.Sources
@@ -76,6 +77,9 @@ class YtmServices private constructor(context: Context) {
 
     /** Every play on this phone: when, how much of it was heard and how it ended. */
     val listening: Listening = Listening(context, history)
+
+    /** Finds what links to other music services name. */
+    val elsewhere: Elsewhere by lazy { Elsewhere(http, api) }
 
     /** Where long songs and episodes were left. */
     val resume: ResumeStore by lazy { ResumeStore { File(context.filesDir, "resume_points.json") } }

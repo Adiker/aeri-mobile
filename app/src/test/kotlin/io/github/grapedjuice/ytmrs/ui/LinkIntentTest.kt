@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import android.content.Intent
+import io.github.grapedjuice.ytmrs.player.elsewhere.ElsewhereLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,6 +23,18 @@ class LinkIntentTest {
         )) {
             assertEquals(text, AppLink.Jam("ABC234"), AppLinks.parse(text))
         }
+    }
+
+    @Test
+    fun linksToOtherServicesAreReadInAText() {
+        assertEquals(AppLink.Elsewhere(ElsewhereLink.Shazam("5933917")), AppLinks.parse("I used Shazam to discover a song by someone. https://www.shazam.com/track/5933917/a-song"))
+        assertEquals(
+            AppLink.Elsewhere(ElsewhereLink.Short("https://vm.tiktok.com/ZMabc123/")),
+            AppLinks.parse("Look at this!\nhttps://vm.tiktok.com/ZMabc123/ more words"),
+        )
+        // YouTube's own still opens as itself.
+        assertTrue(AppLinks.parse("https://music.youtube.com/watch?v=dQw4w9WgXcQ") is AppLink.Yt)
+        assertNull(AppLinks.parse("songs by someone at open.example.com/track/1"))
     }
 
     @Test

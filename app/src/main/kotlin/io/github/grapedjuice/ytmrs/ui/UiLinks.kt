@@ -7,6 +7,9 @@ import io.github.grapedjuice.ytmrs.innertube.YtLink
 import io.github.grapedjuice.ytmrs.innertube.YtLinks
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
+import io.github.grapedjuice.ytmrs.player.elsewhere.ElsewhereFound
+import io.github.grapedjuice.ytmrs.player.elsewhere.ElsewhereLink
+import io.github.grapedjuice.ytmrs.ui.recognize.searchFor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -20,6 +23,7 @@ fun Ui.openLink(text: String): Boolean {
 fun Ui.openLink(link: AppLink) {
     when (link) {
         is AppLink.Jam -> openJam(link.code)
+        is AppLink.Elsewhere -> scope.launch { openElsewhere(link.link) }
         is AppLink.Yt -> when (val l = link.link) {
             is YtLink.Page -> goToTarget(l.target)
             is YtLink.Resolve -> scope.launch {
@@ -35,6 +39,41 @@ fun Ui.openLink(link: AppLink) {
             }
             is YtLink.Song -> scope.launch { playLinkedSong(l) }
         }
+    }
+}
+
+/**
+ * Plays the song a link to another music service names, or opens the album, once it is found on
+ * YouTube Music; one that is not surely it is searched for instead. A playlist is for the import page.
+ */
+private suspend fun Ui.openElsewhere(link: ElsewhereLink) {
+    val app = AppModel.get(context)
+    if (link !is ElsewhereLink.SpotifyPlaylist) toast(string(R.string.elsewhere_looking))
+    val found = try {
+        lookup.elsewhere(link)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        toast(string(AppModel.messageFor(e)))
+        return
+    }
+    when (found) {
+        is ElsewhereFound.Song -> {
+            // Opened from outside as the app starts: the player is not connected yet.
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { player.state.first { it.connected } }
+            player.play(found.track)
+        }
+        is ElsewhereFound.Page -> goToTarget(found.target)
+        is ElsewhereFound.Search -> {
+            searchFor(app, found.query)
+            toast(string(R.string.elsewhere_unsure))
+        }
+        is ElsewhereFound.Playlist -> {
+            go(Route.Import)
+            app.services.accountLoaded.await()
+            app.importer.offerLink(found.link)
+        }
+        ElsewhereFound.Nothing -> toast(string(R.string.elsewhere_nothing))
     }
 }
 

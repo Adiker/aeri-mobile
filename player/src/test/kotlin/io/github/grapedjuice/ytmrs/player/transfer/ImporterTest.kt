@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.player.transfer
 import io.github.grapedjuice.ytmrs.innertube.ApiError
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Track
+import kotlin.test.assertFalse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -91,6 +93,20 @@ class ImporterTest {
 
     private val one = track("1", "Alpha", "Ann")
     private val two = track("2", "Bravo", "Bo")
+
+    @Test
+    fun aLinkFromOutsideLeavesAnImportAlone() {
+        with(FakeSearch(listOf(one)), FakeMaker(), lists(WantedSong("Alpha", listOf("Ann")))) { i ->
+            i.offerLink("x")
+            i.at(ImportStep.Choosing)
+            i.tick(0)
+            i.state.first { !it.lists.single().chosen }
+            // Read again, the playlist would be chosen again.
+            i.offerLink("y")
+            repeat(20) { yield() }
+            assertFalse(i.state.value.lists.single().chosen)
+        }
+    }
 
     @Test
     fun sureSongsGoStraightIntoAPlaylist() {

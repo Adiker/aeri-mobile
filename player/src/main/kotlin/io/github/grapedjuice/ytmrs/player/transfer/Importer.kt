@@ -120,6 +120,13 @@ class Importer(
     /** Reads the Spotify playlist [link] goes to. */
     fun readLink(link: String) = read { spotify(link) }
 
+    /** The same for a link from outside the import page: not when an import is there to go on with. */
+    fun offerLink(link: String) {
+        load()
+        // After what that finds: one thing at a time here.
+        scope.launch { if (run.let { it == null || it.step == ImportStep.Done }) readLink(link) }
+    }
+
     private fun read(what: suspend () -> ReadLists) {
         scope.launch {
             looked = true
