@@ -54,9 +54,11 @@ import kotlin.math.sin
 import kotlinx.coroutines.launch
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LyricsPreview
 import io.github.grapedjuice.ytmrs.ui.Settle
 import io.github.grapedjuice.ytmrs.ui.SongLyrics
+import io.github.grapedjuice.ytmrs.ui.TitleAt
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
@@ -66,13 +68,18 @@ import io.github.grapedjuice.ytmrs.ui.uiFont
 internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, song: SongLyrics?) {
     val liked by ui.library.liked.collectAsState()
     val id = state.mediaId
+    val look = LocalSpec.current.nowPlaying
+    val centered = look.titleAt == TitleAt.Center
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // As much room on the left as the like button takes on the right.
+        if (centered) Spacer(Modifier.width(50.dp))
         FadeSwapText(
             if (empty) stringResource(R.string.nothing_playing) else state.title.orEmpty(),
             SongSwap.STEP_MS,
-            TextStyle(fontFamily = uiFont, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.2.em),
+            TextStyle(fontFamily = uiFont, fontSize = look.title.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.2.em),
             PText,
             Modifier.weight(1f),
+            at = look.titleAt,
         )
         Spacer(Modifier.width(10.dp))
         // A computer's song is liked there, by whoever is signed in on it.
@@ -87,9 +94,10 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
     val press = remember { MutableInteractionSource() }
     FadeSwapText(
         state.artist.orEmpty(), SongSwap.STEP_MS,
-        TextStyle(fontFamily = uiFont, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.3.em),
+        TextStyle(fontFamily = uiFont, fontSize = look.artist.sp, fontWeight = FontWeight.Medium, lineHeight = 1.3.em),
         PDim,
-        Modifier.padding(end = 50.dp)
+        Modifier.padding(start = if (centered) 50.dp else 0.dp, end = 50.dp)
+            .then(if (look.titleAt == TitleAt.Start) Modifier else Modifier.fillMaxWidth())
             .then(
                 if (linked) {
                     Modifier.fillMaxWidth().minTouchTarget()
@@ -100,6 +108,7 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
                 },
             )
             .clip(Ytm.corners.thumb(8)).indication(press, LocalIndication.current),
+        at = look.titleAt,
     )
     LyricsPreview(ui, state, song)
 }
@@ -107,10 +116,10 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
 /**
  * Text that changes with the song as the mockup's ladder does: [delayMs] after the change,
  * the old line fades out over 180 ms and the new one fades in over 380 ms from 120 ms in.
- * No slide.
+ * No slide. [at] is where it stands when [modifier] makes it wider than the text.
  */
 @Composable
-fun FadeSwapText(text: String, delayMs: Int, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = 1) {
+fun FadeSwapText(text: String, delayMs: Int, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = 1, at: TitleAt = TitleAt.Start) {
     val motion = LocalMotion.current
     var shown by remember { mutableStateOf(text) }
     var old by remember { mutableStateOf<String?>(null) }
@@ -129,7 +138,12 @@ fun FadeSwapText(text: String, delayMs: Int, style: TextStyle, color: Color, mod
         }
         inA.animateTo(1f, motion.fadeTween(380, delay = 120))
     }
-    Box(modifier) {
+    val place = when (at) {
+        TitleAt.Start -> Alignment.TopStart
+        TitleAt.Center -> Alignment.TopCenter
+        TitleAt.End -> Alignment.TopEnd
+    }
+    Box(modifier, contentAlignment = place) {
         old?.let {
             Text(it, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = outA.value })
         }

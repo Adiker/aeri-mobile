@@ -22,7 +22,7 @@ enum class BackdropKind {
     /** One flat color. */
     Plain,
 
-    /** The playing cover, blurred into its colors. It moves only when [ThemeSpec.flows]. With no cover, the lights. */
+    /** The playing cover, blurred into its colors. It moves only when [ThemeSpec.moves]. With no cover, the lights. */
     Cover,
 
     /** The accent coming in from the top of the pages, and one flat color with some of it behind Now Playing. */
@@ -58,6 +58,8 @@ data class FixedColors(
     val mini: Color? = null,
     /** Behind Now Playing, when that is [BackdropKind.Plain] or [BackdropKind.Accent]. */
     val player: Color? = null,
+    /** Sung lyrics. */
+    val sung: Color? = null,
 )
 
 /**
@@ -101,6 +103,43 @@ data class Corners(
         if (k == 1f) this else Corners(card * k, cover * k, thumb * k, panel * k, sheet * k, bar * k, button * k)
 }
 
+/** Where Now Playing's title and artist stand. */
+enum class TitleAt { Start, Center, End }
+
+/** The seek bar, on Now Playing and under the lyrics; sizes in dp. */
+@Immutable
+data class SeekLook(
+    val height: Float = 12f,
+    val radius: Float = 6f,
+    /** The part that has played, or null for the accent. */
+    val color: Color? = null,
+    /** How strong the rest of it is, or null for the design's. */
+    val track: Float? = null,
+    /** Whether the knob always shows, or only under a finger. */
+    val knob: Boolean = true,
+)
+
+/**
+ * What a theme changes on Now Playing: all of it is here, for the screen to read. As it is, it is
+ * the design's.
+ */
+@Immutable
+data class PlayerLook(
+    /** A round cover, in place of one with the theme's corners. */
+    val round: Boolean = false,
+    /** Seconds the round cover takes to turn once, or 0 when it doesn't turn. It turns only when [ThemeSpec.moves]. */
+    val turnSecs: Float = 0f,
+    /** A record's grooves, and the hole in its middle. */
+    val grooves: Boolean = false,
+    /** The cover's side, of the room it has. */
+    val size: Float = 1f,
+    val titleAt: TitleAt = TitleAt.Start,
+    /** The title's and the artist's text, in sp. */
+    val title: Float = 24f,
+    val artist: Float = 15.5f,
+    val seek: SeekLook = SeekLook(),
+)
+
 /**
  * How the app looks, but for the playing cover: what [Palette.tokens] makes the colors with, and
  * the shapes and type the screens ask for. As it is here, it is the app's own design; a theme or
@@ -124,8 +163,9 @@ data class ThemeSpec(
     val shade: Pair<Float, Float> = 0.18f to 0.42f,
     /** How strong the accent is at the top of the pages, for [BackdropKind.Accent]. */
     val wash: Float = 0.18f,
-    /** "Moving background": the blurred cover flows while music plays. Off until someone picks it. */
-    val flows: Boolean = false,
+    val nowPlaying: PlayerLook = PlayerLook(),
+    /** "Theme motion": the blurred cover flows and a record turns while music plays. Off until someone picks it. */
+    val moves: Boolean = false,
     /** Less light behind the text when the cover is a bright one. */
     val dimBright: Boolean = false,
 )

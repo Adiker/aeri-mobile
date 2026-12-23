@@ -9,10 +9,12 @@ import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.themes.BuiltInThemes
 import io.github.grapedjuice.ytmrs.player.themes.ThemeAccent
+import io.github.grapedjuice.ytmrs.player.themes.ThemeAlign
 import io.github.grapedjuice.ytmrs.player.themes.ThemeFile
 import io.github.grapedjuice.ytmrs.player.themes.ThemeMode
 import io.github.grapedjuice.ytmrs.player.themes.ThemePages
 import io.github.grapedjuice.ytmrs.player.themes.ThemePaint
+import io.github.grapedjuice.ytmrs.player.themes.ThemeShape
 import io.github.grapedjuice.ytmrs.player.themes.Themes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +51,8 @@ data class Look(
     val rounding: Rounding = Rounding.Standard,
     val text: TextSize = TextSize.Standard,
     val background: LookBackground = LookBackground.Theme,
-    /** "Moving background": the blurred cover flows while music plays. Off until it is picked, whatever a theme asks for. */
-    val flows: Boolean = false,
+    /** "Theme motion": the blurred cover flows and a record turns while music plays. Off until it is picked, whatever a theme asks for. */
+    val moves: Boolean = false,
     val dimBright: Boolean = false,
     val hideCovers: Boolean = false,
 )
@@ -94,7 +96,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
             rounding = pick(ROUNDING, Rounding.entries) ?: Rounding.Standard,
             text = pick(TEXT, TextSize.entries) ?: TextSize.Standard,
             background = pick(BACKGROUND, LookBackground.entries) ?: LookBackground.Theme,
-            flows = prefs.getBoolean(FLOWS, false),
+            moves = prefs.getBoolean(MOVES, false),
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),
         )
@@ -113,7 +115,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
 
     fun setBackground(background: LookBackground) = change { it.copy(background = background) }
 
-    fun setFlows(on: Boolean) = change { it.copy(flows = on) }
+    fun setMoves(on: Boolean) = change { it.copy(moves = on) }
 
     fun setDimBright(on: Boolean) = change { it.copy(dimBright = on) }
 
@@ -149,7 +151,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
         putString(ROUNDING, look.rounding.name)
         putString(TEXT, look.text.name)
         putString(BACKGROUND, look.background.name)
-        putBoolean(FLOWS, look.flows)
+        putBoolean(MOVES, look.moves)
         putBoolean(DIM_BRIGHT, look.dimBright)
         putBoolean(HIDE_COVERS, look.hideCovers)
     }
@@ -164,7 +166,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
         const val ROUNDING = "rounding"
         const val TEXT = "text"
         const val BACKGROUND = "background"
-        const val FLOWS = "moving_background"
+        const val MOVES = "theme_motion"
         const val DIM_BRIGHT = "dim_bright"
         const val HIDE_COVERS = "hide_covers"
     }
@@ -194,10 +196,11 @@ internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
         },
         // Themes are made for dark pages: on light and black ones, only their shapes, type and accent count.
         colors = if (tone == Tone.Dark) own.colors else FixedColors(),
+        nowPlaying = if (tone == Tone.Light) own.nowPlaying.copy(seek = own.nowPlaying.seek.copy(color = null)) else own.nowPlaying,
         corners = own.corners * look.rounding.times,
         pages = look.background.kind ?: own.pages,
         player = look.background.kind ?: own.player,
-        flows = look.flows,
+        moves = look.moves,
         dimBright = look.dimBright,
     )
 }
@@ -230,6 +233,7 @@ private fun themeSpec(t: ThemeFile): ThemeSpec {
             menu = app.menuColor.color(),
             mini = t.bar.color.color(),
             player = (app.playerSolid ?: bg.solid ?: SOLID).let(::opaque),
+            sung = t.sung.color(),
         ),
         corners = Corners(
             card = round(app.cardRadius, 1.5f, 24f, 20f),
@@ -266,6 +270,34 @@ private fun themeSpec(t: ThemeFile): ThemeSpec {
         ),
         shade = bg.scrimGradient ?: ((0.6f * bg.scrim).coerceAtMost(0.95f) to (1.4f * bg.scrim).coerceAtMost(0.95f)),
         wash = (0.18f * (app.pageDim ?: bg.pageDim) / 0.5f).coerceAtMost(0.4f),
+        nowPlaying = playerLook(t),
+    )
+}
+
+/** Now Playing as [t] has it, in sizes for a phone. */
+private fun playerLook(t: ThemeFile): PlayerLook {
+    val bar = t.bar
+    // A line a finger can still find; the corners a file leaves out are as round as the design's.
+    val height = bar.progressPx?.coerceIn(3f, 8f) ?: 12f
+    return PlayerLook(
+        round = t.cover.shape == ThemeShape.Record || t.cover.shape == ThemeShape.Circle,
+        turnSecs = if (t.cover.shape == ThemeShape.Record) t.cover.spinSecs.coerceAtLeast(4f) else 0f,
+        grooves = t.cover.shape == ThemeShape.Record && t.cover.recordDetails,
+        size = t.cover.size?.coerceIn(0.7f, 1f) ?: 1f,
+        titleAt = when (t.title.align) {
+            null, ThemeAlign.Left -> TitleAt.Start
+            ThemeAlign.Center -> TitleAt.Center
+            ThemeAlign.Right -> TitleAt.End
+        },
+        title = t.title.titlePx?.let { (it * 24f / 28f).coerceIn(18f, 30f) } ?: 24f,
+        artist = t.title.artistPx?.let { (it * 15.5f / 17f).coerceIn(13f, 20f) } ?: 15.5f,
+        seek = SeekLook(
+            height = height,
+            radius = (bar.progressRadius ?: height).coerceAtMost(height / 2f),
+            color = bar.progressColor.color(),
+            track = bar.progressTrack?.coerceIn(0.1f, 0.5f),
+            knob = bar.progressThumb != false,
+        ),
     )
 }
 

@@ -105,14 +105,55 @@ class LookTest {
         assertEquals(0.7f, low, 0.001f)
     }
 
-    /** Whatever a theme asks for, nothing new moves until "Moving background" is on. */
+    /** Whatever a theme asks for, nothing new moves until "Theme motion" is on. */
     @Test
-    fun nothingFlowsUntilItIsPicked() {
+    fun nothingMovesUntilItIsPicked() {
         val warped = theme(""", "background": { "mode": "kawarp" }, "app": { "page_bg": "same" }""")
-        assertEquals(false, specOf(Look(), true).flows)
-        assertEquals(false, specOf(Look(theme = warped), true).flows)
-        assertEquals(false, specOf(Look(background = LookBackground.Cover), true).flows)
-        assertEquals(true, specOf(Look(theme = warped, flows = true), true).flows)
+        assertEquals(false, specOf(Look(), true).moves)
+        assertEquals(false, specOf(Look(theme = warped), true).moves)
+        assertEquals(false, specOf(Look(background = LookBackground.Cover), true).moves)
+        assertEquals(true, specOf(Look(theme = warped, moves = true), true).moves)
+    }
+
+    @Test
+    fun nowPlayingAsAThemeHasIt() {
+        fun look(rest: String, mode: LookMode = LookMode.Dark) = specOf(Look(mode = mode, theme = theme(rest)), true).nowPlaying
+        // A file that says nothing about it, and the app's own theme: the design.
+        assertEquals(PlayerLook(), look(""))
+        assertEquals(PlayerLook(), specOf(Look(theme = BuiltInThemes.classic), true).nowPlaying)
+        val record = look(""", "cover": { "shape": "record", "spin_secs": 1, "record_details": true, "size": 0.2 }""")
+        assertEquals(PlayerLook(round = true, turnSecs = 4f, grooves = true, size = 0.7f), record)
+        assertEquals(PlayerLook(round = true), look(""", "cover": { "shape": "circle", "spin_secs": 20, "record_details": true }"""))
+        val text = look(""", "now_playing": { "title_align": "center", "title_px": 400, "artist_px": 17 }""")
+        assertEquals(PlayerLook(titleAt = TitleAt.Center, title = 30f), text)
+        val bar = """, "chrome": { "progress_px": 100, "progress_color": "white", "progress_radius": 100, "progress_thumb": false, "progress_track": 0.02 }"""
+        assertEquals(SeekLook(height = 8f, radius = 4f, color = Color.White, track = 0.1f, knob = false), look(bar).seek)
+        // White on a light page could not be seen.
+        assertNull(look(bar, LookMode.Light).seek.color)
+        // The accent, said or left out, and corners as round as a thin bar can have them.
+        assertEquals(SeekLook(height = 3f, radius = 1.5f), look(""", "chrome": { "progress_px": 2, "progress_color": "accent" }""").seek)
+    }
+
+    @Test
+    fun aRecordComesBackUprightTheShortWay() {
+        assertEquals(90f, turnAt(90f, 1f), 0.001f)
+        assertEquals(-90f, turnAt(270f + 3 * 360f, 1f), 0.001f)
+        assertEquals(-45f, turnAt(270f, 0.5f), 0.001f)
+        assertEquals(0f, turnAt(200f, 0f), 0.001f)
+        // Round, its corners are cut off anyway; square, a turned one has to be larger to fill its place.
+        assertEquals(1f, turnedScale(45f, 1f), 0.001f)
+        assertEquals(1.4142f, turnedScale(45f, 0f), 0.001f)
+        assertEquals(1f, turnedScale(-90f, 0f), 0.001f)
+    }
+
+    @Test
+    fun sungLyricsInAThemesColor() {
+        val spec = specOf(Look(theme = theme(""", "lyrics": { "sung_color": "#ffd070" }""")), true)
+        assertEquals(Color(0xFFFFD070), Palette.tokens(null, spec).lit)
+        assertEquals(Color.White, Palette.tokens(null).lit)
+        // A dark one is lightened until it reads.
+        val dark = Palette.tokens(null, ThemeSpec(colors = FixedColors(sung = Color(0xFF200000)))).lit
+        assertTrue(Palette.contrast(dark, CoverBlur.gray(CoverBlur.PLAYER_MOST)) >= 4.48)
     }
 
     @Test

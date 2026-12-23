@@ -66,7 +66,9 @@ import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.ScrubTicks
+import io.github.grapedjuice.ytmrs.ui.SeekLook
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
@@ -86,7 +88,8 @@ fun formatTime(ms: Long): String {
  * It is drawn 32 tall but takes touches (and is announced as a slider) over 48. On a song
  * change it keeps the old song's place and times until the title's step of the ladder
  * (200 ms in, [SongSwap]), so the new song's time never shows under the old title; the times
- * then fade over to the new song's.
+ * then fade over to the new song's. A theme can have it thinner, in its own color or without
+ * the knob ([SeekLook]).
  */
 @Composable
 internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Boolean = false) {
@@ -139,7 +142,8 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         }
     }
     val touchScale by animateFloatAsState(if (touching) 1.4f else 1f, motion.moveTween(180), label = "seekTouch")
-    val accent = Ytm.accent
+    val look = LocalSpec.current.nowPlaying.seek
+    val accent = look.color ?: Ytm.accent
 
     fun fraction(): Float = when {
         touching -> seekFrac
@@ -199,7 +203,8 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                     touch = { touchScale },
                     accent = accent,
                     knob = PText,
-                    track = Ytm.npTrack,
+                    track = look.track?.let { Ytm.npText.copy(alpha = it) } ?: Ytm.npTrack,
+                    look = look,
                 ),
         ) {
             if (touching) {
@@ -280,6 +285,7 @@ private fun Modifier.drawWithSeek(
     accent: Color,
     knob: Color,
     track: Color,
+    look: SeekLook,
 ): Modifier = drawBehind {
         frame()
         val f = fraction()
@@ -287,23 +293,28 @@ private fun Modifier.drawWithSeek(
         // The bar's centerline: the middle of the box (16 into the drawn 32).
         val cy = size.height / 2f
         val w = size.width
-        val gap = 5f * dp
+        val s = touch()
+        // How far the knob is in: a look without one has it only under a finger.
+        val shown = if (look.knob) 1f else ((s - 1f) / 0.4f).coerceIn(0f, 1f)
+        val gap = 5f * dp * shown
         val x = f * w
         val e = (x - gap).coerceAtLeast(0f)
-        val s = touch()
-        val barH = 12f * dp * s
+        val barH = look.height * dp * s
         val barTop = cy - barH / 2
+        val round = CornerRadius(look.radius * dp)
         // Unplayed track, from the knob (plus the gap) to the end.
         val from = (x + gap).coerceAtMost(w)
-        if (from < w) drawRoundRect(track, Offset(from, barTop), Size(w - from, barH), CornerRadius(6f * dp))
+        if (from < w) drawRoundRect(track, Offset(from, barTop), Size(w - from, barH), round)
         // Played part: a flat bar up to the gap before the knob.
         if (e > 0f) {
             clipRect(0f, 0f, e, size.height) {
-                drawRoundRect(accent, Offset(0f, barTop), Size(w, barH), CornerRadius(6f * dp))
+                drawRoundRect(accent, Offset(0f, barTop), Size(w, barH), round)
             }
         }
-        // The knob.
-        val kh = if (s > 1f) 28f * dp + (s - 1f) / 0.4f * 8f * dp else 28f * dp
+        if (shown == 0f) return@drawBehind
+        // The knob, 16 taller than the bar.
+        val full = (look.height + 16f) * dp
+        val kh = (if (s > 1f) full + (s - 1f) / 0.4f * 8f * dp else full) * shown
         // Its shadow (0 2 8 at .35) keeps its edge on a pale bar.
         drawIntoCanvas { canvas ->
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {

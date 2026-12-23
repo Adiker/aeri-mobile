@@ -103,21 +103,21 @@ fun AmbientTint(theme: Theme, drifting: Boolean, modifier: Modifier = Modifier) 
 
 /**
  * Seconds of drift so far, for what moves behind the screens. It counts only while [moving] and the
- * motion allows it (not in Lite, with Reduce motion or with motion off), in steps of [STEP_MS]; in
+ * motion allows it (not in Lite, with Reduce motion or with motion off), in steps of [stepMs]; in
  * between it stands still, and so does what reads it.
  */
 @Composable
-internal fun rememberDriftClock(moving: Boolean): () -> Float {
+internal fun rememberDriftClock(moving: Boolean, stepMs: Long = STEP_MS): () -> Float {
     val motion = LocalMotion.current
     // Never while the app is out of sight, whoever asks.
     val shown by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val on = moving && shown.isAtLeast(Lifecycle.State.STARTED) && !motion.lite && !motion.still
     val clock = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(on, motion.dm) {
+    LaunchedEffect(on, motion.dm, stepMs) {
         if (!on) return@LaunchedEffect
         var last = System.nanoTime()
         while (true) {
-            delay(STEP_MS)
+            delay(stepMs)
             val now = System.nanoTime()
             // At 2x speed (dm 0.5) the drift runs twice as fast.
             clock.floatValue += (now - last) / 1e9f / motion.dm

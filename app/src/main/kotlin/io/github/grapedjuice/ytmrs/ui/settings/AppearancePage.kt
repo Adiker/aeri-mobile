@@ -25,7 +25,7 @@ internal val appearanceSection = SettingsSection(
     icon = ContrastIcon,
     title = R.string.set_appearance,
     detail = { stringResource(R.string.set_appearance_detail) },
-    words = "corner size rounded square text size font background effect lights blur moving flowing plain dim bright covers hide covers cover art pictures",
+    words = "corner size rounded square text size font background effect lights blur moving motion flowing record spin plain dim bright covers hide covers cover art pictures",
 ) { AppearancePage(it) }
 
 /** What goes on top of any theme: corners, text size, the background and how covers show. */
@@ -55,11 +55,13 @@ private fun AppearancePage(model: AppModel) {
                 }
             }
             Divider()
-            // Only the blurred cover flows, and not in a theme that has it still.
+            // What the look in use has to move: the blurred cover, unless the theme keeps it still, and a record.
             val spec = LocalSpec.current
             val flows = (spec.pages == BackdropKind.Cover && spec.pagesCover.warp > 0f) || (spec.player == BackdropKind.Cover && spec.playerCover.warp > 0f)
-            val detail = if (!canFlow) R.string.moving_background_old else if (!flows) R.string.moving_background_none else R.string.moving_background_detail
-            Toggle(stringResource(R.string.moving_background), stringResource(detail), look.flows && flows && canFlow, enabled = flows && canFlow) { prefs.setFlows(it) }
+            val turns = spec.nowPlaying.turnSecs > 0f
+            val moves = turns || (flows && canFlow)
+            val detail = if (moves) R.string.theme_motion_detail else if (flows) R.string.theme_motion_old else R.string.theme_motion_none
+            Toggle(stringResource(R.string.theme_motion), stringResource(detail), look.moves && moves, enabled = moves) { prefs.setMoves(it) }
         }
         Group(stringResource(R.string.grp_covers)) {
             // On a light page a bright cover is what dark text needs.

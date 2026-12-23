@@ -160,7 +160,7 @@ internal fun DrawScope.drawPageStill(art: BlurredCover) {
 
 /**
  * [art] over all of this node, with [over] on it; a new cover fades in over the last one. With
- * "Moving background" picked it flows, on Android 13 and later: only while [moving] (a song plays
+ * "Theme motion" on it flows, on Android 13 and later: only while [moving] (a song plays
  * and this is on the screen), and not in battery saver, Lite effects or with Reduce motion.
  * It holds its place in between, which costs no frames.
  */
@@ -183,7 +183,7 @@ internal fun CoverBackdrop(art: BlurredCover?, moving: Boolean, modifier: Modifi
     val now = front?.takeIf { it.light == light }
     val was = back?.takeIf { it.light == light }
     if (now == null && was == null) return
-    val flow = LocalSpec.current.flows && flowWorks
+    val flow = LocalSpec.current.moves && flowWorks
     val clock = rememberDriftClock(moving && flow && !motion.saver && now != null && now.look.warp > 0f)
     Box(modifier.fillMaxSize().clipToBounds()) {
         if (was != null) Blurred(was, flow, clock) { if (now == null) 1f - mix.value else 1f }

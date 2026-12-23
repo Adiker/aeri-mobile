@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.ui.Axis
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LyricsScreen
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -103,7 +104,7 @@ fun NowPlayingLayer(
             TopBar(state, ui, queue)
             // The cover's place: centered in the room above the controls, never cut off.
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
-                val side = minOf(maxWidth, maxHeight - 40.dp).coerceAtLeast(0.dp)
+                val side = minOf(maxWidth, maxHeight - 40.dp).coerceAtLeast(0.dp) * LocalSpec.current.nowPlaying.size
                 Box(
                     Modifier.align(Alignment.Center).offset(y = 4.dp).size(side)
                         .onPlaced { slot -> root?.let { r -> if (slot.isAttached && r.isAttached) onCoverSlot(r.localBoundingBoxOf(slot, clipBounds = false)) } },

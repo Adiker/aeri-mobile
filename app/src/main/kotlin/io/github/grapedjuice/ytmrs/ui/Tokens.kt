@@ -183,6 +183,7 @@ object Palette {
             BackdropKind.Plain, BackdropKind.Cover -> flat
         }
         fun player(c: Color, strength: Float) = c.copy(alpha = if (plain == null) strength else 0f)
+        val sung = own.sung?.let { lighten(it, CoverBlur.gray(CoverBlur.PLAYER_MOST), 4.5) } ?: Color.White
         // How dark Now Playing is over its lights, or over the blurred cover: [design]'s own, or as the look has it [down] the screen.
         fun over(design: Float, down: Float) = when (playerKind) {
             BackdropKind.Lights -> shade(design)
@@ -212,7 +213,7 @@ object Palette {
             npShade1 = over(0.24f, 0f), npShade2 = over(0.2f, 0.4f), npShade3 = over(0.56f, 1f),
             npText = Color.White, npDim = Color.White.copy(alpha = 0.78f), npTrack = Color.White.copy(alpha = 0.2f),
             npChip = Color.White.copy(alpha = 0.13f), onNpText = Color(0xFF141218),
-            lit = Color.White, litGlow = Color.White.copy(alpha = 0.5f),
+            lit = sung, litGlow = sung.copy(alpha = 0.5f),
             press = Color.White.copy(alpha = 0.08f),
             error = fallbackAccent,
             toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = a,

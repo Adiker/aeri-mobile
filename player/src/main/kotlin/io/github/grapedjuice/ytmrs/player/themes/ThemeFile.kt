@@ -104,7 +104,8 @@ data class ThemeCover(
     val size: Float? = null,
 )
 
-data class ThemeTitle(val align: ThemeAlign? = null)
+/** The song's name and artist in the player, in the computer's pixels. */
+data class ThemeTitle(val align: ThemeAlign? = null, val titlePx: Float? = null, val artistPx: Float? = null)
 
 /** The bar with the player's controls: on the phone, the mini player and the seek bar. */
 data class ThemeBar(
@@ -240,7 +241,9 @@ data class ThemeFile(
                     recordDetails = cover.flag("record_details") ?: false,
                     size = cover.num("size", 0.1f, 4f),
                 ),
-                title = ThemeTitle(align = top.part("now_playing").choice("title_align", ThemeAlign.entries, ThemeAlign::key)),
+                title = top.part("now_playing").let {
+                    ThemeTitle(it.choice("title_align", ThemeAlign.entries, ThemeAlign::key), it.num("title_px", 1f, 400f), it.num("artist_px", 1f, 400f))
+                },
                 bar = ThemeBar(
                     radius = bar.num("bar_radius", 0f, 1000f),
                     color = paint(bar.text("bar_color", 40)),

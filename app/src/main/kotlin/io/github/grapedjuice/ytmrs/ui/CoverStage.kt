@@ -24,8 +24,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -40,9 +42,12 @@ import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.sin
 
 /**
  * The big cover, drawn above Now Playing so it can fly between the mini player's cover
@@ -53,6 +58,8 @@ import kotlin.math.sign
  * previous cover comes in from the edge on the same arc. Past 21% of the width or a
  * 450 dp/s flick it lands on a 240 / 0.66 spring and the song changes; otherwise it springs
  * home on 380 / 0.6. Any other song change melts the cover in place ([MeltCover]) 90 ms in.
+ *
+ * A theme can have it round, and turning like a record while music plays ([PlayerLook]).
  */
 @Composable
 fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Rect, screenWidth: Float, travel: () -> Float) {
@@ -186,6 +193,12 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
     ) {
         val coverPx = big.width.roundToInt()
         val dpPx = density.density
+        val spec = LocalSpec.current
+        val look = spec.nowPlaying
+        val turns = spec.moves && look.turnSecs > 0f && state.isPlaying && !motion.saver
+        val clock = rememberDriftClock(turns, stepMs = 32)
+        // Both covers of a swipe stand at the same angle, so the one that lands doesn't jump.
+        val turn: (() -> Float)? = if (look.turnSecs > 0f) ({ clock() / look.turnSecs * 360f }) else null
         // The neighbor, one screen width away on the same arc (only while swiping), then the
         // card in the middle. Both come from one loop, so a key moves with its card: on a landed
         // swipe the neighbor's composition (and its loaded image) becomes the middle card's.
@@ -196,8 +209,11 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
         }
         for ((k, url, neighbor) in cards) {
             key(k) {
-                ArcCard(offset = if (neighbor) ({ sx.value - sign(sx.value) * w }) else ({ sx.value }), w = w, dpPx = dpPx, ui = ui, mini = mini, big = big) {
-                    MeltCover(url, animate = !neighbor && animateChange, sizePx = coverPx, modifier = Modifier.fillMaxSize())
+                ArcCard(offset = if (neighbor) ({ sx.value - sign(sx.value) * w }) else ({ sx.value }), w = w, dpPx = dpPx, ui = ui, mini = mini, big = big, look = look) {
+                    MeltCover(
+                        url, animate = !neighbor && animateChange, sizePx = coverPx,
+                        modifier = Modifier.fillMaxSize().then(if (turn == null) Modifier else Modifier.turned(turn) { ui.np.value }),
+                    )
                 }
             }
         }
@@ -206,7 +222,7 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
 
 /**
  * One cover on the arc, [offset] px from the middle. Its corners go from the mini player's
- * 12 to 24 as it opens; its shadow grows in with it.
+ * 12 to 24 as it opens, or to a circle's; its shadow grows in with it.
  */
 @Composable
 private fun ArcCard(
@@ -216,11 +232,14 @@ private fun ArcCard(
     ui: Ui,
     mini: Rect,
     big: Rect,
+    look: PlayerLook,
     content: @Composable () -> Unit,
 ) {
     val p = ui.np
     val corners = Ytm.corners
     val small = 12f * corners.thumb
+    val open = if (look.round) big.width / dpPx / 2f else 24f * corners.cover
+    val onLyrics = if (look.round) 22f else 10f * corners.thumb
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             val ox = offset()
@@ -236,16 +255,52 @@ private fun ArcCard(
             // The small cover on the Lyrics screen goes and comes with the controls it sits among.
             alpha = 1f - l * (1f - ui.lyricsBars.value)
             val scale = lerp(mini.width + (big.width - mini.width) * v, 44f * dpPx, l) / big.width
-            val radius = lerp(small + (24f * corners.cover - small) * v, 10f * corners.thumb, l) * dpPx / scale.coerceAtLeast(0.05f)
+            val radius = lerp(small + (open - small) * v, onLyrics, l) * dpPx / scale.coerceAtLeast(0.05f)
             shape = RoundedCornerShape(radius)
             clip = true
             shadowElevation = 28f * dpPx * v
             ambientShadowColor = Color.Black
             spotShadowColor = Color.Black
-        },
+        }.then(if (look.grooves) Modifier.grooves { ui.np.value } else Modifier),
     ) {
         content()
     }
+}
+
+/**
+ * Turned by [degrees], all of the way while Now Playing is [open] and not at all at the mini
+ * player, whose cover is square: on the way there the picture is a little larger, so its corners
+ * never show.
+ */
+private fun Modifier.turned(degrees: () -> Float, open: () -> Float): Modifier = graphicsLayer {
+    val v = open().coerceIn(0f, 1f)
+    val angle = turnAt(degrees(), v)
+    rotationZ = angle
+    val fit = turnedScale(angle, v)
+    scaleX = fit
+    scaleY = fit
+}
+
+/** Where a picture that has turned [degrees] in all stands with Now Playing [open] so far: the short way back to upright. */
+internal fun turnAt(degrees: Float, open: Float): Float {
+    val a = degrees % 360f
+    return (if (a > 180f) a - 360f else a) * open
+}
+
+/** How much larger a square has to be, turned by [angle], to fill the one it was; none of that once it is [open] and round. */
+internal fun turnedScale(angle: Float, open: Float): Float {
+    val r = angle / 180f * PI.toFloat()
+    return 1f + (abs(cos(r)) + abs(sin(r)) - 1f) * (1f - open)
+}
+
+/** A record's grooves and the hole in its middle over the cover, as far in as Now Playing is [open]. */
+private fun Modifier.grooves(open: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    val v = open().coerceIn(0f, 1f)
+    val r = size.minDimension / 2f
+    for (i in 1..5) drawCircle(Color.Black.copy(alpha = 0.18f * v), radius = r * (0.42f + i * 0.1f), style = Stroke(1.dp.toPx()))
+    drawCircle(Color.Black.copy(alpha = 0.35f * v), radius = r * 0.18f)
+    drawCircle(Color(0xFF0A0A0C).copy(alpha = v), radius = r * 0.044f)
 }
 
 /** Where a card [x] from the center sits on the swipe arc: -1.4 .. 1.4 screen widths. */
