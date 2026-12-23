@@ -47,6 +47,22 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="aerimusic.app" android:pathPrefix="/jam" />
             </intent-filter>
+            <!-- A theme on the theme site: asked about, then installed. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="aeri" />
+                <data android:scheme="ytm-rs" />
+                <data android:host="theme" />
+            </intent-filter>
+            <!-- Its page there; not verified, so the app only appears in "Open with". -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="themes.aerimusic.app" android:pathPrefix="/theme/" />
+            </intent-filter>
             <!--
               Links to YouTube Music and YouTube. None of them is verified, so the app only
               appears in "Open with": a song plays, an album, playlist or artist opens.

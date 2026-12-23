@@ -16,6 +16,9 @@ import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import io.github.grapedjuice.ytmrs.player.sources.Sources
+import io.github.grapedjuice.ytmrs.player.themes.ThemeNotesOnDisk
+import io.github.grapedjuice.ytmrs.player.themes.ThemeSite
+import io.github.grapedjuice.ytmrs.player.themes.ThemeStore
 import io.github.grapedjuice.ytmrs.player.themes.Themes
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
 import kotlinx.coroutines.CompletableDeferred
@@ -75,6 +78,9 @@ class YtmServices private constructor(context: Context) {
 
     /** The installed themes. */
     val themes: Themes = Themes { File(context.filesDir, "themes") }
+
+    /** The theme site's list, and themes from it. */
+    val themeStore: ThemeStore by lazy { ThemeStore(ThemeSite(http, "Aeri/${build.version}"), themes, ThemeNotesOnDisk(context)) }
 
     /** Songs downloaded for offline play. */
     val offline: Offline = Offline(context, this)

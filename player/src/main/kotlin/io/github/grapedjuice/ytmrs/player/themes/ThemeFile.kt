@@ -33,7 +33,7 @@ enum class ThemeProblem {
     NotTheOne,
 }
 
-class ThemeException(val problem: ThemeProblem, detail: String = "") : Exception("$problem $detail".trim())
+class ThemeException(val problem: ThemeProblem, val detail: String = "") : Exception("$problem $detail".trim())
 
 /** A color in a theme: the accent, or one of its own (0xRRGGBB, opaque). */
 sealed interface ThemePaint {

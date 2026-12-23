@@ -62,7 +62,7 @@ data class ThemeVersion(
  * It is asked as the app and its version, with nothing of the account's, and never followed
  * anywhere else.
  */
-class ThemeSite(http: OkHttpClient, private val agent: String, private val base: String = SITE) {
+class ThemeSite(http: OkHttpClient, private val agent: String, private val base: String = SITE) : ThemeSource {
     private val client = http.newBuilder()
         .cookieJar(CookieJar.NO_COOKIES).cache(null)
         .followRedirects(false).followSslRedirects(false)
@@ -70,20 +70,21 @@ class ThemeSite(http: OkHttpClient, private val agent: String, private val base:
         .build()
 
     /** A page of the list: the most downloaded, or what matches [query]. */
-    suspend fun list(sort: ThemeSort = ThemeSort.Popular, query: String = "", page: Int = 0): ThemeListPage {
+    override suspend fun list(sort: ThemeSort, query: String, page: Int): ThemeListPage {
         val url = "$base/api/themes".toHttpUrl().newBuilder()
             .addQueryParameter("sort", sort.key).addQueryParameter("page", page.toString()).addQueryParameter("limit", PAGE.toString())
         // The site reads 60 letters of it.
         query.trim().take(60).let { if (it.isNotEmpty()) url.addQueryParameter("q", it) }
-        return cards(get(url.build().toString(), 10, MAX_LIST_BYTES)) ?: throw ThemeException(ThemeProblem.Unreachable, "no list")
+        val json = get(url.build().toString(), 10, MAX_LIST_BYTES)
+        return withContext(Dispatchers.Default) { cards(json) } ?: throw ThemeException(ThemeProblem.Unreachable, "no list")
     }
 
     /** The version of every theme there. All of them, so the site isn't told which ones are here. */
-    suspend fun versions(): List<ThemeVersion> =
-        versionsIn(get("$base/api/versions", 10, MAX_LIST_BYTES)) ?: throw ThemeException(ThemeProblem.Unreachable, "no versions")
+    override suspend fun versions(): List<ThemeVersion> =
+        get("$base/api/versions", 10, MAX_LIST_BYTES).let { json -> withContext(Dispatchers.Default) { versionsIn(json) } } ?: throw ThemeException(ThemeProblem.Unreachable, "no versions")
 
     /** A theme's file. Asking counts as a download there, unless it's one the phone [has] already. */
-    suspend fun download(slug: String, has: Boolean): String {
+    override suspend fun download(slug: String, has: Boolean): String {
         // The id was checked where it came from; again here, as it goes into an address.
         if (!ThemeFile.validId(slug)) throw ThemeException(ThemeProblem.NotFound)
         return get("$base/api/themes/$slug/download" + if (has) "?update=1" else "", 20, ThemeFile.MAX_BYTES)

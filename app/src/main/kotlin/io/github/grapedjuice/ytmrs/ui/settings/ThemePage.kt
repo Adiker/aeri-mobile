@@ -66,6 +66,7 @@ import io.github.grapedjuice.ytmrs.ui.AccentChoice
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.CoverColors
 import io.github.grapedjuice.ytmrs.ui.FixedAccents
+import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalHideCovers
 import io.github.grapedjuice.ytmrs.ui.LocalLook
 import io.github.grapedjuice.ytmrs.ui.LocalUi
@@ -74,6 +75,7 @@ import io.github.grapedjuice.ytmrs.ui.LookBackground
 import io.github.grapedjuice.ytmrs.ui.LookMode
 import io.github.grapedjuice.ytmrs.ui.LookPrefs
 import io.github.grapedjuice.ytmrs.ui.Palette
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.ThemeSpec
 import io.github.grapedjuice.ytmrs.ui.Tokens
@@ -87,7 +89,7 @@ import io.github.grapedjuice.ytmrs.ui.specOf
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlin.math.roundToInt
 
-private val PaletteIcon = icon(
+internal val PaletteIcon = icon(
     "palette",
     "M12 22a10 10 0 1 1 10-11 5 5 0 0 1-5 5h-2.2a1.75 1.75 0 0 0-1.4 2.8l.3 .4a1.75 1.75 0 0 1-1.7 2.8z",
     "M13.5 6.5h.01", "M17.5 10.5h.01", "M6.5 12.5h.01", "M8.5 7.5h.01",
@@ -106,6 +108,7 @@ internal val themeSection = SettingsSection(
 /** Light or dark, where the accent comes from, and the themes, each drawn small as the app would look in it. */
 @Composable
 private fun ThemePage(model: AppModel) {
+    val ui = LocalUi.current
     val prefs = model.look
     val look = LocalLook.current
     val themes = model.services.themes
@@ -124,7 +127,12 @@ private fun ThemePage(model: AppModel) {
         }
         Group(stringResource(R.string.grp_themes)) {
             ThemeGrid(BuiltInThemes.all + installed.orEmpty(), look) { prefs.use(it) }
+            Divider()
+            NavRow(PaletteIcon, stringResource(R.string.browse_themes), stringResource(R.string.browse_themes_detail)) { ui.go(Route.Settings(SettingsPage.ThemeGallery)) }
+            Divider()
+            NavRow(Icons.Download, stringResource(R.string.import_theme), stringResource(R.string.import_theme_detail), chevron = false, onClick = rememberThemeFile(model, ui))
         }
+        installed?.takeIf { it.isNotEmpty() }?.let { InstalledThemes(it, look, model.themes, ui) }
         Note(stringResource(R.string.themes_note))
     }
 }

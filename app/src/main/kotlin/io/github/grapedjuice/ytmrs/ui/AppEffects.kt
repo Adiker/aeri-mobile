@@ -16,6 +16,7 @@ import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.ui.settings.BackupNotices
 import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
+import io.github.grapedjuice.ytmrs.ui.settings.ThemeQuestions
 
 /**
  * Something to say in a toast, from anywhere that has the [AppModel]: emit it to
@@ -102,6 +103,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
             }
         }
     }
+    // A link to a theme, and newer versions of the ones from the theme site: asked about.
+    ThemeQuestions(model.themes, ui)
     // The notification about a downloaded update: its page opens.
     OpenUpdates(model, ui)
     // A shortcut on the app's icon.

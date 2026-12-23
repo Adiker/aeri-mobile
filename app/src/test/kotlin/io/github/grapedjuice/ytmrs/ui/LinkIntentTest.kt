@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +22,13 @@ class LinkIntentTest {
         )) {
             assertEquals(text, AppLink.Jam("ABC234"), AppLinks.parse(text))
         }
+    }
+
+    @Test
+    fun themeLinksAreReadInAText() {
+        assertEquals("midnight-drive", themeIn("aeri://theme/midnight-drive"))
+        assertEquals("midnight-drive", themeIn("Look at this\nhttps://themes.aerimusic.app/theme/midnight-drive nice"))
+        for (text in listOf("", "aeri://jam/ABC234", "https://evil.example/theme/midnight-drive", "aeri://theme/../up")) assertNull(text, themeIn(text))
     }
 
     @Test
