@@ -26,4 +26,19 @@
     <string name="balance_right">Right %1$d%%</string>
     <string name="more_left">More to the left</string>
     <string name="more_right">More to the right</string>
+
+    <!-- Settings > Sound > Equalizer > Headphone presets -->
+    <string name="headphone_presets">Headphone presets</string>
+    <string name="headphone_presets_detail">Set the bands to make your model sound even</string>
+    <string name="search_headphones">Search headphones</string>
+    <string name="headphones_loading">Getting the list…</string>
+    <string name="headphones_unreachable">Couldn\'t get the list. Check your connection.</string>
+    <string name="headphones_count">%1$s headphones. Search for yours.</string>
+    <string name="headphones_none">No headphones by that name.</string>
+    <string name="connected_now">Connected now</string>
+    <string name="measured_by">Measured by %1$s</string>
+    <string name="headphones_fetching">Getting its curve…</string>
+    <string name="headphones_no_curve">Couldn\'t get the curve for that one</string>
+    <string name="headphones_set">Equalizer set for %1$s</string>
+    <string name="headphones_note">The curves are from AutoEq, which works them out from published measurements. A model can be listed more than once: each is a different measurement.</string>
 </resources>

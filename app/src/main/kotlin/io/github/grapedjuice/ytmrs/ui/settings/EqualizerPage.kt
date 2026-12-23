@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -44,11 +45,13 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.EqMath
+import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -78,10 +81,13 @@ private fun presetLabel(p: EqMath.Preset): Int = when (p) {
     EqMath.Preset.LateNight -> R.string.eq_late_night
 }
 
-/** The preset these bands are, by name, or "Custom". */
+/** The preset these bands are, by name: a ready-made one, the headphones they were set for, or "Custom". */
 @Composable
-internal fun eqPresetName(gains: List<Float>): String =
-    stringResource(EqMath.presetOf(gains.toFloatArray())?.let(::presetLabel) ?: R.string.eq_custom)
+internal fun eqPresetName(gains: List<Float>): String {
+    val pick by YtmServices.get(LocalContext.current).soundPrefs.headphones.collectAsState()
+    EqMath.presetOf(gains.toFloatArray())?.let { return stringResource(presetLabel(it)) }
+    return pick?.takeIf { it.gains == gains }?.name ?: stringResource(R.string.eq_custom)
+}
 
 /** A band's gain as a short number: 0, +6, −2.5. */
 private fun dbShort(db: Float): String {
@@ -91,7 +97,7 @@ private fun dbShort(db: Float): String {
     return (if (db > 0f) "+" else "−") + n
 }
 
-/** Settings › Sound › Equalizer: on or off, a preset, the ten bands, Prevent clipping. */
+/** Settings › Sound › Equalizer: on or off, a preset, one for your headphones, the ten bands, Prevent clipping. */
 @Composable
 internal fun EqualizerPage(model: AppModel) {
     val ui = LocalUi.current
@@ -114,6 +120,10 @@ internal fun EqualizerPage(model: AppModel) {
                         },
                     )
                 }
+            }
+            Divider()
+            NavRow(Icons.Headphones, stringResource(R.string.headphone_presets), stringResource(R.string.headphone_presets_detail)) {
+                ui.go(Route.Settings(SettingsPage.Headphones))
             }
             Divider()
             EqBands(gains, on) { g, save -> prefs.setEqGains(g, save) }

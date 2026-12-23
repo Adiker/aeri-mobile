@@ -33,7 +33,7 @@ internal val soundSection = SettingsSection(
     icon = Icons.Sliders,
     title = R.string.set_sound,
     detail = { stringResource(R.string.set_sound_detail) },
-    words = "equalizer bands bass mids treble frequency preset clipping speed pitch transpose semitones reverb room hall echo headphones crossfeed mono one ear earbud balance left right",
+    words = "equalizer bands bass mids treble frequency preset headphone model autoeq clipping speed pitch transpose semitones reverb room hall echo headphones crossfeed mono one ear earbud balance left right",
 ) { SoundPage(it) }
 
 @Composable

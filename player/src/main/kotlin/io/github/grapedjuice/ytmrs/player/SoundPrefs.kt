@@ -10,6 +10,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** The headphones the equalizer was last set for, who measured them, and the bands it was set to. */
+data class HeadphonePick(val name: String, val by: String, val gains: List<Float>) {
+    internal fun encode(): String = listOf(name, by, gains.joinToString(",")).joinToString("\t")
+
+    internal companion object {
+        fun decode(text: String?): HeadphonePick? {
+            val parts = text?.split('\t')?.takeIf { it.size == 3 } ?: return null
+            return HeadphonePick(parts[0], parts[1], EqMath.parseGains(parts[2]) ?: return null)
+        }
+    }
+}
+
 /**
  * The effects' settings, besides the equalizer's and the speed's ([PlaybackPrefs]): the reverb,
  * and what is done with the two sides. Read from disk once, off the main thread; until then
@@ -40,6 +52,10 @@ class SoundPrefs(context: Context, eq: EqParams) {
 
     /** -100 (all left) to 100 (all right). */
     val balance: StateFlow<Int> = _balance.asStateFlow()
+    private val _headphones = MutableStateFlow<HeadphonePick?>(null)
+
+    /** The headphones last picked for the equalizer; its bands may have moved since. */
+    val headphones: StateFlow<HeadphonePick?> = _headphones.asStateFlow()
 
     init {
         scope.launch {
@@ -47,6 +63,7 @@ class SoundPrefs(context: Context, eq: EqParams) {
             _crossfeed.value = Crossfeed.fromKey(prefs.getString(CROSSFEED, null))
             _mono.value = prefs.getBoolean(MONO, false)
             _balance.value = prefs.getInt(BALANCE, 0).coerceIn(-100, 100)
+            _headphones.value = HeadphonePick.decode(prefs.getString(HEADPHONES, null))
             applyStereo()
         }
     }
@@ -80,10 +97,16 @@ class SoundPrefs(context: Context, eq: EqParams) {
         scope.launch { prefs.edit { putInt(BALANCE, _balance.value) } }
     }
 
+    fun setHeadphones(pick: HeadphonePick) {
+        _headphones.value = pick
+        scope.launch { prefs.edit { putString(HEADPHONES, pick.encode()) } }
+    }
+
     private companion object {
         const val ROOM = "reverb_room"
         const val CROSSFEED = "crossfeed"
         const val MONO = "mono"
         const val BALANCE = "balance"
+        const val HEADPHONES = "headphones"
     }
 }

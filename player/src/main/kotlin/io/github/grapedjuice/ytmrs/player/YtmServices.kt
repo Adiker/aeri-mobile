@@ -50,6 +50,9 @@ class YtmServices private constructor(context: Context) {
 
     val soundPrefs: SoundPrefs = SoundPrefs(context, playbackPrefs.eqParams)
 
+    /** Equalizer curves for headphones, by model. */
+    val headphoneCurves: HeadphoneCurves by lazy { HeadphoneCurves(http) { File(context.cacheDir, "headphones") } }
+
     /** What played on this phone. */
     val history: History = History { File(context.filesDir, "history.json") }
 

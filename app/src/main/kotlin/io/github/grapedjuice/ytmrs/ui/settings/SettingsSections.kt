@@ -57,6 +57,7 @@ internal val sections: List<SettingsSection> = listOf(
     playbackSection,
     soundSection,
     equalizerSection,
+    headphonesSection,
     jamSection,
     lyricsSection,
     contentSection,
