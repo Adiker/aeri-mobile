@@ -29,6 +29,21 @@ object SongMatch {
         video.artists.firstOrNull()?.let { "${withoutArtist(songTitle(video.title), video.artists)} ${it.name}" }
 
     /**
+     * Whether [hit] is the song another service calls [title] by [artist] (all of them in one
+     * line, "Calvin Harris feat. Rihanna"): the same title and kind of recording, and [hit]'s own
+     * first artist in that line. A guest alone could be on another song of that name.
+     */
+    fun heardAs(title: String, artist: String, hit: Track): Boolean {
+        val base = baseTitle(title)
+        return !hit.musicVideo &&
+            base.isNotEmpty() &&
+            base == baseTitle(hit.title) &&
+            variants(title) == variants(hit.title) &&
+            qualifiersAgree(title, hit.title) &&
+            hit.artists.firstOrNull()?.let { sameArtist(it, Link(artist)) } == true
+    }
+
+    /**
      * Bracketed parts on one title only must be ones that don't change the recording: a featured
      * artist, where it's from, a remaster. "(Clean)" against "(Explicit)", or "(7" Mix)" on one
      * side only: not sure enough.

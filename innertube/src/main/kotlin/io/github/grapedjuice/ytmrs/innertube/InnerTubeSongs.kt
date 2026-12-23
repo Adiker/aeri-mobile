@@ -37,6 +37,10 @@ suspend fun InnerTube.songOf(video: Track, premium: Boolean, clean: Boolean): Tr
  */
 suspend fun InnerTube.songsNamed(query: String): List<Track> = Parse.trackPage(quietSearch(query, InnerTube.Filter.Songs)).tracks
 
+/** The song Shazam calls [title] by [artist]: only one that is surely it ([SongMatch.heardAs]), or null. */
+suspend fun InnerTube.songHeard(title: String, artist: String): Track? =
+    songsNamed("$title $artist".trim()).take(5).firstOrNull { SongMatch.heardAs(title, artist, it) }
+
 /** Albums for [query], asked the same way. */
 suspend fun InnerTube.albumsNamed(query: String): List<Card> = Parse.cardRows(quietSearch(query, InnerTube.Filter.Albums))
 

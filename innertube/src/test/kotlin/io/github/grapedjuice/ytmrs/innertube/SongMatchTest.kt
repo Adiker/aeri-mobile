@@ -61,6 +61,25 @@ class SongMatchTest {
     }
 
     @Test
+    fun aRecognizedSongIsFoundByASureMatchOnly() {
+        // What Shazam called them, and the song on YouTube Music.
+        assertTrue(SongMatch.heardAs("Glue Song", "beabadoobee", song("Glue Song", "beabadoobee", 135)))
+        assertTrue(SongMatch.heardAs("Hit #2", "125 Rue Montmartre", song("Hit #2", "125 Rue Montmartre", null)))
+        assertTrue(SongMatch.heardAs("This Is What You Came For (feat. Rihanna)", "Calvin Harris", song("This Is What You Came For", listOf("Calvin Harris", "Rihanna"), 222)))
+        assertTrue(SongMatch.heardAs("We Found Love", "Rihanna Feat. Calvin Harris", song("We Found Love (feat. Calvin Harris)", "Rihanna", 215)))
+        assertTrue(SongMatch.heardAs("The Boxer", "Simon & Garfunkel", song("The Boxer", "Simon & Garfunkel", 308)))
+        for ((hit, why) in listOf(
+            song("Take On Me (Live)", "a-ha", 240) to "a live recording",
+            song("Take On Me", "Weezer", 244) to "a cover",
+            song("Take On Me (Acoustic Version)", "a-ha", 244) to "an acoustic version",
+            video("Take On Me", "a-ha", 244) to "a music video",
+            song("Take", "a-ha", 244) to "a shorter title",
+            song("Take On Me", listOf("Weezer", "a-ha"), 244) to "another lead artist's",
+            song("Take On Me", emptyList(), 244) to "nobody's",
+        )) assertFalse("$why isn't the song", SongMatch.heardAs("Take On Me", "a-ha", hit))
+    }
+
+    @Test
     fun searchesForTheTitleWithoutItsMarkings() {
         assertEquals("Maniac Michael Sembello", SongMatch.query(video("Michael Sembello - Maniac (Official Audio)", "Michael Sembello", 245)))
         assertEquals(null, SongMatch.query(video("Maniac", emptyList(), 245)))
