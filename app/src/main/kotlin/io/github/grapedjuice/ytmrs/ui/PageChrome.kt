@@ -228,6 +228,7 @@ private fun Modifier.wrapLine(): Modifier = this.then(Modifier.padding(vertical 
 fun BoxScope.FloatingPlay(shown: Boolean, description: String, onClick: () -> Unit) {
     val ui = LocalUi.current
     val motion = LocalMotion.current
+    val haptics = LocalHaptics.current
     val a by animateFloatAsState(if (shown) 1f else 0f, motion.fadeTween(200, ColorEase), label = "fplayA")
     val m by animateFloatAsState(if (shown) 1f else 0f, motion.moveTween(260), label = "fplayM")
     LaunchedEffect(shown) { ui.floatingPlay = shown }
@@ -246,7 +247,7 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, onClick: () -> Un
             }
             .dropShadow(CircleShape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
             .clip(CircleShape).background(Ytm.accent)
-            .then(if (shown) Modifier.blockPointers().clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (shown) Modifier.blockPointers().clickable(onClickLabel = description, role = Role.Button) { haptics.play(Cue.Play); onClick() } else Modifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

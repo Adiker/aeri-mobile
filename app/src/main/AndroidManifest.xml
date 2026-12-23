@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Short buzzes on touches (Settings › Motion and effects › Vibration). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:name=".YtmApp"
         android:allowBackup="false"

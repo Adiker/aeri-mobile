@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.Cue
 import io.github.grapedjuice.ytmrs.ui.Effects
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
@@ -25,7 +26,7 @@ internal val motionSection = SettingsSection(
     icon = Icons.Zap,
     title = R.string.set_motion,
     detail = { stringResource(R.string.set_motion_detail) },
-    words = "animation speed reduce motion effects battery",
+    words = "animation speed reduce motion effects battery vibration vibrate haptics haptic touch feedback buzz",
 ) { MotionPage(it) }
 
 /** Animation speed, as the duration scale: 1×, 2× (half as long), 4×, Off. */
@@ -53,6 +54,15 @@ private fun MotionPage(model: AppModel) {
                         color = Ytm.dim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+            }
+            Divider()
+            val haptics = model.haptics
+            val buzz by haptics.on.collectAsState()
+            val motor by haptics.motor.collectAsState()
+            // Off for a device with no motor (most tablets).
+            Toggle(stringResource(R.string.haptics), stringResource(R.string.haptics_detail), buzz && motor != null, enabled = motor != null) {
+                haptics.setOn(it)
+                haptics.play(Cue.ToggleOn)
             }
         }
     }

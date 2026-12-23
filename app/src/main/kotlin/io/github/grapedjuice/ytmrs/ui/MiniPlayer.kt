@@ -1,7 +1,5 @@
 package io.github.grapedjuice.ytmrs.ui
 
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.derivedStateOf
@@ -111,7 +109,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     LaunchedEffect(shownOverride) { if (shownOverride != null) { delay(1500); shownOverride = null } }
     val coverHidden by remember { derivedStateOf { ui.np.value > 0.003f } }
     val openLabel = stringResource(R.string.open_now_playing)
-    val haptics = LocalHapticFeedback.current
+    val haptics = LocalHaptics.current
     val queueNow by rememberUpdatedState(queue)
 
     // 60 tall, taller only when large text needs it (its lines are never cut).
@@ -127,7 +125,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                 axisDrags(
                     // With nothing loaded there is no Now Playing to open.
                     onTap = if (empty) null else ({ ui.openNowPlaying() }),
-                    onLongPress = if (empty) null else ({ ui.show(Sheet.Queue) }),
+                    onLongPress = if (empty) null else ({ haptics.play(Cue.LongPress); ui.show(Sheet.Queue) }),
                     accept = { !empty },
                     onStart = { axis -> if (axis == Axis.X) peek = null },
                     onDrag = { axis, d ->
@@ -151,9 +149,11 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                         val sg = sign(x)
                         val target = peek
                         val flick = abs(v.x) > 450.dp.toPx() && sign(v.x) == sg
+                        val far = sg != 0f && (abs(x) > 0.21f * infoWidth || flick)
+                        // Past the last song (or before the first) there is nothing to skip to.
+                        if (far) haptics.play(if (target == null) Cue.Refused else if (sg < 0) Cue.Next else Cue.Previous)
                         scope.launch {
-                            if (target != null && sg != 0f && (abs(x) > 0.21f * infoWidth || flick)) {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            if (target != null && far) {
                                 // The neighbor waits one info width away: landing there puts it exactly in place.
                                 sx.animateTo(sg * infoWidth, motion.spring(240f, 0.66f, 0.5f), v.x)
                                 shownOverride = target
@@ -209,7 +209,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                 PlayPauseButton(state.playWhenReady, onClick = player::togglePlayPause, enabled = !empty)
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(Icons.Next, stringResource(R.string.next), onClick = player::next, enabled = !empty)
+                IconButton(Icons.Next, stringResource(R.string.next), onClick = { haptics.play(Cue.Next); player.next() }, enabled = !empty)
             }
         }
     }

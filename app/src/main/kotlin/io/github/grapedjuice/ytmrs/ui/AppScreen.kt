@@ -164,7 +164,13 @@ fun AppScreen(model: AppModel, player: PlayerController) {
         if (tintArt != null) delay(motion.fade(360).toLong())
         tintArt = state.artworkUri
     }
-    CompositionLocalProvider(LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model.services)) {
+    // The app's own cues, and Compose's feedback (a long press on a card) through the same ones.
+    val platform = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val feedback = remember(platform) { CueFeedback(model.haptics, platform) }
+    CompositionLocalProvider(
+        LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model.services),
+        LocalHaptics provides model.haptics, androidx.compose.ui.platform.LocalHapticFeedback provides feedback,
+    ) {
         YtmTheme(rememberCoverTokens(tintArt)) {
             AppContent(model, player, state)
         }

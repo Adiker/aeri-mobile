@@ -558,9 +558,10 @@ private fun LyricsBottomBar(ui: Ui, state: PlayerState) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val playing = state.playWhenReady
         val desc = stringResource(if (playing) R.string.pause else R.string.play)
+        val haptics = LocalHaptics.current
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(Ytm.accent)
-                .clickable(onClickLabel = desc, role = Role.Button, onClick = player::togglePlayPause)
+                .clickable(onClickLabel = desc, role = Role.Button) { haptics.play(if (playing) Cue.Pause else Cue.Play); player.togglePlayPause() }
                 .semantics { contentDescription = desc },
             contentAlignment = Alignment.Center,
         ) {
@@ -569,7 +570,7 @@ private fun LyricsBottomBar(ui: Ui, state: PlayerState) {
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) { CompactSeek(state, ui) }
         Spacer(Modifier.width(8.dp))
-        LyricsIcon(Icons.SkipForward, stringResource(R.string.next), 40.dp, enabled = state.hasNext) { player.next() }
+        LyricsIcon(Icons.SkipForward, stringResource(R.string.next), 40.dp, enabled = state.hasNext) { haptics.play(Cue.Next); player.next() }
     }
 }
 

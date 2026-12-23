@@ -63,7 +63,10 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.delay
 import java.util.Locale
 import io.github.grapedjuice.ytmrs.ui.ColorEase
+import io.github.grapedjuice.ytmrs.ui.Cue
+import io.github.grapedjuice.ytmrs.ui.LocalHaptics
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.ScrubTicks
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
@@ -88,6 +91,7 @@ fun formatTime(ms: Long): String {
 @Composable
 internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Boolean = false) {
     val motion = LocalMotion.current
+    val haptics = LocalHaptics.current
     val player = ui.player
     val liveDuration = state.durationMs
     // The knob moves while play is wanted (play or pause as the person asked, not a moment of buffering).
@@ -174,13 +178,16 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                         down.consume()
                         touching = true
                         seekFrac = (down.position.x / size.width).coerceIn(0f, 1f)
+                        val ticks = ScrubTicks(seekFrac)
                         while (true) {
                             val e = awaitPointerEvent()
                             val c = e.changes.firstOrNull { it.id == down.id } ?: break
                             c.consume()
                             if (!c.pressed) break
                             seekFrac = (c.position.x / size.width).coerceIn(0f, 1f)
+                            if (ticks.passed(seekFrac)) haptics.play(Cue.ScrubTick)
                         }
+                        haptics.play(Cue.Release)
                         player.seekTo((seekFrac * liveDuration).toLong())
                         frame = -1
                         touching = false
