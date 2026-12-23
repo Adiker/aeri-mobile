@@ -133,6 +133,7 @@ private val npActions: List<NpAction> = listOf(
     sleepAction,
     outputAction,
     soundAction,
+    commentsAction,
 )
 
 /** How many fit side by side on a narrow phone, each still wide enough to touch. */
