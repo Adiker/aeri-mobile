@@ -7,7 +7,7 @@ import kotlin.random.asKotlinRandom
 /** Room codes, the share link, and reading a code back out of a link. */
 object JamCodes {
     /** The relay every app joins, desktop and phone alike. */
-    const val SERVER = "wss://ytm-rs-jam.grapedjuice.workers.dev"
+    const val SERVER = "wss://jam.aerimusic.app"
 
     /** No 0/O, 1/I/L, so a code survives being read out loud. */
     const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
