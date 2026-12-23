@@ -180,7 +180,7 @@ private fun Hero(picks: List<HeroPick>, which: Any?, state: PlayerState, ui: Ui,
     val window = windowWidth()
     // On a wide screen several cards fit: room after the last one, so that it too can be the first.
     val end = if (window < width * 1.5f) 16.dp else window - width - 16.dp
-    AutoTurn(pager, count, touch, list, ui)
+    if (CARDS_TURN) AutoTurn(pager, count, touch, list, ui)
     Box(Modifier.fillMaxWidth().pointerInput(touch) { touch.watch(this) }) {
         HorizontalPager(
             state = pager,
@@ -332,6 +332,9 @@ private fun Dots(pager: PagerState, count: Int, modifier: Modifier) {
         }
     }
 }
+
+/** Whether the big cards go by on their own ([AutoTurn]). Off: they move only when they are swiped. */
+private const val CARDS_TURN = false
 
 /** How long a card stays, and how it slides on to the next. */
 private const val STAY_MS = 5500L
