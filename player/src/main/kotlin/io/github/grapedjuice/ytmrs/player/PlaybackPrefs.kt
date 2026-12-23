@@ -218,12 +218,36 @@ class PlaybackPrefs(context: Context) {
         }
     }
 
+    /** Whether the equalizer and Keep the pitch are saved as they are changed: not while a sound other than the usual one is in ([SoundMemory]). */
+    internal var saving = true
+
+    /** Puts another sound in: heard and shown, not saved. */
+    internal fun put(eq: EqSound, tempo: TempoSound) {
+        _eqOn.value = eq.on
+        _eqGains.value = eq.gains
+        applyEq()
+        _speed.value = tempo.speed
+        _keepPitch.value = tempo.keepPitch
+        _transpose.value = tempo.transpose
+    }
+
+    /** Saves the usual sound, whatever is in. */
+    internal fun saveUsual(eq: EqSound, keepPitch: Boolean) {
+        scope.launch {
+            prefs.edit {
+                putBoolean(EQ, eq.on)
+                putString(EQ_GAINS, eq.gains.joinToString(","))
+                putBoolean(KEEP_PITCH, keepPitch)
+            }
+        }
+    }
+
     private fun applyEq() = eqParams.set(_eqOn.value, _eqGains.value.toFloatArray(), _eqNoClip.value)
 
     fun setEqOn(on: Boolean) {
         _eqOn.value = on
         applyEq()
-        scope.launch { prefs.edit { putBoolean(EQ, on) } }
+        if (saving) scope.launch { prefs.edit { putBoolean(EQ, on) } }
     }
 
     /** The bands in dB, in band order; saved once the finger lets go ([save]), heard at once. */
@@ -231,7 +255,7 @@ class PlaybackPrefs(context: Context) {
         val g = List(EqMath.COUNT) { (gains.getOrNull(it) ?: 0f).coerceIn(-EqMath.MAX_DB, EqMath.MAX_DB) }
         _eqGains.value = g
         applyEq()
-        if (save) scope.launch { prefs.edit { putString(EQ_GAINS, g.joinToString(",")) } }
+        if (save && saving) scope.launch { prefs.edit { putString(EQ_GAINS, g.joinToString(",")) } }
     }
 
     fun setEqNoClip(on: Boolean) {
@@ -254,7 +278,7 @@ class PlaybackPrefs(context: Context) {
     fun setKeepPitch(on: Boolean) {
         _keepPitch.value = on
         _transpose.value = _transpose.value.coerceAtLeast(Tempo.lowestSemitones(_speed.value, on))
-        scope.launch { prefs.edit { putBoolean(KEEP_PITCH, on) } }
+        if (saving) scope.launch { prefs.edit { putBoolean(KEEP_PITCH, on) } }
     }
 
     fun setTranspose(semitones: Int) {

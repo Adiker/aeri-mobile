@@ -25,6 +25,7 @@ import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SpeedControls
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.pluralString
 
 /** Settings › Sound. */
 internal val soundSection = SettingsSection(
@@ -33,7 +34,7 @@ internal val soundSection = SettingsSection(
     icon = Icons.Sliders,
     title = R.string.set_sound,
     detail = { stringResource(R.string.set_sound_detail) },
-    words = "equalizer bands bass mids treble frequency preset headphone model autoeq clipping speed pitch transpose semitones reverb room hall echo headphones crossfeed mono one ear earbud balance left right",
+    words = "equalizer bands bass mids treble frequency preset headphone model autoeq clipping speed pitch transpose semitones reverb room hall echo headphones crossfeed mono one ear earbud balance left right remember songs own",
 ) { SoundPage(it) }
 
 @Composable
@@ -50,6 +51,20 @@ private fun SoundPage(model: AppModel) {
         }
         SpeedGroup(model)
         HeadphonesGroup(model)
+        SongsGroup(model)
+    }
+}
+
+/** The songs that play with a sound of their own. */
+@Composable
+private fun SongsGroup(model: AppModel) {
+    val ui = LocalUi.current
+    val songs by model.services.soundMemory.songs.collectAsState()
+    Group(stringResource(R.string.grp_song_sounds)) {
+        NavRow(
+            Icons.Gauge, stringResource(R.string.remembered_songs),
+            if (songs.isEmpty()) stringResource(R.string.remembered_songs_detail) else pluralString(R.plurals.songs_remembered, songs.size, songs.size),
+        ) { ui.go(Route.Settings(SettingsPage.SongSounds)) }
     }
 }
 

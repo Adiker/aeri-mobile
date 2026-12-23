@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,6 +32,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +65,8 @@ internal class NpScene(
 
 /**
  * How an action looks right now, and what it does: [on] lights it in the accent, and a [badge]
- * over 0 is counted on its icon.
+ * over 0 is counted on its icon; a [dot] there says something is set for
+ * this song (in words, for screen readers).
  */
 internal class NpButton(
     val icon: ImageVector,
@@ -70,6 +74,7 @@ internal class NpButton(
     val on: Boolean = false,
     val badge: Int = 0,
     val enabled: Boolean = true,
+    val dot: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -124,6 +129,7 @@ private val npActions: List<NpAction> = listOf(
     jamAction,
     sleepAction,
     outputAction,
+    soundAction,
 )
 
 /** How many fit side by side on a narrow phone, each still wide enough to touch. */
@@ -139,9 +145,9 @@ internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean) {
     val buttons = npActions.mapNotNull { it.button(scene) }
     val shown = actionsInRow(buttons.size)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (b in buttons.take(shown)) ActionButton(b.icon, b.label, b.on, badge = b.badge, enabled = b.enabled, onClick = b.onClick)
+        for (b in buttons.take(shown)) ActionButton(b.icon, b.label, b.on, badge = b.badge, enabled = b.enabled, dot = b.dot, onClick = b.onClick)
         val rest = buttons.drop(shown)
-        if (rest.isNotEmpty()) ActionButton(Icons.MoreH, stringResource(R.string.more), rest.any { it.on }) { ui.openActions(moreMenu(ui, queue, rest)) }
+        if (rest.isNotEmpty()) ActionButton(Icons.MoreH, stringResource(R.string.more), rest.any { it.on }, dot = rest.firstNotNullOfOrNull { it.dot }) { ui.openActions(moreMenu(ui, queue, rest)) }
     }
 }
 
@@ -155,7 +161,7 @@ private fun moreMenu(ui: Ui, queue: QueueView, rest: List<NpButton>): ActionMenu
 }
 
 @Composable
-private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean, badge: Int = 0, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean, badge: Int = 0, enabled: Boolean = true, dot: String? = null, onClick: () -> Unit) {
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -168,6 +174,7 @@ private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean,
             .clip(Ytm.corners.panel(16))
             .background(PChip.copy(alpha = PChip.alpha * bg))
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(if (dot != null) Modifier.semantics { stateDescription = dot } else Modifier)
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -182,6 +189,8 @@ private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean,
                 ) {
                     Text(badge.toString(), color = Ytm.onAccent, style = tight(10.sp, FontWeight.ExtraBold))
                 }
+            } else if (dot != null) {
+                Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(7.dp).clip(CircleShape).background(Ytm.accent))
             }
         }
         Spacer(Modifier.height(3.dp))

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -43,6 +45,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Tempo
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.settings.Toggle
 import kotlin.math.roundToInt
 
 /**
@@ -159,25 +162,30 @@ internal fun SpeedMenuItem(ui: Ui, track: Track) {
 
 /** The speed, the transpose and the reverb, from Now Playing's menu. */
 @Composable
-private fun SpeedSheet(ui: Ui) {
+internal fun SpeedSheet(ui: Ui) {
     val services = YtmServices.get(LocalContext.current)
     val prefs = services.playbackPrefs
     val reverb by services.soundPrefs.reverb.collectAsState()
     val speed by prefs.speed.collectAsState()
     val transpose by prefs.transpose.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
-    Column(Modifier.padding(bottom = sheetBottom())) {
+    val on by prefs.tempoOn.collectAsState()
+    val enabled = on && !jam.active
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
         SheetTitle(stringResource(R.string.speed_and_effects))
+        // Opened for a song's own equalizer while they are off.
+        if (!on) Box(Modifier.padding(horizontal = 6.dp)) { Toggle(stringResource(R.string.speed_and_effects), null, false) { prefs.setTempoOn(true) } }
         if (jam.active) {
             Text(stringResource(R.string.speed_jam_note), color = Ytm.dim, fontSize = 13.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         }
         Column(Modifier.padding(horizontal = 6.dp)) {
-            SpeedControls(enabled = !jam.active, ring = Ytm.menu)
+            SpeedControls(enabled, ring = Ytm.menu)
             Spacer(Modifier.height(6.dp))
-            ReverbControls(enabled = !jam.active, ring = Ytm.menu)
+            ReverbControls(enabled, ring = Ytm.menu)
+            RememberSong(ui)
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.End) {
-            SheetButton(stringResource(R.string.back_to_normal), filled = false, enabled = !jam.active && (Tempo.changed(speed, transpose) || reverb > 0)) {
+            SheetButton(stringResource(R.string.back_to_normal), filled = false, enabled = enabled && (Tempo.changed(speed, transpose) || reverb > 0)) {
                 prefs.setSpeed(1f)
                 prefs.setTranspose(0)
                 services.soundPrefs.setReverb(0)

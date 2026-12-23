@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.player
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +63,9 @@ class SoundPrefs(context: Context, eq: EqParams) {
     /** Equalizer presets of one's own. */
     val presets: StateFlow<List<EqPreset>> = _presets.asStateFlow()
 
+    /** Completes once the saved settings are read. Above the block that reads them, which can be done before the constructor is. */
+    internal val loaded = CompletableDeferred<Unit>()
+
     init {
         scope.launch {
             _room.value = RoomSize.fromKey(prefs.getString(ROOM, null))
@@ -71,7 +75,22 @@ class SoundPrefs(context: Context, eq: EqParams) {
             _headphones.value = HeadphonePick.decode(prefs.getString(HEADPHONES, null))
             _presets.value = EqPresets.decode(prefs.getString(PRESETS, null))
             applyStereo()
+            loaded.complete(Unit)
         }
+    }
+
+    /** Whether the room is saved as it is changed: not while a sound other than the usual one is in ([SoundMemory]). */
+    internal var saving = true
+
+    /** Puts another sound's reverb in: heard and shown, not saved. */
+    internal fun put(tempo: TempoSound) {
+        _reverb.value = tempo.reverb
+        _room.value = tempo.room
+    }
+
+    /** Saves the usual room, whatever is in. */
+    internal fun saveUsual(room: RoomSize) {
+        scope.launch { prefs.edit { putString(ROOM, room.key) } }
     }
 
     private fun applyStereo() = params.stereo.set(_crossfeed.value, _mono.value, _balance.value)
@@ -82,7 +101,7 @@ class SoundPrefs(context: Context, eq: EqParams) {
 
     fun setRoom(room: RoomSize) {
         _room.value = room
-        scope.launch { prefs.edit { putString(ROOM, room.key) } }
+        if (saving) scope.launch { prefs.edit { putString(ROOM, room.key) } }
     }
 
     fun setCrossfeed(crossfeed: Crossfeed) {

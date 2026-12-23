@@ -58,11 +58,13 @@ internal class Sound(private val services: YtmServices, private val main: Handle
     }
 
     override fun detach() {
+        services.soundMemory.play(null)
         services.onLoudness = null
         player.removeListener(this)
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        services.soundMemory.play(mediaItem?.mediaId)
         if (mediaItem != null) applyGain(player)
     }
 

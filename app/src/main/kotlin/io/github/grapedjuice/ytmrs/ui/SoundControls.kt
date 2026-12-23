@@ -18,7 +18,9 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.RoomSize
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
+import io.github.grapedjuice.ytmrs.ui.settings.Toggle
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -84,4 +86,24 @@ internal fun LoudnessInfo(ui: Ui, track: Track) {
         },
         color = Ytm.text, fontSize = 14.5.sp,
     )
+}
+
+/** "Remember for this song": the song that plays keeps the sound that is in, and what it is changed to while it plays. */
+@Composable
+internal fun RememberSong(ui: Ui) {
+    val services = YtmServices.get(LocalContext.current)
+    val memory = services.soundMemory
+    val own by memory.own.collectAsState()
+    val inUse by services.playbackPrefs.tempoOn.collectAsState()
+    val jam by ui.player.jam.state.collectAsState()
+    val queue by ui.player.queue.collectAsState()
+    val track = queue.current?.item?.toTrack() ?: return
+    Toggle(stringResource(R.string.remember_song), stringResource(R.string.remember_song_detail, track.title), own) { on ->
+        if (on) {
+            memory.remember(track, tempoInUse = inUse && !jam.active)
+        } else {
+            val gone = memory.forget(setOf(track.id))
+            if (gone.isNotEmpty()) ui.toast(ui.plural(R.plurals.song_sounds_forgotten, 1, 1)) { memory.putBack(gone) }
+        }
+    }
 }

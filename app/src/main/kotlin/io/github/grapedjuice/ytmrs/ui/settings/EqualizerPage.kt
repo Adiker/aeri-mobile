@@ -51,6 +51,7 @@ import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.RememberSong
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
@@ -108,6 +109,7 @@ internal fun EqualizerPage(model: AppModel) {
     val on by prefs.eqOn.collectAsState()
     val gains by prefs.eqGains.collectAsState()
     val noClip by prefs.eqNoClip.collectAsState()
+    val playing by ui.player.queue.collectAsState()
     Column {
         Group(stringResource(R.string.equalizer)) {
             Toggle(stringResource(R.string.equalizer), stringResource(R.string.equalizer_detail), on) { prefs.setEqOn(it) }
@@ -142,6 +144,10 @@ internal fun EqualizerPage(model: AppModel) {
             }
             Divider()
             Toggle(stringResource(R.string.prevent_clipping), stringResource(R.string.prevent_clipping_detail), noClip, enabled = on) { prefs.setEqNoClip(it) }
+            if (playing.current != null) {
+                Divider()
+                RememberSong(ui)
+            }
         }
         OwnPresets(model)
     }
