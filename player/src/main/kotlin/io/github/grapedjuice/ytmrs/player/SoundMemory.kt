@@ -33,6 +33,9 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
 
     /** A sound is being put in, one setting after another: what they are meanwhile is nobody's. */
     private var putting = false
+
+    /** What the speed sheet was at before a one-tap sound. */
+    private var before: TempoSound? = null
     private val _songs = MutableStateFlow<List<SongSound>>(emptyList())
 
     /** The remembered songs, the one saved longest ago first. */
@@ -89,15 +92,19 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
         // Before the sound goes in, so that it is not saved as the usual one.
         if (own) saving(false)
         val live = layers.live
-        if (live != now()) {
-            putting = true
-            playback.put(live.eq, live.tempo)
-            sound.put(live.tempo)
-            putting = false
-        }
+        if (live != now()) put(live)
         if (!own) saving(true)
+        // What was there before was another sound's.
+        if (own != _own.value) before = null
         _own.value = own
         _songs.value = layers.songs
+    }
+
+    private fun put(to: SoundSet) {
+        putting = true
+        playback.put(to.eq, to.tempo)
+        sound.put(to.tempo)
+        putting = false
     }
 
     private fun saving(on: Boolean) {
@@ -136,6 +143,27 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
         settle()
     }
 
+    /** The speed sheet's one-tap sounds: puts [q] in or, when it is in, what was there before it. Not saved, like the speed. */
+    fun quick(q: QuickSound) {
+        val now = now()
+        val tempo = if (q.isIn(now.tempo)) {
+            before ?: TempoSound(keepPitch = playback.savedKeepPitch, room = now.tempo.room)
+        } else {
+            if (QuickSound.of(now.tempo) == null) before = now.tempo
+            q.over(now.tempo)
+        }
+        put(now.copy(tempo = tempo))
+        if (ready) note()
+    }
+
+    /** The speed, the transpose and the reverb back to normal. */
+    fun normal() {
+        before = null
+        val now = now()
+        put(now.copy(tempo = TempoSound(keepPitch = playback.savedKeepPitch, room = now.tempo.room)))
+        if (ready) note()
+    }
+
     /** The sound of songs without one of their own, whatever is in now. */
     val usual: SoundSet get() = if (ready) layers.also { it.change(now()) }.usual else now()
 
@@ -149,8 +177,11 @@ class SoundMemory(private val playback: PlaybackPrefs, private val sound: SoundP
     }
 
     private fun saveUsual() {
-        playback.saveUsual(layers.usual.eq, layers.usual.tempo.keepPitch)
-        sound.saveUsual(layers.usual.tempo.room)
+        val tempo = layers.usual.tempo
+        // A one-tap sound's pitch and room are for now, not the settings'.
+        val quick = QuickSound.of(tempo) != null
+        playback.saveUsual(layers.usual.eq, if (quick) null else tempo.keepPitch)
+        if (!quick) sound.saveUsual(tempo.room)
     }
 
     private companion object {

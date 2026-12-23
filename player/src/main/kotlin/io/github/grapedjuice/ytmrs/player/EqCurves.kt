@@ -41,9 +41,9 @@ object EqCurves {
     }.toList()
 
     /** The Audio EQ Cookbook's filter. */
-    private fun coefs(f: Filter): EqMath.Coefs {
+    internal fun coefs(f: Filter, rate: Double = RATE): EqMath.Coefs {
         val a = 10.0.pow(f.db / 40.0)
-        val w0 = 2.0 * PI * f.hz / RATE
+        val w0 = 2.0 * PI * f.hz / rate
         val c = cos(w0)
         val alpha = sin(w0) / (2.0 * f.q)
         if (f.kind == Kind.Peak) {
@@ -65,7 +65,7 @@ object EqCurves {
 
     /** The curve [filters] make together, in dB by frequency. */
     fun response(filters: List<Filter>): (Double) -> Double {
-        val all = filters.map(::coefs)
+        val all = filters.map { coefs(it) }
         return { hz ->
             val phi = EqMath.phi(hz, RATE)
             all.sumOf { 10.0 * log10(it.power(phi)) }

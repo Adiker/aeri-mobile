@@ -13,6 +13,7 @@ import kotlin.math.roundToInt
 class SoundParams(val eq: EqParams = EqParams()) {
     val reverb = ReverbParams()
     val stereo = StereoParams()
+    val night = NightParams()
 
     /** What a song is turned up by for normalization (a factor, 1 or more), by its id. Asked on the playback thread at each song's start, and again after [levelsChanged]. */
     @Volatile var raise: (String) -> Float = { 1f }
@@ -37,14 +38,15 @@ internal object Pcm {
 
 /**
  * One player's sound: the equalizer, the reverb, the two sides ([Stereo]), how far the song is
- * turned up and the [Limiter], in the desktop's order, a frame at a time and in float in
- * between, so nothing clips on the way. With every effect off the music is copied through as it
+ * turned up, [Night] and the [Limiter], in the desktop's order, a frame at a time and in float
+ * in between, so nothing clips on the way. With every effect off the music is copied through as it
  * is, bit for bit. All of it is made here, once per stream: nothing is allocated while it plays.
  */
 class SoundChain(params: SoundParams, rate: Int, private val channels: Int, private val float: Boolean) {
     private val eq = Eq(params.eq, rate, channels)
     private val reverb = Reverb(params.reverb, rate)
     private val stereo = Stereo(params.stereo, rate)
+    private val night = Night(params.night, rate, channels)
     private val limiter = Limiter(rate, channels)
     private val frame = FloatArray(channels)
     private val frameSize = channels * (if (float) 4 else 2)
@@ -55,7 +57,7 @@ class SoundChain(params: SoundParams, rate: Int, private val channels: Int, priv
     private val levelStep = 1f / (rate * LEVEL_MS / 1000f).coerceAtLeast(1f)
 
     /** Every effect is off and done. */
-    val idle: Boolean get() = level == 1f && levelTo == 1f && eq.idle && reverb.idle && (channels < 2 || stereo.idle) && limiter.idle
+    val idle: Boolean get() = level == 1f && levelTo == 1f && eq.idle && reverb.idle && (channels < 2 || stereo.idle) && night.idle && limiter.idle
 
     /** Turns the song up by [factor]: at once for the first one ([now]), else over a moment. */
     fun turnUp(factor: Float, now: Boolean) {
@@ -100,6 +102,11 @@ class SoundChain(params: SoundParams, rate: Int, private val channels: Int, priv
         if (level != levelTo) level = if (level < levelTo) min(level + levelStep, levelTo) else max(level - levelStep, levelTo)
         if (level != 1f) {
             for (c in 0 until channels) frame[c] *= level
+            loud = true
+        }
+        if (!night.idle) {
+            night.process(frame)
+            // Its gain takes a moment to come down, and less bass can mean higher peaks.
             loud = true
         }
         return loud

@@ -1,22 +1,44 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Normalization
+import io.github.grapedjuice.ytmrs.player.QuickSound
 import io.github.grapedjuice.ytmrs.player.RoomSize
+import io.github.grapedjuice.ytmrs.player.TempoSound
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
@@ -104,6 +126,53 @@ internal fun RememberSong(ui: Ui) {
         } else {
             val gone = memory.forget(setOf(track.id))
             if (gone.isNotEmpty()) ui.toast(ui.plural(R.plurals.song_sounds_forgotten, 1, 1)) { memory.putBack(gone) }
+        }
+    }
+}
+
+/** The one-tap sounds: a tap puts one in, another takes it out again. Night goes with any of them, and in a jam. */
+@Composable
+internal fun QuickSounds(enabled: Boolean) {
+    val services = YtmServices.get(LocalContext.current)
+    val prefs = services.playbackPrefs
+    val sound = services.soundPrefs
+    val speed by prefs.speed.collectAsState()
+    val keepPitch by prefs.keepPitch.collectAsState()
+    val transpose by prefs.transpose.collectAsState()
+    val reverb by sound.reverb.collectAsState()
+    val room by sound.room.collectAsState()
+    val night by sound.night.collectAsState()
+    val now = QuickSound.of(TempoSound(speed, keepPitch, transpose, reverb, room))
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (q in QuickSound.entries) {
+            SoundChip(stringResource(if (q == QuickSound.SlowedReverb) R.string.slowed_reverb else R.string.sped_up), enabled && now == q, enabled) { services.soundMemory.quick(q) }
+        }
+        SoundChip(stringResource(R.string.night), night, true) { sound.setNight(!night) }
+    }
+}
+
+/** A chip to switch on and off: 34 high in a 48 touch area, a check when on. */
+@Composable
+private fun SoundChip(label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val fg = if (on) Ytm.chipSelFg else Ytm.text
+    val press = remember { MutableInteractionSource() }
+    Box(
+        Modifier.minTouchTarget().toggleable(on, press, indication = null, enabled = enabled, role = Role.Switch) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f }.heightIn(min = 34.dp).clip(Ytm.corners.button(17))
+                .background(if (on) Ytm.chipSelBg else Ytm.surface2).indication(press, LocalIndication.current).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (on) {
+                Icon(Icons.Check, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, color = fg, style = tight(13.sp, FontWeight.SemiBold))
         }
     }
 }

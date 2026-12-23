@@ -162,6 +162,10 @@ class PlaybackPrefs(context: Context) {
 
     /** The speed changes the tempo only, not the pitch (saved; on unless switched off). */
     val keepPitch: StateFlow<Boolean> = _keepPitch.asStateFlow()
+
+    /** Keep the pitch as it is saved, whatever is in. */
+    @Volatile internal var savedKeepPitch = true
+        private set
     private val _transpose = MutableStateFlow(0)
 
     /** Transpose, in semitones (not saved: 0 each time the app starts, like the speed). */
@@ -211,7 +215,8 @@ class PlaybackPrefs(context: Context) {
             _eqNoClip.value = prefs.getBoolean(EQ_NO_CLIP, true)
             applyEq()
             _tempoOn.value = prefs.getBoolean(TEMPO, false)
-            _keepPitch.value = prefs.getBoolean(KEEP_PITCH, true)
+            savedKeepPitch = prefs.getBoolean(KEEP_PITCH, true)
+            _keepPitch.value = savedKeepPitch
             _shuffleUnplayedAlbums.value = prefs.getBoolean(SHUFFLE_UNPLAYED_ALBUMS, false)
             _smartShuffle.value = prefs.getBoolean(SMART_SHUFFLE, false)
             loaded.complete(Unit)
@@ -231,13 +236,14 @@ class PlaybackPrefs(context: Context) {
         _transpose.value = tempo.transpose
     }
 
-    /** Saves the usual sound, whatever is in. */
-    internal fun saveUsual(eq: EqSound, keepPitch: Boolean) {
+    /** Saves the usual sound, whatever is in; [keepPitch] null leaves that one as it is saved. */
+    internal fun saveUsual(eq: EqSound, keepPitch: Boolean?) {
+        if (keepPitch != null) savedKeepPitch = keepPitch
         scope.launch {
             prefs.edit {
                 putBoolean(EQ, eq.on)
                 putString(EQ_GAINS, eq.gains.joinToString(","))
-                putBoolean(KEEP_PITCH, keepPitch)
+                if (keepPitch != null) putBoolean(KEEP_PITCH, keepPitch)
             }
         }
     }
@@ -278,7 +284,10 @@ class PlaybackPrefs(context: Context) {
     fun setKeepPitch(on: Boolean) {
         _keepPitch.value = on
         _transpose.value = _transpose.value.coerceAtLeast(Tempo.lowestSemitones(_speed.value, on))
-        if (saving) scope.launch { prefs.edit { putBoolean(KEEP_PITCH, on) } }
+        if (saving) {
+            savedKeepPitch = on
+            scope.launch { prefs.edit { putBoolean(KEEP_PITCH, on) } }
+        }
     }
 
     fun setTranspose(semitones: Int) {

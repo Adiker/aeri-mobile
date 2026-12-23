@@ -178,6 +178,7 @@ internal fun SpeedSheet(ui: Ui) {
         if (jam.active) {
             Text(stringResource(R.string.speed_jam_note), color = Ytm.dim, fontSize = 13.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         }
+        QuickSounds(enabled)
         Column(Modifier.padding(horizontal = 6.dp)) {
             SpeedControls(enabled, ring = Ytm.menu)
             Spacer(Modifier.height(6.dp))
@@ -186,9 +187,7 @@ internal fun SpeedSheet(ui: Ui) {
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.End) {
             SheetButton(stringResource(R.string.back_to_normal), filled = false, enabled = enabled && (Tempo.changed(speed, transpose) || reverb > 0)) {
-                prefs.setSpeed(1f)
-                prefs.setTranspose(0)
-                services.soundPrefs.setReverb(0)
+                services.soundMemory.normal()
             }
         }
     }

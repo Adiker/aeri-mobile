@@ -86,4 +86,10 @@
     <string name="forget_all_ask">Every remembered song goes back to your usual sound.</string>
     <string name="reverb_amount">Reverb %1$d%%</string>
     <string name="sound_plain">Plain</string>
+
+    <!-- One-tap sounds, on the speed sheet -->
+    <string name="slowed_reverb">Slowed + reverb</string>
+    <string name="sped_up">Sped up</string>
+    <string name="night">Night</string>
+    <string name="night_detail">Loud parts are turned down and there is less bass, to listen without waking anyone</string>
 </resources>

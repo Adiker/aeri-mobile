@@ -53,6 +53,10 @@ class SoundPrefs(context: Context, eq: EqParams) {
 
     /** -100 (all left) to 100 (all right). */
     val balance: StateFlow<Int> = _balance.asStateFlow()
+    private val _night = MutableStateFlow(false)
+
+    /** Night: the loud parts turned down, and less bass. */
+    val night: StateFlow<Boolean> = _night.asStateFlow()
     private val _headphones = MutableStateFlow<HeadphonePick?>(null)
 
     /** The headphones last picked for the equalizer; its bands may have moved since. */
@@ -72,6 +76,8 @@ class SoundPrefs(context: Context, eq: EqParams) {
             _crossfeed.value = Crossfeed.fromKey(prefs.getString(CROSSFEED, null))
             _mono.value = prefs.getBoolean(MONO, false)
             _balance.value = prefs.getInt(BALANCE, 0).coerceIn(-100, 100)
+            _night.value = prefs.getBoolean(NIGHT, false)
+            params.night.on = _night.value
             _headphones.value = HeadphonePick.decode(prefs.getString(HEADPHONES, null))
             _presets.value = EqPresets.decode(prefs.getString(PRESETS, null))
             applyStereo()
@@ -122,6 +128,12 @@ class SoundPrefs(context: Context, eq: EqParams) {
         scope.launch { prefs.edit { putInt(BALANCE, _balance.value) } }
     }
 
+    fun setNight(on: Boolean) {
+        _night.value = on
+        params.night.on = on
+        scope.launch { prefs.edit { putBoolean(NIGHT, on) } }
+    }
+
     fun setHeadphones(pick: HeadphonePick) {
         _headphones.value = pick
         scope.launch { prefs.edit { putString(HEADPHONES, pick.encode()) } }
@@ -137,6 +149,7 @@ class SoundPrefs(context: Context, eq: EqParams) {
         const val CROSSFEED = "crossfeed"
         const val MONO = "mono"
         const val BALANCE = "balance"
+        const val NIGHT = "night"
         const val HEADPHONES = "headphones"
         const val PRESETS = "eq_presets"
     }

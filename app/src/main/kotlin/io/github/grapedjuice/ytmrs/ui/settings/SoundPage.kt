@@ -34,7 +34,7 @@ internal val soundSection = SettingsSection(
     icon = Icons.Sliders,
     title = R.string.set_sound,
     detail = { stringResource(R.string.set_sound_detail) },
-    words = "equalizer bands bass mids treble frequency preset headphone model autoeq clipping speed pitch transpose semitones reverb room hall echo headphones crossfeed mono one ear earbud balance left right remember songs own",
+    words = "equalizer bands bass mids treble frequency preset headphone model autoeq clipping speed pitch transpose semitones reverb room hall echo headphones crossfeed mono one ear earbud balance left right remember songs own night quiet compressor",
 ) { SoundPage(it) }
 
 @Composable
@@ -43,11 +43,14 @@ private fun SoundPage(model: AppModel) {
     val prefs = model.services.playbackPrefs
     val eqOn by prefs.eqOn.collectAsState()
     val eqGains by prefs.eqGains.collectAsState()
+    val night by model.services.soundPrefs.night.collectAsState()
     Column {
         Group(stringResource(R.string.equalizer)) {
             NavRow(Icons.Sliders, stringResource(R.string.equalizer), if (eqOn) eqPresetName(eqGains) else stringResource(R.string.off)) {
                 ui.go(Route.Settings(SettingsPage.Equalizer))
             }
+            Divider()
+            Toggle(stringResource(R.string.night), stringResource(R.string.night_detail), night) { model.services.soundPrefs.setNight(it) }
         }
         SpeedGroup(model)
         HeadphonesGroup(model)
