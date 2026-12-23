@@ -39,7 +39,7 @@ import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.windowWidth
 
-/** The feed's first songs, as the speed dial. */
+/** The feed's first songs, as the speed dial. More opens the rest of them. */
 internal val speedDialSection = HomeSection { feed ->
     val layout = feed.layout ?: return@HomeSection
     val state = feed.state
@@ -47,8 +47,10 @@ internal val speedDialSection = HomeSection { feed ->
     val menu = feed.menu
     if (layout.dial.isNotEmpty()) {
         val m = feed.next()
-        item { SectionTitle(stringResource(R.string.speed_dial), m.padding(top = if (layout.listen.isEmpty()) 12.dp else 24.dp, bottom = 10.dp), size = 22.sp) }
-        item {
+        val top = feed.headingTop()
+        val more = layout.dialShelf?.let { moreOf(it, feed.ui) }
+        item(key = "title/dial", contentType = "title") { SectionTitle(stringResource(R.string.speed_dial), m.padding(top = top, bottom = 10.dp), trailing = more) }
+        item(key = "dial") {
             val source = PlaySource(SourceKind.Songs, stringResource(R.string.speed_dial))
             Box(m) {
                 SpeedDial(

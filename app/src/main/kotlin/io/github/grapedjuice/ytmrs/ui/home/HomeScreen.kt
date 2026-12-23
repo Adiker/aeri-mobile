@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Chip
 import io.github.grapedjuice.ytmrs.innertube.HomePage
@@ -27,27 +29,37 @@ import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
+import io.github.grapedjuice.ytmrs.ui.distinctKeys
 import io.github.grapedjuice.ytmrs.ui.dockPadding
 import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.rememberCascade
 
-/** Home's parts, picked from the feed: the "Listen again" grid, the speed dial, and the other shelves. */
+/** Home's parts, picked from the feed: the big cards, the speed dial, the "Listen again" grid, the mixes and the other shelves. */
 internal class HomeLayout(page: HomePage) {
     /** The first song shelf (Quick picks): the speed dial. */
-    val dialShelf: Shelf? = page.shelves.firstOrNull { it.kind is ShelfKind.Songs }
-    val dial: List<Track> = (dialShelf?.kind as? ShelfKind.Songs)?.tracks?.take(8).orEmpty()
+    val dialShelf: Shelf? = page.shelves.firstOrNull { it.kind is ShelfKind.Songs && it.look != ShelfLook.Videos }
+    val dial: List<Track> = (dialShelf?.kind as? ShelfKind.Songs)?.tracks?.take(HeroPicks.DIALED).orEmpty()
 
     /** The first shelf of playable square cards ("Listen again"): the compact grid, up to 6 columns of 4. */
     val listenShelf: Shelf? = page.shelves.firstOrNull { s ->
         val k = s.kind
-        k is ShelfKind.Cards && k.cards.count { !it.round } >= 3
+        k is ShelfKind.Cards && s.look == ShelfLook.Covers && k.cards.count { !it.round } >= 3
     }
     val listen: List<Card> = (listenShelf?.kind as? ShelfKind.Cards)?.cards?.take(24).orEmpty()
 
-    val rest: List<Shelf> = page.shelves.filter { it !== dialShelf && it !== listenShelf }
+    /** The first shelf of mixes ("Mixed for you"): large, up by the speed dial. */
+    val mixes: Shelf? = page.shelves.firstOrNull { it.look == ShelfLook.Mixes }
+
+    val rest: List<Shelf> = page.shelves.filter { it !== dialShelf && it !== listenShelf && it !== mixes }
+
+    /** A key for each of [rest], so that a shelf keeps its place in the list as others come in. */
+    val restKeys: List<String> = distinctKeys(rest) { "shelf/${it.title}" }
+
+    /** The big cards at the top, beside the loaded song's. */
+    val hero: List<HeroPick> = HeroPicks.of(page.shelves, quick = dialShelf, skip = listenShelf)
 
     /** The feed has nothing to show, and no more is on its way. */
-    val empty: Boolean = dial.isEmpty() && listen.isEmpty() && rest.isEmpty() && page.continuation == null
+    val empty: Boolean = page.shelves.isEmpty() && page.continuation == null
 }
 
 /**
@@ -62,6 +74,12 @@ internal class HomeFeed(
     val home: Load<HomePage>,
     /** The feed's parts, once it is there. */
     val layout: HomeLayout?,
+    /** Which feed it is: Home, or a mood's. */
+    val which: Any?,
+    /** Home's own list, for what stops while it scrolls. */
+    val list: LazyListState,
+    /** The artists the account follows. */
+    val artists: List<Card>,
     /** Read inside an item, so that only the item follows it. */
     val online: State<Boolean>,
     /** The mood chips, and whether they have cascaded in already. */
@@ -77,6 +95,12 @@ internal class HomeFeed(
 
     /** For a section's next block, heading and content alike: it comes in one step after the one before it. */
     fun next(): Modifier = Modifier.cascade(cascade, block++)
+
+    /** The room over the next section's heading: less over the first one, which is right under the chips. */
+    var gap: Dp = 12.dp
+
+    /** [gap], once, for the heading of the section being added. */
+    fun headingTop(): Dp = gap.also { gap = 24.dp }
 }
 
 /**
@@ -91,8 +115,11 @@ private val homeSections: List<HomeSection> = listOf(
     offlineSection,
     chipsSection,
     statusSection,
-    listenAgainSection,
+    heroSection,
     speedDialSection,
+    listenAgainSection,
+    mixesSection,
+    artistsSection,
     shelvesSection,
 )
 
@@ -107,7 +134,12 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val menu: (Track) -> Unit = { ui.openMenu(it) }
     // A song's menu, or an album's, playlist's or artist's.
     val cardMenu: (Card) -> Unit = { c -> ui.openCardMenu(c) }
-    // The blocks (chips, listen again, speed dial, shelves) cascade in when a feed arrives.
+    val library by model.library.remote.collectAsState()
+    val mood = page?.chips?.any { it.selected } == true
+    val artists = remember(library.artists, filter, mood) {
+        if (mood) emptyList() else filter.cards((library.artists as? Load.Ready)?.value.orEmpty())
+    }
+    // The blocks (chips, big cards, speed dial, shelves) cascade in when a feed arrives.
     // Which feed shows (Home or a mood chip's) and how it starts: more shelves arriving under it, or
     // the same feed sent again, appear in place; another feed cascades in, once.
     val feedKey = remember(page) { page?.let { p -> listOf(p.chips.firstOrNull { it.selected }?.params, p.shelves.firstOrNull()?.title) } }
@@ -129,7 +161,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
         val now = home
         val feed = HomeFeed(
-            model, player, state, ui, now, if (now is Load.Ready) layout else null, online,
+            model, player, state, ui, now, if (now is Load.Ready) layout else null, feedKey, list, artists, online,
             chips, chipsSettled, pick, menu, cardMenu, cascade,
         )
         for (section in homeSections) section.items(this, feed)

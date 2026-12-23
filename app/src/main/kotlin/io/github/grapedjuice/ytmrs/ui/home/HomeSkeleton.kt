@@ -16,15 +16,30 @@ import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.Bone
 import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.TitleBone
+import io.github.grapedjuice.ytmrs.ui.Ytm
 
 /** Home while its feed loads, in the feed's own layout. [chips]: the mood chips are still to come too. */
 @Composable
 internal fun HomeSkeleton(chips: Boolean) = Skeleton {
     if (chips) ChipBones()
     TitleBone(Modifier.padding(top = 12.dp, bottom = 10.dp))
-    ListenBones()
-    TitleBone(Modifier.padding(top = 24.dp, bottom = 10.dp), share = 0.3f)
+    HeroBones()
+    TitleBone(Modifier.padding(bottom = 10.dp), share = 0.3f)
     DialBones()
+}
+
+/** The big cards, the second one peeking in, and the room of their dots. */
+@Composable
+private fun HeroBones() {
+    val width = heroWidth()
+    Box(Modifier.fillMaxWidth().padding(bottom = DOTS_ROOM).clipToBounds()) {
+        Row(
+            Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            repeat(2) { Bone(Modifier.size(width, HERO_HEIGHT), Ytm.corners.card(28)) }
+        }
+    }
 }
 
 /** The mood chips, running off the right edge as they do. */

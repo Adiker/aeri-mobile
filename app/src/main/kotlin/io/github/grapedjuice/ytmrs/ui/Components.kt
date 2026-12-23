@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -188,7 +188,7 @@ fun Modifier.minTouchTarget(min: Dp = MinTouch): Modifier = layout { measurable,
     layout(w, h) { p.place((w - p.width) / 2, (h - p.height) / 2) }
 }
 
-/** A shelf's or section's heading: 21 (22 for Home's first two) extra bold, gutter 16. */
+/** A shelf's or section's heading: 21 (22 for Home's first) extra bold, gutter 16. */
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier, size: TextUnit = 21.sp, trailing: @Composable (() -> Unit)? = null) {
     Row(
@@ -236,18 +236,28 @@ fun PillButton(label: String, onClick: () -> Unit, background: Color = Ytm.surfa
 fun CardRow(cards: List<Card>, withKind: Boolean = false, onLongPress: ((Card) -> Unit)? = null, onOpen: (Card, Origin?) -> Unit) {
     val ui = LocalUi.current
     val long = onLongPress ?: ui::openCardMenu
+    CardStrip(cards) { c -> CardItem(c, withKind, onLongClick = { long(c) }, onClick = { o -> onOpen(c, o) }) }
+}
+
+/** The row [CardRow] and its like are: [cards] side by side, 12 apart, each drawn by [item]. */
+@Composable
+internal fun CardStrip(cards: List<Card>, item: @Composable (Card) -> Unit) {
+    val keys = remember(cards) { distinctKeys(cards) { it.target.listKey } }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(cards) { c ->
-            CardItem(c, withKind, onLongClick = { long(c) }, onClick = { o -> onOpen(c, o) })
-        }
+        itemsIndexed(cards, key = { i, _ -> keys[i] }, contentType = { _, c -> c.round }) { _, c -> item(c) }
     }
 }
 
+/** The two lines under a card's picture. */
+internal val CardTitle: androidx.compose.ui.text.TextStyle get() = tight(14.5.sp, FontWeight.Bold, (-0.01).em)
+internal val CardLine: androidx.compose.ui.text.TextStyle get() = tight(12.5.sp, FontWeight.Normal)
+
+/** One card of a [CardRow]. An artist's has only the name, and [under] below it when given. */
 @Composable
-fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = null, width: Dp = 144.dp, onClick: (Origin?) -> Unit) {
+fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = null, width: Dp = 144.dp, under: String? = null, onClick: (Origin?) -> Unit) {
     // A long press opens the card's menu unless the caller says otherwise; a tap opens its page.
     val ui = LocalUi.current
     val long = onLongClick ?: { ui.openCardMenu(c) }
@@ -264,7 +274,8 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
         ) {
             Cover(c.thumbs, 112.dp, Modifier.size(112.dp), CircleShape)
             Spacer(Modifier.height(9.dp))
-            Text(c.title, color = Ytm.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(c.title, color = Ytm.text, style = CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (under != null) Text(under, color = Ytm.dim, style = CardLine, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
     } else {
         val corners = Ytm.corners
@@ -278,10 +289,10 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
                 corners.card(20),
             )
             Spacer(Modifier.height(9.dp))
-            Text(c.title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.title, color = Ytm.text, style = CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = cardLine(c, withKind)
             if (line.isNotEmpty()) {
-                Text(line, color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line, color = Ytm.dim, style = CardLine, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             }
         }
     }

@@ -457,7 +457,7 @@ fun pxFor(dp: Int): Int = with(LocalDensity.current) { dp.dp.roundToPx() }
 
 /** Whether TalkBack (or another screen reader that explores by touch) is on, kept up to date. */
 @Composable
-private fun rememberTouchExploration(): Boolean {
+internal fun rememberTouchExploration(): Boolean {
     val context = LocalContext.current
     val am = remember { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     var on by remember { mutableStateOf(am?.isTouchExplorationEnabled == true) }

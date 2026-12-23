@@ -31,7 +31,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -81,8 +85,12 @@ fun EqBars(playing: Boolean, color: Color) {
         if (playing && !motion.still) {
             val t = rememberInfiniteTransition(label = "eq")
             listOf(900, 700, 1100).forEach { ms ->
-                val h by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(motion.move(ms)), RepeatMode.Reverse), label = "eqBar")
-                Box(Modifier.weight(1f).fillMaxHeight(h).background(color, RoundedCornerShape(1.dp)))
+                val h = t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(motion.move(ms)), RepeatMode.Reverse), label = "eqBar")
+                // Read as it is drawn: a frame of it lays out nothing.
+                Box(Modifier.weight(1f).fillMaxHeight().drawBehind {
+                    val tall = size.height * h.value
+                    drawRoundRect(color, Offset(0f, size.height - tall), Size(size.width, tall), CornerRadius(1.dp.toPx()))
+                })
             }
         } else {
             listOf(0.5f, 0.9f, 0.35f).forEach { h -> Box(Modifier.weight(1f).fillMaxHeight(h).background(color, RoundedCornerShape(1.dp))) }

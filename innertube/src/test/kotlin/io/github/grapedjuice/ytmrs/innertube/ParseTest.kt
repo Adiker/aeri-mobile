@@ -162,6 +162,24 @@ class ParseTest {
     }
 
     @Test
+    fun homeKeepsAShelfOfOnlyVideos() {
+        fun card(id: String, type: String) = """{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"$id"}]},"subtitle":{"runs":[{"text":"Artist"}]},
+            "navigationEndpoint":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_$type"}}}}}}"""
+        fun shelf(title: String, vararg cards: String) = """{"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"$title"}]}}},
+            "contents":[${cards.joinToString(",")}]}}"""
+        val videos = shelf("Live performances", card("v1", "UGC"), card("v2", "OMV"))
+        val mixed = shelf("Listen again", card("s1", "ATV"), card("v3", "OMV"))
+        val more = Parse.homeMore(parse("""{"continuationContents":{"sectionListContinuation":{"contents":[$videos,$mixed]}}}"""))
+        fun ids(s: Shelf) = (s.kind as ShelfKind.Cards).cards.map { (it.target as Target.Song).track.id }
+        assertEquals(listOf("Live performances", "Listen again"), more.shelves.map { it.title })
+        assertEquals(listOf("v1", "v2"), ids(more.shelves[0]))
+        assertTrue((more.shelves[0].kind as ShelfKind.Cards).cards.all { it.kind == ItemKind.Video })
+        // Among songs a video is still left out, and other pages leave out all of them.
+        assertEquals(listOf("s1"), ids(more.shelves[1]))
+        assertNull(Parse.shelf(parse(videos)))
+    }
+
+    @Test
     fun suggestionsOfferTheSongsArtistsAndAlbumsTheyMean() {
         fun browse(id: String, kind: String) =
             """{"browseEndpoint":{"browseId":"$id","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"$kind"}}}}"""

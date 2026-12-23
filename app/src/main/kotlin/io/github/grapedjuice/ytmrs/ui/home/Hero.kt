@@ -1,0 +1,385 @@
+package io.github.grapedjuice.ytmrs.ui.home
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Target
+import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.BusyRing
+import io.github.grapedjuice.ytmrs.ui.CoverPx
+import io.github.grapedjuice.ytmrs.ui.Cue
+import io.github.grapedjuice.ytmrs.ui.EqBars
+import io.github.grapedjuice.ytmrs.ui.LocalHaptics
+import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
+import io.github.grapedjuice.ytmrs.ui.PressScale
+import io.github.grapedjuice.ytmrs.ui.Route
+import io.github.grapedjuice.ytmrs.ui.SectionTitle
+import io.github.grapedjuice.ytmrs.ui.Sheet
+import io.github.grapedjuice.ytmrs.ui.Tab
+import io.github.grapedjuice.ytmrs.ui.Ui
+import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.coverPx
+import io.github.grapedjuice.ytmrs.ui.np.formatTime
+import io.github.grapedjuice.ytmrs.ui.openCard
+import io.github.grapedjuice.ytmrs.ui.playCard
+import io.github.grapedjuice.ytmrs.ui.rememberTouchExploration
+import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.windowWidth
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** The big cards at the top: the song that is loaded, then a few picks from the feed ([HeroPicks]). */
+internal val heroSection = HomeSection { feed ->
+    val layout = feed.layout ?: return@HomeSection
+    val picks = layout.hero
+    if (feed.state.mediaId == null && picks.isEmpty()) return@HomeSection
+    val m = feed.next()
+    val top = feed.headingTop()
+    // The dots leave the room under them themselves.
+    feed.gap = 0.dp
+    item(key = "title/$HERO_KEY", contentType = "title") { HeroTitle(m.padding(top = top, bottom = 10.dp)) }
+    item(key = HERO_KEY) { Box(m) { Hero(picks, feed.which, feed.state, feed.ui, feed.list, feed.cardMenu) } }
+}
+
+private const val HERO_KEY = "hero"
+private const val CONTINUE_KEY = "continue"
+internal val HERO_HEIGHT = 284.dp
+
+/** Under the cards: 10, the dots' 6, then 18 to the next heading. */
+internal val DOTS_ROOM = 34.dp
+
+/** The design's 318, or less on a narrow screen so that the next card always peeks in. */
+@Composable
+internal fun heroWidth(): Dp = (windowWidth() - 72.dp).coerceIn(240.dp, 318.dp)
+
+/** "Quick pick", and the part of the day beside it. */
+@Composable
+private fun HeroTitle(modifier: Modifier) {
+    val owner = LocalLifecycleOwner.current
+    var part by remember { mutableStateOf(PartOfDay.now()) }
+    // Looked at again each time the app comes back into view.
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { part = PartOfDay.now() } }
+    SectionTitle(stringResource(R.string.quick_pick), modifier, size = 22.sp) {
+        Text(stringResource(part.words), color = Ytm.dim, style = tight(13.sp, FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
+/** A finger on the cards: they stay still under it. */
+private class HeroTouch {
+    var held by mutableStateOf(false)
+        private set
+
+    /** They have been touched since they came up: the listener is choosing. */
+    var ever = false
+        private set
+
+    /** Sees touches before the cards do, and leaves them to the cards. */
+    suspend fun watch(scope: PointerInputScope) = scope.awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        ever = true
+        held = true
+        try {
+            do {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+            } while (e.changes.any { it.pressed })
+        } finally {
+            held = false
+        }
+    }
+}
+
+/**
+ * One card at a time, the next one peeking in, with a dot for each. [which] names the feed: another
+ * one starts at its first card.
+ */
+@Composable
+private fun Hero(picks: List<HeroPick>, which: Any?, state: PlayerState, ui: Ui, list: LazyListState, onLongPress: (Card) -> Unit) {
+    val motion = LocalMotion.current
+    val scope = rememberCoroutineScope()
+    val live = state.mediaId != null
+    val shown = remember(picks, state.mediaId, state.listedId) { HeroPicks.beside(picks, state.mediaId, state.listedId) }
+    val lead = if (live) 1 else 0
+    val count = lead + shown.size
+    val pager = key(which) { rememberPagerState { count } }
+    val touch = remember { HeroTouch() }
+    // The loaded song's card comes in before the others (the queue is put back a moment after the
+    // app starts): it is the one shown, unless the listener is looking at another.
+    var wasLive by remember { mutableStateOf(live) }
+    LaunchedEffect(live) {
+        if (live && !wasLive && !touch.ever) pager.scrollToPage(0)
+        wasLive = live
+    }
+    val width = heroWidth()
+    val window = windowWidth()
+    // On a wide screen several cards fit: room after the last one, so that it too can be the first.
+    val end = if (window < width * 1.5f) 16.dp else window - width - 16.dp
+    AutoTurn(pager, count, touch, list, ui)
+    Box(Modifier.fillMaxWidth().pointerInput(touch) { touch.watch(this) }) {
+        HorizontalPager(
+            state = pager,
+            pageSize = PageSize.Fixed(width),
+            contentPadding = PaddingValues(start = 16.dp, end = end, bottom = if (count > 1) DOTS_ROOM else 24.dp),
+            pageSpacing = 12.dp,
+            key = { i -> if (i < lead) CONTINUE_KEY else shown.getOrNull(i - lead)?.key ?: "none $i" },
+        ) { i ->
+            if (i < lead) {
+                ContinueCard(state, ui, width)
+            } else {
+                val pick = shown.getOrNull(i - lead) ?: return@HorizontalPager
+                val card = pick.card
+                val song = card.target is Target.Song
+                // A song that starts becomes the first card: go there with it.
+                val toFirst = { scope.launch { if (motion.still) pager.scrollToPage(0) else pager.animateScrollToPage(0) } }
+                HeroCard(
+                    card.title, card.detail, card.thumbs, width, playing = false, busy = ui.cardBusy == card.target,
+                    tag = { Tag(reasonWords(pick.reason)) },
+                    onLongPress = { onLongPress(card) },
+                    onPlay = { ui.playCard(card); if (song) toFirst() },
+                    onOpen = { openCard(card, ui, null); if (song) toFirst() },
+                )
+            }
+        }
+        if (count > 1) Dots(pager, count, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
+    }
+}
+
+@Composable
+private fun reasonWords(reason: HeroReason): String = when (reason) {
+    HeroReason.QuickPick -> stringResource(R.string.quick_pick)
+    HeroReason.ForYou -> stringResource(R.string.picked_for_you)
+    is HeroReason.From -> reason.title
+}
+
+/** The loaded song, where the listener left off. A tap opens Now Playing. */
+@Composable
+private fun ContinueCard(state: PlayerState, ui: Ui, width: Dp) {
+    val art = state.artworkUri
+    val thumbs = remember(art) { listOfNotNull(art?.let { Thumb(it, 1200, 1200) }) }
+    HeroCard(
+        state.title.orEmpty(), state.artist.orEmpty(), thumbs, width, playing = state.playWhenReady, busy = false,
+        tag = { ContinueTag(state, ui) },
+        onLongPress = { ui.player.queue.value.current?.let { ui.openMenu(it.item.toTrack()) } },
+        onPlay = ui.player::togglePlayPause,
+        onOpen = { ui.openNowPlaying() },
+    )
+}
+
+/**
+ * "Continue", and the time left in the song. The place in the song is read here, once a second,
+ * while it plays and Home is in view: nothing else on the page follows it.
+ */
+@Composable
+private fun ContinueTag(state: PlayerState, ui: Ui) {
+    val owner = LocalLifecycleOwner.current
+    val covered = ui.nowPlayingOpen
+    var left by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(owner, covered, state.mediaId, state.playWhenReady, state.durationMs, state.jumps) {
+        if (covered) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val at = ui.player.positionMs().coerceAtLeast(0L)
+                left = if (state.durationMs > 0) formatTime((state.durationMs - at).coerceAtLeast(0L)) else null
+                if (!state.playWhenReady) break
+                delay(1000L - at % 1000L + 20L)
+            }
+        }
+    }
+    val words = left?.let { stringResource(R.string.continue_left, it) } ?: stringResource(R.string.continue_listening)
+    Tag(words) { EqBars(state.isPlaying && !covered, Color.White) }
+}
+
+/** Why the card is here: a dark pill over its title, with [mark] before the words. */
+@Composable
+private fun Tag(words: String, mark: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier.heightIn(min = 30.dp).background(Color.Black.copy(alpha = 0.46f), Ytm.corners.button(15)).padding(start = if (mark == null) 12.dp else 10.dp, end = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        mark?.invoke()
+        // Figures of one width, so the pill doesn't twitch as the seconds go by.
+        Text(words, color = Color.White, style = tight(12.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The design's shade under a big card's words: nearly black from its middle down, so any cover reads. */
+private val HeroShade: Brush = Brush.verticalGradient(
+    0.2f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.56f), 0.58f to Color.Black.copy(alpha = 0.86f), 1f to Color.Black.copy(alpha = 0.9f),
+)
+
+@Composable
+private fun HeroCard(
+    title: String, line: String, thumbs: List<Thumb>, width: Dp, playing: Boolean, busy: Boolean,
+    tag: @Composable () -> Unit, onLongPress: () -> Unit, onPlay: () -> Unit, onOpen: () -> Unit,
+) {
+    val shape = Ytm.corners.card(28)
+    Box(
+        Modifier.size(width, HERO_HEIGHT)
+            .dropShadow(shape, Shadow(radius = 50.dp, spread = (-26).dp, color = Ytm.accent.copy(alpha = 0.4f), offset = DpOffset(0.dp, 26.dp)))
+            .clip(shape)
+            .combinedClickable(onLongClickLabel = stringResource(R.string.more_options), onLongClick = onLongPress, onClick = onOpen),
+    ) {
+        CoverPx(thumbs, coverPx(width), Modifier.fillMaxSize(), shape, trimEdges = true)
+        Box(Modifier.fillMaxSize().background(HeroShade))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
+            tag()
+            Text(
+                title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.02.em,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+            )
+            if (line.isNotEmpty()) {
+                Text(line, color = Color.White.copy(alpha = 0.86f), style = tight(14.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+        HeroPlay(title, playing, busy, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp), onPlay)
+    }
+}
+
+/** The round Play on a big card, 48 across. */
+@Composable
+private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: Modifier, onPlay: () -> Unit) {
+    val label = stringResource(if (playing) R.string.pause_name else R.string.play_name, title)
+    val press = remember { MutableInteractionSource() }
+    val haptics = LocalHaptics.current
+    Box(
+        modifier.size(48.dp).indication(press, PressScale)
+            .dropShadow(CircleShape, Shadow(radius = 22.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
+            .clip(CircleShape).background(Ytm.accent)
+            .clickable(press, indication = null, enabled = !busy, onClickLabel = label, role = Role.Button) { haptics.play(if (playing) Cue.Pause else Cue.Play); onPlay() }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        // While an album's or a mix's songs load, a small spinner in its place.
+        if (busy) BusyRing(Ytm.onAccent, 20.dp, 2.dp) else PlayPauseGlyph(playing, Ytm.onAccent, 22.dp, solid = true)
+    }
+}
+
+/** A dot for each card; the shown one's is long. */
+@Composable
+private fun Dots(pager: PagerState, count: Int, modifier: Modifier) {
+    val motion = LocalMotion.current
+    Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(count) { i ->
+            val on by animateFloatAsState(if (pager.currentPage == i) 1f else 0f, motion.moveTween(300), label = "dot")
+            Box(Modifier.size(width = 6.dp + 16.dp * on, height = 6.dp).background(lerp(Ytm.ov2, Ytm.accent, on), CircleShape))
+        }
+    }
+}
+
+/** How long a card stays, and how it slides on to the next. */
+private const val STAY_MS = 5500L
+private const val SLIDE_MS = 1150
+private val SlideEase = CubicBezierEasing(0.32f, 0f, 0.15f, 1f)
+
+/** How long after a finger leaves the cards are looked at: a swipe has started gliding by then. */
+private const val LET_GO_MS = 400L
+
+/** What the cards may do by themselves: nothing under a finger, or wait, or go on. */
+private enum class Turn { Held, Wait, Go }
+
+/**
+ * The cards going by on their own, slowly. Only while Home is what is being looked at: not under a
+ * finger, while the page scrolls or the cards are scrolled away, under Now Playing, a sheet or
+ * another page, or with the app in the background. Never with Reduce motion or a screen reader on.
+ */
+@Composable
+private fun AutoTurn(pager: PagerState, count: Int, touch: HeroTouch, list: LazyListState, ui: Ui) {
+    val motion by rememberUpdatedState(LocalMotion.current)
+    val owner = LocalLifecycleOwner.current
+    val explore = rememberTouchExploration()
+    val off = LocalMotion.current.still || explore || count < 2
+    LaunchedEffect(pager, touch, list, ui, owner, off) {
+        if (off) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow { if (touch.held) Turn.Held else if (looking(list, ui)) Turn.Go else Turn.Wait }.collectLatest { turn ->
+                if (turn == Turn.Held) return@collectLatest
+                delay(LET_GO_MS)
+                snapshotFlow { pager.isScrollInProgress }.first { !it }
+                // A slide cut short, or stopped by a finger that then left: the nearer card settles in.
+                if (pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(pager.currentPage)
+                if (turn != Turn.Go) return@collectLatest
+                while (true) {
+                    delay(STAY_MS)
+                    val pages = pager.pageCount
+                    if (pages < 2) continue
+                    pager.animateScrollToPage((pager.currentPage + 1) % pages, animationSpec = tween(motion.move(SLIDE_MS), easing = SlideEase))
+                }
+            }
+        }
+    }
+}
+
+/** Home is on screen with nothing over it, at rest, with most of the big cards in view. */
+private fun looking(list: LazyListState, ui: Ui): Boolean {
+    if (ui.np.value > 0.01f || ui.sheet != Sheet.None || list.isScrollInProgress) return false
+    if (ui.nav.tab != Tab.Home || ui.nav.top.route !is Route.Root) return false
+    val at = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == HERO_KEY } ?: return false
+    return at.offset >= -at.size / 3
+}

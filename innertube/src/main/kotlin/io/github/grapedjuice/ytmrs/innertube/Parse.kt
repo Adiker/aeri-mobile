@@ -49,7 +49,7 @@ object Parse {
 
     fun musicVideo(parts: List<JsonElement?>): Boolean = videoType(parts) == "MUSIC_VIDEO_TYPE_OMV"
 
-    /** An item that plays as a video. Feeds and radios drop these. */
+    /** An item that plays as a video. Radios, and shelves of songs, drop these. */
     fun isVideo(item: JsonElement?): Boolean {
         val two = item["musicTwoRowItemRenderer"]
         val row = item["musicResponsiveListItemRenderer"]
@@ -339,12 +339,14 @@ object Parse {
 
     // ------------------------------------------------------------------ pages
 
-    fun shelf(s: JsonElement?): Shelf? {
+    /** A shelf without its videos; with [videos], one that is nothing but videos keeps them. */
+    fun shelf(s: JsonElement?, videos: Boolean = false): Shelf? {
         val r = s["musicCarouselShelfRenderer"]
         if (r.isNull) return null
         val h = r["header"]["musicCarouselShelfBasicHeaderRenderer"]
         val title = text(h["title"]) ?: return null
-        val items = r["contents"].items.filter { !isVideo(it) }
+        val all = r["contents"].items
+        val items = all.filter { !isVideo(it) }.ifEmpty { if (videos) all else emptyList() }
         val kind: ShelfKind = if (items.any { !it["musicResponsiveListItemRenderer"].isNull }) {
             val rows = r["numItemsPerColumn"].str?.toIntOrNull() ?: 4
             ShelfKind.Songs(items.mapNotNull { listItem(it["musicResponsiveListItemRenderer"]) }, rows)
@@ -366,7 +368,8 @@ object Parse {
         )
     }
 
-    fun shelves(contents: JsonElement?): List<Shelf> = contents.items.mapNotNull { shelf(it) }
+    /** Home's shelves, the ones of music videos and live performances among them. */
+    fun shelves(contents: JsonElement?): List<Shelf> = contents.items.mapNotNull { shelf(it, videos = true) }
 
     /** Home's Podcasts chip: by its title in English, and in any language by what it selects. */
     private fun podcastsChip(c: JsonElement?): Boolean {
