@@ -29,6 +29,7 @@ internal fun YtmServices.joinAhead(player: SwapPlayer): SongJoin? {
         stopsAtEnd = player.pauseAtEndOfMediaItems,
         autoplay = queueSettings.autoplay.value,
         jam = jam.active,
+        looping = abRepeat.stretch() != null,
     )
 }
 
@@ -72,6 +73,7 @@ internal class SongFade(private val services: YtmServices, private val main: Han
         val prefs = services.playingPrefs
         scope.launch {
             combine(prefs.between, prefs.fadeSecs, prefs.fadeStyle, services.queueSettings.autoplay, services.jam.state) { _, _, _, _, _ -> }
+                .combine(services.abRepeat.state) { _, _ -> }
                 .collect { main.post { update() } }
         }
     }

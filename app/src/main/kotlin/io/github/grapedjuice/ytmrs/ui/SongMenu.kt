@@ -88,6 +88,7 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
         MenuItem(Icons.Trash, stringResource(R.string.delete_upload)) { ui.closeSheet(); ui.deleteUpload(track) }
     },
     SongMenuItem(120) { ui, track, _ -> SpeedMenuItem(ui, track) },
+    SongMenuItem(125) { ui, track, _ -> RepeatPartMenuItem(ui, track) },
     SongMenuItem(130) { ui, track, _ ->
         MenuItem(Icons.Info, stringResource(R.string.song_info)) { ui.openSongInfo(track) }
     },

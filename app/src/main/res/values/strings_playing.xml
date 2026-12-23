@@ -39,4 +39,13 @@
     <string name="pause_unplugged_detail">The music stops when headphones come out or a Bluetooth device is gone, instead of going on out loud.</string>
     <string name="resume_plugged">Resume when plugged in</string>
     <string name="resume_plugged_detail">Music that stopped that way plays again when headphones, a speaker or the car are back within half an hour. Music you paused stays paused.</string>
+
+    <!-- Song menu > Repeat a part -->
+    <string name="repeat_part">Repeat a part</string>
+    <string name="repeat_part_note">Tap Start here where the part begins and End here where it ends. It plays over and over until you stop it or another song plays.</string>
+    <string name="repeat_part_from">From %1$s. Tap End here where the part ends.</string>
+    <string name="repeat_part_from_to">Repeating %1$s to %2$s</string>
+    <string name="repeat_part_start">Start here</string>
+    <string name="repeat_part_end">End here</string>
+    <string name="repeat_part_stop">Stop</string>
 </resources>

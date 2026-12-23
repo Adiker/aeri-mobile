@@ -137,6 +137,7 @@ class PlaybackService : MediaSessionService() {
             PlayLog(services, main, onPlay = rules::heard),
             HiddenSkip(services),
             ListenPart(services, main),
+            RepeatPart(services, main),
             SkipPart(services, main),
             SongFade(services, main),
             GapPart(services, main),

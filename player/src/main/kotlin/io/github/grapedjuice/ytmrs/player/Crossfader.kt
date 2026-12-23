@@ -136,6 +136,7 @@ internal class Crossfader(
         val prefs = services.playingPrefs
         scope.launch {
             combine(prefs.between, prefs.fadeSecs, prefs.fadeStyle, services.queueSettings.autoplay, services.jam.state) { _, _, _, _, _ -> }
+                .combine(services.abRepeat.state) { _, _ -> }
                 .combine(services.hidden.state) { _, _ -> }
                 .collect { main.post { settingsChanged() } }
         }

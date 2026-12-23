@@ -87,6 +87,9 @@ class YtmServices private constructor(context: Context) {
     @androidx.annotation.OptIn(UnstableApi::class)
     val songCache: SongCache = SongCache(context, this) { offline.db }
 
+    /** A part of the playing song on repeat. */
+    val abRepeat: AbRepeat = AbRepeat()
+
     /** Parts of music videos that aren't music, and skipping them. */
     val partSkips: PartSkips = PartSkips(http)
 

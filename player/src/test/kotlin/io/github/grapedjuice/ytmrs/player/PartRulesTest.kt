@@ -17,7 +17,7 @@ class PartRulesTest {
     }
 
     @Test fun `one nearly over is left to finish`() {
-        assertEquals(Step.Wait(80_250), PartRules.next(all, 99.8, 200.0, 1f))
+        assertEquals(Step.Wait(80_300), PartRules.next(all, 99.75, 200.0, 1f))
     }
 
     @Test fun `one that runs to the end ends the song`() {
@@ -40,8 +40,9 @@ class PartRulesTest {
     }
 
     @Test fun `a loop picked inside a part is heard`() {
-        assertEquals(Step.Wait(85_050), PartRules.next(all, 95.0, 200.0, 1f, loopStart = 92.0))
-        assertEquals(Step.Skip(talk, 100.0), PartRules.next(all, 95.0, 200.0, 1f, loopStart = 60.0))
+        assertEquals(Step.Wait(85_050), PartRules.next(all, 95.0, 200.0, 1f, loop = 92.0 to 120.0))
+        assertEquals(Step.Skip(talk, 100.0), PartRules.next(all, 95.0, 200.0, 1f, loop = 60.0 to 120.0))
+        assertEquals(Step.Skip(talk, 60.0), PartRules.next(all, 95.0, 200.0, 1f, loop = 60.0 to 98.0), "its end is in the part skipped")
     }
 
     @Test fun `with other sources only parts that say how long their video is count`() {

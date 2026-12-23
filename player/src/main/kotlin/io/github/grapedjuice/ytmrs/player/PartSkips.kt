@@ -64,13 +64,19 @@ internal object PartRules {
 
     /**
      * What to do at [at] in a song [duration] long (the stream's own length: a part marked on
-     * another cut of the video is left alone). [left] are the parts to leave in. An A-B loop
-     * from [loopStart] was picked to be heard, so the part it starts in stays too.
+     * another cut of the video is left alone). [left] are the parts to leave in. A stretch on
+     * repeat ([loop], its start and end) was picked to be heard, so the part it starts in stays
+     * too, and a skip past its end goes back to its start.
      */
-    fun next(segments: List<Segment>, at: Double, duration: Double, speed: Float, left: Set<Segment> = emptySet(), loopStart: Double? = null): Step {
-        val fit = segments.filter { s -> s.fits(duration) && s !in left && (loopStart == null || loopStart < s.start || loopStart >= s.end) }
+    fun next(segments: List<Segment>, at: Double, duration: Double, speed: Float, left: Set<Segment> = emptySet(), loop: Pair<Double, Double>? = null): Step {
+        val fit = segments.filter { s -> s.fits(duration) && s !in left && (loop == null || loop.first < s.start || loop.first >= s.end) }
         fit.firstOrNull { at >= it.start && at < it.end - NEARLY_OVER }?.let { s ->
-            return Step.Skip(s, if (s.end >= duration - TO_THE_END) (duration - LAST_BIT).coerceAtLeast(at) else s.end)
+            val to = when {
+                loop != null && at < loop.second && s.end >= loop.second -> loop.first
+                s.end >= duration - TO_THE_END -> (duration - LAST_BIT).coerceAtLeast(at)
+                else -> s.end
+            }
+            return Step.Skip(s, to)
         }
         val soon = fit.firstOrNull { it.start > at } ?: return Step.Nothing
         // The position moves at the song's speed, the clock in real time.
@@ -176,7 +182,7 @@ internal class SkipPart(private val services: YtmServices, private val main: Han
         when (
             val step = PartRules.next(
                 PartRules.trusted(segments, services.audio.none), player.currentPosition / 1000.0, duration / 1000.0,
-                player.playbackParameters.speed, left,
+                player.playbackParameters.speed, left, services.abRepeat.stretch(),
             )
         ) {
             is PartRules.Step.Skip -> {
