@@ -10,7 +10,7 @@ You need JDK 17 or newer and the Android SDK (platform 37 and NDK 27.3.13750724)
 
     ./gradlew assembleDebug
     ./gradlew assembleRelease
-    ./gradlew :jam:test :innertube:test testDebugUnitTest
+    ./gradlew :jam:test :link:test :innertube:test testDebugUnitTest
 
 The release build is signed with the key named in `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword). Without that file it falls back to the debug key, so it installs for testing but is not meant for publishing.
 
@@ -37,5 +37,6 @@ Running the workflow by hand from the Actions tab does a dry run: it builds and 
 - `app`: the Compose user interface and the app itself
 - `innertube`: the YouTube Music API client and response parsing
 - `jam`: listening together over the Jam relay
+- `link`: the encrypted connection to Aeri on a computer
 - `player`: playback, built on Media3
 - `solver`: runs the stream challenge solver in an embedded QuickJS engine

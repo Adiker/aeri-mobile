@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "aeri-mobile"
 
-include(":innertube", ":jam", ":cast", ":solver", ":player", ":app")
+include(":innertube", ":jam", ":link", ":cast", ":solver", ":player", ":app")

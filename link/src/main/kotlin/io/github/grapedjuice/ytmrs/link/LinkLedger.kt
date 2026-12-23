@@ -1,0 +1,142 @@
+package io.github.grapedjuice.ytmrs.link
+
+import io.github.grapedjuice.ytmrs.innertube.bool
+import io.github.grapedjuice.ytmrs.innertube.get
+import io.github.grapedjuice.ytmrs.innertube.long
+import io.github.grapedjuice.ytmrs.innertube.str
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.security.MessageDigest
+
+/**
+ * When each thing that syncs last changed here, without the rest of the app having to know:
+ * every item's value is kept as a hash, and one that differs at the next look changed now. The
+ * hash is only ever compared with this app's own.
+ */
+class LinkLedger(saved: JsonElement? = null) {
+    /**
+     * [at] 0 is from before the ledger. A [gone] one was deleted then. A [bad] one never was
+     * here: the other side's could not be used, and is only asked for again once it changes.
+     */
+    private class Mark(val hash: String?, val at: Long, val gone: Boolean, val bad: Boolean = false)
+
+    private val kinds = HashMap<String, MutableMap<String, Mark>>()
+
+    init {
+        (saved as? JsonObject)?.forEach { (kind, marks) ->
+            if (marks is JsonObject) kinds[kind] = marks.mapNotNullTo(ArrayList()) { (id, m) -> mark(m)?.let { id to it } }.toMap(LinkedHashMap())
+        }
+    }
+
+    private fun mark(m: JsonElement): Mark? {
+        val gone = m["del"].bool ?: false
+        val bad = m["bad"].bool ?: false
+        val hash = m["h"].str
+        return if (gone || bad || hash != null) Mark(hash.takeIf { !gone && !bad }, (m["at"].long ?: 0).coerceAtLeast(0), gone, bad) else null
+    }
+
+    /**
+     * Looks at [values] (each item of [kind] with a text that differs when its value does): a new
+     * or changed one gets the time [now], and so does one that is gone. The first look at a kind
+     * gives them all 0, as nobody knows. The ids that changed come back. A deletion the other
+     * side is told of ([deletions]) is forgotten after [FORGET_MS]; one it is not keeps the
+     * other's copy from coming back, for good.
+     */
+    fun look(kind: String, values: Map<String, String>, now: Long, deletions: Boolean): Set<String> {
+        val first = kind !in kinds
+        val marks = kinds.getOrPut(kind) { LinkedHashMap() }
+        val changed = LinkedHashSet<String>()
+        for ((id, value) in values) {
+            val hash = hash(value)
+            if (marks[id]?.hash == hash) continue
+            marks[id] = Mark(hash, if (first) 0 else now, gone = false)
+            changed += id
+        }
+        for ((id, m) in marks.entries.toList()) {
+            if (id in values) continue
+            if (!m.gone && !m.bad) {
+                marks[id] = Mark(null, now, gone = true)
+                changed += id
+            } else if (deletions && now - m.at > FORGET_MS) {
+                marks -= id
+            }
+        }
+        return changed
+    }
+
+    /** The times of [ids] (all when null) as they are sent: negative for a deletion. Without [deletions], deleted ones are left out. */
+    fun times(kind: String, deletions: Boolean, ids: Set<String>? = null): Map<String, Long> =
+        kinds[kind].orEmpty().filter { (id, m) -> (ids == null || id in ids) && !m.bad && (deletions || !m.gone) }.mapValues { (_, m) -> if (m.gone) -m.at else m.at }
+
+    /**
+     * Which of the other side's [times] to ask for: what is newer there, or not here at all.
+     * With [settle], also what is from before on both sides, for the kind's own rule.
+     */
+    fun wanted(kind: String, times: Map<String, Long>, now: Long, deletions: Boolean, settle: Boolean): List<String> {
+        val marks = kinds[kind].orEmpty()
+        return times.filter { (id, signed) ->
+            val gone = signed < 0
+            val at = sane(if (gone) -signed else signed, now)
+            val mine = marks[id]
+            when {
+                gone && !deletions -> false
+                mine == null -> !gone
+                mine.bad -> !gone && at > mine.at
+                at == 0L && mine.at == 0L -> settle
+                else -> at > mine.at
+            }
+        }.keys.toList()
+    }
+
+    /** Whether an item from the other side with the time [at] is (still) to be taken. */
+    fun takes(kind: String, id: String, at: Long, now: Long): Boolean {
+        val mine = kinds[kind]?.get(id) ?: return true
+        val theirs = sane(at, now)
+        return theirs > mine.at || (theirs == 0L && mine.at == 0L)
+    }
+
+    /** Whether both sides have [id] from before the ledgers: the kind's rule decides then. */
+    fun unsettled(kind: String, id: String, at: Long): Boolean = at == 0L && kinds[kind]?.get(id)?.let { it.at == 0L && !it.gone } == true
+
+    /** Item [id] is now [value] (null: deleted) as of [at]: a change taken in is not one made here. */
+    fun put(kind: String, id: String, value: String?, at: Long, now: Long) {
+        kinds.getOrPut(kind) { LinkedHashMap() }[id] = Mark(value?.let(::hash), sane(at, now), value == null)
+    }
+
+    /** The other side's [id] as of [at] can't be used here, where there is none. */
+    fun bad(kind: String, id: String, at: Long, now: Long) {
+        kinds.getOrPut(kind) { LinkedHashMap() }[id] = Mark(null, sane(at, now), gone = false, bad = true)
+    }
+
+    /** What to keep of [kind], or of all but [without]. */
+    fun save(kind: String): JsonObject = marks(kinds[kind].orEmpty())
+
+    fun save(without: Set<String>): JsonObject = JsonObject(kinds.filterKeys { it !in without }.mapValues { marks(it.value) })
+
+    private fun marks(m: Map<String, Mark>) = JsonObject(
+        m.mapValues { (_, x) ->
+            buildJsonObject {
+                x.hash?.let { put("h", it) }
+                put("at", x.at)
+                if (x.gone) put("del", true)
+                if (x.bad) put("bad", true)
+            }
+        },
+    )
+
+    companion object {
+        /** A deletion is remembered for 180 days. */
+        const val FORGET_MS = 180L * 24 * 60 * 60 * 1000
+
+        /** A clock may be this far ahead; a later time counts as now. */
+        const val AHEAD_MS = 10L * 60 * 1000
+
+        internal fun sane(at: Long, now: Long): Long = if (at > now + AHEAD_MS) now else at.coerceAtLeast(0)
+
+        /** The first 16 hex characters of [text]'s SHA-256. */
+        fun hash(text: String): String =
+            LinkCrypto.hex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).copyOf(8))
+    }
+}
