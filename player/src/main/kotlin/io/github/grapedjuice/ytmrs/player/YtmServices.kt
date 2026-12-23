@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.innertube.YtLocale
 import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
+import io.github.grapedjuice.ytmrs.player.sources.Sources
 import io.github.grapedjuice.ytmrs.player.themes.Themes
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
 import kotlinx.coroutines.CompletableDeferred
@@ -98,6 +99,9 @@ class YtmServices private constructor(context: Context) {
 
     /** Plays sent to Last.fm and ListenBrainz, for whichever is connected. */
     val scrobbler: Scrobbler = Scrobbler(http, { context.filesDir }, SecretVault(context), build.version, build.lastFm)
+
+    /** The user's own audio sources, asked for a song before YouTube is. */
+    val sources: Sources = Sources(context, http, build.version, SecretVault(context))
 
     /** Updating the app from its releases. */
     val updates: Updates = Updates.get(context)
@@ -213,10 +217,11 @@ class YtmServices private constructor(context: Context) {
         }
     }
 
-    /** The app came into view: saved sign-ins that could not be read are tried again. */
+    /** The app came into view: saved sign-ins, and the list of sources, are tried again if they could not be read. */
     fun retrySignIns() {
         scope.launch { readAccount() }
         scrobbler.retry()
+        sources.list.retry()
     }
 
     /** Whether the network in use is metered (mobile data, or a Wi-Fi marked so). Unknown counts as unmetered. */

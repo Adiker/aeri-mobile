@@ -49,6 +49,9 @@ enum class AddError {
 
     /** A source that turns the app's requests away (HTTP 401 or 403). */
     Declined,
+
+    /** One that's in the list. */
+    AlreadyAdded,
 }
 
 internal class AddFailed(val why: AddError) : Exception(why.name)

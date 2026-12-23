@@ -15,9 +15,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Where the scrobbling sign-ins are kept, one small file each, as the account's session is
- * ([SessionVault]): encrypted with AES-GCM under a key that only the Android Keystore holds,
- * in the no-backup folder. Every call reads or writes the disk: call it off the main thread.
+ * Where the scrobbling sign-ins and the list of audio sources are kept, one small file each, as
+ * the account's session is ([SessionVault]): encrypted with AES-GCM under a key that only the
+ * Android Keystore holds, in the no-backup folder. Every call reads or writes the disk: call it
+ * off the main thread.
  */
 class SecretVault(context: Context) : Credentials {
     private val app = context.applicationContext
@@ -27,7 +28,7 @@ class SecretVault(context: Context) : Credentials {
     override fun get(name: String): Stored<ByteArray> {
         val file = file(name)
         if (!file.exists()) return Stored.None
-        return orWithoutKeystore(Stored.Unreadable, { Log.w(TAG, "a saved sign-in could not be read: $it") }) {
+        return orWithoutKeystore(Stored.Unreadable, { Log.w(TAG, "a saved secret could not be read: $it") }) {
             val bytes = file.readBytes()
             if (bytes.size <= IV) return Stored.None
             val cipher = Cipher.getInstance(TRANSFORM)
@@ -37,7 +38,7 @@ class SecretVault(context: Context) : Credentials {
         }
     }
 
-    override fun set(name: String, secret: ByteArray): Boolean = orWithoutKeystore(false, { Log.w(TAG, "a sign-in could not be saved: $it") }) {
+    override fun set(name: String, secret: ByteArray): Boolean = orWithoutKeystore(false, { Log.w(TAG, "a secret could not be saved: $it") }) {
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
         val sealed = cipher.iv + cipher.doFinal(secret)

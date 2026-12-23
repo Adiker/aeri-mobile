@@ -211,6 +211,9 @@ class SourceFinderTest {
         assertEquals(AddError.NotASource, refused("http://${mock { Reply.Endless }.address}"))
         assertEquals(AddError.NoSearch, refused("http://${mock { Reply.Json("""{"id":"x","resources":["stream"]}""") }.address}"))
         assertEquals(AddError.Unreachable, refused("http://${nowhere()}"))
+        // One that's in the list, however it's written this time, isn't asked again.
+        assertEquals(AddError.AlreadyAdded, assertFailsWith<SourceNotAdded> { finder.check(" http://${mock.address}/t0ken/?key=s3cret", listOf(s)) }.why)
+        assertEquals(2, mock.targets().size)
         // Refused before anything is asked.
         assertEquals(AddError.Insecure, refused("http://example.com/manifest.json"))
         assertEquals(AddError.BadAddress, refused("http://169.254.1.1/manifest.json"))

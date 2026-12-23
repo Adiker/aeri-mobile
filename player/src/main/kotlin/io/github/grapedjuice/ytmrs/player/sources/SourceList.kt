@@ -1,0 +1,145 @@
+package io.github.grapedjuice.ytmrs.player.sources
+
+import android.content.Context
+import androidx.core.content.edit
+import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
+import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
+import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
+import io.github.grapedjuice.ytmrs.player.READ_AGAIN_MS
+import io.github.grapedjuice.ytmrs.player.readUntilKnown
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * The user's audio sources, in the order they are asked. The app comes with none.
+ *
+ * Follow [list] to hear of changes, whoever makes them, and make every one with [change], which
+ * saves it too. A source's address can hold a token, so the list is only ever written encrypted
+ * ([vault]) and nothing outside may show, log or export [UserSource.url].
+ */
+class SourceList internal constructor(private val vault: Credentials, private val waits: List<Long> = READ_AGAIN_MS) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Mutex()
+
+    private val _list = MutableStateFlow<List<UserSource>>(emptyList())
+
+    /** Empty until the saved list is read ([ready]). */
+    val list: StateFlow<List<UserSource>> = _list.asStateFlow()
+
+    private val _ready = MutableStateFlow(false)
+
+    /** Whether [list] is what was saved, rather than not read yet. */
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
+    init {
+        scope.launch { lock.withLock { read() } }
+    }
+
+    /** Reads the saved list, a few times when the Keystore fails. What can't be read by then counts as empty. */
+    private suspend fun read() {
+        if (_ready.value) return
+        readUntilKnown(waits) {
+            when (val saved = vault.get(NAME)) {
+                Stored.Unreadable -> false
+                Stored.None -> true.also { _ready.value = true }
+                is Stored.Found -> {
+                    _list.value = UserSource.read(saved.value)
+                    _ready.value = true
+                    true
+                }
+            }
+        }
+    }
+
+    /**
+     * Changes the list to what [edit] makes of it, and saves it. False when it couldn't be saved:
+     * the list is then as it was. It is seen through even if what asked for it goes away.
+     */
+    suspend fun change(edit: (List<UserSource>) -> List<UserSource>): Boolean = scope.async {
+        lock.withLock {
+            // Not read at the start: once more, before anything is written over it.
+            read()
+            val old = _list.value
+            val new = edit(old).distinctBy { it.url }
+            if (new == old) return@withLock true
+            _list.value = new
+            val saved = vault.set(NAME, UserSource.write(new).toByteArray())
+            if (saved) _ready.value = true else _list.value = old
+            saved
+        }
+    }.await()
+
+    /** Tries to read the saved list again, if that hasn't worked yet: the app came into view. */
+    fun retry() {
+        if (!_ready.value) scope.launch { lock.withLock { read() } }
+    }
+
+    private companion object {
+        /** The secret's name in the vault. */
+        const val NAME = "sources"
+    }
+}
+
+/** This list with [source] at [at] (its end when not given), unless one with its address is there already. */
+fun List<UserSource>.with(source: UserSource, at: Int = size): List<UserSource> =
+    if (any { it.url == source.url }) this else toMutableList().apply { add(at.coerceIn(0, size), source) }
+
+/** This list without the source at [url]. */
+fun List<UserSource>.without(url: String): List<UserSource> = filter { it.url != url }
+
+/** This list with the source at [url] [by] places later (earlier when negative), as far as there are places. */
+fun List<UserSource>.moved(url: String, by: Int): List<UserSource> {
+    val from = indexOfFirst { it.url == url }
+    if (from < 0) return this
+    return toMutableList().apply { removeAt(from).let { add((from + by).coerceIn(0, size), it) } }
+}
+
+/** This list with the source at [url] as [edit] makes it. */
+fun List<UserSource>.edited(url: String, edit: (UserSource) -> UserSource): List<UserSource> = map { if (it.url == url) edit(it) else it }
+
+/** The sources' two switches. Read from disk once, off the main thread; until then both are off, as they are at first. */
+class SourcePrefs internal constructor(context: Context) {
+    private val app = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val prefs by lazy { app.getSharedPreferences("sources", Context.MODE_PRIVATE) }
+
+    private val _downloads = MutableStateFlow(false)
+
+    /** Whether songs that are downloaded come from the sources that allow it. */
+    val downloads: StateFlow<Boolean> = _downloads.asStateFlow()
+
+    private val _mobileData = MutableStateFlow(false)
+
+    /** Whether the sources are asked on a metered network: their files can be many times YouTube's size. */
+    val mobileData: StateFlow<Boolean> = _mobileData.asStateFlow()
+
+    init {
+        scope.launch {
+            _downloads.value = prefs.getBoolean(DOWNLOADS, false)
+            _mobileData.value = prefs.getBoolean(MOBILE_DATA, false)
+        }
+    }
+
+    fun setDownloads(on: Boolean) {
+        _downloads.value = on
+        scope.launch { prefs.edit { putBoolean(DOWNLOADS, on) } }
+    }
+
+    fun setMobileData(on: Boolean) {
+        _mobileData.value = on
+        scope.launch { prefs.edit { putBoolean(MOBILE_DATA, on) } }
+    }
+
+    private companion object {
+        const val DOWNLOADS = "downloads"
+        const val MOBILE_DATA = "mobile_data"
+    }
+}

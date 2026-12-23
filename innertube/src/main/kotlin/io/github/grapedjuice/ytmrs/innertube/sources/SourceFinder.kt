@@ -429,11 +429,12 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
 
     /**
      * Checks an address the user pasted, by asking it for its manifest and trying one search: the source to
-     * add to the list (switched on). Throws [SourceNotAdded].
+     * add to the list (switched on), unless one of [there] has the address. Throws [SourceNotAdded].
      */
-    suspend fun check(pasted: String): UserSource {
+    suspend fun check(pasted: String, there: List<UserSource> = emptyList()): UserSource {
         try {
             val base = normalize(pasted)
+            if (there.any { it.url == base.toString() }) throw AddFailed(AddError.AlreadyAdded)
             val until = now() + times.adding
             val (m, answer) = withTimeoutOrNull(times.adding) {
                 val place = stoppable { client.whereIs(base) }
