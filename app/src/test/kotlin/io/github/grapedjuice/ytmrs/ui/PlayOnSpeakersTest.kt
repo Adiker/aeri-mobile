@@ -2,8 +2,8 @@ package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.cast.CastDevice
 import io.github.grapedjuice.ytmrs.cast.CastProtocol
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class PlayOnSpeakersTest {
     private fun device(id: String, name: String, protocol: CastProtocol = CastProtocol.DLNA, model: String? = null) =
