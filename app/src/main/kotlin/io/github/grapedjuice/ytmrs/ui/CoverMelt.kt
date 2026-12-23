@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -45,6 +46,10 @@ import kotlin.math.max
  */
 @Composable
 fun MeltCover(url: String?, animate: Boolean, sizePx: Int, modifier: Modifier = Modifier) {
+    if (LocalHideCovers.current) {
+        HiddenCover(modifier, RectangleShape)
+        return
+    }
     val context = LocalContext.current
     val motion = LocalMotion.current
     var base by remember { mutableStateOf(url) }

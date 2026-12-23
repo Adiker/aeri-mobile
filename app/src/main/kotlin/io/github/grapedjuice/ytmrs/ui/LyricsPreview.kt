@@ -34,7 +34,7 @@ import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.delay
-import io.github.grapedjuice.ytmrs.ui.np.PText
+import io.github.grapedjuice.ytmrs.ui.np.pText
 
 /**
  * The line being sung, small, under the title in Now Playing; a tap opens the Lyrics
@@ -84,9 +84,9 @@ fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Mic, contentDescription = null, tint = PText.copy(alpha = 0.8f), modifier = Modifier.size(15.dp))
+        Icon(Icons.Mic, contentDescription = null, tint = pText(0.8f), modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text(line ?: last[0], color = PText.copy(alpha = 0.8f), style = tight(13.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(line ?: last[0], color = pText(0.8f), style = tight(13.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

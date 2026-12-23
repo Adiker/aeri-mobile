@@ -41,7 +41,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.IconButton
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.Palette
+import io.github.grapedjuice.ytmrs.ui.SystemBarIcons
+import io.github.grapedjuice.ytmrs.ui.WithLook
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.YtmTheme
 import io.github.grapedjuice.ytmrs.ui.tight
@@ -73,7 +76,8 @@ class SignInActivity : ComponentActivity() {
             },
         )
         setContent {
-            YtmTheme(Palette.tokens(null)) {
+            WithLook(AppModel.get(this).look) { YtmTheme(Palette.tokens(null, LocalSpec.current)) {
+                SystemBarIcons(Ytm.light)
                 Column(Modifier.fillMaxSize().background(Ytm.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
                     Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 6.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(Icons.Close, stringResource(R.string.close), { finishWith(null) })
@@ -88,7 +92,7 @@ class SignInActivity : ComponentActivity() {
                     }
                     web?.let { view -> AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().weight(1f)) }
                 }
-            }
+            } }
         }
         // The first WebView of the process loads its engine, which can take seconds: the screen
         // shows first (one frame drawn), then the WebView is made.

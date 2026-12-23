@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 StrictMode.ThreadPolicy.Builder().detectNetwork().detectDiskReads().detectDiskWrites().penaltyLog().build(),
             )
         }
-        // One dark look, so the bar icons are always light.
+        // Light bar icons until the look is read; [SystemBarIcons] turns them dark on a light page.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

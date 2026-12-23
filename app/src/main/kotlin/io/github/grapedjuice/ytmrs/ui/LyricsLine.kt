@@ -43,6 +43,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.LyricLine
 import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import io.github.grapedjuice.ytmrs.ui.np.PText
+import io.github.grapedjuice.ytmrs.ui.np.pText
 
 /**
  * One line. The sung line is full size and white; the others are at 38% and 95% (from the
@@ -74,7 +75,8 @@ internal fun LyricLineView(
         },
         label = "lineOn",
     )
-    val dim by animateFloatAsState(rest, motion.fadeTween(500, ColorEase), label = "lineRest")
+    // Dark text fades into a light page sooner than white into a dark one.
+    val dim by animateFloatAsState(if (Ytm.light) rest + (1f - rest) * 0.22f else rest, motion.fadeTween(500, ColorEase), label = "lineRest")
     val grow = if (options.motion == LyricsMotion.Fade) 0f else 0.05f
     val mark by animateFloatAsState(if (picked == true) 1f else 0f, motion.fadeTween(150), label = "linePicked")
     val ink = PText
@@ -115,7 +117,7 @@ internal fun LyricLineView(
         horizontalAlignment = options.align.horizontal(),
     ) {
         if (line.instrumental || line.text.isBlank()) {
-            Text("• • •", color = PText.copy(alpha = 0.3f), fontSize = 22.sp, letterSpacing = 0.3.em, fontWeight = FontWeight.ExtraBold)
+            Text("• • •", color = pText(0.3f), fontSize = 22.sp, letterSpacing = 0.3.em, fontWeight = FontWeight.ExtraBold)
             return@Column
         }
         val style = TextStyle(fontFamily = uiFont, fontSize = (30 * k).sp, fontWeight = FontWeight(LyricsLook.WEIGHTS[options.weight]), lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
@@ -127,10 +129,10 @@ internal fun LyricLineView(
             Text(text, color = PText, style = style)
         }
         if (options.romanization) line.romanization?.takeIf { it.isNotBlank() }?.let {
-            Text(it, color = PText.copy(alpha = 0.6f), style = style.copy(fontSize = (30 * k * 0.6f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
+            Text(it, color = pText(0.6f), style = style.copy(fontSize = (30 * k * 0.6f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
         }
         if (options.translation) translationOf(line, options.target)?.let {
-            Text(it, color = PText.copy(alpha = 0.62f), style = style.copy(fontSize = (30 * k * 0.56f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
+            Text(it, color = pText(0.62f), style = style.copy(fontSize = (30 * k * 0.56f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
         }
     }
 }
@@ -160,7 +162,7 @@ private fun WordLine(line: LyricLine, text: String, style: TextStyle, pos: () ->
     val clear = lit.copy(alpha = 0f)
     val glow = Ytm.litGlow.let { if (it.alpha == 0f) Shadow.None else Shadow(it, Offset.Zero, 14f) }
     Text(
-        text, color = PText.copy(alpha = 0.42f), style = style, onTextLayout = { layout = it },
+        text, color = pText(0.42f), style = style, onTextLayout = { layout = it },
         modifier = Modifier.drawWithContent {
             drawContent()
             val l = layout ?: return@drawWithContent

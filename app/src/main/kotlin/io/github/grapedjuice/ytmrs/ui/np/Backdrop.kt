@@ -38,9 +38,10 @@ import io.github.grapedjuice.ytmrs.ui.Theme
  */
 @Composable
 fun NowPlayingBackdrop(theme: Theme, moving: Boolean, modifier: Modifier = Modifier) {
-    val clock = rememberDriftClock(moving)
+    // A look with one flat color here has no lights to move.
+    val clock = rememberDriftClock(moving && theme.to.npLight1.alpha > 0f)
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds().drawBehind {
-        drawRect(Brush.verticalGradient(0f to theme.color { it.npTop }, 0.5f to theme.color { it.npMid }, 1f to theme.color { it.bg }))
+        drawRect(Brush.verticalGradient(0f to theme.color { it.npTop }, 0.5f to theme.color { it.npMid }, 1f to theme.color { it.npLow }))
     }) {
         val k = maxWidth.value / 390f
         // Where the design puts its four lights (in a 390-wide frame, centers and radii), scaled to this screen.

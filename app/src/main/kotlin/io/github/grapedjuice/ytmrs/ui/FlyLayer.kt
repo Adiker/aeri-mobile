@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -43,9 +44,11 @@ internal fun FlyLayer(ui: Ui, miniCover: Rect) {
     val startSize = from.width
     val endSize = with(density) { 16.dp.toPx() }
     val round = Ytm.corners.thumb(12)
+    val tile = LocalHideCovers.current
+    val placeholder = Ytm.placeholder
     Box(Modifier.fillMaxSize()) {
         AsyncImage(
-            model = f.url,
+            model = if (tile) null else f.url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(with(density) { startSize.toDp() })
@@ -62,7 +65,8 @@ internal fun FlyLayer(ui: Ui, miniCover: Rect) {
                     alpha = if (v > 0.9f) 1f - (v - 0.9f) * 10f * 0.4f else 1f
                     shape = round
                     clip = true
-                },
+                }
+                .then(if (tile) Modifier.background(placeholder) else Modifier),
         )
     }
 }

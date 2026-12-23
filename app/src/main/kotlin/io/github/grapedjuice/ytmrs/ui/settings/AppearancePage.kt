@@ -1,0 +1,75 @@
+package io.github.grapedjuice.ytmrs.ui.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.LocalLook
+import io.github.grapedjuice.ytmrs.ui.LookBackground
+import io.github.grapedjuice.ytmrs.ui.Rounding
+import io.github.grapedjuice.ytmrs.ui.SettingsPage
+import io.github.grapedjuice.ytmrs.ui.TextSize
+import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.icon
+
+private val ContrastIcon = icon("contrast", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 18a6 6 0 0 0 0-12v12z")
+
+/** Settings › Appearance. */
+internal val appearanceSection = SettingsSection(
+    page = SettingsPage.Appearance,
+    group = R.string.grp_look,
+    icon = ContrastIcon,
+    title = R.string.set_appearance,
+    detail = { stringResource(R.string.set_appearance_detail) },
+    words = "corner size rounded square text size font background effect lights blur dim bright covers hide covers cover art pictures",
+) { AppearancePage(it) }
+
+/** What goes on top of any theme: corners, text size, the background and how covers show. */
+@Composable
+private fun AppearancePage(model: AppModel) {
+    val prefs = model.look
+    val look = LocalLook.current
+    Column {
+        Group(stringResource(R.string.grp_shapes)) {
+            Opt(stringResource(R.string.corner_size), stringResource(R.string.corner_size_detail)) {
+                Segmented(
+                    listOf(R.string.corners_square, R.string.corners_small, R.string.corners_standard, R.string.corners_round).map { stringResource(it) },
+                    look.rounding.ordinal,
+                ) { prefs.setRounding(Rounding.entries[it]) }
+            }
+            Divider()
+            Opt(stringResource(R.string.text_size), stringResource(R.string.text_size_detail)) {
+                Segmented(listOf(R.string.text_small, R.string.text_standard, R.string.text_large).map { stringResource(it) }, look.text.ordinal) {
+                    prefs.setText(TextSize.entries[it])
+                }
+            }
+        }
+        Group(stringResource(R.string.grp_background)) {
+            for (b in LookBackground.entries) {
+                Radio(stringResource(b.title()), if (b == LookBackground.Theme) stringResource(b.detail(), look.theme.name) else stringResource(b.detail()), look.background == b, enabled = true) {
+                    prefs.setBackground(b)
+                }
+            }
+        }
+        Group(stringResource(R.string.grp_covers)) {
+            // On a light page a bright cover is what dark text needs.
+            val light = Ytm.light
+            Toggle(stringResource(R.string.dim_bright), stringResource(if (light) R.string.dim_bright_light else R.string.dim_bright_detail), look.dimBright && !light, enabled = !light) { prefs.setDimBright(it) }
+            Divider()
+            Toggle(stringResource(R.string.hide_covers), stringResource(R.string.hide_covers_detail), look.hideCovers) { prefs.setHideCovers(it) }
+        }
+    }
+}
+
+private fun LookBackground.title(): Int = when (this) {
+    LookBackground.Theme -> R.string.background_theme
+    LookBackground.Lights -> R.string.background_lights
+    LookBackground.Plain -> R.string.background_plain
+}
+
+private fun LookBackground.detail(): Int = when (this) {
+    LookBackground.Theme -> R.string.background_theme_detail
+    LookBackground.Lights -> R.string.background_lights_detail
+    LookBackground.Plain -> R.string.background_plain_detail
+}

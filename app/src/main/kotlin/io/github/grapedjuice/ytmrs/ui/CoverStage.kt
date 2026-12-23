@@ -96,7 +96,9 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
     val context = LocalContext.current
     val stagePx = big.width.roundToInt()
     val around = listOfNotNull(queue.previous?.artwork, queue.next?.artwork)
-    LaunchedEffect(around, stagePx) {
+    val hidden = LocalHideCovers.current
+    LaunchedEffect(around, stagePx, hidden) {
+        if (hidden) return@LaunchedEffect
         val loader = SingletonImageLoader.get(context)
         for (url in around) {
             loader.enqueue(ImageRequest.Builder(context).data(url).size(stagePx).allowHardware(false).build())

@@ -119,6 +119,16 @@ fun Modifier.blockPointers(): Modifier = pointerInput(Unit) {
  */
 @Composable
 fun rememberCoverTokens(artwork: Any?, whileLoading: Tokens? = null): Tokens {
+    val (colors, known) = rememberCoverColors(artwork)
+    if (whileLoading != null && !known) return whileLoading
+    val spec = LocalSpec.current
+    return remember(colors, spec) { Palette.tokens(colors, spec) }
+}
+
+/** A cover's colors (null for none), and whether they are this cover's yet. With covers hidden none is fetched, and there are none. */
+@Composable
+internal fun rememberCoverColors(cover: Any?): Pair<CoverColors?, Boolean> {
+    val artwork = if (LocalHideCovers.current) null else cover
     val context = LocalContext.current
     var colors by remember { mutableStateOf<CoverColors?>(null) }
     var known by remember { mutableStateOf<Any?>(Unit) }
@@ -149,9 +159,7 @@ fun rememberCoverTokens(artwork: Any?, whileLoading: Tokens? = null): Tokens {
         }
         known = artwork
     }
-    if (whileLoading != null && known != artwork) return whileLoading
-    val spec = LocalSpec.current
-    return remember(colors, spec) { Palette.tokens(colors, spec) }
+    return colors to (known == artwork)
 }
 
 @Composable
@@ -177,7 +185,7 @@ internal fun AppLook(model: AppModel, state: PlayerState, content: @Composable (
         LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model), LocalListedId provides state.listedId,
         LocalHaptics provides model.haptics, androidx.compose.ui.platform.LocalHapticFeedback provides feedback,
     ) {
-        YtmTheme(rememberCoverTokens(tintArt), content)
+        WithLook(model.look) { YtmTheme(rememberCoverTokens(tintArt), content) }
     }
 }
 
@@ -207,6 +215,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     var miniCover by remember { mutableStateOf(Rect.Zero) }
     var bigCover by remember { mutableStateOf(Rect.Zero) }
     val theme = Ytm.theme
+    SystemBarIcons(Ytm.light)
 
     AppEffects(model, player, state, ui)
 
@@ -375,6 +384,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 else -> dockHeight + 8.dp - (if (hideDock && !motion.value.still) DOCK_DROP else 0.dp)
             }
             ToastHost(ui, toastBottom)
+            LookVeil(theme)
         }
     }
 }
@@ -411,7 +421,7 @@ fun Modifier.backdrop(theme: Theme) = drawBehind {
 }
 
 /** An elliptical glow at [center], [color] in the middle fading out at 70% of its radii. */
-private fun DrawScope.glowAt(center: Offset, rx: Float, ry: Float, color: Color) {
+internal fun DrawScope.glowAt(center: Offset, rx: Float, ry: Float, color: Color) {
     scale(1f, ry / rx, pivot = center) {
         drawCircle(
             Brush.radialGradient(0f to color, 1f to color.copy(alpha = 0f), center = center, radius = rx * 0.7f),

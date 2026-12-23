@@ -94,6 +94,10 @@ fun coverPx(size: Dp): Int = coverBucket(with(LocalDensity.current) { size.round
  */
 @Composable
 fun CoverPx(thumbs: List<Thumb>, px: Int, modifier: Modifier = Modifier, shape: Shape = Ytm.corners.thumb(12), overlay: Boolean = false, trimEdges: Boolean = false) {
+    if (LocalHideCovers.current) {
+        if (!overlay) HiddenCover(modifier, shape)
+        return
+    }
     // A fixed size lets a cover already in memory show in the first frame, with no fade, when a
     // page comes back (as the cover flying home lands on it).
     val context = LocalPlatformContext.current

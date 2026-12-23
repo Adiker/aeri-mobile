@@ -240,7 +240,9 @@ private fun MiniInfoRow(info: MiniInfo, empty: Boolean, coverHidden: Boolean, mo
                 .then(if (onCoverPlaced != null) Modifier.onPlaced { onCoverPlaced(it.boundsInRoot()) } else Modifier)
                 .graphicsLayer { alpha = if (coverHidden) 0f else 1f },
         ) {
-            if (empty || info.artwork == null) {
+            if (LocalHideCovers.current && !empty) {
+                HiddenCover(Modifier.fillMaxSize(), Ytm.corners.thumb(12))
+            } else if (empty || info.artwork == null) {
                 Box(Modifier.fillMaxSize().clip(Ytm.corners.thumb(12)).background(Ytm.placeholder))
             } else {
                 RetryImage { failed ->

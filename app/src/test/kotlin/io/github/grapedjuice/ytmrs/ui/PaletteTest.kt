@@ -151,4 +151,39 @@ class PaletteTest {
         assertEquals(0f, (Corners(card = 1.2f) * 0f).card, 0f)
         assertEquals(10f, 20 * (Corners() * 0.5f).card, 0f)
     }
+
+    /** "Plain" behind Now Playing: one color from top to bottom, with nothing drawn over it. */
+    @Test
+    fun aPlainPlayerIsOneColor() {
+        for (tone in Tone.entries) for (cover in covers) {
+            val t = Palette.tokens(cover, ThemeSpec(tone = tone, player = BackdropKind.Plain))
+            assertEquals(t.bg, t.npTop)
+            assertEquals(t.bg, t.npMid)
+            assertEquals(t.bg, t.npLow)
+            for (c in listOf(t.npLight1, t.npLight2, t.npLight3, t.npEdge, t.npShade1, t.npShade2, t.npShade3)) assertEquals(0f, c.alpha, 0f)
+            reads("npText", t.npText, t.npTop)
+        }
+        val own = ThemeSpec(player = BackdropKind.Plain, colors = FixedColors(player = Color(0xFF101418)))
+        assertEquals(Color(0xFF101418), Palette.tokens(null, own).npTop)
+    }
+
+    @Test
+    fun brightCoversAreDimmedAndDarkOnesAreNot() {
+        val spec = ThemeSpec(dimBright = true)
+        fun cover(bright: Float) = CoverColors(Color(0xFF806040), Color(0xFFFFC080), brightness = bright)
+        assertEquals(Palette.tokens(cover(0.3f)), Palette.tokens(cover(0.3f), spec))
+        val was = Palette.tokens(cover(1f))
+        val now = Palette.tokens(cover(1f), spec)
+        assertTrue(now.tint1.alpha < was.tint1.alpha)
+        assertTrue(now.npShade3.alpha > was.npShade3.alpha)
+        assertEquals(was.text, now.text)
+        assertEquals(Palette.tokens(null), Palette.tokens(null, spec))
+    }
+
+    @Test
+    fun howBrightACoverIs() {
+        assertEquals(1f, Palette.fromPixels(IntArray(16) { -1 })!!.brightness, 0.01f)
+        assertEquals(0f, Palette.fromPixels(IntArray(16) { 0xFF shl 24 })!!.brightness, 0.01f)
+        assertEquals(0.299f, Palette.fromPixels(IntArray(16) { 0xFFFF0000.toInt() })!!.brightness, 0.01f)
+    }
 }

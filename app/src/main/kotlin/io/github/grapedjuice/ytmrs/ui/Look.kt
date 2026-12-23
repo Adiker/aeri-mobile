@@ -1,0 +1,259 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.edit
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.player.themes.BuiltInThemes
+import io.github.grapedjuice.ytmrs.player.themes.ThemeAccent
+import io.github.grapedjuice.ytmrs.player.themes.ThemeFile
+import io.github.grapedjuice.ytmrs.player.themes.ThemeMode
+import io.github.grapedjuice.ytmrs.player.themes.ThemePages
+import io.github.grapedjuice.ytmrs.player.themes.ThemePaint
+import io.github.grapedjuice.ytmrs.player.themes.Themes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Dark or light pages: as the phone is set, or one of them always. */
+enum class LookMode { System, Light, Dark, Black }
+
+/** How round everything is, times what the theme says. */
+enum class Rounding(val times: Float) { Square(0f), Small(0.5f), Standard(1f), Round(1.35f) }
+
+/** How big text is, times the phone's own font size. */
+enum class TextSize(val times: Float) { Small(0.9f), Standard(1f), Large(1.15f) }
+
+/** What is behind the pages and Now Playing: the theme's own ([kind] is null), or one picked in its place. */
+enum class LookBackground(val kind: BackdropKind?) { Theme(null), Lights(BackdropKind.Lights), Plain(BackdropKind.Plain) }
+
+/** Where the accent comes from, when it isn't the theme's own. */
+sealed interface AccentChoice {
+    data object Cover : AccentChoice
+    data class Fixed(val rgb: Int) : AccentChoice
+}
+
+/** Everything Settings › Theme and Appearance set. As it is here, the app looks as designed. */
+data class Look(
+    val mode: LookMode = LookMode.Dark,
+    val theme: ThemeFile = BuiltInThemes.aeri,
+    /** Null is the theme's own. */
+    val accent: AccentChoice? = null,
+    val rounding: Rounding = Rounding.Standard,
+    val text: TextSize = TextSize.Standard,
+    val background: LookBackground = LookBackground.Theme,
+    val dimBright: Boolean = false,
+    val hideCovers: Boolean = false,
+)
+
+/** The accents to pick from when it is one color everywhere. */
+val FixedAccents = listOf(0xFF3048, 0xFFB347, 0x3FD49A, 0x4FA8FF, 0x9B6BFF, 0xFF5C8A)
+
+/**
+ * The saved [Look], and the changes to it. A theme that is updated while in use changes on the
+ * screen at once; one that is removed gives way to the app's own.
+ */
+class LookPrefs(context: Context, private val themes: Themes) {
+    private val app = context.applicationContext
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + disk)
+    private val prefs by lazy { app.getSharedPreferences("look", Context.MODE_PRIVATE) }
+
+    private val _look = MutableStateFlow<Look?>(null)
+
+    /** How the app looks, or null until it is read: a few ms, in which nothing is drawn. */
+    val look: StateFlow<Look?> = _look.asStateFlow()
+
+    init {
+        scope.launch {
+            // Whatever a restored backup put in there, the app opens.
+            publish(try { read() } catch (_: ClassCastException) { Look() })
+            themes.installed.collect { all -> if (all != null) follow(all) }
+        }
+    }
+
+    private suspend fun read(): Look {
+        val id = BuiltInThemes.current(prefs.getString(THEME, null) ?: BuiltInThemes.DEFAULT)
+        return Look(
+            mode = pick(MODE, LookMode.entries) ?: LookMode.Dark,
+            theme = BuiltInThemes.all.firstOrNull { it.id == id } ?: themes.load().firstOrNull { it.id == id } ?: BuiltInThemes.aeri,
+            accent = when (val a = prefs.getString(ACCENT, null)) {
+                null -> null
+                COVER -> AccentChoice.Cover
+                else -> ThemeFile.rgb(a)?.let { AccentChoice.Fixed(it) }
+            },
+            rounding = pick(ROUNDING, Rounding.entries) ?: Rounding.Standard,
+            text = pick(TEXT, TextSize.entries) ?: TextSize.Standard,
+            background = pick(BACKGROUND, LookBackground.entries) ?: LookBackground.Theme,
+            dimBright = prefs.getBoolean(DIM_BRIGHT, false),
+            hideCovers = prefs.getBoolean(HIDE_COVERS, false),
+        )
+    }
+
+    fun setMode(mode: LookMode) = change { it.copy(mode = mode) }
+
+    /** Puts [theme] to use with its own accent and background; the mode, corners and text size stay as picked. */
+    fun use(theme: ThemeFile) = change { it.copy(theme = theme, accent = null, background = LookBackground.Theme) }
+
+    fun setAccent(accent: AccentChoice?) = change { it.copy(accent = accent) }
+
+    fun setRounding(rounding: Rounding) = change { it.copy(rounding = rounding) }
+
+    fun setText(size: TextSize) = change { it.copy(text = size) }
+
+    fun setBackground(background: LookBackground) = change { it.copy(background = background) }
+
+    fun setDimBright(on: Boolean) = change { it.copy(dimBright = on) }
+
+    fun setHideCovers(on: Boolean) = change { it.copy(hideCovers = on) }
+
+    /** The installed themes changed: the one in use may be a new version, or gone. */
+    private fun follow(all: List<ThemeFile>) {
+        val now = _look.value?.theme ?: return
+        if (BuiltInThemes.has(now.id)) return
+        val theme = all.firstOrNull { it.id == now.id }
+        if (theme == null) use(BuiltInThemes.aeri) else if (theme != now) change { it.copy(theme = theme) }
+    }
+
+    private fun change(to: (Look) -> Look) {
+        val next = to(_look.value ?: return)
+        publish(next)
+        scope.launch { save(next) }
+    }
+
+    private fun publish(look: Look) {
+        uiFont = fontOf(look.theme)
+        _look.value = look
+    }
+
+    private fun save(look: Look) = prefs.edit {
+        putString(MODE, look.mode.name)
+        putString(THEME, look.theme.id)
+        when (val a = look.accent) {
+            null -> remove(ACCENT)
+            AccentChoice.Cover -> putString(ACCENT, COVER)
+            is AccentChoice.Fixed -> putString(ACCENT, hex(a.rgb))
+        }
+        putString(ROUNDING, look.rounding.name)
+        putString(TEXT, look.text.name)
+        putString(BACKGROUND, look.background.name)
+        putBoolean(DIM_BRIGHT, look.dimBright)
+        putBoolean(HIDE_COVERS, look.hideCovers)
+    }
+
+    private fun <E : Enum<E>> pick(key: String, all: List<E>): E? = prefs.getString(key, null)?.let { name -> all.firstOrNull { it.name == name } }
+
+    private companion object {
+        const val MODE = "mode"
+        const val THEME = "theme"
+        const val ACCENT = "accent"
+        const val COVER = "cover"
+        const val ROUNDING = "rounding"
+        const val TEXT = "text"
+        const val BACKGROUND = "background"
+        const val DIM_BRIGHT = "dim_bright"
+        const val HIDE_COVERS = "hide_covers"
+    }
+}
+
+/** "#rrggbb". */
+internal fun hex(rgb: Int): String = "#%06x".format(java.util.Locale.ROOT, rgb and 0xFFFFFF)
+
+internal fun opaque(rgb: Int): Color = Color(rgb or (0xFF shl 24))
+
+/** What the app draws with for [look], on a phone that is dark by itself or not ([systemDark]). */
+internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
+    val tone = when (look.mode) {
+        LookMode.System -> if (systemDark) Tone.Dark else Tone.Light
+        LookMode.Light -> Tone.Light
+        LookMode.Dark -> Tone.Dark
+        LookMode.Black -> Tone.Black
+    }
+    // The app's own theme is the design as it is, not a reading of the computer's file for it.
+    val own = if (look.theme.id == BuiltInThemes.DEFAULT) ThemeSpec() else themeSpec(look.theme)
+    return own.copy(
+        tone = tone,
+        accent = when (val a = look.accent) {
+            null -> own.accent
+            AccentChoice.Cover -> null
+            is AccentChoice.Fixed -> opaque(a.rgb)
+        },
+        // Themes are made for dark pages: on light and black ones, only their shapes, type and accent count.
+        colors = if (tone == Tone.Dark) own.colors else FixedColors(),
+        corners = own.corners * look.rounding.times,
+        pages = look.background.kind ?: own.pages,
+        player = look.background.kind ?: own.player,
+        dimBright = look.dimBright,
+    )
+}
+
+/**
+ * A theme's file as the phone takes it: what the file leaves out keeps the design's own value.
+ * Its sizes are for a computer's window, so corners grow a little here.
+ */
+private fun themeSpec(t: ThemeFile): ThemeSpec {
+    val bg = t.background
+    val app = t.app
+    // A corner of r on the computer as a share of the design's, so many times as big here and no bigger than most (dp).
+    fun round(r: Float?, times: Float, most: Float, design: Float) = if (r == null) 1f else (r * times).coerceAtMost(most) / design
+    return ThemeSpec(
+        accent = (t.accent as? ThemeAccent.Fixed)?.let { opaque(it.rgb) },
+        colors = FixedColors(
+            bg = (bg.solid ?: SOLID.takeIf { app.pages == ThemePages.Solid || bg.mode == ThemeMode.Solid })?.let(::opaque),
+            text = app.textColor.color(),
+            dim = app.textDim.color(),
+            menu = app.menuColor.color(),
+            mini = t.bar.color.color(),
+            player = (app.playerSolid ?: bg.solid ?: SOLID).let(::opaque),
+        ),
+        corners = Corners(
+            card = round(app.cardRadius, 1.5f, 24f, 20f),
+            cover = t.cover.radiusShare?.let { (it * COVER_SIDE).coerceAtMost(40f) / 24f } ?: round(t.cover.radius, 2f, 40f, 24f),
+            thumb = round(app.thumbRadius, 1.5f, 16f, 12f),
+            panel = round(app.panelRadius, 1.5f, 32f, 24f),
+            sheet = round(app.panelRadius, 1.5f, 32f, 28f),
+            bar = round(t.bar.radius, 1f, 40f, 24f),
+            button = round(app.searchRadius, 1f, 21f, 21f),
+        ),
+        font = fontOf(t),
+        pages = if (app.pages == ThemePages.Solid || (app.pages == ThemePages.Same && bg.mode == ThemeMode.Solid)) BackdropKind.Plain else BackdropKind.Lights,
+        player = if (bg.mode == ThemeMode.Solid) BackdropKind.Plain else BackdropKind.Lights,
+    )
+}
+
+/** The flat color of a theme that asks for one without saying which, as on the computer. */
+private const val SOLID = 0x030303
+
+/** About how wide the cover is on Now Playing, in dp, for corners given as a share of it. */
+private const val COVER_SIDE = 342f
+
+/** A color a theme sets itself; "the accent" isn't one, and reads as left out. */
+private fun ThemePaint?.color(): Color? = (this as? ThemePaint.Rgb)?.let { opaque(it.rgb) }
+
+private val Figtree by lazy {
+    FontFamily(
+        Font(R.font.figtree_regular, FontWeight.Normal), Font(R.font.figtree_medium, FontWeight.Medium),
+        Font(R.font.figtree_semibold, FontWeight.SemiBold), Font(R.font.figtree_extrabold, FontWeight.ExtraBold),
+    )
+}
+
+private val GoogleSansFlex by lazy {
+    FontFamily(
+        Font(R.font.google_sans_flex_regular, FontWeight.Normal), Font(R.font.google_sans_flex_medium, FontWeight.Medium),
+        Font(R.font.google_sans_flex_semibold, FontWeight.SemiBold), Font(R.font.google_sans_flex_bold, FontWeight.Bold),
+    )
+}
+
+/** The type a theme asks for, of the two the app has; null, the phone's own, for any other. */
+internal fun fontOf(t: ThemeFile): FontFamily? = when (t.app.font?.lowercase()?.filterNot { it.isWhitespace() }) {
+    "figtree", "spotifymixuititle", "spotifymix", "circular" -> Figtree
+    "googlesansflex", "googlesans" -> GoogleSansFlex
+    else -> null
+}

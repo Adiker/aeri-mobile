@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,7 +129,7 @@ fun HistoryPage(model: AppModel) {
                             Segmented(listOf(stringResource(R.string.history_on_phone), stringResource(R.string.history_on_account)), if (onAccount) 1 else 0) { accountSide = it == 1 }
                         }
                     }
-                    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).clip(RoundedCornerShape(24.dp)).background(Ytm.surface)) {
+                    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).clip(Ytm.corners.panel(24)).background(Ytm.surface)) {
                         NavRow(Icons.Stats, stringResource(R.string.stats), stringResource(R.string.stats_detail)) { ui.go(Route.Stats) }
                     }
                     if (!keep && !onAccount) HistoryOff { ui.go(Route.Settings(SettingsPage.Data)) }

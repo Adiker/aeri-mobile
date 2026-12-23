@@ -84,6 +84,8 @@ class AppModel private constructor(context: Context) {
     val library = LibraryModel(context, services, account, scope)
     /** Content and region settings. */
     val contentPrefs = ContentPrefs(context, api)
+    /** How the app looks: Settings › Theme and Appearance. */
+    val look = LookPrefs(context, services.themes)
 
     /** A jam code from a link (aeri://jam/CODE or the share link), waiting to be put in the Jam sheet. */
     val jamLink = MutableStateFlow<String?>(null)

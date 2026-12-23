@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -154,7 +153,7 @@ private fun flip(open: String, list: String): String = if (list in open) open.re
 /** A rounded box as the settings groups have, for one part of the page. */
 @Composable
 internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ytm.surface), content = content)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
 }
 
 @Composable
@@ -216,9 +215,9 @@ private fun InsightRow(w: InsightWords, ui: Ui) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (song != null) {
-            Cover(song.thumbs, 36.dp, Modifier.size(36.dp), RoundedCornerShape(10.dp))
+            Cover(song.thumbs, 36.dp, Modifier.size(36.dp), Ytm.corners.thumb(10))
         } else {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
                 Icon(w.icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(19.dp))
             }
         }
@@ -282,7 +281,7 @@ private fun TopRow(thumbs: List<Thumb>, round: Boolean, title: String, line: Str
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(thumbs, 48.dp, Modifier.size(48.dp), if (round) CircleShape else RoundedCornerShape(12.dp))
+        Cover(thumbs, 48.dp, Modifier.size(48.dp), if (round) CircleShape else Ytm.corners.thumb(12))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)

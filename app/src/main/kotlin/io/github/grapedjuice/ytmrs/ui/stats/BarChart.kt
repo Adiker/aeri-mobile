@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.player.StatsMath
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.uiFont
 import kotlin.math.abs
 
 /** One column of a [BarChart]: its time, what it is called in full, and what stands under it ("" for nothing). */
@@ -67,6 +68,7 @@ fun BarChart(title: String, bars: List<ChartBar>, time: (Long) -> String, modifi
     val accent = Ytm.accent
     val line = Ytm.line2
     val dim = Ytm.dim
+    val font = uiFont
     Column(modifier.fillMaxWidth().padding(14.dp)) {
         Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
         if (shown >= 0) Text("${bars[shown].name}: ${time(bars[shown].ms)}", color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
@@ -81,7 +83,7 @@ fun BarChart(title: String, bars: List<ChartBar>, time: (Long) -> String, modifi
                 },
         ) {
             if (bars.isEmpty()) return@Canvas
-            val style = TextStyle(color = dim, fontSize = 11.sp)
+            val style = TextStyle(fontFamily = font, color = dim, fontSize = 11.sp)
             val labels = bars.map { if (it.label.isEmpty()) null else measurer.measure(it.label, style, maxLines = 1) }
             val foot = (labels.maxOfOrNull { it?.size?.height ?: 0 } ?: 0) + 4.dp.toPx()
             val floor = size.height - foot

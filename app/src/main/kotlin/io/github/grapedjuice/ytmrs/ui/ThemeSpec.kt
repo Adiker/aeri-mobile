@@ -31,6 +31,8 @@ data class FixedColors(
     val dim: Color? = null,
     val menu: Color? = null,
     val mini: Color? = null,
+    /** Behind Now Playing, when that is [BackdropKind.Plain]. */
+    val player: Color? = null,
 )
 
 /**
@@ -90,6 +92,8 @@ data class ThemeSpec(
     val font: FontFamily? = null,
     val pages: BackdropKind = BackdropKind.Lights,
     val player: BackdropKind = BackdropKind.Lights,
+    /** Less light behind the text when the cover is a bright one. */
+    val dimBright: Boolean = false,
 )
 
 /** The look in use. */

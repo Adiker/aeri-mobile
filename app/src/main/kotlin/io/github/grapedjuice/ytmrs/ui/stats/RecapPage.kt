@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,7 +121,7 @@ fun RecapPage(year: Int, model: AppModel) {
                             Divider()
                         }
                         s.topSongs.firstOrNull()?.let { t ->
-                            Best(t.item.thumbs, RoundedCornerShape(16.dp), stringResource(R.string.recap_top_song), t.item.title, words.playsAndTime(t.plays, t.heardMs)) { ui.player.play(t.item) }
+                            Best(t.item.thumbs, Ytm.corners.thumb(16), stringResource(R.string.recap_top_song), t.item.title, words.playsAndTime(t.plays, t.heardMs)) { ui.player.play(t.item) }
                         }
                     }
                 }

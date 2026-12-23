@@ -186,7 +186,8 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
                     drawRect(Brush.verticalGradient(0f to Color.Black, 0.58f to Color.Black, 0.94f to Color.Transparent), blendMode = BlendMode.DstIn)
                 }
             // The tapped card's photo (already loaded) at once, under the page's own until it arrives.
-            if (thumbs.isNotEmpty()) {
+            val hidden = LocalHideCovers.current
+            if (thumbs.isNotEmpty() && !hidden) {
                 CoverPx(thumbs, 256, photo, RectangleShape)
                 CoverPx(thumbs, 544, photo, RectangleShape, overlay = true)
             }
@@ -194,7 +195,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
             // crossfade would show both crops at once. With nothing under it, it fades in.
             val context = androidx.compose.ui.platform.LocalContext.current
             val seeded = thumbs.isNotEmpty()
-            val banner = page?.bannerUrl
+            val banner = page?.bannerUrl.takeUnless { hidden }
             val bannerRequest = remember(banner, seeded) {
                 banner?.let { coil3.request.ImageRequest.Builder(context).data(it).apply { if (seeded) crossfade(false) }.build() }
             }

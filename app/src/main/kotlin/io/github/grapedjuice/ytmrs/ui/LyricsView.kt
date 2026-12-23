@@ -100,6 +100,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import io.github.grapedjuice.ytmrs.ui.np.PText
 import io.github.grapedjuice.ytmrs.ui.np.PDim
 import io.github.grapedjuice.ytmrs.ui.np.CompactSeek
+import io.github.grapedjuice.ytmrs.ui.np.pText
 
 /** The song shown and its lyrics: the set every source gave, the ones picked, and the song's own settings. */
 class SongLyrics(
@@ -333,7 +334,7 @@ internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = if (enabled) PText else PText.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = if (enabled) PText else pText(0.38f), modifier = Modifier.size(24.dp))
         }
     }
 }
