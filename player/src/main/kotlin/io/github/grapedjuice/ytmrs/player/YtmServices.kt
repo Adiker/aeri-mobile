@@ -52,8 +52,8 @@ class YtmServices private constructor(context: Context) {
     /** Plays sent to Last.fm and ListenBrainz, for whichever is connected. */
     val scrobbler: Scrobbler = Scrobbler(http, { context.filesDir }, SecretVault(context), build.version, build.lastFm)
 
-    /** The check for a newer release. */
-    val updates: Updates = Updates(context, http, build.version)
+    /** Updating the app from its releases. */
+    val updates: Updates = Updates.get(context)
 
     /** Done once the saved session (if any) is read and in use: wait for it before the first API call. */
     val accountLoaded = CompletableDeferred<Unit>()
@@ -249,6 +249,9 @@ class YtmServices private constructor(context: Context) {
 
     companion object {
         @Volatile private var instance: YtmServices? = null
+
+        /** The services if the app has them up already. */
+        internal val running: YtmServices? get() = instance
 
         /** Set by the app before anything else starts. */
         @Volatile var build: Build = Build()

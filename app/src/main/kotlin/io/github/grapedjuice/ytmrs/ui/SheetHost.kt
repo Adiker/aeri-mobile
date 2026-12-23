@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import androidx.compose.runtime.Composable
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
+import io.github.grapedjuice.ytmrs.ui.settings.NotesSheet
 
 /** Every sheet the app shows, over everything else. */
 @Composable
@@ -49,5 +50,8 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     }
     BottomSheet(open = ui.sheet == Sheet.EditPlaylist, onDismiss = ui::closeSheet) { _ ->
         ui.editAsk?.let { EditPlaylistSheet(ui, it) }
+    }
+    BottomSheet(open = ui.sheet == Sheet.Notes, onDismiss = ui::closeSheet) { _ ->
+        ui.notes?.let { NotesSheet(ui, it) }
     }
 }

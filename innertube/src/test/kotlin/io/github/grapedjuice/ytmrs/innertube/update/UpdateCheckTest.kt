@@ -5,9 +5,13 @@ import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateCheck.newer
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateCheck.wanted
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -75,33 +79,61 @@ class UpdateCheckTest {
         assertEquals("v9", UpdateCheck.pickRelease(parse("""{"tag_name":"v9"}"""))["tag_name"].str)
     }
 
+    private fun name(release: JsonElement?, vararg abis: String = arrayOf("arm64-v8a")) = release?.let { UpdateCheck.apkAsset(it, abis.toList())["name"].str }
+
     @Test
     fun thePackageIsTheApkAsset() {
-        val release = UpdateCheck.pickRelease(feed)!!
-        assertEquals("https://github.com/grapedjuice/ytm-rs/releases/download/v0.4.1/ytm-rs-0.4.1.APK", UpdateCheck.apkAsset(release))
-        assertNull(UpdateCheck.apkAsset(parse("""{"assets":[{"name":"a.exe","browser_download_url":"https://x/a.exe"}]}""")))
-        assertNull(UpdateCheck.apkAsset(parse("""{"tag_name":"v1"}""")))
-        assertNull(UpdateCheck.apkAsset(parse("""{"assets":[{"name":"aeri.apk","browser_download_url":"http://x/a.apk"}]}""")))
+        assertEquals("aeri-mobile-0.4.1-arm64-v8a.apk", name(UpdateCheck.pickRelease(feed)))
+        assertEquals("Aeri.APK", name(parse(release("v1", "Aeri.APK"))))
+        assertNull(name(parse(release("v1", "aeri-setup.exe", "aeri-1.apk.sha256", "test-tool.apk"))))
+        assertNull(name(parse("""{"tag_name":"v1"}""")))
+        // Not from GitHub, not over HTTPS, not uploaded in full.
+        assertNull(name(parse("""{"assets":[{"name":"aeri.apk","browser_download_url":"https://example.com/aeri.apk"}]}""")))
+        assertNull(name(parse("""{"assets":[{"name":"aeri.apk","browser_download_url":"http://github.com/aeri.apk"}]}""")))
+        assertNull(name(parse("""{"assets":[{"name":"aeri.apk","state":"starter","browser_download_url":"https://github.com/aeri.apk"}]}""")))
+    }
+
+    @Test
+    fun thePackageIsOneThePhoneRuns() {
+        val all = parse(release("v1", "aeri-1-x86_64.apk", "aeri-1-armeabi-v7a.apk", "aeri-1-arm64-v8a.apk", "aeri-1.apk"))
+        assertEquals("aeri-1-arm64-v8a.apk", name(all, "arm64-v8a", "armeabi-v7a"))
+        assertEquals("aeri-1-armeabi-v7a.apk", name(all, "armeabi-v7a", "armeabi"))
+        assertEquals("aeri-1-x86_64.apk", name(all, "x86_64", "x86"))
+        // One that names no processor runs on any.
+        assertEquals("aeri-1.apk", name(all, "x86"))
+        assertNull(name(parse(release("v1", "aeri-1-arm64-v8a.apk")), "x86_64"))
     }
 
     @Test
     fun anUpdateIsOfferedOnlyWhenNewerAndWithAPackage() {
+        val base = "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.1/aeri-mobile-0.4.1-arm64-v8a.apk"
         assertEquals(
-            Update("0.4.1", "https://github.com/grapedjuice/ytm-rs/releases/download/v0.4.1/ytm-rs-0.4.1.APK"),
+            Update("0.4.1", base, 23456789, "$base.sha256", "abcdef0123456789".repeat(4), "## New\n- Faster start"),
             UpdateCheck.update(feed, "0.4.0"),
         )
         assertEquals("0.4.1", UpdateCheck.update(feed, "2.0.3")?.version)
         // On it, or past it.
         assertNull(UpdateCheck.update(feed, "0.4.1"))
         assertNull(UpdateCheck.update(feed, "0.5.0"))
-        // Newer, but nothing to install on a phone: up to date.
-        val noApk = parse("""[{"tag_name":"v0.9.0","assets":[{"name":"ytm-rs-setup.exe","browser_download_url":"https://x/y.exe"}]}]""")
-        assertNull(UpdateCheck.update(noApk, "0.4.0"))
+        // Newer, but nothing this phone can install: up to date.
+        assertNull(UpdateCheck.update(parse("[${release("v0.9.0", "aeri-setup.exe")}]"), "0.4.0"))
+        assertNull(UpdateCheck.update(feed, "0.4.0", abis = listOf("x86_64")))
         assertNull(UpdateCheck.update(JsonArray(emptyList()), "0.4.0"))
     }
 
+    @Test
+    fun testBuildsAreOfferedToThoseWhoWantThem() {
+        val u = UpdateCheck.update(feed, "0.4.1", nightly = true)
+        assertEquals("0.5.0-nightly.20261210", u?.version)
+        assertNull(u?.sumUrl)
+        assertNull(u?.digest)
+        // The stable release it led up to is newer than the last test build.
+        val out = parse("[${release("v0.5.0", "aeri-0.5.0.apk")},${release("v0.5.0-nightly.20261210", "aeri-n.apk", prerelease = true)}]")
+        assertEquals("0.5.0", UpdateCheck.update(out, "0.5.0-nightly.20261210", nightly = true)?.version)
+    }
+
     private fun release(tag: String, vararg files: String, prerelease: Boolean = false) =
-        """{"tag_name":"$tag","prerelease":$prerelease,"assets":[${files.joinToString(",") { """{"name":"$it","browser_download_url":"https://x/$tag/$it"}""" }}]}"""
+        """{"tag_name":"$tag","prerelease":$prerelease,"assets":[${files.joinToString(",") { """{"name":"$it","browser_download_url":"https://github.com/$tag/$it"}""" }}]}"""
 
     @Test
     fun releasesWithoutAPackageArePassedOver() {
@@ -110,10 +142,10 @@ class UpdateCheckTest {
                 release("v0.8.0", "aeri-setup.exe"),
                 release("v0.7.1-nightly.20270101", "aeri-0.7.1.apk", prerelease = true),
                 release("v0.7.0", "aeri-0.7.0.apk"),
-                release("v0.6.0", "ytm-rs-0.6.0.apk"),
+                release("v0.6.0", "aeri-0.6.0.apk"),
             ).joinToString(",", "[", "]"),
         )
-        assertEquals(Update("0.7.0", "https://x/v0.7.0/aeri-0.7.0.apk"), UpdateCheck.update(feed, "0.5.0"))
+        assertEquals(Update("0.7.0", "https://github.com/v0.7.0/aeri-0.7.0.apk"), UpdateCheck.update(feed, "0.5.0"))
         assertEquals("0.7.0", UpdateCheck.update(feed, "0.6.0")?.version)
         // The newest with a package is the one installed, and an older one is not offered.
         assertNull(UpdateCheck.update(feed, "0.7.0"))
@@ -124,11 +156,34 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun packagesUnderBothNamesAreTaken() {
-        assertEquals("https://x/v1/aeri-1.apk", UpdateCheck.apkAsset(parse(release("v1", "ytm-rs-1.apk", "aeri-1.apk"))))
-        assertEquals("https://x/v1/Aeri.apk", UpdateCheck.apkAsset(parse(release("v1", "Aeri.apk"))))
-        assertEquals("https://x/v1/ytm-rs-1.apk", UpdateCheck.apkAsset(parse(release("v1", "ytm-rs-1.apk"))))
-        assertNull(UpdateCheck.apkAsset(parse(release("v1", "test-tool.apk"))))
+    fun anUpdateIsKeptAsText() {
+        val u = Update("0.4.1", "https://github.com/a.apk", 5, "https://github.com/a.apk.sha256", null, "a \"b\"\nc")
+        assertEquals(u, Update.read(u.write()))
+        assertNull(Update.read("not json"))
+        assertNull(Update.read("{}"))
+    }
+
+    private fun check(code: Int, body: String, vararg headers: String) = runBlocking {
+        val http = fakeHttp { r ->
+            assertEquals("https://api.github.com/repos/grapedjuice/aeri-mobile/releases?per_page=30", r.url.toString())
+            assertNull(r.header("Authorization"))
+            reply(r, code, body.toByteArray(), *headers)
+        }
+        UpdateCheck.check(http, "0.4.0")
+    }
+
+    @Test
+    fun aRepositoryThatIsNotPublicHasNoReleases() {
+        assertNull(check(404, """{"message":"Not Found"}"""))
+        assertNull(check(200, "[]"))
+        assertEquals("0.4.1", check(200, feed.toString())?.version)
+    }
+
+    @Test
+    fun otherAnswersAreErrors() {
+        assertFailsWith<IOException> { check(500, "") }
+        assertFailsWith<IOException> { check(200, "<html>") }
+        assertEquals(2, assertFailsWith<RateLimited> { check(403, "", "retry-after", "61") }.minutes)
     }
 
     @Test

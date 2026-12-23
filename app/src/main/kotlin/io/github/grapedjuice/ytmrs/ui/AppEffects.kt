@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
 
 /**
  * Something to say in a toast, from anywhere that has the [AppModel]: emit it to
@@ -88,6 +89,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
             }
         }
     }
+    // The notification about a downloaded update: its page opens.
+    OpenUpdates(model, ui)
     LaunchedEffect(Unit) {
         model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
     }

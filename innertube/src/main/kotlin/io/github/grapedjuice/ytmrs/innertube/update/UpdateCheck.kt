@@ -4,10 +4,13 @@ import io.github.grapedjuice.ytmrs.innertube.await
 import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
+import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -18,18 +21,48 @@ data class Update(
     val version: String,
     /** The package's download address. */
     val url: String,
-)
+    /** The package's length in bytes; 0 when the release does not say. */
+    val size: Long = 0,
+    /** The address of the `.sha256` file beside the package. */
+    val sumUrl: String? = null,
+    /** The package's SHA-256 as GitHub worked it out, in hex. */
+    val digest: String? = null,
+    /** The release's notes, in Markdown as written. */
+    val notes: String = "",
+) {
+    /** As text, to keep between runs; [read] takes it back. */
+    fun write(): String = buildJsonObject {
+        put("version", version)
+        put("url", url)
+        put("size", size)
+        put("sumUrl", sumUrl)
+        put("digest", digest)
+        put("notes", notes)
+    }.toString()
+
+    companion object {
+        fun read(text: String): Update? {
+            val v = runCatching { Json.parseToJsonElement(text) }.getOrNull()
+            return Update(
+                v["version"].str ?: return null, v["url"].str ?: return null,
+                v["size"].long ?: 0, v["sumUrl"].str, v["digest"].str, v["notes"].str.orEmpty(),
+            )
+        }
+    }
+}
 
 /** GitHub is limiting how often this network may ask; try again in [minutes]. */
 class RateLimited(val minutes: Int) : IOException("rate limited for $minutes min")
 
 /**
- * The update check, with the desktop app's rules (`update.rs`): the releases of the same
- * repository, compared by the same version order. The phone cannot install by itself, so a
- * newer release only counts when it carries an `.apk`, which is then opened in the browser.
+ * The update check: the releases of the mobile app's repository, compared by the desktop app's
+ * version order (`update.rs`). A newer release only counts when it carries an `.apk` this phone
+ * can run.
  */
 object UpdateCheck {
-    const val RELEASES_API = "https://api.github.com/repos/grapedjuice/ytm-rs/releases"
+    /** Where the app's releases are. They can be read without signing in once the repository is public. */
+    const val REPO = "grapedjuice/aeri-mobile"
+    const val RELEASES_API = "https://api.github.com/repos/$REPO/releases"
     private const val NIGHTLY = "-nightly."
 
     fun isNightly(version: String): Boolean = NIGHTLY in version
@@ -88,28 +121,54 @@ object UpdateCheck {
      */
     fun wanted(tag: String, current: String): Boolean = newer(tag, current)
 
-    /** What a release's files start with: the app's name, and the one it had before. */
-    private val ASSET_APPS = listOf("aeri", "ytm-rs")
+    /** What a release's packages start with. */
+    private const val ASSET_APP = "aeri"
 
-    /** The release's Android package, if it has one: its `.apk` under the app's name, else under the old one. */
-    fun apkAsset(release: JsonElement): String? = ASSET_APPS.firstNotNullOfOrNull { app ->
-        release["assets"].items
-            .filter { it["name"].str.orEmpty().let { n -> n.startsWith(app, ignoreCase = true) && n.endsWith(".apk", ignoreCase = true) } }
-            .firstNotNullOfOrNull { a -> a["browser_download_url"].str?.takeIf { it.startsWith("https://") } }
-    }
+    /** The processor types a package's name can carry; one naming none runs on any. */
+    private val ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
     /**
-     * What to offer from [feed] to someone on [current]: the newest release that has a package,
-     * if it is newer. Releases without one (desktop only) are passed over.
+     * The release's package for a phone that runs [abis] (its best one first), if it has one:
+     * the `.apk` naming one of them, else one that names none.
      */
-    fun update(feed: JsonElement, current: String, nightly: Boolean = false): Update? {
-        val packaged = if (feed is JsonArray) JsonArray(feed.filter { apkAsset(it) != null }) else feed
+    fun apkAsset(release: JsonElement, abis: List<String> = ABIS): JsonElement? {
+        val apks = release["assets"].items.filter {
+            val name = it["name"].str.orEmpty()
+            name.startsWith(ASSET_APP, ignoreCase = true) && name.endsWith(".apk", ignoreCase = true) &&
+                (it["state"].str ?: "uploaded") == "uploaded" && GitHubFiles.allowed(it["browser_download_url"].str)
+        }
+        fun abi(asset: JsonElement) = ABIS.firstOrNull { it in asset["name"].str.orEmpty().lowercase() }
+        return abis.firstNotNullOfOrNull { want -> apks.firstOrNull { abi(it) == want } } ?: apks.firstOrNull { abi(it) == null }
+    }
+
+    /** The `.sha256` file beside the package named [apk]. */
+    private fun sumAsset(release: JsonElement, apk: String): String? =
+        release["assets"].items.firstOrNull { it["name"].str.equals("$apk.sha256", ignoreCase = true) }
+            ?.get("browser_download_url").str?.takeIf { GitHubFiles.allowed(it) }
+
+    /**
+     * What to offer from [feed] to someone on [current]: the newest release that has a package
+     * for this phone ([abis]), if it is newer. Releases without one are passed over. With
+     * [nightly], test builds count too.
+     */
+    fun update(feed: JsonElement, current: String, nightly: Boolean = false, abis: List<String> = ABIS): Update? {
+        val packaged = if (feed is JsonArray) JsonArray(feed.filter { apkAsset(it, abis) != null }) else feed
         val release = pickRelease(packaged, nightly) ?: return null
         val tag = release["tag_name"].str.orEmpty()
         if (!wanted(tag, current)) return null
-        val url = apkAsset(release) ?: return null
-        return Update(tag.trimStart('v'), url)
+        val apk = apkAsset(release, abis) ?: return null
+        return Update(
+            version = tag.trimStart('v'),
+            url = apk["browser_download_url"].str ?: return null,
+            size = apk["size"].long ?: 0,
+            sumUrl = sumAsset(release, apk["name"].str.orEmpty()),
+            digest = Checksum.fromDigest(apk["digest"].str),
+            notes = release["body"].str.orEmpty().take(MAX_NOTES),
+        )
     }
+
+    /** Longer notes than this are cut. */
+    private const val MAX_NOTES = 20_000
 
     /**
      * How long GitHub asks to wait, in seconds, when [status] and the headers say the network
@@ -128,22 +187,33 @@ object UpdateCheck {
         return wait.coerceIn(60L, 3600L)
     }
 
-    /** Asks GitHub for the releases and returns what to offer someone on [current], if anything. */
-    suspend fun check(http: OkHttpClient, current: String, nowSec: Long = System.currentTimeMillis() / 1000): Update? {
+    /**
+     * Asks GitHub for the releases and returns what to offer someone on [current], if anything.
+     * A repository that is not there (or not public yet) has no releases: that is no error.
+     */
+    suspend fun check(
+        http: OkHttpClient,
+        current: String,
+        nightly: Boolean = false,
+        abis: List<String> = ABIS,
+        nowSec: Long = System.currentTimeMillis() / 1000,
+    ): Update? {
         val request = Request.Builder()
             .url("$RELEASES_API?per_page=30")
             .header("User-Agent", "Aeri/$current")
             .header("Accept", "application/vnd.github+json")
             .build()
         http.newCall(request).await(30_000L).use { r ->
+            if (r.code == 404) return null
             rateLimitWait(r.code, { r.header(it) }, nowSec)?.let { throw RateLimited(((it + 59) / 60).toInt()) }
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            // A Wi-Fi sign-in page can answer in GitHub's place: that does not mean "up to date".
             val feed = try {
-                Json.parseToJsonElement(r.body.string())
+                Json.parseToJsonElement(r.body.string()) as? JsonArray
             } catch (_: Exception) {
-                throw IOException("GitHub did not answer with JSON")
-            }
-            return update(feed, current)
+                null
+            } ?: throw IOException("GitHub did not answer with its releases")
+            return update(feed, current, nightly, abis)
         }
     }
 }

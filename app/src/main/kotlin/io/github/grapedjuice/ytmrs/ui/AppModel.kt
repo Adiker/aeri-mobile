@@ -92,6 +92,9 @@ class AppModel private constructor(context: Context) {
      */
     val openLink = MutableStateFlow<String?>(null)
 
+    /** The notification about an update was tapped: Settings › About is to open. */
+    val openUpdates = MutableStateFlow(false)
+
     /** The tabs and their back stacks. */
     val nav = Nav()
     /** Album, playlist, artist and browse pages. */
@@ -323,7 +326,7 @@ class AppModel private constructor(context: Context) {
     fun firstStart(): Boolean = !startedOnce.also { startedOnce = true }
 
     init {
-        // Once a day, with "Automatic updates" on: a newer version is only said, in a toast and on Settings' About row.
+        // Once a day, with "Automatic updates" on: a newer version is said in a toast and on Settings' About row; its download follows by itself.
         services.updates.autoCheck { notices.tryEmit(Notice(R.string.update_available, it.version)) }
     }
 

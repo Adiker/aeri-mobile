@@ -39,7 +39,7 @@ class Fly(val id: Long, val url: String?, val from: Rect)
 /** A message at the bottom, with Undo when [undo] is set. */
 class ToastMessage(val id: Long, val text: String, val undo: (() -> Unit)?)
 
-enum class Sheet { None, Queue, Menu, Sleep, LyricsOptions, Actions, AddTo, Name, Choice, Confirm, Jam, SongInfo, Related, EditPlaylist, Speed }
+enum class Sheet { None, Queue, Menu, Sleep, LyricsOptions, Actions, AddTo, Name, Choice, Confirm, Jam, SongInfo, Related, EditPlaylist, Speed, Notes }
 
 /** One option of a [ChoiceMenu]. */
 class Choice(val label: String, val detail: String? = null, val on: Boolean = false)
@@ -52,6 +52,9 @@ class NameAsk(val title: String, val initial: String, val confirm: String, val d
 
 /** A question before something that cannot be undone, or is big: [run] on [confirm]. */
 class ConfirmAsk(val title: String, val body: String, val confirm: String, val run: () -> Unit)
+
+/** A text to read in a sheet (what's new in a version). */
+class NotesPage(val title: String, val text: String)
 
 /** What the Edit playlist sheet starts with, and what it hands back: [privacy] is null when it is left as it is. */
 class EditAsk(val title: String, val description: String, val done: (title: String, description: String, privacy: io.github.grapedjuice.ytmrs.innertube.Privacy?) -> Unit)
@@ -124,6 +127,8 @@ class Ui(
     var confirm by mutableStateOf<ConfirmAsk?>(null)
         private set
     var editAsk by mutableStateOf<EditAsk?>(null)
+        private set
+    var notes by mutableStateOf<NotesPage?>(null)
         private set
 
     /** The song whose info, or Related page, is up. */
@@ -527,6 +532,11 @@ class Ui(
     fun askEdit(ask: EditAsk) {
         editAsk = ask
         sheet = Sheet.EditPlaylist
+    }
+
+    fun openNotes(page: NotesPage) {
+        notes = page
+        sheet = Sheet.Notes
     }
 
     fun openChoice(menu: ChoiceMenu) {

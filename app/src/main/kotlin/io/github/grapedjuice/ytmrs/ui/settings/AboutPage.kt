@@ -8,9 +8,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.BuildConfig
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.player.UpdateState
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.openInBrowser
 
@@ -21,14 +21,14 @@ internal val aboutSection = SettingsSection(
     icon = Icons.Info,
     title = R.string.set_about,
     detail = { aboutDetail(it) },
-    words = "version license source github update updates check automatic download",
+    words = "version license source github update updates check automatic download wifi test builds nightly skip what's new install",
 ) { AboutPage(it) }
 
 /** The version, or the update there is. */
 @Composable
 private fun aboutDetail(model: AppModel): String {
     val update by model.services.updates.state.collectAsState()
-    return (update as? UpdateState.Available)?.let { stringResource(R.string.update_available, it.update.version) }
+    return updateLine(LocalUi.current, update)
         ?: stringResource(R.string.set_about_detail, BuildConfig.VERSION_NAME)
 }
 

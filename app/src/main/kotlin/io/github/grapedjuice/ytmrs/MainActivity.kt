@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -13,12 +14,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.grapedjuice.ytmrs.jam.JamCodes
 import io.github.grapedjuice.ytmrs.player.PlayerController
+import io.github.grapedjuice.ytmrs.player.Updates
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.AppLinks
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.AppScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerController
@@ -54,7 +60,9 @@ class MainActivity : ComponentActivity() {
         if (freshLaunch) {
             readJamLink(intent)
             readLink(intent)
+            readUpdate(intent)
         }
+        openInstallWindows()
         setContent {
             AppScreen(model, player)
         }
@@ -65,6 +73,7 @@ class MainActivity : ComponentActivity() {
         if (!AppLinks.fresh(false, intent.flags)) return
         readJamLink(intent)
         readLink(intent)
+        readUpdate(intent)
     }
 
     /**
@@ -90,6 +99,29 @@ class MainActivity : ComponentActivity() {
         AppModel.get(this).jamLink.value = code
     }
 
+    /** The notification about a downloaded update was tapped: its page opens, and installing waits for a tap there. */
+    private fun readUpdate(intent: Intent?) {
+        if (intent?.action == Updates.ACTION_OPEN) AppModel.get(this).openUpdates.value = true
+    }
+
+    /** Android's own window to confirm an update opens over the app, once the app is in view. */
+    private fun openInstallWindows() {
+        val updates = YtmServices.get(this).updates
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                updates.confirm.collect { window ->
+                    if (window == null) return@collect
+                    updates.confirmOpened()
+                    try {
+                        startActivity(window)
+                    } catch (_: ActivityNotFoundException) {
+                    } catch (_: SecurityException) {
+                    }
+                }
+            }
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         AppModel.get(this).save(outState)
@@ -105,8 +137,9 @@ class MainActivity : ComponentActivity() {
         val first = model.firstStart()
         // The queue last played on another device, asked for when the app starts and when it comes back into view.
         player.pickUpQueue(refocused = !first)
-        // Resume playback when the app opens: at the start only, not when opened from a jam link.
-        if (first && model.jamLink.value == null && model.openLink.value == null && !(freshLaunch && intent?.action == Intent.ACTION_VIEW)) player.resumeOnOpen()
+        // Resume playback when the app opens: at the start only, not when opened from a jam link or to install an update.
+        val opensSomething = freshLaunch && (intent?.action == Intent.ACTION_VIEW || intent?.action == Updates.ACTION_OPEN)
+        if (first && model.jamLink.value == null && model.openLink.value == null && !opensSomething) player.resumeOnOpen()
     }
 
     override fun onStop() {
