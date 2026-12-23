@@ -64,6 +64,8 @@ private fun ComputerPlace(ui: Ui, now: LinkNow, c: ComputerState) {
             now.moving != null -> {}
             on -> ui.closeSheet()
             c.on -> orJam(player.playOnComputer(id))
+            // Trying again changes nothing: it has to be paired again, there.
+            c.trouble == LinkFail.Unpaired -> ui.go(Route.Settings(SettingsPage.Computer))
             else -> player.link.look()
         }
     }

@@ -71,6 +71,7 @@ internal val sections: List<SettingsSection> = listOf(
     appearanceSection,
     motionSection,
     connectionsSection,
+    computerSection,
     storageSection,
     dataSection,
     aboutSection,

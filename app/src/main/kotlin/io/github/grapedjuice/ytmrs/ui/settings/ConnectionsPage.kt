@@ -50,8 +50,8 @@ internal val connectionsSection = SettingsSection(
     group = R.string.grp_app,
     icon = Icons.Link,
     title = R.string.set_connections,
-    detail = { stringResource(R.string.set_connections_detail) },
-    words = "last.fm lastfm listenbrainz scrobble scrobbling token server connect",
+    detail = { stringResource(if (it.services.link.available) R.string.set_connections_computer else R.string.set_connections_detail) },
+    words = "last.fm lastfm listenbrainz scrobble scrobbling token server connect aeri link computer desktop pc pair sync remote control",
 ) { ConnectionsPage(it) }
 
 /** Settings › Connections. */
@@ -65,6 +65,7 @@ internal fun ConnectionsPage(model: AppModel) {
     val busy by c.listenBrainzBusy.collectAsState()
     val lbError by c.listenBrainzError.collectAsState()
     Column {
+        ComputerRow(model)
         Group(stringResource(R.string.lastfm)) {
             val user = state.lastFmUser
             val detail = when {
