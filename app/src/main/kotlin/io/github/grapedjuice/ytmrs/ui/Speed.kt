@@ -97,9 +97,9 @@ internal fun LineSlider(
     )
 }
 
-/** Minus, the value, plus, and the line under them: the speed's and the transpose's control. */
+/** Minus, the value, plus, and the line under them: the speed's, the transpose's and the reverb's control. */
 @Composable
-private fun Stepped(
+internal fun Stepped(
     value: Float, from: Float, to: Float, step: Float, normal: Float, enabled: Boolean,
     label: String, text: String, less: String, more: String, ring: Color, onChange: (Float) -> Unit,
 ) {
@@ -157,10 +157,12 @@ internal fun SpeedMenuItem(ui: Ui, track: Track) {
     }
 }
 
-/** The speed and the transpose, from Now Playing's menu. */
+/** The speed, the transpose and the reverb, from Now Playing's menu. */
 @Composable
 private fun SpeedSheet(ui: Ui) {
-    val prefs = YtmServices.get(LocalContext.current).playbackPrefs
+    val services = YtmServices.get(LocalContext.current)
+    val prefs = services.playbackPrefs
+    val reverb by services.soundPrefs.reverb.collectAsState()
     val speed by prefs.speed.collectAsState()
     val transpose by prefs.transpose.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
@@ -169,11 +171,16 @@ private fun SpeedSheet(ui: Ui) {
         if (jam.active) {
             Text(stringResource(R.string.speed_jam_note), color = Ytm.dim, fontSize = 13.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         }
-        Box(Modifier.padding(horizontal = 6.dp)) { SpeedControls(enabled = !jam.active, ring = Ytm.menu) }
+        Column(Modifier.padding(horizontal = 6.dp)) {
+            SpeedControls(enabled = !jam.active, ring = Ytm.menu)
+            Spacer(Modifier.height(6.dp))
+            ReverbControls(enabled = !jam.active, ring = Ytm.menu)
+        }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.End) {
-            SheetButton(stringResource(R.string.back_to_normal), filled = false, enabled = !jam.active && Tempo.changed(speed, transpose)) {
+            SheetButton(stringResource(R.string.back_to_normal), filled = false, enabled = !jam.active && (Tempo.changed(speed, transpose) || reverb > 0)) {
                 prefs.setSpeed(1f)
                 prefs.setTranspose(0)
+                services.soundPrefs.setReverb(0)
             }
         }
     }

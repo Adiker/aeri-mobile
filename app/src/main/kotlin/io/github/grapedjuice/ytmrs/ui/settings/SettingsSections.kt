@@ -55,6 +55,7 @@ private val jamSection = SettingsSection(
 internal val sections: List<SettingsSection> = listOf(
     accountSection,
     playbackSection,
+    soundSection,
     equalizerSection,
     jamSection,
     lyricsSection,

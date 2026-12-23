@@ -290,6 +290,9 @@ class Eq(private val params: EqParams, rate: Int, channels: Int) {
     var active = false
         private set
 
+    /** Not [active], with no new setting waiting: samples need not come here. */
+    val idle: Boolean get() = !active && params.version() == seen
+
     init {
         // A stream opened mid-song starts at the settings, not gliding up to them.
         read()

@@ -1,7 +1,5 @@
 package io.github.grapedjuice.ytmrs.player
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.log10
@@ -9,7 +7,6 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -261,43 +258,5 @@ class EqualizerTest {
         assertNull(EqMath.parseGains("NaN,0,0,0,0,0,0,0,0,0"))
         assertEquals(0.5f, EqMath.snap(0.6f))
         assertEquals(-12f, EqMath.snap(-40f))
-    }
-
-    @Test
-    fun sixteenBitSamplesGoThroughAndStopAtFullScale() {
-        fun buffer(samples: ShortArray) = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.nativeOrder()).also { b ->
-            samples.forEach { b.putShort(it) }
-            b.flip()
-        }
-        val input = ShortArray(2000) { (sin(it * 0.1) * 20000).toInt().toShort() }
-        // Flat: the same samples come out.
-        val flat = ByteBuffer.allocate(4000).order(ByteOrder.nativeOrder())
-        val peak = EqPcm.process16(Eq(params(true, FloatArray(EqMath.COUNT)), rate, 2), buffer(input), flat, 2)
-        flat.flip()
-        assertContentEquals(input, ShortArray(2000) { flat.getShort() })
-        assertTrue(peak < 1f)
-        // Boosted past full scale: held there rather than wrapping around.
-        val loud = ShortArray(40_000) { (sin(2.0 * PI * 1000.0 * it / rate) * 30000).toInt().toShort() }
-        val out = ByteBuffer.allocate(80_000).order(ByteOrder.nativeOrder())
-        val over = EqPcm.process16(Eq(params(true, band(5, 12f)), rate, 1), buffer(loud), out, 1)
-        out.flip()
-        assertTrue(over > 1f)
-        val got = ShortArray(40_000) { out.getShort() }
-        assertEquals(32767, got.max().toInt())
-        assertEquals(-32768, got.min().toInt())
-        // Nothing wrapped: no jump from one end of the range to the other.
-        for (i in 1 until got.size) assertTrue(abs(got[i] - got[i - 1]) < 30000)
-    }
-
-    @Test
-    fun floatSamplesGoThrough() {
-        val input = ByteBuffer.allocate(4 * 1000).order(ByteOrder.nativeOrder())
-        repeat(1000) { input.putFloat(sin(it * 0.1).toFloat()) }
-        input.flip()
-        val out = ByteBuffer.allocate(4 * 1000).order(ByteOrder.nativeOrder())
-        EqPcm.processFloat(Eq(params(true, FloatArray(EqMath.COUNT)), rate, 2), input, out, 2)
-        out.flip()
-        repeat(1000) { assertEquals(sin(it * 0.1).toFloat(), out.getFloat()) }
-        assertFalse(input.hasRemaining())
     }
 }

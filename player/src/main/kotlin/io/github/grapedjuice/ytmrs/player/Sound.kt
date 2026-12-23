@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** How songs sound, from the settings: each song's normalized volume, skipped silence, and speed and pitch. */
+/** How songs sound, from the settings: each song's normalized volume, skipped silence, speed and pitch, and the reverb. */
 @OptIn(UnstableApi::class)
 internal class Sound(private val services: YtmServices, private val main: Handler, private val fader: PauseFader) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
@@ -33,6 +33,13 @@ internal class Sound(private val services: YtmServices, private val main: Handle
                     if (player.playbackParameters != want) player.playbackParameters = want
                 }
             }
+        }
+        // The reverb is part of "Speed and effects", and like the speed it waits for a jam to end.
+        scope.launch {
+            val sound = services.soundPrefs
+            combine(services.playbackPrefs.tempoOn, sound.reverb, sound.room, services.jam.state) { on, amount, room, jam ->
+                (if (on && !jam.active) amount else 0) to room
+            }.collect { (amount, room) -> sound.params.reverb.set(amount, room) }
         }
         // Called on the playback thread as a song resolves: read the player on its own thread.
         services.onLoudness = { id -> main.post { if (player.currentMediaItem?.mediaId == id) applyGain(player) } }

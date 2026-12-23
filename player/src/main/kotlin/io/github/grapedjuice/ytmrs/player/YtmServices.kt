@@ -48,6 +48,8 @@ class YtmServices private constructor(context: Context) {
     /** Songs and artists hidden from their menus. */
     val hidden: HiddenStore = HiddenStore(context)
 
+    val soundPrefs: SoundPrefs = SoundPrefs(context, playbackPrefs.eqParams)
+
     /** What played on this phone. */
     val history: History = History { File(context.filesDir, "history.json") }
 

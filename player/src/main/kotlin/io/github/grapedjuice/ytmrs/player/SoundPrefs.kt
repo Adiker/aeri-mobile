@@ -1,0 +1,89 @@
+package io.github.grapedjuice.ytmrs.player
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The effects' settings, besides the equalizer's and the speed's ([PlaybackPrefs]): the reverb,
+ * and what is done with the two sides. Read from disk once, off the main thread; until then
+ * everything is off.
+ */
+class SoundPrefs(context: Context, eq: EqParams) {
+    private val app = context.applicationContext
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + disk)
+    private val prefs by lazy { app.getSharedPreferences("sound", Context.MODE_PRIVATE) }
+
+    /** What the players' sound chains read. */
+    val params = SoundParams(eq)
+
+    private val _reverb = MutableStateFlow(0)
+
+    /** The reverb, 0 to 100 (not saved: off each time the app starts, like the speed). Part of "Speed and effects": heard while that is on. */
+    val reverb: StateFlow<Int> = _reverb.asStateFlow()
+    private val _room = MutableStateFlow(RoomSize.Room)
+
+    /** The room the reverb sounds like (saved). */
+    val room: StateFlow<RoomSize> = _room.asStateFlow()
+    private val _crossfeed = MutableStateFlow(Crossfeed.Off)
+    val crossfeed: StateFlow<Crossfeed> = _crossfeed.asStateFlow()
+    private val _mono = MutableStateFlow(false)
+    val mono: StateFlow<Boolean> = _mono.asStateFlow()
+    private val _balance = MutableStateFlow(0)
+
+    /** -100 (all left) to 100 (all right). */
+    val balance: StateFlow<Int> = _balance.asStateFlow()
+
+    init {
+        scope.launch {
+            _room.value = RoomSize.fromKey(prefs.getString(ROOM, null))
+            _crossfeed.value = Crossfeed.fromKey(prefs.getString(CROSSFEED, null))
+            _mono.value = prefs.getBoolean(MONO, false)
+            _balance.value = prefs.getInt(BALANCE, 0).coerceIn(-100, 100)
+            applyStereo()
+        }
+    }
+
+    private fun applyStereo() = params.stereo.set(_crossfeed.value, _mono.value, _balance.value)
+
+    fun setReverb(amount: Int) {
+        _reverb.value = amount.coerceIn(0, 100)
+    }
+
+    fun setRoom(room: RoomSize) {
+        _room.value = room
+        scope.launch { prefs.edit { putString(ROOM, room.key) } }
+    }
+
+    fun setCrossfeed(crossfeed: Crossfeed) {
+        _crossfeed.value = crossfeed
+        applyStereo()
+        scope.launch { prefs.edit { putString(CROSSFEED, crossfeed.key) } }
+    }
+
+    fun setMono(on: Boolean) {
+        _mono.value = on
+        applyStereo()
+        scope.launch { prefs.edit { putBoolean(MONO, on) } }
+    }
+
+    fun setBalance(balance: Int) {
+        _balance.value = balance.coerceIn(-100, 100)
+        applyStereo()
+        scope.launch { prefs.edit { putInt(BALANCE, _balance.value) } }
+    }
+
+    private companion object {
+        const val ROOM = "reverb_room"
+        const val CROSSFEED = "crossfeed"
+        const val MONO = "mono"
+        const val BALANCE = "balance"
+    }
+}

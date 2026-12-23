@@ -17,7 +17,7 @@ internal object AudioChain {
      * effect is off (changing the chain cuts the sound) and passes the music through untouched.
      */
     fun processors(services: YtmServices): Array<AudioProcessor> = arrayOf(
-        EqAudioProcessor(services.playbackPrefs.eqParams),
+        SoundAudioProcessor(services.soundPrefs.params),
     )
 
     /** The player's renderers, with [processors] in the audio one. */

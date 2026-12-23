@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Sound -->
+    <string name="set_sound">Sound</string>
+    <string name="set_sound_detail">Equalizer, speed, reverb, headphones</string>
+    <string name="reverb">Reverb</string>
+    <string name="reverb_detail">Songs sound as if played in a room or a hall. Only you hear it: downloads don\'t get it.</string>
+    <string name="less_reverb">Less reverb</string>
+    <string name="more_reverb">More reverb</string>
+    <string name="room_room">Room</string>
+    <string name="room_hall">Hall</string>
+    <string name="room_big_hall">Big hall</string>
+    <string name="percent">%1$d%%</string>
+    <string name="grp_headphones">Headphones</string>
+    <string name="crossfeed">Headphone crossfeed</string>
+    <string name="crossfeed_detail">Let each ear hear a little of the other side\'s bass, as from speakers in front of you, so songs panned hard to one side are easier on the ears.</string>
+    <string name="crossfeed_light">Light</string>
+    <string name="crossfeed_medium">Medium</string>
+    <string name="crossfeed_strong">Strong</string>
+    <string name="mono_audio">Mono audio</string>
+    <string name="mono_audio_detail">Play both channels in each ear: for one earbud, or hearing in one ear.</string>
+    <string name="balance">Balance</string>
+    <string name="balance_detail">Move the sound toward the left or right ear. It stays as loud overall.</string>
+    <string name="balance_center">Center</string>
+    <string name="balance_left">Left %1$d%%</string>
+    <string name="balance_right">Right %1$d%%</string>
+    <string name="more_left">More to the left</string>
+    <string name="more_right">More to the right</string>
+</resources>

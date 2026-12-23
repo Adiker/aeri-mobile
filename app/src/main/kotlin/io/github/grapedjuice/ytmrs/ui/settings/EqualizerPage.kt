@@ -57,7 +57,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Settings › Playback › Equalizer: opened from Playback, whose row a search finds it by. */
+/** Settings › Sound › Equalizer: opened from Sound, whose row a search finds it by. */
 internal val equalizerSection = SettingsSection(
     page = SettingsPage.Equalizer,
     group = null,
@@ -91,7 +91,7 @@ private fun dbShort(db: Float): String {
     return (if (db > 0f) "+" else "−") + n
 }
 
-/** Settings › Playback › Equalizer: on or off, a preset, the ten bands, Prevent clipping. */
+/** Settings › Sound › Equalizer: on or off, a preset, the ten bands, Prevent clipping. */
 @Composable
 internal fun EqualizerPage(model: AppModel) {
     val ui = LocalUi.current
