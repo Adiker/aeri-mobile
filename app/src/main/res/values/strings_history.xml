@@ -18,7 +18,7 @@
 
     <!-- Settings > Your data -->
     <string name="set_data">Your data</string>
-    <string name="set_data_detail">Listening history and backups</string>
+    <string name="set_data_detail">Listening history, imports and backups</string>
     <string name="listening_history">Listening history</string>
     <string name="keep_history">Keep listening history</string>
     <string name="keep_history_detail">Notes what you play and how much of it you hear, for your history and stats. It stays on this phone. Turned off, nothing new is noted.</string>

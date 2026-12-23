@@ -53,6 +53,8 @@ sealed interface Route {
     data class Recap(val year: Int) : Route
     /** Songs heard a lot some time ago and hardly since. */
     data object Forgotten : Route
+    /** Bringing playlists in from other services. */
+    data object Import : Route
     /** A playlist kept on the phone. */
     data class LocalPlaylist(val id: String) : Route
     data class Settings(val page: SettingsPage = SettingsPage.Root) : Route
@@ -276,6 +278,7 @@ internal object RouteCodec {
         Route.Stats -> obj("stats") {}
         Route.Forgotten -> obj("forgotten") {}
         is Route.Recap -> obj("recap") { put("year", r.year) }
+        Route.Import -> obj("import") {}
         is Route.LocalPlaylist -> obj("local") { put("id", r.id) }
         is Route.Settings -> obj("settings") { put("page", r.page.name) }
     }
@@ -300,6 +303,7 @@ internal object RouteCodec {
             "stats" -> Route.Stats
             "forgotten" -> Route.Forgotten
             "recap" -> Route.Recap(o["year"]!!.jsonPrimitive.int)
+            "import" -> Route.Import
             "local" -> Route.LocalPlaylist(o.str("id")!!)
             "settings" -> Route.Settings(SettingsPage.valueOf(o.str("page")!!))
             else -> null

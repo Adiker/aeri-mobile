@@ -1,6 +1,8 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -47,6 +49,21 @@ suspend fun InnerTube.albumsNamed(query: String): List<Card> = Parse.cardRows(qu
 /** Videos for [query], asked the same way. */
 suspend fun InnerTube.videosNamed(query: String): List<Track> = Parse.trackPage(quietSearch(query, InnerTube.Filter.Videos)).tracks
 
+/** Songs for [query] in English, asked as the account: signed out, some releases are left out. */
+suspend fun InnerTube.songsNamedAsAccount(query: String): List<Track> = Parse.trackPage(
+    call("search", buildJsonObject {
+        put("query", query)
+        put("params", InnerTube.Filter.Songs.params)
+    }, hl = YtLocale.ENGLISH.hl),
+).tracks
+
+/**
+ * The songs with these [ids], asked signed out. One that is gone and the whole request fails,
+ * with a 404 ([ApiError]).
+ */
+suspend fun InnerTube.songsWithIds(ids: List<String>): List<Track> =
+    SongPairs.queued(callSignedOut("music/get_queue", buildJsonObject { put("videoIds", JsonArray(ids.map { JsonPrimitive(it) })) }))
+
 private suspend fun InnerTube.quietSearch(query: String, filter: InnerTube.Filter): JsonElement =
     callSignedOut("search", buildJsonObject {
         put("query", query)
@@ -55,6 +72,13 @@ private suspend fun InnerTube.quietSearch(query: String, filter: InnerTube.Filte
 
 /** What a Premium account's queue pairs a music video with. */
 internal object SongPairs {
+    /** The songs of a `music/get_queue` answer. */
+    fun queued(v: JsonElement?): List<Track> = v["queueDatas"].items.mapNotNull { q ->
+        val c = q["content"]
+        val paired = c["playlistPanelVideoWrapperRenderer"]["primaryRenderer"]["playlistPanelVideoRenderer"]
+        Parse.panelItem(if (paired.isNull) c["playlistPanelVideoRenderer"] else paired)
+    }
+
     /** The song of the music video [videoId] in a `next` answer. */
     fun song(v: JsonElement?, videoId: String): Track? =
         Parse.watchNextPanel(v)["contents"].items

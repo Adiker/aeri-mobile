@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -132,16 +133,16 @@ class LocalPlaylists(context: Context) {
     init {
         scope.launch {
             val saved = PlaylistOps.decode(file.read())
-            _all.value = (_all.value + saved).distinctBy { it.id }
+            _all.update { now -> (now + saved).distinctBy { it.id } }
         }.invokeOnCompletion { loaded.complete(Unit) }
     }
 
     fun get(id: String): LocalPlaylist? = _all.value.firstOrNull { it.id == id }
 
     private fun change(f: (List<LocalPlaylist>, Long) -> List<LocalPlaylist>) {
-        val next = f(_all.value, System.currentTimeMillis())
-        _all.value = next
-        scope.launch { file.write(PlaylistOps.encode(next)) }
+        _all.update { f(it, System.currentTimeMillis()) }
+        // As they are when it is written: a change made before the saved ones were read has them too by then.
+        scope.launch { file.write(PlaylistOps.encode(_all.value)) }
     }
 
     /** A new playlist named [name], with [first] in it: its id. */

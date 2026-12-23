@@ -135,7 +135,7 @@ internal fun BackupGroup() {
 }
 
 /** Opens Android's picker, or says that there is none. */
-private fun <I> pick(ui: Ui, picker: ManagedActivityResultLauncher<I, Uri?>, input: I) {
+internal fun <I> pick(ui: Ui, picker: ManagedActivityResultLauncher<I, Uri?>, input: I) {
     try {
         picker.launch(input)
     } catch (_: ActivityNotFoundException) {

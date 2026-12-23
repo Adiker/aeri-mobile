@@ -13,10 +13,12 @@ import io.github.grapedjuice.ytmrs.innertube.Suggestion
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.Unavailable
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.transfer.Importer
 import io.github.grapedjuice.ytmrs.ui.home.HomeMore
 import io.github.grapedjuice.ytmrs.ui.home.HomePaging
 import io.github.grapedjuice.ytmrs.ui.home.OwnRows
 import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
+import io.github.grapedjuice.ytmrs.ui.transfer.importerFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +119,12 @@ class AppModel private constructor(context: Context) {
 
     /** The Library is to show this chip. */
     val libraryChip = MutableStateFlow<LibChip?>(null)
+
+    /** The app is on screen. */
+    val inFront = MutableStateFlow(false)
+
+    /** Playlists brought in from other services. */
+    val importer: Importer by lazy { importerFor(context, this) }
 
     /** The tabs and their back stacks. */
     val nav = Nav()

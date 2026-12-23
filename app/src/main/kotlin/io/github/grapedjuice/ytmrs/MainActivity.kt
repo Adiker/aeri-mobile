@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
         // Downloads left from last time go on (only allowed while the app is in view).
         YtmServices.get(this).offline.resume()
         val model = AppModel.get(this)
+        model.inFront.value = true
         val first = model.firstStart()
         // The queue last played on another device, asked for when the app starts and when it comes back into view.
         player.pickUpQueue(refocused = !first)
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         YtmServices.get(this).link.inFront(false)
+        AppModel.get(this).inFront.value = false
         player.release()
         super.onStop()
     }

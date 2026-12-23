@@ -29,13 +29,17 @@ internal val dataSection = SettingsSection(
     icon = Icons.History,
     title = R.string.set_data,
     detail = { stringResource(R.string.set_data_detail) },
-    words = "listening history plays keep clear private stats statistics recap backup restore export import file folder weekly",
+    words = "listening history plays keep clear private stats statistics recap backup restore export import file folder weekly playlists spotify apple music csv m3u transfer",
 ) { DataPage(it) }
 
 @Composable
 private fun DataPage(model: AppModel) {
     Column {
         HistoryGroup(model)
+        Group(stringResource(R.string.playlists)) {
+            val ui = LocalUi.current
+            NavRow(Icons.PlaylistAdd, stringResource(R.string.import_playlists), stringResource(R.string.import_detail)) { ui.go(Route.Import) }
+        }
         BackupGroup()
     }
 }

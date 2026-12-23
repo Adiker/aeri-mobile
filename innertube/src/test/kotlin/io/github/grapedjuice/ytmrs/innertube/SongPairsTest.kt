@@ -19,6 +19,16 @@ class SongPairsTest {
         """{"playlistPanelVideoWrapperRenderer":{"primaryRenderer":$primary,"counterpart":[{"counterpartRenderer":$counterpart}]}}"""
 
     @Test
+    fun songsAskedForByTheirIds() {
+        val one = item("one", "One", "MUSIC_VIDEO_TYPE_ATV")
+        val two = item("two", "Two", "MUSIC_VIDEO_TYPE_OMV")
+        val v = InnerTube.json.parseToJsonElement("""{"queueDatas":[{"content":$one},{"content":${wrap(two, one)}},{"content":{}}]}""")
+        assertEquals(listOf("one", "two"), SongPairs.queued(v).map { it.id })
+        assertEquals(listOf("Rick Astley"), SongPairs.queued(v)[0].artists.map { it.name })
+        assertEquals(emptyList<Track>(), SongPairs.queued(null))
+    }
+
+    @Test
     fun aPremiumQueuePairsAMusicVideoWithItsSong() {
         val video = item("vid", "Never Gonna Give You Up (Official Video)", "MUSIC_VIDEO_TYPE_OMV")
         val song = item("song", "Never Gonna Give You Up", "MUSIC_VIDEO_TYPE_ATV")

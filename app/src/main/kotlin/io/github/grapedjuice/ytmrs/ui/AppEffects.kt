@@ -18,6 +18,7 @@ import io.github.grapedjuice.ytmrs.ui.recognize.OpenRecognize
 import io.github.grapedjuice.ytmrs.ui.settings.BackupNotices
 import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
 import io.github.grapedjuice.ytmrs.ui.settings.ThemeQuestions
+import io.github.grapedjuice.ytmrs.ui.transfer.ImportNotices
 
 /**
  * Something to say in a toast, from anywhere that has the [AppModel]: emit it to
@@ -116,6 +117,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     OpenRecognize(model, ui)
     // How restoring a backup went: the app has started again for it.
     BackupNotices(ui)
+    // Importing playlists goes on, and says when it needs an answer or is done.
+    ImportNotices(model, ui)
     LaunchedEffect(Unit) {
         model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
     }

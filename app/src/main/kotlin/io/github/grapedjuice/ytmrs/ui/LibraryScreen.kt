@@ -325,15 +325,17 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                         val cards = (remote.playlists as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }
                         // "Liked Music" is the card above.
                         addAll(sorted(cards.filter { (it.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.id != "LM" }, sort, plays).map { cardItem(it, ui, late = true) })
-                    } else {
+                    }
+                    // Signed in, the phone has some too: from before, or imported to it. They come after the account's.
+                    if (!signedIn || remote.playlists is Load.Ready) {
                         val ps = localPlaylists.filter { p -> matches(p.name) || p.tracks.any { matches(it.title, it.artistLine) } }
                         val ordered = plays.order(ps.sortedByDescending { it.created }, sort, { it.name }, { p -> plays.plays(p.tracks.map { it.id }) }, { p -> plays.last(p.tracks.map { it.id }) })
                         addAll(
                             ordered.map { p ->
                                 LibItem(
                                     p.id, p.name,
-                                    ui.string(R.string.playlist_count, ui.plural(R.plurals.songs_count, p.tracks.size, p.tracks.size)),
-                                    emptyList(), art = { m -> CollageArt(p.tracks, m) },
+                                    ui.string(if (signedIn) R.string.phone_playlist_count else R.string.playlist_count, ui.plural(R.plurals.songs_count, p.tracks.size, p.tracks.size)),
+                                    emptyList(), art = { m -> CollageArt(p.tracks, m) }, late = signedIn,
                                     onLong = { ui.openActions(localPlaylistMenu(ui, lib, p)) },
                                 ) { ui.go(Route.LocalPlaylist(p.id)) }
                             },
