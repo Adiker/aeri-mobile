@@ -204,6 +204,19 @@ class RemotePlayback<T : Any>(private val now: () -> Long) {
         return if (stop) listOf(RemoteCommand.Stop) else emptyList()
     }
 
+    /**
+     * The receiver is gone. The song stands paused where it was last heard of: what played since,
+     * if anything did, nobody knows. Nothing is sent, and no more is believed about it.
+     */
+    fun lost() {
+        val at = PositionSnapshot(anchorMs, anchorAt, moving = false, durationMs).at(now())
+        anchor(at, moving = false)
+        playWhenReady = false
+        changedOnReceiver = true
+        held = false
+        ticket++
+    }
+
     /** The song under [ticket] could not be sent at all: the phone could not get it, or the receiver cannot play it. */
     fun onLoadFailed(ticket: Int, message: String) {
         if (ticket == this.ticket && held) fail(message)

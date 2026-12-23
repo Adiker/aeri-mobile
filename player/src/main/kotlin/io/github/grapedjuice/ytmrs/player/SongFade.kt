@@ -11,9 +11,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** The join the playing song is headed for, with the settings as they are. */
+/** The join the playing song is headed for, with the settings as they are. None on a speaker or TV, which plays one song after another. */
 @OptIn(UnstableApi::class)
 internal fun YtmServices.joinAhead(player: SwapPlayer): SongJoin? {
+    if (player.elsewhere != null) return null
     val item = player.currentMediaItem ?: return null
     val index = player.currentMediaItemIndex
     val nextIndex = nextShown(player)

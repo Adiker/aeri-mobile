@@ -82,6 +82,9 @@ sealed interface JamNote {
     data object HostOnlyQueue : JamNote
     data object HostOnlyShuffle : JamNote
     data object UploadNotShared : JamNote
+
+    /** The music plays on a speaker or TV: a room can be started or joined once it is back on the phone. */
+    data object Casting : JamNote
     data class QueueLimit(val count: Int) : JamNote
     data class ExplicitSkipped(val name: String) : JamNote
     data class GuestAdded(val name: String, val title: String) : JamNote
@@ -101,6 +104,8 @@ class JamSession(
     private val onActive: () -> Unit,
     /** A guest starts following the host: what it was playing from (a playlist, say) is no longer what plays. */
     private val onFollow: () -> Unit = {},
+    /** The music plays on a speaker or TV, which can't keep time with a room: no jam then. */
+    private val casting: () -> Boolean = { false },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -194,6 +199,7 @@ class JamSession(
 
     /** Starts a room with a new code as its host. */
     fun start(name: String) {
+        if (casting()) return note(JamNote.Casting)
         leave()
         created = true
         connect(JamCodes.new(), true, name)
@@ -207,6 +213,10 @@ class JamSession(
             return false
         }
         if (conn?.code == c) return true
+        if (casting()) {
+            note(JamNote.Casting)
+            return false
+        }
         leave()
         created = false
         connect(c, false, name)

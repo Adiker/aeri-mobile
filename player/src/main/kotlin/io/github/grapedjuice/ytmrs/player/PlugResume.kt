@@ -175,7 +175,7 @@ internal class PlugPart(private val context: Context, private val services: YtmS
         if (playWhenReady) main.removeCallbacks(start)
     }
 
-    private fun due(): Boolean = !services.jam.guest &&
+    private fun due(): Boolean = !services.jam.guest && player.elsewhere == null &&
         resume.shouldResume(SystemClock.elapsedRealtime(), player.playWhenReady, player.playbackState, player.mediaItemCount > 0)
 
     /** The output has had a moment to settle: plays, when that still makes sense. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Playing on speakers and TVs. -->
+<resources>
+    <string name="cast_no_jam">Listen together needs the music on this phone. Stop playing on the speaker or TV first.</string>
+</resources>

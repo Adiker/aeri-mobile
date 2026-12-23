@@ -39,12 +39,25 @@ import androidx.media3.exoplayer.source.ShuffleOrder
  * Two more things are decided here, as they belong to neither player: the volume, which is the
  * one asked for times [gain] (a fade's own), and the short pause between songs with gapless
  * playback off ([gapMs]). Everything runs on the main thread.
+ *
+ * The music can also play somewhere else than on the phone ([playElsewhere]): the active player
+ * then only keeps the queue, silent, and what plays and where in the song is the other's word.
  */
 @OptIn(UnstableApi::class)
 internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePlayer() {
     /** The player that plays now. It can be another one after a song change: ask again, never keep it. */
     var active: ExoPlayer = first
         private set
+
+    /**
+     * What plays instead of the phone, or null while it plays here. The [active] player keeps the
+     * queue for it and makes no sound, so nothing should overlap songs or time them by it now.
+     */
+    var elsewhere: Player? = null
+        private set
+
+    /** Whose playback this is: the active player's, or the one's that plays [elsewhere]. */
+    private val front: Player get() = elsewhere ?: active
 
     private val listeners = ListenerSet<Player.Listener>(first.applicationLooper, Clock.DEFAULT) { listener, flags ->
         listener.onEvents(this, Player.Events(flags))
@@ -56,7 +69,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
      */
     var onSkip: (() -> Boolean)? = null
 
-    /** Passes the active player's events on. The volume's are left out: it is this player's own. */
+    /** Passes the front player's events on. The volume's are left out: it is this player's own. */
     private val relay = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = send(Player.EVENT_TIMELINE_CHANGED) { it.onTimelineChanged(timeline, reason) }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = send(Player.EVENT_MEDIA_ITEM_TRANSITION) { it.onMediaItemTransition(mediaItem, reason) }
@@ -124,7 +137,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
     /** What the listeners were last told, to tell them only what a swap changes. */
     private class Shown(p: SwapPlayer) {
         val timeline: Timeline = p.currentTimeline
-        val place = placeOf(p.active)
+        val place = placeOf(p.front)
         val error = p.playerError
         val tracks: Tracks = p.currentTracks
         val metadata: MediaMetadata = p.mediaMetadata
@@ -136,6 +149,9 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         val parameters: PlaybackParameters = p.playbackParameters
         val commands: Player.Commands = p.availableCommands
         val session = p.audioSessionId
+        val device: DeviceInfo = p.deviceInfo
+        val deviceVolume = p.deviceVolume
+        val deviceMuted = p.isDeviceMuted
     }
 
     /**
@@ -146,6 +162,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
      * song went over by itself, or was [skipped]. [next] starts out with [gain] for a fade's factor.
      */
     fun swap(next: ExoPlayer, skipped: Boolean, gain: Float = 1f): ExoPlayer {
+        check(elsewhere == null) { "the music plays elsewhere" }
         val old = active
         val before = Shown(this)
         dropGap()
@@ -159,7 +176,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         next.skipSilenceEnabled = old.skipSilenceEnabled
         next.setHandleAudioBecomingNoisy(pausesUnplugged)
         next.pauseAtEndOfMediaItems = stopsAtEnd || gapMs > 0
-        next.volume = asked * gain
+        next.volume = volumes.asked * gain
         next.setAudioAttributes(old.audioAttributes, true)
         next.playWhenReady = before.playWhenReady
         active = next
@@ -169,11 +186,58 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         return old
     }
 
+    /**
+     * The song goes on with [other] instead of on the phone, which falls silent and lets go of the
+     * audio focus. [other] stands at the same song and place already, plays or not as the phone
+     * did, and keeps its queue in the [active] player. To the listeners nothing but the device changed.
+     */
+    fun playElsewhere(other: Player) {
+        check(elsewhere == null) { "the music plays elsewhere already" }
+        val before = Shown(this)
+        dropGap()
+        active.removeListener(relay)
+        active.playWhenReady = false
+        active.stop()
+        elsewhere = other
+        volumes.elsewhere = true
+        other.addListener(relay)
+        tellMoved(before)
+    }
+
+    /**
+     * Back to the phone, at the song and place the music got to elsewhere, going on playing or
+     * paused ([CastEnd] says which). Without [load] it only stands there, as when the service is about to end.
+     */
+    fun playHere(play: Boolean, load: Boolean = true) {
+        val other = elsewhere ?: return
+        val before = Shown(this)
+        other.removeListener(relay)
+        elsewhere = null
+        volumes.elsewhere = false
+        if (active.mediaItemCount > 0) active.seekTo(active.currentMediaItemIndex, before.place.positionMs.coerceAtLeast(0))
+        active.playWhenReady = play
+        // A song that stopped for an error elsewhere and is paused waits for Play here too.
+        if (load && (play || before.state != Player.STATE_IDLE)) active.prepare()
+        active.addListener(relay)
+        tellMoved(before)
+    }
+
+    private fun tellMoved(before: Shown) {
+        val now = Shown(this)
+        if (before.timeline != now.timeline) queue(Player.EVENT_TIMELINE_CHANGED) { it.onTimelineChanged(now.timeline, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        tellRest(before, now)
+    }
+
     /** Tells the listeners what a swap changed, in the order a player tells of a song change. */
     private fun tell(a: Shown, b: Shown, skipped: Boolean) {
         if (a.timeline != b.timeline) queue(Player.EVENT_TIMELINE_CHANGED) { it.onTimelineChanged(b.timeline, Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) }
         queue(Player.EVENT_POSITION_DISCONTINUITY) { it.onPositionDiscontinuity(a.place, b.place, if (skipped) Player.DISCONTINUITY_REASON_SEEK else Player.DISCONTINUITY_REASON_AUTO_TRANSITION) }
         queue(Player.EVENT_MEDIA_ITEM_TRANSITION) { it.onMediaItemTransition(b.place.mediaItem, if (skipped) Player.MEDIA_ITEM_TRANSITION_REASON_SEEK else Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
+        tellRest(a, b)
+    }
+
+    /** What else differs between [a] and [b], then the listeners hear all that is queued. */
+    private fun tellRest(a: Shown, b: Shown) {
         if (a.error != b.error) queue(Player.EVENT_PLAYER_ERROR) { it.onPlayerErrorChanged(b.error) }
         if (a.tracks != b.tracks) queue(Player.EVENT_TRACKS_CHANGED) { it.onTracksChanged(b.tracks) }
         if (a.metadata != b.metadata) queue(Player.EVENT_MEDIA_METADATA_CHANGED) { it.onMediaMetadataChanged(b.metadata) }
@@ -185,6 +249,8 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         if (a.parameters != b.parameters) queue(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED) { it.onPlaybackParametersChanged(b.parameters) }
         if (a.commands != b.commands) queue(Player.EVENT_AVAILABLE_COMMANDS_CHANGED) { it.onAvailableCommandsChanged(b.commands) }
         if (a.session != b.session) queue(Player.EVENT_AUDIO_SESSION_ID) { it.onAudioSessionIdChanged(b.session) }
+        if (a.device != b.device) queue(Player.EVENT_DEVICE_INFO_CHANGED) { it.onDeviceInfoChanged(b.device) }
+        if (a.deviceVolume != b.deviceVolume || a.deviceMuted != b.deviceMuted) queue(Player.EVENT_DEVICE_VOLUME_CHANGED) { it.onDeviceVolumeChanged(b.deviceVolume, b.deviceMuted) }
         toldToPlay = b.playWhenReady
         toldPlaying = b.playing
         listeners.flushEvents()
@@ -192,39 +258,31 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
 
     // ------------------------------------------------------------------ the volume
 
-    private var asked = 1f
+    /** The phone's own, wherever the music plays: a speaker's or TV's is its device volume, further down. */
+    private val volumes = PartVolume { if (active.volume != it) active.volume = it }
     private var unmuted = 1f
 
     /** A fade's own factor on the volume of the active player, 1 with none. No one is told of it. */
-    var gain = 1f
+    var gain: Float
+        get() = volumes.gain
         set(value) {
-            field = value.coerceIn(0f, 1f)
-            applyVolume()
+            volumes.gain = value
         }
 
-    private fun applyVolume() {
-        val v = asked * gain
-        if (active.volume != v) active.volume = v
-    }
-
     override fun setVolume(volume: Float) {
-        val v = volume.coerceIn(0f, 1f)
-        if (v == asked) return
-        asked = v
-        applyVolume()
-        send(Player.EVENT_VOLUME_CHANGED) { it.onVolumeChanged(v) }
+        if (volumes.ask(volume)) send(Player.EVENT_VOLUME_CHANGED) { it.onVolumeChanged(volumes.asked) }
     }
 
-    override fun getVolume(): Float = asked
+    override fun getVolume(): Float = volumes.asked
 
     override fun mute() {
-        if (asked == 0f) return
-        unmuted = asked
+        if (volumes.asked == 0f) return
+        unmuted = volumes.asked
         setVolume(0f)
     }
 
     override fun unmute() {
-        if (asked == 0f) setVolume(unmuted)
+        if (volumes.asked == 0f) setVolume(unmuted)
     }
 
     // ------------------------------------------------------------------ gapless playback off
@@ -246,7 +304,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
 
     /** Whether the player stopped at a song's end only because it was told to for [gapMs], not for the sleep timer. */
     private fun isGap(playWhenReady: Boolean, reason: Int): Boolean =
-        !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && gapMs > 0 && !stopsAtEnd
+        elsewhere == null && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && gapMs > 0 && !stopsAtEnd
 
     private fun beginGap() {
         // Nothing comes after the last song: it just ends.
@@ -304,22 +362,22 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
     override fun addListener(listener: Player.Listener) = listeners.add(listener)
     override fun removeListener(listener: Player.Listener) = listeners.remove(listener)
 
-    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) = active.setMediaItems(mediaItems, resetPosition)
-    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) = active.setMediaItems(mediaItems, startIndex, startPositionMs)
-    override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) = active.addMediaItems(index, mediaItems)
-    override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) = active.moveMediaItems(fromIndex, toIndex, newIndex)
-    override fun replaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>) = active.replaceMediaItems(fromIndex, toIndex, mediaItems)
-    override fun removeMediaItems(fromIndex: Int, toIndex: Int) = active.removeMediaItems(fromIndex, toIndex)
+    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) = front.setMediaItems(mediaItems, resetPosition)
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) = front.setMediaItems(mediaItems, startIndex, startPositionMs)
+    override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) = front.addMediaItems(index, mediaItems)
+    override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) = front.moveMediaItems(fromIndex, toIndex, newIndex)
+    override fun replaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>) = front.replaceMediaItems(fromIndex, toIndex, mediaItems)
+    override fun removeMediaItems(fromIndex: Int, toIndex: Int) = front.removeMediaItems(fromIndex, toIndex)
 
-    override fun getAvailableCommands(): Player.Commands = active.availableCommands
-    override fun prepare() = active.prepare()
-    override fun getPlaybackState(): Int = active.playbackState
-    override fun getPlaybackSuppressionReason(): Int = active.playbackSuppressionReason
-    override fun getPlayerError(): PlaybackException? = active.playerError
+    override fun getAvailableCommands(): Player.Commands = front.availableCommands
+    override fun prepare() = front.prepare()
+    override fun getPlaybackState(): Int = front.playbackState
+    override fun getPlaybackSuppressionReason(): Int = front.playbackSuppressionReason
+    override fun getPlayerError(): PlaybackException? = front.playerError
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
         if (!gap) {
-            active.playWhenReady = playWhenReady
+            front.playWhenReady = playWhenReady
             return
         }
         // It stands still already, as if playing: a play changes nothing, a pause only has to be told.
@@ -332,40 +390,41 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         listeners.flushEvents()
     }
 
-    override fun getPlayWhenReady(): Boolean = gap || active.playWhenReady
+    override fun getPlayWhenReady(): Boolean = gap || front.playWhenReady
     override fun setRepeatMode(repeatMode: Int) {
-        active.repeatMode = repeatMode
+        front.repeatMode = repeatMode
     }
-    override fun getRepeatMode(): Int = active.repeatMode
+    override fun getRepeatMode(): Int = front.repeatMode
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
-        active.shuffleModeEnabled = shuffleModeEnabled
+        front.shuffleModeEnabled = shuffleModeEnabled
     }
-    override fun getShuffleModeEnabled(): Boolean = active.shuffleModeEnabled
-    override fun isLoading(): Boolean = active.isLoading
+    override fun getShuffleModeEnabled(): Boolean = front.shuffleModeEnabled
+    override fun isLoading(): Boolean = front.isLoading
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long, seekCommand: Int, isRepeatingCurrentItem: Boolean) {
         val next = seekCommand == Player.COMMAND_SEEK_TO_NEXT || seekCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
-        if (next && mediaItemIndex != C.INDEX_UNSET && mediaItemIndex != currentMediaItemIndex && onSkip?.invoke() == true) return
+        if (next && elsewhere == null && mediaItemIndex != C.INDEX_UNSET && mediaItemIndex != currentMediaItemIndex && onSkip?.invoke() == true) return
         // The player works these out itself, from the same queue: called by name, they do all they do on their own.
         when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT -> active.seekToNext()
-            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> active.seekToNextMediaItem()
-            Player.COMMAND_SEEK_TO_PREVIOUS -> active.seekToPrevious()
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> active.seekToPreviousMediaItem()
-            else -> if (mediaItemIndex != C.INDEX_UNSET) active.seekTo(mediaItemIndex, positionMs)
+            Player.COMMAND_SEEK_TO_NEXT -> front.seekToNext()
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> front.seekToNextMediaItem()
+            Player.COMMAND_SEEK_TO_PREVIOUS -> front.seekToPrevious()
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> front.seekToPreviousMediaItem()
+            else -> if (mediaItemIndex != C.INDEX_UNSET) front.seekTo(mediaItemIndex, positionMs)
         }
         endGap()
     }
 
-    override fun getSeekBackIncrement(): Long = active.seekBackIncrement
-    override fun getSeekForwardIncrement(): Long = active.seekForwardIncrement
-    override fun getMaxSeekToPreviousPosition(): Long = active.maxSeekToPreviousPosition
+    override fun getSeekBackIncrement(): Long = front.seekBackIncrement
+    override fun getSeekForwardIncrement(): Long = front.seekForwardIncrement
+    override fun getMaxSeekToPreviousPosition(): Long = front.maxSeekToPreviousPosition
+    // The phone's own: songs play at their usual speed elsewhere, and at this one again back here.
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
         active.playbackParameters = playbackParameters
     }
-    override fun getPlaybackParameters(): PlaybackParameters = active.playbackParameters
+    override fun getPlaybackParameters(): PlaybackParameters = front.playbackParameters
     override fun stop() {
-        active.stop()
+        front.stop()
         endGap()
     }
 
@@ -373,32 +432,32 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
     override fun release() {
         dropGap()
         active.release()
-        active.removeListener(relay)
+        front.removeListener(relay)
         listeners.release()
     }
 
-    override fun getCurrentTracks(): Tracks = active.currentTracks
+    override fun getCurrentTracks(): Tracks = front.currentTracks
     override fun getTrackSelectionParameters(): TrackSelectionParameters = active.trackSelectionParameters
     override fun setTrackSelectionParameters(parameters: TrackSelectionParameters) {
         active.trackSelectionParameters = parameters
     }
-    override fun getMediaMetadata(): MediaMetadata = active.mediaMetadata
+    override fun getMediaMetadata(): MediaMetadata = front.mediaMetadata
     override fun getPlaylistMetadata(): MediaMetadata = active.playlistMetadata
     override fun setPlaylistMetadata(mediaMetadata: MediaMetadata) {
         active.playlistMetadata = mediaMetadata
     }
-    override fun getCurrentTimeline(): Timeline = active.currentTimeline
-    override fun getCurrentPeriodIndex(): Int = active.currentPeriodIndex
-    override fun getCurrentMediaItemIndex(): Int = active.currentMediaItemIndex
-    override fun getDuration(): Long = active.duration
-    override fun getCurrentPosition(): Long = active.currentPosition
-    override fun getBufferedPosition(): Long = active.bufferedPosition
-    override fun getTotalBufferedDuration(): Long = active.totalBufferedDuration
-    override fun isPlayingAd(): Boolean = active.isPlayingAd
-    override fun getCurrentAdGroupIndex(): Int = active.currentAdGroupIndex
-    override fun getCurrentAdIndexInAdGroup(): Int = active.currentAdIndexInAdGroup
-    override fun getContentPosition(): Long = active.contentPosition
-    override fun getContentBufferedPosition(): Long = active.contentBufferedPosition
+    override fun getCurrentTimeline(): Timeline = front.currentTimeline
+    override fun getCurrentPeriodIndex(): Int = front.currentPeriodIndex
+    override fun getCurrentMediaItemIndex(): Int = front.currentMediaItemIndex
+    override fun getDuration(): Long = front.duration
+    override fun getCurrentPosition(): Long = front.currentPosition
+    override fun getBufferedPosition(): Long = front.bufferedPosition
+    override fun getTotalBufferedDuration(): Long = front.totalBufferedDuration
+    override fun isPlayingAd(): Boolean = front.isPlayingAd
+    override fun getCurrentAdGroupIndex(): Int = front.currentAdGroupIndex
+    override fun getCurrentAdIndexInAdGroup(): Int = front.currentAdIndexInAdGroup
+    override fun getContentPosition(): Long = front.contentPosition
+    override fun getContentBufferedPosition(): Long = front.contentBufferedPosition
     override fun getAudioAttributes(): AudioAttributes = active.audioAttributes
 
     /** The same for every player that takes a turn, so a system equalizer stays on. */
@@ -417,31 +476,31 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
     override fun clearVideoTextureView(textureView: TextureView?) = active.clearVideoTextureView(textureView)
     override fun getVideoSize(): VideoSize = active.videoSize
     override fun getSurfaceSize(): Size = active.surfaceSize
-    override fun getCurrentCues(): CueGroup = active.currentCues
+    override fun getCurrentCues(): CueGroup = front.currentCues
 
-    override fun getDeviceInfo(): DeviceInfo = active.deviceInfo
-    override fun getDeviceVolume(): Int = active.deviceVolume
-    override fun isDeviceMuted(): Boolean = active.isDeviceMuted
-    override fun setDeviceVolume(volume: Int, flags: Int) = active.setDeviceVolume(volume, flags)
-    override fun increaseDeviceVolume(flags: Int) = active.increaseDeviceVolume(flags)
-    override fun decreaseDeviceVolume(flags: Int) = active.decreaseDeviceVolume(flags)
-    override fun setDeviceMuted(muted: Boolean, flags: Int) = active.setDeviceMuted(muted, flags)
-
-    @Deprecated("Media3 keeps it for older callers.")
-    override fun setDeviceVolume(volume: Int) = active.setDeviceVolume(volume, 0)
+    override fun getDeviceInfo(): DeviceInfo = front.deviceInfo
+    override fun getDeviceVolume(): Int = front.deviceVolume
+    override fun isDeviceMuted(): Boolean = front.isDeviceMuted
+    override fun setDeviceVolume(volume: Int, flags: Int) = front.setDeviceVolume(volume, flags)
+    override fun increaseDeviceVolume(flags: Int) = front.increaseDeviceVolume(flags)
+    override fun decreaseDeviceVolume(flags: Int) = front.decreaseDeviceVolume(flags)
+    override fun setDeviceMuted(muted: Boolean, flags: Int) = front.setDeviceMuted(muted, flags)
 
     @Deprecated("Media3 keeps it for older callers.")
-    override fun increaseDeviceVolume() = active.increaseDeviceVolume(0)
+    override fun setDeviceVolume(volume: Int) = front.setDeviceVolume(volume, 0)
 
     @Deprecated("Media3 keeps it for older callers.")
-    override fun decreaseDeviceVolume() = active.decreaseDeviceVolume(0)
+    override fun increaseDeviceVolume() = front.increaseDeviceVolume(0)
 
     @Deprecated("Media3 keeps it for older callers.")
-    override fun setDeviceMuted(muted: Boolean) = active.setDeviceMuted(muted, 0)
+    override fun decreaseDeviceVolume() = front.decreaseDeviceVolume(0)
+
+    @Deprecated("Media3 keeps it for older callers.")
+    override fun setDeviceMuted(muted: Boolean) = front.setDeviceMuted(muted, 0)
 
     private companion object {
         /** Where [p] is, as a position change tells it. */
-        fun placeOf(p: ExoPlayer): Player.PositionInfo {
+        fun placeOf(p: Player): Player.PositionInfo {
             val timeline = p.currentTimeline
             val index = p.currentMediaItemIndex
             val period = p.currentPeriodIndex

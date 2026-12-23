@@ -108,6 +108,7 @@ fun jamNoteText(ui: Ui, n: JamNote): String = when (n) {
     JamNote.HostOnlyQueue -> ui.string(R.string.jam_host_only_queue)
     JamNote.HostOnlyShuffle -> ui.string(R.string.jam_host_only_shuffle)
     JamNote.UploadNotShared -> ui.string(R.string.jam_upload_not_shared)
+    JamNote.Casting -> ui.string(R.string.cast_no_jam)
     is JamNote.QueueLimit -> ui.string(R.string.jam_queue_limit, n.count)
     is JamNote.ExplicitSkipped -> ui.string(R.string.jam_explicit_skipped, n.name)
     is JamNote.GuestAdded -> ui.string(R.string.jam_guest_added, n.name, n.title)

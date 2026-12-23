@@ -27,6 +27,7 @@ dependencies {
     api(project(":innertube"))
     api(project(":jam"))
     api(project(":link"))
+    api(project(":cast"))
     implementation(project(":solver"))
     api(libs.media3.session)
     implementation(libs.media3.exoplayer)

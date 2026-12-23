@@ -125,7 +125,7 @@ class ResolvingMediaSource(
 
     /** What plays, and its stream: a music video's song when it has one that can be had, else what was asked for. */
     private suspend fun resolve(): Found {
-        val song = songInstead()
+        val song = services.songInstead(item)
         if (song != null) {
             try {
                 return found(song)
@@ -143,19 +143,6 @@ class ResolvingMediaSource(
 
     /** What there is to play: [item], its stream, and how that is read. */
     private class Found(val item: MediaItem, val resolved: Resolved, val reading: FileReading?)
-
-    /**
-     * The song to play in place of a music video ([SongVersions]). Not in a jam: everyone there
-     * plays what was added.
-     */
-    private suspend fun songInstead(): MediaItem? {
-        val track = item.toTrack()
-        if (!track.musicVideo || services.jam.active) return null
-        services.lists.loaded.await()
-        services.playbackPrefs.loaded.await()
-        if (!services.lists.playSongs.on.value) return null
-        return services.songVersions.of(track, clean = services.playbackPrefs.hideExplicit.value)?.let { item.asSong(it) }
-    }
 
     /** The stream of [song]: as the other player of a crossfade found it, or found now, for that one to have too. */
     private suspend fun streamOf(song: MediaItem): Resolved {
@@ -306,6 +293,19 @@ class ResolvingMediaSource(
             arrayOf<Extractor>(MatroskaExtractor(subtitles), FragmentedMp4Extractor(subtitles), Mp4Extractor(subtitles))
         }
     }
+}
+
+/**
+ * The song to play in place of [item], when that is a music video ([SongVersions]). Not in a jam:
+ * everyone there plays what was added.
+ */
+internal suspend fun YtmServices.songInstead(item: MediaItem): MediaItem? {
+    val track = item.toTrack()
+    if (!track.musicVideo || jam.active) return null
+    lists.loaded.await()
+    playbackPrefs.loaded.await()
+    if (!lists.playSongs.on.value) return null
+    return songVersions.of(track, clean = playbackPrefs.hideExplicit.value)?.let { item.asSong(it) }
 }
 
 /**

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.InetSocketAddress
-import java.net.Socket
+import javax.net.SocketFactory
 
 /**
  * The receivers cast to before, the latest first, kept from one launch to the next so that the
@@ -94,9 +94,9 @@ object RecentReceivers {
         }.take(MOST)
     }
 
-    /** Whether anything takes a connection at [device]'s address. Nothing is sent. It blocks: never on the main thread. */
-    fun answers(device: CastDevice, timeoutMs: Int = PROBE_MS): Boolean = runCatching {
-        Socket().use { it.connect(InetSocketAddress(device.host, device.port), timeoutMs) }
+    /** Whether anything takes a connection at [device]'s address, over [sockets]. Nothing is sent. It blocks: never on the main thread. */
+    fun answers(device: CastDevice, timeoutMs: Int = PROBE_MS, sockets: SocketFactory = SocketFactory.getDefault()): Boolean = runCatching {
+        sockets.createSocket().use { it.connect(InetSocketAddress(device.host, device.port), timeoutMs) }
         true
     }.getOrDefault(false)
 }

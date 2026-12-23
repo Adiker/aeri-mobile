@@ -62,7 +62,8 @@ internal object CrossfadePlan {
  *
  * When anything gets in the way (the next song isn't ready in time, the queue changes, a jam
  * starts) there is no fade and the song that plays goes on into the next one by itself.
- * Seeking or picking another song during a fade ends it quickly.
+ * Seeking or picking another song during a fade ends it quickly. When the music goes to a speaker
+ * or TV the phone falls silent: a fade ends there and then, and the second player goes.
  */
 @OptIn(UnstableApi::class)
 internal class Crossfader(
@@ -138,6 +139,7 @@ internal class Crossfader(
             combine(prefs.between, prefs.fadeSecs, prefs.fadeStyle, services.queueSettings.autoplay, services.jam.state) { _, _, _, _, _ -> }
                 .combine(services.abRepeat.state) { _, _ -> }
                 .combine(services.hidden.state) { _, _ -> }
+                .combine(services.casting.state) { _, _ -> }
                 .collect { main.post { settingsChanged() } }
         }
     }
@@ -152,7 +154,7 @@ internal class Crossfader(
         spare = null
     }
 
-    private val on: Boolean get() = services.playingPrefs.between.value == Between.Crossfade && !services.jam.active
+    private val on: Boolean get() = services.playingPrefs.between.value == Between.Crossfade && !services.jam.active && !services.casting.active
 
     private fun settingsChanged() {
         if (!on) {
@@ -196,6 +198,13 @@ internal class Crossfader(
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
+        if (this.player.elsewhere != null) {
+            // Nothing here may be heard any more, not even the end of the old song.
+            finish()
+            drop()
+            letGo()
+            return
+        }
         if (fade != null && events.containsAny(
                 Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
                 Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,

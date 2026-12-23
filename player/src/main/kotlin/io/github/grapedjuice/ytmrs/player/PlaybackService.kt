@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -127,7 +128,7 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_playback) })
         services = YtmServices.get(this)
         val player = SwapPlayer(newPlayer(handleAudioFocus = true), main)
-        fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value })
+        fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value && player.elsewhere == null })
         player.addListener(Recovery(player))
         watchNetwork(player)
         player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
@@ -169,6 +170,14 @@ class PlaybackService : MediaSessionService() {
         services.jam.attach(player)
         // While in a jam the service stays up, paused or not, so the room is kept.
         services.onJamChanged = { main.post { triggerNotificationUpdate() } }
+        // And while it plays on a speaker, which fetches its songs from here.
+        scope.launch(Dispatchers.Main) {
+            services.casting.state.drop(1).collect {
+                // Whatever waited for the network does not start by itself where the music is now.
+                waitingForNetwork = false
+                triggerNotificationUpdate()
+            }
+        }
         services.sleepTimer.target = object : SleepTarget {
             override fun pause() = fader.pause { player.pause() }
             override fun pauseAtEndOfSong(on: Boolean) {
@@ -211,10 +220,15 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * What the media session is given to control: the only place that chooses it. A jam guest's
-     * controls (the notification's, a headset's, the app's) become requests to the host.
+     * controls (the notification's, a headset's, the app's) become requests to the host. While
+     * casting, the speaker's player stands in front of the phone's in [player], for the session
+     * and every part alike.
      */
     @OptIn(UnstableApi::class)
-    private fun sessionPlayer(player: SwapPlayer): Player = JamGuardPlayer(player, services.jam, fader)
+    private fun sessionPlayer(player: SwapPlayer): Player {
+        services.casting.attach(player)
+        return JamGuardPlayer(player, services.jam, fader)
+    }
 
     /** How far into [item] the player is to start it: 0 unless it is the current song, waiting to load. */
     private suspend fun startsAt(item: MediaItem): Long = withContext(Dispatchers.Main) {
@@ -236,6 +250,7 @@ class PlaybackService : MediaSessionService() {
         // has to go even while the app's screens hold the service.
         override fun close() = fader.pause {
             player.pause()
+            services.casting.stop()
             setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
             player.addListener(this)
             player.stop()
@@ -254,6 +269,8 @@ class PlaybackService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     override fun onDestroy() {
+        // First, so the place it got to is what the parts see and what is saved.
+        services.casting.detach()
         main.removeCallbacks(saveSoon)
         main.removeCallbacks(saveWhilePlaying)
         main.removeCallbacks(radioCheck)
@@ -512,9 +529,9 @@ class PlaybackService : MediaSessionService() {
         startRadio(seed)
     }
 
-    /** While in a jam the service stays in the foreground, paused too, so the room is not dropped. */
+    /** While in a jam or casting the service stays in the foreground, paused too, so the room or the speaker is not dropped. */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        super.onUpdateNotification(session, startInForegroundRequired || services.jam.active)
+        super.onUpdateNotification(session, startInForegroundRequired || services.jam.active || services.casting.active)
     }
 
     /**
@@ -584,7 +601,8 @@ class PlaybackService : MediaSessionService() {
             services.songCache.distrust(id, causes)
             val tries = (retries[id] ?: 0) + 1
             retries[id] = tries
-            if (tries <= MAX_RETRIES && !needsAccount) {
+            // A speaker has been sent it in two forms already: once more, with it looked up afresh.
+            if (tries <= (if (player.elsewhere == null) MAX_RETRIES else 1) && !needsAccount) {
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
                 player.prepare()
                 return

@@ -39,8 +39,8 @@ internal class Sound(private val services: YtmServices, private val main: Handle
                 Tempo.params(on, jam.active, speed, keep, transpose)
             }.collect { t ->
                 main.post {
-                    val want = PlaybackParameters(t.speed, t.pitch)
-                    if (player.playbackParameters != want) player.playbackParameters = want
+                    // Set again it changes nothing; asked, the player could be answering for a speaker elsewhere.
+                    player.playbackParameters = PlaybackParameters(t.speed, t.pitch)
                 }
             }
         }

@@ -289,6 +289,36 @@ class RemotePlaybackTest {
     }
 
     @Test
+    fun `a receiver that is gone leaves the song paused where it was last heard of`() {
+        casting()
+        later()
+        report(ReceiverState.PLAYING, positionMs = 50_000)
+        // It takes a while to notice that nothing answers any more.
+        clock += 12_000
+        val ticket = playback.ticket
+        playback.lost()
+        assertFalse(playback.playWhenReady)
+        assertEquals(50_000, playback.positionMs())
+        clock += 60_000
+        assertEquals(50_000, playback.positionMs())
+        // A last word that was still on its way starts nothing again.
+        report(ReceiverState.PLAYING, positionMs = 70_000, ticket = ticket)
+        assertFalse(playback.playWhenReady)
+        assertEquals(50_000, playback.positionMs())
+    }
+
+    @Test
+    fun `a receiver that goes away while paused changes nothing about where the song is`() {
+        casting()
+        later()
+        report(ReceiverState.PAUSED, positionMs = 50_000)
+        clock += 12_000
+        playback.lost()
+        assertFalse(playback.playWhenReady)
+        assertEquals(50_000, playback.positionMs())
+    }
+
+    @Test
     fun `buffering again holds the position still`() {
         casting()
         later()
