@@ -153,13 +153,13 @@ internal fun SpeedMenuItem(ui: Ui, track: Track) {
         trailing = { Text(Tempo.times(if (jam.active) 1f else speed), color = Ytm.dim, style = tight(14.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")) },
     ) {
         ui.closeAll()
-        ui.show(Sheet.Speed)
+        ui.openSheet { SpeedSheet(ui) }
     }
 }
 
 /** The speed and the transpose, from Now Playing's menu. */
 @Composable
-internal fun SpeedSheet(ui: Ui) {
+private fun SpeedSheet(ui: Ui) {
     val prefs = YtmServices.get(LocalContext.current).playbackPrefs
     val speed by prefs.speed.collectAsState()
     val transpose by prefs.transpose.collectAsState()

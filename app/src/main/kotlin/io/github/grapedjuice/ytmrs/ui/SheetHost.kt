@@ -1,6 +1,12 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.ui.settings.NotesSheet
@@ -20,9 +26,6 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     }
     BottomSheet(open = ui.sheet == Sheet.Sleep, onDismiss = ui::closeSheet) { _ ->
         SleepOptions(ui)
-    }
-    BottomSheet(open = ui.sheet == Sheet.Speed, onDismiss = ui::closeSheet) { _ ->
-        SpeedSheet(ui)
     }
     BottomSheet(open = ui.sheet == Sheet.LyricsOptions, onDismiss = ui::closeSheet) { _ ->
         LyricsOptionsSheet(ui, state)
@@ -53,5 +56,21 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     }
     BottomSheet(open = ui.sheet == Sheet.Notes, onDismiss = ui::closeSheet) { _ ->
         ui.notes?.let { NotesSheet(ui, it) }
+    }
+    CustomSheets(ui)
+}
+
+/**
+ * The sheets opened with [Ui.openSheet]. Each has a [BottomSheet] of its own, so when one opens
+ * another, the first slides out as the second comes in, whatever their heights.
+ */
+@Composable
+private fun CustomSheets(ui: Ui) {
+    val up = ui.sheet == Sheet.Custom || ui.over == Sheet.Custom
+    for (s in ui.customs) key(s) {
+        // Closed when it is first drawn, so it comes in the way every sheet does.
+        var ready by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { ready = true }
+        BottomSheet(open = ready && up && s === ui.customs.last(), onDismiss = ui::closeSheet, tall = s.tall) { drag -> s.content(this, drag) }
     }
 }

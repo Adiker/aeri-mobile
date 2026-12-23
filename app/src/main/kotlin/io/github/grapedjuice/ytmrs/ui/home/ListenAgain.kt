@@ -70,6 +70,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx
 import io.github.grapedjuice.ytmrs.ui.kindWord
 import io.github.grapedjuice.ytmrs.ui.openCard
+import io.github.grapedjuice.ytmrs.ui.playCard
 
 /** The feed's "Listen again" shelf, as the compact grid. */
 internal val listenAgainSection = HomeSection { feed ->

@@ -29,6 +29,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
 import io.github.grapedjuice.ytmrs.ui.dockPadding
+import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.rememberCascade
 
 /** Home's parts, picked from the feed: the "Listen again" grid, the speed dial, and the other shelves. */
