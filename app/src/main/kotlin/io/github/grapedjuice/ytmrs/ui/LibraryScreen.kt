@@ -180,6 +180,14 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     val uploads by lib.uploads.collectAsState()
     // With no connection, the Library opens on what plays without one.
     LaunchedEffect(online) { if (!online && chip == LibChip.Playlists) chip = LibChip.Downloaded }
+    // Opened on a chip from outside (the app icon's shortcut).
+    LaunchedEffect(Unit) {
+        model.libraryChip.collect { c ->
+            if (c == null) return@collect
+            model.libraryChip.value = null
+            chip = c
+        }
+    }
     LaunchedEffect(chip, signedIn) { if (chip == LibChip.Uploads) lib.loadUploads() }
 
     val likedLoad: Load<List<Track>> = if (signedIn) remote.liked else Load.Ready(localLiked)

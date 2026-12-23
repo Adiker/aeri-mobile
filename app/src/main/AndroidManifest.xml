@@ -28,6 +28,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <!-- A jam link fills in the Jam sheet's code (joining still waits for Join). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

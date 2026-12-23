@@ -97,6 +97,15 @@ class AppModel private constructor(context: Context) {
     /** The notification about an update was tapped: Settings › About is to open. */
     val openUpdates = MutableStateFlow(false)
 
+    /** What a shortcut on the app's icon asked for, waiting for the screen to do it. */
+    val shortcut = MutableStateFlow<Shortcut?>(null)
+
+    /** The Search field is to take the keyboard. */
+    val focusSearch = MutableStateFlow(false)
+
+    /** The Library is to show this chip. */
+    val libraryChip = MutableStateFlow<LibChip?>(null)
+
     /** The tabs and their back stacks. */
     val nav = Nav()
     /** Album, playlist, artist and browse pages. */

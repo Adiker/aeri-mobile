@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,6 +102,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.YtLink
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import io.github.grapedjuice.ytmrs.player.PlayerState
 
 @Composable
@@ -117,6 +119,19 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     // touch mode, and the window then hands focus to its first focusable: the field, which
     // brings the keyboard straight back.
     var fieldFocusable by remember { mutableStateOf(true) }
+
+    // Opened to search right away (the app icon's shortcut): the keyboard comes once the window can have it.
+    val window = LocalWindowInfo.current
+    LaunchedEffect(Unit) {
+        model.focusSearch.collect { wanted ->
+            if (!wanted) return@collect
+            snapshotFlow { window.isWindowFocused }.first { it }
+            model.focusSearch.value = false
+            fieldFocusable = true
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
 
     // Suggestions follow the text however it changes: typing, a keyboard's composition, pasting.
     LaunchedEffect(field) {

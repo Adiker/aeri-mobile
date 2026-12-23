@@ -91,6 +91,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, state: Player
     }
     // The notification about a downloaded update: its page opens.
     OpenUpdates(model, ui)
+    // A shortcut on the app's icon.
+    OpenShortcuts(model, ui)
     LaunchedEffect(Unit) {
         model.account.state.collect { ui.accountName = (it as? AccountState.SignedIn)?.info?.name }
     }

@@ -24,6 +24,7 @@ import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.AppLinks
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.AppScreen
+import io.github.grapedjuice.ytmrs.ui.Shortcut
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
             readJamLink(intent)
             readLink(intent)
             readUpdate(intent)
+            readShortcut(intent)
         }
         openInstallWindows()
         setContent {
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
         readJamLink(intent)
         readLink(intent)
         readUpdate(intent)
+        readShortcut(intent)
     }
 
     /**
@@ -102,6 +105,11 @@ class MainActivity : ComponentActivity() {
     /** The notification about a downloaded update was tapped: its page opens, and installing waits for a tap there. */
     private fun readUpdate(intent: Intent?) {
         if (intent?.action == Updates.ACTION_OPEN) AppModel.get(this).openUpdates.value = true
+    }
+
+    /** A shortcut on the app's icon: the screen does it once it is up. */
+    private fun readShortcut(intent: Intent?) {
+        Shortcut.of(intent?.action)?.let { AppModel.get(this).shortcut.value = it }
     }
 
     /** Android's own window to confirm an update opens over the app, once the app is in view. */
@@ -137,8 +145,8 @@ class MainActivity : ComponentActivity() {
         val first = model.firstStart()
         // The queue last played on another device, asked for when the app starts and when it comes back into view.
         player.pickUpQueue(refocused = !first)
-        // Resume playback when the app opens: at the start only, not when opened from a jam link or to install an update.
-        val opensSomething = freshLaunch && (intent?.action == Intent.ACTION_VIEW || intent?.action == Updates.ACTION_OPEN)
+        // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update or to shuffle.
+        val opensSomething = freshLaunch && intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Shortcut.Shuffle.action)
         if (first && model.jamLink.value == null && model.openLink.value == null && !opensSomething) player.resumeOnOpen()
     }
 
