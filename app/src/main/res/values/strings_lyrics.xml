@@ -64,6 +64,17 @@
     <string name="lyrics_hide_controls">Hide the controls</string>
     <string name="lyrics_hide_controls_detail">They go after 8 seconds without a touch while a song plays. A tap brings them back.</string>
 
+    <!-- Translation -->
+    <string name="grp_lyrics_translation">Translation and romanization</string>
+    <string name="lyrics_fallback_lang">Fallback language</string>
+    <string name="lyrics_fallback_detail">%1$s. Used when a song is already in the main language.</string>
+    <string name="lyrics_fallback_none">None</string>
+    <string name="lyrics_leave_langs">Don\'t translate</string>
+    <string name="lyrics_leave_none">No languages</string>
+    <string name="lyrics_leave_note">Lyrics in these languages stay as they are when their source says which language they are in. Romanization still works.</string>
+    <string name="lyrics_romanized_only">Romanized lyrics only</string>
+    <string name="lyrics_romanized_only_detail">In place of each line, instead of under it. A line without one stays as it is.</string>
+
     <!-- Settings > Lyrics > Lyrics sources -->
     <string name="grp_lyrics_from">Where they come from</string>
     <string name="lyrics_sources">Lyrics sources</string>

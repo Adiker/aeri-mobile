@@ -108,8 +108,13 @@ class SongLyrics(
     val lyrics: Lyrics?,
     val prefs: SongLyricsPrefs,
     val options: LyricsOptions,
+    /** The language the lines are translated into; null when they are not. */
+    val into: String?,
     val retry: () -> Unit,
 ) {
+    /** The options as they hold for these lyrics: their language may be one to leave alone, or have a language of its own to go into. */
+    val shown: LyricsOptions = options.copy(translation = into != null, translationLang = into)
+
     /** How much the lyrics are shifted, in ms: this song's own offset for their source, and the global one. */
     val offsetMs: Int get() = prefs.offsetFor(lyrics?.provider) + options.globalOffsetMs
 }
@@ -143,12 +148,19 @@ fun rememberSongLyrics(ui: Ui, queue: QueueView): SongLyrics? {
     val prefs = songs[track.id] ?: SongLyricsPrefs()
     val set = (load as? Load.Ready)?.value
     val picked = remember(set, prefs.source, sources) { set?.let { sources.choose(it, prefs.source) } }
-    // With Translation on, each line gets its translation into the chosen language once it arrives.
-    val lyrics by produceState(picked, picked, options.translation, options.target) {
+    val into = if (options.translation) LyricsTranslation.into(picked?.language, options.target, options.fallbackLang, options.leaveLangs) else null
+    // Lines in other scripts are only romanized by a service once the lyrics have been opened.
+    var opened by remember(track.id) { mutableStateOf(false) }
+    if (open) opened = true
+    val romanize = options.romanization && opened
+    // Each line gets its translation and romanization once they arrive.
+    val full by produceState(picked, picked, into, romanize) {
         value = picked
-        if (picked != null && options.translation) value = ui.lyrics.withTranslation(picked, track.id, options.target)
+        if (picked != null && (into != null || romanize)) value = ui.lyrics.withExtras(picked, track.id, into, romanize)
     }
-    return SongLyrics(track, load, lyrics, prefs, options) { attempt++ }
+    val only = options.romanization && options.romanizedOnly
+    val lyrics = remember(full, only) { full?.let { if (only) LyricsTranslation.romanized(it) else it } }
+    return SongLyrics(track, load, lyrics, prefs, options, into) { attempt++ }
 }
 
 /** Where the lyrics are now, in ms: every frame while [run], else once (and on a seek or song change). */
@@ -178,7 +190,7 @@ private const val LENGTH_WAIT_MS = 15_000L
 fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?, shown: Boolean) {
     val density = LocalDensity.current
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
-    val options = song?.options ?: LyricsOptions()
+    val options = song?.shown ?: LyricsOptions()
     val lyrics = song?.lyrics
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
     val playing = state.isPlaying && shown

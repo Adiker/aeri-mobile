@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.LineExtras
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsClient
 import io.github.grapedjuice.ytmrs.innertube.LyricsFile
@@ -48,6 +49,12 @@ data class LyricsOptions(
     val translation: Boolean = false,
     /** The language to translate into (a code from [TRANSLATE_LANGUAGES]); null: English. */
     val translationLang: String? = null,
+    /** The language for lyrics already in [target]; null: they are not translated. */
+    val fallbackLang: String? = null,
+    /** Lyrics in these languages (codes without a region) are not translated. */
+    val leaveLangs: Set<String> = emptySet(),
+    /** The romanization takes the place of a line instead of going under it. */
+    val romanizedOnly: Boolean = false,
     val keepScreenOn: Boolean = false,
     /** Added to every song's own timing offset, in ms (Settings > Lyrics > Timing offset). */
     val globalOffsetMs: Int = 0,
@@ -119,9 +126,9 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
     private val client = LyricsClient(api, cache = diskCache, netease = { _sources.value.netease })
     private val translator = Translator(api.http)
 
-    /** Machine translations kept for the session, by song, source and language (a failed or partial answer is not kept). */
-    private val machine = object : LinkedHashMap<String, List<String?>>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String?>>?): Boolean = size > 24
+    /** Machine translations and romanizations kept for the session, by song, lines and language (a failed answer is not kept). */
+    private val machine = object : LinkedHashMap<String, LineExtras>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LineExtras>?): Boolean = size > 24
     }
     private val prefs by lazy { context.getSharedPreferences("lyrics", Context.MODE_PRIVATE) }
 
@@ -166,6 +173,9 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
                     romanization = prefs.getBoolean(ROMAN, true),
                     translation = prefs.getBoolean(TRANS, false),
                     translationLang = prefs.getString(TRANS_LANG, null),
+                    fallbackLang = prefs.getString(FALLBACK_LANG, null),
+                    leaveLangs = prefs.getString(LEAVE_LANGS, null).orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+                    romanizedOnly = prefs.getBoolean(ROMAN_ONLY, false),
                     keepScreenOn = prefs.getBoolean(KEEP, false),
                     globalOffsetMs = prefs.getInt(GLOBAL_OFS, 0).coerceIn(-LyricsTiming.MAX_OFFSET_MS, LyricsTiming.MAX_OFFSET_MS),
                 )
@@ -233,24 +243,26 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
     }
 
     /**
-     * [lyrics] with its lines translated into [target]: a translation the lyrics ship (that
-     * language, or its base language) is used as it is, and the lines without one are translated
-     * by Unison, or Google when it can't (as the desktop app does). The lyrics as they are when
-     * nothing could be had.
+     * [lyrics] with its lines translated into [target] (null: not translated), and with
+     * [romanize] the ones not in Latin letters romanized. What the lyrics ship (for a
+     * translation, that language or its base language) is used as it is, and the lines without
+     * are asked of Unison, or Google when it can't (as the desktop app does). The lyrics as they
+     * are when nothing could be had.
      */
-    suspend fun withTranslation(lyrics: Lyrics, videoId: String, target: String): Lyrics {
-        val need = LyricsTranslation.missing(lyrics, target)
+    suspend fun withExtras(lyrics: Lyrics, videoId: String, target: String?, romanize: Boolean): Lyrics {
+        val bare = if (romanize) LyricsTranslation.unromanized(lyrics) else emptyList()
+        val need = (target?.let { LyricsTranslation.missing(lyrics, it) }.orEmpty() + bare).distinct().sorted()
         if (need.isEmpty()) return LyricsTranslation.apply(lyrics, target, emptyMap())
         val texts = need.map { lyrics.lines[it].text }
         // By the words too: a file or a pick by hand can take the place of a source's lyrics.
-        val key = "$videoId|${texts.hashCode()}|$target"
+        val key = "$videoId|${texts.hashCode()}|$target|${bare.isNotEmpty()}"
         val got = synchronized(machine) { machine[key] } ?: withContext(Dispatchers.IO) {
-            translator.translate(texts, target, lyrics.language)
+            translator.extras(texts, target ?: LyricsOptions.DEFAULT_TARGET, lyrics.language, translate = target != null, romanize = bare.isNotEmpty())
         }.also { r ->
             // Only a whole answer is kept: a failure is asked again next time.
-            if (r.any { it != null }) synchronized(machine) { machine[key] = r }
+            if (r.whole) synchronized(machine) { machine[key] = r }
         }
-        return LyricsTranslation.apply(lyrics, target, need.zip(got).toMap())
+        return LyricsTranslation.apply(lyrics, target, need.zip(got.translation).toMap(), need.zip(got.romanization).toMap())
     }
 
     /** The lyrics to show from [set] for [videoId]: the source picked for it if it has any, else the first in the person's order. */
@@ -324,6 +336,9 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
                 putBoolean(ROMAN, o.romanization)
                 putBoolean(TRANS, o.translation)
                 putString(TRANS_LANG, o.translationLang)
+                putString(FALLBACK_LANG, o.fallbackLang)
+                putString(LEAVE_LANGS, o.leaveLangs.sorted().joinToString(","))
+                putBoolean(ROMAN_ONLY, o.romanizedOnly)
                 putBoolean(KEEP, o.keepScreenOn)
                 putInt(GLOBAL_OFS, o.globalOffsetMs)
             }
@@ -363,6 +378,9 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
         const val ROMAN = "romanization"
         const val TRANS = "translation"
         const val TRANS_LANG = "translationLang"
+        const val FALLBACK_LANG = "fallbackLang"
+        const val LEAVE_LANGS = "leaveLangs"
+        const val ROMAN_ONLY = "romanizedOnly"
         const val KEEP = "keepScreenOn"
         const val GLOBAL_OFS = "globalOffset"
         const val SOURCES = "sources"
