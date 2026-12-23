@@ -48,7 +48,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -321,16 +320,17 @@ private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> U
     val motion = LocalMotion.current
     // Once the page scrolls under it, the field turns solid and casts the mockup's shadow (0 10 26 -12).
     val lift by animateFloatAsState(if (stuck) 1f else 0f, motion.fadeTween(220, ColorEase), label = "fieldLift")
-    val shape = RoundedCornerShape(24.dp)
+    val shape = Ytm.corners.button(24)
     val base = Ytm.search
     val solid = Ytm.menu
+    val shadow = Ytm.shadow(0.5f)
     Row(
         outer.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp)
             .dropShadow(shape) {
                 radius = 26.dp.toPx()
                 spread = (-12).dp.toPx()
                 offset = Offset(0f, 10.dp.toPx())
-                color = Color.Black.copy(alpha = 0.5f)
+                color = shadow
                 alpha = lift
             }
             .blockPointers()
@@ -352,7 +352,7 @@ private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> U
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(color = Ytm.text, fontSize = 15.sp),
+                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { onSearch() },
@@ -390,7 +390,7 @@ private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> U
             Modifier.fillMaxWidth().heightIn(min = 64.dp).combinedClickable(onLongClick = { onHitMenu(c) }) { onHit(c) }.padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cover(c.thumbs, 48.dp, Modifier.size(48.dp), if (c.round) CircleShape else RoundedCornerShape(10.dp))
+            Cover(c.thumbs, 48.dp, Modifier.size(48.dp), if (c.round) CircleShape else Ytm.corners.thumb(10))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.title, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -436,9 +436,9 @@ private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
     ) {
         val t = preview
         if (t != null) {
-            Cover(t.thumbs, 48.dp, Modifier.size(48.dp), RoundedCornerShape(10.dp))
+            Cover(t.thumbs, 48.dp, Modifier.size(48.dp), Ytm.corners.thumb(10))
         } else {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Ytm.surface2), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(Ytm.corners.thumb(10)).background(Ytm.surface2), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(22.dp))
             }
         }
@@ -538,7 +538,7 @@ private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui
 /** The hero result: an artist the query names, else the first song. */
 @Composable
 private fun TopResult(c: Card, onLongClick: () -> Unit, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = Ytm.corners.card(28)
     val label = kindWord(c.kind) ?: stringResource(
         when (c.target) {
             is Target.Artist -> R.string.kind_artist
@@ -552,7 +552,7 @@ private fun TopResult(c: Card, onLongClick: () -> Unit, onClick: () -> Unit) {
         CoverPx(c.thumbs, coverPx(windowWidth() - 32.dp), Modifier.fillMaxSize(), shape, trimEdges = true)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.46f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+            Box(Modifier.clip(Ytm.corners.button(12)).background(Color.Black.copy(alpha = 0.46f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
                 Text(label.uppercase(LocalConfiguration.current.locales[0]), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
             }
             Spacer(Modifier.height(8.dp))

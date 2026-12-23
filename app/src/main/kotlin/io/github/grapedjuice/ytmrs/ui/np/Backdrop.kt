@@ -30,7 +30,7 @@ import io.github.grapedjuice.ytmrs.ui.Theme
 /**
  * Now Playing's backdrop: a vertical gradient from a dark version of the cover's color,
  * four soft lights in the cover's colors, then a scrim that darkens the edges and the
- * bottom so white text reads. All from the eased tokens, drawn without recomposing.
+ * bottom so white text reads (on a light page, one that pales it so dark text does). All from the eased tokens, drawn without recomposing.
  *
  * The lights drift as the design's do (23 / 29 / 26 / 31 s, there and back), each drawn once
  * into its own layer that only moves, at 15 steps a second. They hold still while [moving] is
@@ -46,10 +46,10 @@ fun NowPlayingBackdrop(theme: Theme, moving: Boolean, modifier: Modifier = Modif
         // Where the design puts its four lights (in a 390-wide frame, centers and radii), scaled to this screen.
         val w = maxWidth.value / k
         val h = maxHeight.value / k
-        NpLight(20f, 100f, 280f, k, NpDrift.D1, clock) { theme.color { it.blob1 } }
-        NpLight(w - 20f, 400f, 280f, k, NpDrift.D2, clock) { theme.color { it.blob2 } }
-        NpLight(100f, h - 40f, 280f, k, NpDrift.D3, clock) { theme.color { it.blob3 } }
-        NpLight(230f, 510f, 210f, k, NpDrift.D4, clock) { theme.color { it.blob1 } }
+        NpLight(20f, 100f, 280f, k, NpDrift.D1, clock) { theme.color { it.npLight1 } }
+        NpLight(w - 20f, 400f, 280f, k, NpDrift.D2, clock) { theme.color { it.npLight2 } }
+        NpLight(100f, h - 40f, 280f, k, NpDrift.D3, clock) { theme.color { it.npLight3 } }
+        NpLight(230f, 510f, 210f, k, NpDrift.D4, clock) { theme.color { it.npLight1 } }
         Box(Modifier.fillMaxSize().drawBehind {
             val ww = size.width
             val hh = size.height
@@ -57,11 +57,11 @@ fun NowPlayingBackdrop(theme: Theme, moving: Boolean, modifier: Modifier = Modif
             val c = Offset(ww / 2f, hh * 0.38f)
             scale(1.3f * ww / (0.9f * hh), 1f, pivot = c) {
                 drawCircle(
-                    Brush.radialGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.42f), center = c, radius = 0.9f * hh),
+                    Brush.radialGradient(0.4f to theme.color { it.npEdge }.copy(alpha = 0f), 1f to theme.color { it.npEdge }, center = c, radius = 0.9f * hh),
                     radius = 2f * hh, center = c,
                 )
             }
-            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.24f), 0.4f to Color.Black.copy(alpha = 0.2f), 1f to Color.Black.copy(alpha = 0.56f)))
+            drawRect(Brush.verticalGradient(0f to theme.color { it.npShade1 }, 0.4f to theme.color { it.npShade2 }, 1f to theme.color { it.npShade3 }))
         })
     }
 }
@@ -117,7 +117,7 @@ private fun BoxScope.NpLight(cx: Float, cy: Float, r: Float, k: Float, d: NpDrif
                 rotationZ = lerp(d.rot)
             }
             .drawBehind {
-                val c = color().copy(alpha = 0.7f)
+                val c = color()
                 val rr = size.minDimension / 2
                 drawCircle(Brush.radialGradient(0f to c, 1f to c.copy(alpha = 0f), center = center, radius = rr), radius = rr)
             },

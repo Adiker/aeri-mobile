@@ -165,7 +165,7 @@ private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean,
     Column(
         Modifier.weight(1f).heightIn(min = 48.dp)
             .graphicsLayer { scaleX = press; scaleY = press; if (!enabled) alpha = 0.4f }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Ytm.corners.panel(16))
             .background(PChip.copy(alpha = PChip.alpha * bg))
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp),

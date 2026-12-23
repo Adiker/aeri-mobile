@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -52,12 +51,13 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Switch
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.uiFont
 
 /** The search field at the top of Settings: 46 high, round. */
 @Composable
 internal fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldState, hint: Int) {
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp))
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(46.dp).clip(Ytm.corners.button(23))
             .background(Ytm.surface).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -69,7 +69,7 @@ internal fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldSt
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(color = Ytm.text, fontSize = 15.sp),
+                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 // The placeholder is drawn, not part of the field: TalkBack hears it this way.
@@ -88,7 +88,7 @@ internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
             title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
         )
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ytm.surface), content = content)
+        Column(Modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
     }
 }
 
@@ -104,7 +104,7 @@ internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: 
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))
@@ -148,11 +148,11 @@ internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolea
 /** A choice of a few: equal buttons on the overlay color, the chosen one in the chip colors. */
 @Composable
 internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().clip(Ytm.corners.panel(16)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { i, l ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ytm.chipSelBg else Color.Transparent)
+                Modifier.weight(1f).height(38.dp).clip(Ytm.corners.panel(12)).background(if (on) Ytm.chipSelBg else Color.Transparent)
                     .selectable(selected = on, role = Role.RadioButton) { onPick(i) },
                 contentAlignment = Alignment.Center,
             ) {

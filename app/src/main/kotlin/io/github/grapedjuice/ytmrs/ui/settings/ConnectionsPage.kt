@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,12 +37,12 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.scrobble.ListenBrainz
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Icons
-import io.github.grapedjuice.ytmrs.ui.Palette
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.openInBrowser
 import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.uiFont
 
 /** Settings › Connections. */
 internal val connectionsSection = SettingsSection(
@@ -118,7 +117,7 @@ internal fun ConnectionsPage(model: AppModel) {
 @Composable
 private fun Trouble(text: String) {
     Text(
-        text.replaceFirstChar { it.uppercase() }, color = Palette.fallbackAccent, fontSize = 13.sp, lineHeight = 1.35.em,
+        text.replaceFirstChar { it.uppercase() }, color = Ytm.error, fontSize = 13.sp, lineHeight = 1.35.em,
         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
     )
 }
@@ -129,11 +128,11 @@ private fun Field(state: TextFieldState, label: String, hint: String, secret: Bo
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
         Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(Ytm.surface2).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (state.text.isEmpty()) Text(hint, color = Ytm.faint, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            val style = TextStyle(color = Ytm.text, fontSize = 14.5.sp)
+            val style = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 14.5.sp)
             val field = Modifier.fillMaxWidth().semantics { contentDescription = label }
             if (secret) {
                 // A token is as good as a password: dots, and nothing suggested or learned.

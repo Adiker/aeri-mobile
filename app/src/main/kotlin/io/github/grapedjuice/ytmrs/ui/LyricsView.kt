@@ -413,10 +413,10 @@ private fun BackToLinePill(follow: Follow, modifier: Modifier) {
     if (pill <= 0f) return
     // The text is the player's own dark base color, on the white pill.
     val base = Ytm.theme.color { it.npMid }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = Ytm.corners.button(20)
     Row(
         modifier.graphicsLayer { alpha = pill; translationY = (1f - pill) * 8.dp.toPx() }
-            .dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(radius = 18.dp, color = Color.Black.copy(alpha = 0.35f), offset = DpOffset(0.dp, 6.dp)))
+            .dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(radius = 18.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, 6.dp)))
             .heightIn(min = 40.dp).clip(shape).background(PText)
             .clickable(role = Role.Button, onClick = follow::back).padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -454,7 +454,7 @@ private fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, op
                 scaleY = s
                 transformOrigin = origin
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Ytm.corners.thumb(12))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         horizontalAlignment = if (options.center) Alignment.CenterHorizontally else Alignment.Start,
     ) {
@@ -462,7 +462,7 @@ private fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, op
             Text("• • •", color = PText.copy(alpha = 0.3f), fontSize = 22.sp, letterSpacing = 0.3.em, fontWeight = FontWeight.ExtraBold)
             return@Column
         }
-        val style = TextStyle(fontSize = (30 * k).sp, fontWeight = FontWeight.ExtraBold, lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
+        val style = TextStyle(fontFamily = uiFont, fontSize = (30 * k).sp, fontWeight = FontWeight.ExtraBold, lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
         val text = LyricsTiming.lineText(line)
         // A line of background vocals alone has no words of its own to light: it is lit whole.
         if (sync == LyricsSync.Word && active && LyricsTiming.mainWords(line).isNotEmpty()) {
@@ -483,9 +483,7 @@ private fun LyricLineView(line: LyricLine, active: Boolean, sync: LyricsSync, op
 fun translationOf(line: LyricLine, lang: String?): String? =
     (lang?.let { line.translations[it] } ?: line.translations.values.firstOrNull())?.takeIf { it.isNotBlank() }
 
-private val Glow = Shadow(Color.White.copy(alpha = 0.5f), Offset.Zero, 14f)
-
-/** The sung line, word by word: dim text, and the sung part drawn over it in white, read each frame in the draw. */
+/** The sung line, word by word: dim text, and the sung part drawn over it lit, read each frame in the draw. */
 @Composable
 private fun WordLine(line: LyricLine, text: String, style: TextStyle, pos: () -> Long) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -493,6 +491,9 @@ private fun WordLine(line: LyricLine, text: String, style: TextStyle, pos: () ->
     val ranges = remember(line) { LyricsTiming.wordRanges(line) }
     val density = LocalDensity.current
     val edge = with(density) { 8.dp.toPx() }
+    val lit = Ytm.lit
+    val clear = lit.copy(alpha = 0f)
+    val glow = Ytm.litGlow.let { if (it.alpha == 0f) Shadow.None else Shadow(it, Offset.Zero, 14f) }
     Text(
         text, color = PText.copy(alpha = 0.42f), style = style, onTextLayout = { layout = it },
         modifier = Modifier.drawWithContent {
@@ -504,25 +505,25 @@ private fun WordLine(line: LyricLine, text: String, style: TextStyle, pos: () ->
             val r = ranges[w]
             val prog = LyricsTiming.wordProgress(words[w], p)
             // The lit point: a fraction of the way through the sung word.
-            val lit = r.first + (r.last + 1 - r.first) * prog
+            val upTo = r.first + (r.last + 1 - r.first) * prog
             for (vl in 0 until l.lineCount) {
                 val start = l.getLineStart(vl)
                 val end = l.getLineEnd(vl)
                 val top = l.getLineTop(vl)
                 val bottom = l.getLineBottom(vl)
-                if (lit <= start) break
+                if (upTo <= start) break
                 clipRect(0f, top, size.width, bottom) {
-                    if (lit >= end) {
-                        drawText(l, color = Color.White, shadow = Glow)
+                    if (upTo >= end) {
+                        drawText(l, color = lit, shadow = glow)
                     } else {
-                        val c = lit.toInt().coerceIn(start, (end - 1).coerceAtLeast(start))
+                        val c = upTo.toInt().coerceIn(start, (end - 1).coerceAtLeast(start))
                         val x0 = l.getHorizontalPosition(c, true)
                         val x1 = l.getHorizontalPosition((c + 1).coerceAtMost(end), true)
-                        val x = x0 + (x1 - x0) * (lit - c)
+                        val x = x0 + (x1 - x0) * (upTo - c)
                         drawText(
                             l,
-                            brush = Brush.horizontalGradient(listOf(Color.White, Color.Transparent), startX = x - edge, endX = x + edge, tileMode = TileMode.Clamp),
-                            shadow = Glow,
+                            brush = Brush.horizontalGradient(listOf(lit, clear), startX = x - edge, endX = x + edge, tileMode = TileMode.Clamp),
+                            shadow = glow,
                         )
                     }
                 }
@@ -647,7 +648,7 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
             for (s in sources) {
                 val on = lyrics?.provider == s.provider
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable { lyr.setSource(id, s.provider) },
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Ytm.corners.thumb(12)).clickable { lyr.setSource(id, s.provider) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(20.dp).border(2.dp, if (on) Ytm.accent else Ytm.dim, CircleShape), contentAlignment = Alignment.Center) {
@@ -724,7 +725,7 @@ internal fun SmallButton(label: String, glyph: String, enabled: Boolean, onClick
 @Composable
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Ytm.chipSelBg else Ytm.surface2).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.heightIn(min = 34.dp).clip(Ytm.corners.button(17)).background(if (on) Ytm.chipSelBg else Ytm.surface2).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fg = if (on) Ytm.chipSelFg else Ytm.dim
@@ -739,11 +740,11 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 /** Two or more choices in one rounded track; the chosen one is lit. */
 @Composable
 private fun <T> Segmented(choices: List<Pair<String, T>>, value: T, enabled: Boolean = true, onPick: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.38f }.clip(RoundedCornerShape(16.dp)).background(Ytm.ov2).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.38f }.clip(Ytm.corners.panel(16)).background(Ytm.ov2).padding(4.dp)) {
         for ((label, v) in choices) {
             val on = v == value && enabled
             Box(
-                Modifier.weight(1f).heightIn(min = 32.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ytm.chipSelBg else Color.Transparent)
+                Modifier.weight(1f).heightIn(min = 32.dp).clip(Ytm.corners.panel(12)).background(if (on) Ytm.chipSelBg else Color.Transparent)
                     .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { onPick(v) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -795,7 +796,7 @@ fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
             }
             .clipToBounds()
             .graphicsLayer { alpha = textAlpha }
-            .padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
+            .padding(top = 8.dp).clip(Ytm.corners.thumb(10))
             .clickable(enabled = line != null, onClickLabel = stringResource(R.string.lyrics)) { ui.openLyrics() }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

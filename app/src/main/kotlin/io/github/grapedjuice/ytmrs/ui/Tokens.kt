@@ -6,6 +6,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.max
@@ -30,7 +32,8 @@ import kotlin.math.pow
 
 /**
  * Every color the app draws with. Each one is derived from a single hue: the playing
- * song's cover, or a fixed red when nothing is playing or the cover has no color.
+ * song's cover, or a fixed red when nothing is playing or the cover has no color. The look in
+ * use ([ThemeSpec]) says whether the pages are dark or light, and can fix some of them.
  */
 @Immutable
 data class Tokens(
@@ -64,10 +67,44 @@ data class Tokens(
     /** Now Playing's backdrop: a vertical gradient from [npTop] through [npMid] to [bg]. */
     val npTop: Color,
     val npMid: Color,
-    /** Now Playing's soft lights, from the cover. */
-    val blob1: Color,
-    val blob2: Color,
-    val blob3: Color,
+    /** Now Playing's soft lights, at their strength. */
+    val npLight1: Color,
+    val npLight2: Color,
+    val npLight3: Color,
+    /** The lights that drift behind every page, at their strength; clear when there are none. */
+    val tint1: Color,
+    val tint2: Color,
+    val tint3: Color,
+    /** An album, playlist or artist page's own tint from the top, at its strength. */
+    val own1: Color,
+    val own2: Color,
+    val own3: Color,
+    /** Over Now Playing's backdrop so its text reads: the edges, then top, middle and bottom. */
+    val npEdge: Color,
+    val npShade1: Color,
+    val npShade2: Color,
+    val npShade3: Color,
+    /** Now Playing's text, quieter text, the seek bar's track, round buttons, and text on [npText]. */
+    val npText: Color,
+    val npDim: Color,
+    val npTrack: Color,
+    val npChip: Color,
+    val onNpText: Color,
+    /** Sung lyrics, and the glow around them. */
+    val lit: Color,
+    val litGlow: Color,
+    /** Over what is held down. */
+    val press: Color,
+    /** Something went wrong, as text. */
+    val error: Color,
+    val toastBg: Color,
+    val toastText: Color,
+    /** The accent on something dark whatever the page is: a toast, a picture's shade. */
+    val accentOnDark: Color,
+    /** How strong shadows are, against the design's: on a light page the same black weighs more. */
+    val shadow: Float,
+    /** Dark text on a light page: the phone's status icons have to be dark too. */
+    val light: Boolean,
 )
 
 /**
@@ -82,11 +119,15 @@ object Palette {
     private val fallbackGlow = listOf(Color(0xFFFF3048), Color(0xFF8A2433))
 
     /** The tokens for one color (a mood's), used as both seed and accent. */
-    fun tokensFor(color: Color): Tokens = tokens(CoverColors(color, color))
+    fun tokensFor(color: Color, spec: ThemeSpec = ThemeSpec()): Tokens = tokens(CoverColors(color, color), spec)
 
-    /** The tokens for a cover's colors, or the untinted ones when [cover] is null. */
-    fun tokens(cover: CoverColors?): Tokens {
-        val t: Base
+    /** The tokens for a cover's colors, or the untinted ones when [cover] is null, in the look [spec]. */
+    fun tokens(cover: CoverColors?, spec: ThemeSpec = ThemeSpec()): Tokens =
+        if (spec.tone == Tone.Light) lightTokens(cover, spec) else darkTokens(cover, spec)
+
+    private fun darkTokens(cover: CoverColors?, spec: ThemeSpec): Tokens {
+        val own = spec.colors
+        var t: Base
         val rawAccent: Color
         val glows: List<Color>
         val seed: Color
@@ -96,39 +137,154 @@ object Palette {
                 menu = Color(0xFF26222A), search = Color(0xFF26222A),
                 text = Color(0xFFF2F0F5), dim = Color(0xFFB2ACBA), faint = Color(0xFF827C8C),
             )
-            rawAccent = fallbackAccent
-            glows = fallbackGlow
-            seed = fallbackGlow[1]
+            rawAccent = spec.accent ?: fallbackAccent
+            glows = if (spec.accent == null) fallbackGlow else listOf(spec.accent, dimmed(spec.accent))
+            seed = glows[1]
         } else {
             t = if (cover.neutral) gray(cover.seed) else tint(cover.seed)
             rawAccent = cover.accent
             glows = listOf(cover.seed, cover.accent)
             seed = cover.seed
         }
-        val a = liftLuma(rawAccent, 90.0)
+        when {
+            spec.tone == Tone.Black -> t = black
+            own.bg != null -> t = flat(own.bg)
+        }
+        if (spec.tone != Tone.Black) t = t.with(own)
+        val a = liftLuma(spec.accent ?: rawAccent, 90.0)
         val navBase = mix(t.menu, t.bg, 0.3f)
+        // Pure black stays black: no lights behind the pages, and a page's own tint only at its top.
+        val lit = spec.pages == BackdropKind.Lights && spec.tone != Tone.Black
+        val third = if (cover?.neutral == true) hslColor(0f, 0f, 0.3f) else hslColor(hsl(seed).first + 26f, 0.58f, 0.44f)
+        fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength else 0f)
         return Tokens(
             bg = t.bg, surface = t.surface, surface2 = t.surface2, menu = t.menu, search = t.search,
             text = t.text, dim = t.dim, faint = t.faint,
             accent = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.2f),
             // Solid: nothing here blurs what is behind it, so rows would read through.
             navBg = navBase, navSel = a, navSelFg = onColor(a), navFgDim = t.dim,
-            miniBg = mix(t.menu, a, 0.1f),
+            miniBg = own.mini?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: mix(t.menu, a, 0.1f),
             line = Color.White.copy(alpha = 0.08f), line2 = Color.White.copy(alpha = 0.16f), ov2 = Color.White.copy(alpha = 0.14f),
             fade = t.bg.copy(alpha = 0.97f),
             chipBg = t.surface, chipSelBg = t.text, chipSelFg = t.bg,
             placeholder = t.surface2.compositeOver(t.bg),
-            glow1 = glows[0].copy(alpha = 0.4f), glow2 = glows[1].copy(alpha = 0.3f),
+            glow1 = page(glows[0], 0.4f), glow2 = page(glows[1], 0.3f),
             npTop = mix(seed, Color(0xFF1A0F0C), 0.45f), npMid = mix(seed, t.bg, 0.8f),
-            blob1 = seed, blob2 = rawAccent,
-            blob3 = if (cover?.neutral == true) hslColor(0f, 0f, 0.3f) else hslColor(hsl(seed).first + 26f, 0.58f, 0.44f),
+            npLight1 = seed.copy(alpha = 0.7f), npLight2 = rawAccent.copy(alpha = 0.7f), npLight3 = third.copy(alpha = 0.7f),
+            tint1 = page(seed, 0.5f), tint2 = page(rawAccent, 0.5f * 0.85f), tint3 = page(third, 0.5f * 0.6f),
+            own1 = seed.copy(alpha = if (spec.tone == Tone.Black) 0.34f else 0.7f),
+            own2 = rawAccent.copy(alpha = if (spec.tone == Tone.Black) 0f else 0.32f),
+            own3 = third.copy(alpha = if (spec.tone == Tone.Black) 0f else 0.18f),
+            npEdge = Color.Black.copy(alpha = 0.42f),
+            npShade1 = Color.Black.copy(alpha = 0.24f), npShade2 = Color.Black.copy(alpha = 0.2f), npShade3 = Color.Black.copy(alpha = 0.56f),
+            npText = Color.White, npDim = Color.White.copy(alpha = 0.78f), npTrack = Color.White.copy(alpha = 0.2f),
+            npChip = Color.White.copy(alpha = 0.13f), onNpText = Color(0xFF141218),
+            lit = Color.White, litGlow = Color.White.copy(alpha = 0.5f),
+            press = Color.White.copy(alpha = 0.08f),
+            error = fallbackAccent,
+            toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = a,
+            shadow = 1f, light = false,
+        )
+    }
+
+    /**
+     * Light pages: a pastel of the cover's hue with dark text in it. The design's own shades, but
+     * for text and the accent, which are darkened until they read on the darkest spot a page has
+     * (where the cover's lights are strongest).
+     */
+    private fun lightTokens(cover: CoverColors?, spec: ThemeSpec): Tokens {
+        val raw = spec.accent ?: cover?.accent ?: fallbackAccent
+        val gray = cover?.neutral == true
+        val seed = cover?.seed ?: dimmed(raw)
+        val (h, s0) = hsl(seed)
+        val s = if (gray) 0f else s0.coerceIn(0.22f, 0.62f)
+        fun shade(sat: Float, l: Float) = hslColor(h, if (gray) 0f else sat, l)
+        val bg = if (cover == null) Color(0xFFF6F4F8) else shade(s * 0.8f, 0.935f)
+        val menu = if (cover == null) Color(0xFFFCFBFD) else shade(s * 0.6f, 0.975f)
+        val text = if (cover == null) Color(0xFF16141A) else shade(0.35f, 0.1f)
+        val lights = listOf(shade(0.8f, 0.83f), hslColor(h + 30f, if (gray) 0f else 0.75f, 0.85f), hslColor(h - 25f, if (gray) 0f else 0.7f, 0.87f))
+        val lit = spec.pages == BackdropKind.Lights
+        fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength else 0f)
+        val surface2 = text.copy(alpha = 0.08f)
+        val own1 = lights[0].copy(alpha = 0.6f)
+        // The darkest a page gets under text: its own tint, a drifting light and a raised box, one over the other.
+        val dark = surface2.compositeOver(page(lights[0], 0.6f).compositeOver(own1.compositeOver(bg)))
+        val npTop = mix(seed, Color.White, 0.55f)
+        val npShade = Color.White.copy(alpha = 0.45f)
+        val npDark = npShade.compositeOver(lights[0].copy(alpha = 0.7f).compositeOver(npTop))
+        val a = darken(darken(raw, dark, 4.5), npDark, 4.5)
+        val dim = darken(if (cover == null) Color(0xFF56525E) else shade(0.2f, 0.32f), dark, 5.5)
+        val faint = darken(if (cover == null) Color(0xFF6E6876) else shade(0.12f, 0.4f), dark, 4.5)
+        val ink = Color(0xFF16141A)
+        return Tokens(
+            bg = bg, surface = Color.White.copy(alpha = 0.6f), surface2 = surface2, menu = menu, search = menu,
+            text = text, dim = dim, faint = faint,
+            accent = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.16f),
+            navBg = Color.White, navSel = a, navSelFg = onColor(a), navFgDim = dim,
+            miniBg = mix(Color.White, a, 0.08f),
+            line = Color.Black.copy(alpha = 0.09f), line2 = Color.Black.copy(alpha = 0.16f), ov2 = Color.Black.copy(alpha = 0.16f),
+            fade = bg.copy(alpha = 0.97f),
+            chipBg = Color.White.copy(alpha = 0.6f), chipSelBg = text, chipSelFg = bg,
+            placeholder = surface2.compositeOver(bg),
+            glow1 = page(lights[0], 0.55f), glow2 = page(lights[1], 0.45f),
+            npTop = npTop, npMid = mix(npTop, bg, 0.72f),
+            npLight1 = lights[0].copy(alpha = 0.7f), npLight2 = lights[1].copy(alpha = 0.7f), npLight3 = lights[2].copy(alpha = 0.7f),
+            tint1 = page(lights[0], 0.6f), tint2 = page(lights[1], 0.6f * 0.85f), tint3 = page(lights[2], 0.6f * 0.6f),
+            own1 = own1, own2 = lights[1].copy(alpha = 0.4f), own3 = lights[2].copy(alpha = 0.35f),
+            npEdge = Color.Transparent,
+            npShade1 = npShade, npShade2 = Color.White.copy(alpha = 0.55f), npShade3 = Color.White.copy(alpha = 0.75f),
+            npText = ink, npDim = ink.copy(alpha = 0.76f), npTrack = ink.copy(alpha = 0.16f), npChip = ink.copy(alpha = 0.08f),
+            onNpText = Color.White,
+            lit = ink, litGlow = Color.Transparent,
+            press = Color.Black.copy(alpha = 0.06f),
+            error = darken(fallbackAccent, dark, 4.5),
+            toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = lighten(raw, Color(0xFF2B2731), 5.0),
+            shadow = 0.45f, light = true,
         )
     }
 
     private class Base(
         val bg: Color, val surface: Color, val surface2: Color, val menu: Color, val search: Color,
         val text: Color, val dim: Color, val faint: Color,
+    ) {
+        /** With what a theme sets itself, kept readable on it. */
+        fun with(own: FixedColors): Base {
+            if (own.text == null && own.dim == null && own.menu == null) return this
+            val menu = own.menu?.let(::deep) ?: menu
+            val dim = own.dim?.let { lighten(it, bg, 5.5) } ?: dim
+            return Base(
+                bg, surface, surface2, menu, search,
+                text = own.text?.let { lighten(it, bg, 7.0) } ?: text,
+                dim = dim,
+                faint = if (own.dim == null) faint else lighten(dim.copy(alpha = 0.72f).compositeOver(bg), bg, 4.5),
+            )
+        }
+    }
+
+    private val black = Base(
+        bg = Color.Black, surface = Color.White.copy(alpha = 0.075f), surface2 = Color.White.copy(alpha = 0.12f),
+        menu = Color(0xFF121014), search = Color(0xFF16141A),
+        text = Color(0xFFF4F1F5), dim = Color(0xFFB2ACBA), faint = Color(0xFF8A8494),
     )
+
+    /** Surfaces on one color a theme gives the pages. */
+    private fun flat(color: Color): Base {
+        val bg = deep(color)
+        return Base(
+            bg = bg, surface = Color.White.copy(alpha = 0.07f), surface2 = Color.White.copy(alpha = 0.12f),
+            menu = mix(bg, Color.White, 0.1f), search = mix(bg, Color.White, 0.09f),
+            text = Color(0xFFF2F0F5), dim = Color(0xFFB2ACBA), faint = lighten(Color(0xFF827C8C), bg, 4.5),
+        )
+    }
+
+    /** A color a theme gives a dark surface, as dark as white text needs. */
+    private fun deep(c: Color): Color {
+        val (h, s, l) = hsl(c)
+        return if (l <= 0.2f) c else hslColor(h, s, 0.2f)
+    }
+
+    /** A darker, duller version of [c], as the backdrop's red has beside it. */
+    private fun dimmed(c: Color): Color = hsl(c).let { (h, s, _) -> hslColor(h, s * 0.6f, 0.34f) }
 
     /** A dark set of surfaces in the seed's hue. */
     private fun tint(seed: Color): Base {
@@ -198,7 +354,7 @@ object Palette {
         return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
     }
 
-    private fun contrast(a: Color, b: Color): Double {
+    fun contrast(a: Color, b: Color): Double {
         val x = lum(a); val y = lum(b)
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
@@ -219,6 +375,32 @@ object Palette {
             l = min(1f, l + 0.015f)
             out = hslColor(h, s, l)
             i++
+        }
+        return out
+    }
+
+    /** Darkens [c] in its own hue until it reads on [on], a light color, at [min] to 1. */
+    private fun darken(c: Color, on: Color, min: Double): Color {
+        val (h, s0, l0) = hsl(c)
+        var s = s0
+        var l = l0
+        var out = c
+        while (contrast(out, on) < min && l > 0f) {
+            l = max(0f, l - 0.012f)
+            s = min(1f, s * 1.01f)
+            out = hslColor(h, s, l)
+        }
+        return out
+    }
+
+    /** Lightens [c] in its own hue until it reads on [on], a dark color, at [min] to 1. */
+    private fun lighten(c: Color, on: Color, min: Double): Color {
+        val (h, s, l0) = hsl(c)
+        var l = l0
+        var out = c
+        while (contrast(out, on) < min && l < 1f) {
+            l = min(1f, l + 0.012f)
+            out = hslColor(h, s, l)
         }
         return out
     }
@@ -279,7 +461,15 @@ fun lerpTokens(a: Tokens, b: Tokens, t: Float): Tokens {
         miniBg = c(a.miniBg, b.miniBg), line = c(a.line, b.line), line2 = c(a.line2, b.line2), ov2 = c(a.ov2, b.ov2), fade = c(a.fade, b.fade),
         chipBg = c(a.chipBg, b.chipBg), chipSelBg = c(a.chipSelBg, b.chipSelBg), chipSelFg = c(a.chipSelFg, b.chipSelFg),
         placeholder = c(a.placeholder, b.placeholder), glow1 = c(a.glow1, b.glow1), glow2 = c(a.glow2, b.glow2),
-        npTop = c(a.npTop, b.npTop), npMid = c(a.npMid, b.npMid), blob1 = c(a.blob1, b.blob1), blob2 = c(a.blob2, b.blob2), blob3 = c(a.blob3, b.blob3),
+        npTop = c(a.npTop, b.npTop), npMid = c(a.npMid, b.npMid),
+        npLight1 = c(a.npLight1, b.npLight1), npLight2 = c(a.npLight2, b.npLight2), npLight3 = c(a.npLight3, b.npLight3),
+        tint1 = c(a.tint1, b.tint1), tint2 = c(a.tint2, b.tint2), tint3 = c(a.tint3, b.tint3),
+        own1 = c(a.own1, b.own1), own2 = c(a.own2, b.own2), own3 = c(a.own3, b.own3),
+        npEdge = c(a.npEdge, b.npEdge), npShade1 = c(a.npShade1, b.npShade1), npShade2 = c(a.npShade2, b.npShade2), npShade3 = c(a.npShade3, b.npShade3),
+        npText = c(a.npText, b.npText), npDim = c(a.npDim, b.npDim), npTrack = c(a.npTrack, b.npTrack), npChip = c(a.npChip, b.npChip),
+        onNpText = c(a.onNpText, b.onNpText), lit = c(a.lit, b.lit), litGlow = c(a.litGlow, b.litGlow), press = c(a.press, b.press), error = c(a.error, b.error),
+        toastBg = c(a.toastBg, b.toastBg), toastText = c(a.toastText, b.toastText), accentOnDark = c(a.accentOnDark, b.accentOnDark),
+        shadow = b.shadow, light = b.light,
     )
 }
 
@@ -333,6 +523,24 @@ object Ytm {
     val ov2 @Composable @ReadOnlyComposable get() = t.ov2
     val chipSelBg @Composable @ReadOnlyComposable get() = t.chipSelBg
     val chipSelFg @Composable @ReadOnlyComposable get() = t.chipSelFg
+    val npText @Composable @ReadOnlyComposable get() = t.npText
+    val npDim @Composable @ReadOnlyComposable get() = t.npDim
+    val npTrack @Composable @ReadOnlyComposable get() = t.npTrack
+    val npChip @Composable @ReadOnlyComposable get() = t.npChip
+    val onNpText @Composable @ReadOnlyComposable get() = t.onNpText
+    val lit @Composable @ReadOnlyComposable get() = t.lit
+    val litGlow @Composable @ReadOnlyComposable get() = t.litGlow
+    val error @Composable @ReadOnlyComposable get() = t.error
+    val toastBg @Composable @ReadOnlyComposable get() = t.toastBg
+    val toastText @Composable @ReadOnlyComposable get() = t.toastText
+    val accentOnDark @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.accentOnDark }
+
+    /** How round things are: `Ytm.corners.thumb(12)` is the design's 12, as the look in use has it. */
+    val corners: Corners @Composable @ReadOnlyComposable get() = LocalSpec.current.corners
+
+    /** A shadow's color, [alpha] strong in the design. */
+    @Composable @ReadOnlyComposable
+    fun shadow(alpha: Float): Color = Color.Black.copy(alpha = alpha * t.shadow)
     /**
      * The floating buttons' and the title pill's fill. Nothing here blurs what is behind it, so
      * this is the design's no-blur fallback: the menu color, solid, so rows under it can't show through.
@@ -349,7 +557,9 @@ fun Modifier.tokenBackground(theme: Theme, shape: Shape = RectangleShape, pick: 
     }
 
 /** Text with no added letter spacing (Material's body style adds 0.5), as the mockup's type has none. */
-private val PlainType = Typography().let { t -> t.copy(bodyLarge = t.bodyLarge.copy(letterSpacing = 0.sp)) }
+private fun plainType(font: FontFamily?) = Typography().let { t ->
+    t.copy(bodyLarge = t.bodyLarge.copy(letterSpacing = 0.sp, fontFamily = font ?: t.bodyLarge.fontFamily))
+}
 
 /**
  * Provides [target]'s tokens, easing to them over 1.1 s when the cover changes. Material
@@ -373,7 +583,7 @@ fun YtmTheme(target: Tokens, content: @Composable () -> Unit) {
     LaunchedEffect(theme) { theme.run(motion) }
     val t = theme.to
     val scheme = remember(t) {
-        darkColorScheme(
+        (if (t.light) lightColorScheme() else darkColorScheme()).copy(
             primary = t.accent, onPrimary = t.onAccent,
             secondary = t.accent, onSecondary = t.onAccent,
             background = t.bg, onBackground = t.text,
@@ -382,8 +592,10 @@ fun YtmTheme(target: Tokens, content: @Composable () -> Unit) {
             outline = t.line2, outlineVariant = t.line,
         )
     }
+    val font = uiFont
+    val type = remember(font) { plainType(font) }
     CompositionLocalProvider(LocalTheme provides theme) {
-        MaterialTheme(colorScheme = scheme, typography = PlainType) {
+        MaterialTheme(colorScheme = scheme, typography = type) {
             // MaterialTheme sets its ripple as the press feedback; every press here gets the
             // design's own wash instead (see Press.kt).
             CompositionLocalProvider(LocalIndication provides PressOverlay, content = content)

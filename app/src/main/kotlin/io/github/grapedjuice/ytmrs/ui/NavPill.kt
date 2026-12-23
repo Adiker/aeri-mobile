@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +34,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,7 +79,8 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
     }
     // Each label's width in pixels, measured; the pill and the icons follow them.
     val labelWidths = remember { mutableStateListOf(0f, 0f, 0f) }
-    val shape = RoundedCornerShape(28.dp)
+    val corners = Ytm.corners
+    val shape = corners.bar(28)
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
     val spring = motion.spring(380f, 1f, 0.001f)
@@ -91,7 +90,7 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
     val wide = with(density) { (labelWidths.max() * 3).toDp() } + 98.dp
     Box(
         modifier.width(max(312.dp, wide)).height(56.dp)
-            .dropShadow(shape, Shadow(radius = 30.dp, spread = (-12).dp, color = Color.Black.copy(alpha = 0.55f), offset = DpOffset(0.dp, 14.dp)))
+            .dropShadow(shape, Shadow(radius = 30.dp, spread = (-12).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
             // Dragging across it moves the pill 1:1 (a little past the ends); letting go settles
             // on the tab it is heading for, carrying the finger's speed.
             .pointerInput(Unit) {
@@ -135,7 +134,7 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
                     theme.color { it.navSel },
                     Offset(left, top),
                     Size(right - left, size.height - 2 * top),
-                    CornerRadius(22.dp.toPx()),
+                    CornerRadius(22.dp.toPx() * corners.bar),
                 )
             }
             .border(1.dp, Ytm.line, shape),

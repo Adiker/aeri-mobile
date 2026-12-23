@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -134,9 +133,9 @@ fun DrawScope.ownTint(theme: Theme, height: Float) {
             drawCircle(Brush.radialGradient(0f to color, stop to color.copy(alpha = 0f), center = c, radius = rx), radius = rx, center = c)
         }
     }
-    glow(0.5f * w, 0.04f * height, 1.2f * w, 0.62f * height, theme.color { it.blob1 }.copy(alpha = 0.7f), 0.74f)
-    glow(0.92f * w, 0.12f * height, 0.6f * w, 0.4f * height, theme.color { it.blob2 }.copy(alpha = 0.32f), 0.7f)
-    glow(0.06f * w, 0.3f * height, 0.6f * w, 0.4f * height, theme.color { it.blob3 }.copy(alpha = 0.18f), 0.7f)
+    glow(0.5f * w, 0.04f * height, 1.2f * w, 0.62f * height, theme.color { it.own1 }, 0.74f)
+    glow(0.92f * w, 0.12f * height, 0.6f * w, 0.4f * height, theme.color { it.own2 }, 0.7f)
+    glow(0.06f * w, 0.3f * height, 0.6f * w, 0.4f * height, theme.color { it.own3 }, 0.7f)
 }
 
 /** A round 44 button with a 40 glass disc under its icon, for the floating page header. */
@@ -208,8 +207,8 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                             alpha = pillA
                             translationY = pillY * 6.dp.toPx()
                         }
-                        .heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp)).background(Ytm.glass)
-                        .border(0.5.dp, Ytm.line2, RoundedCornerShape(16.dp))
+                        .heightIn(min = 32.dp).clip(Ytm.corners.button(16)).background(Ytm.glass)
+                        .border(0.5.dp, Ytm.line2, Ytm.corners.button(16))
                         .padding(horizontal = 14.dp).wrapLine(),
                 )
             }
@@ -245,7 +244,7 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, onClick: () -> Un
                 scaleX = s
                 scaleY = s
             }
-            .dropShadow(CircleShape, Shadow(radius = 24.dp, spread = (-8).dp, color = Color.Black.copy(alpha = 0.55f), offset = DpOffset(0.dp, 10.dp)))
+            .dropShadow(CircleShape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
             .clip(CircleShape).background(Ytm.accent)
             .then(if (shown) Modifier.blockPointers().clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = description },
@@ -369,9 +368,9 @@ fun SongRow(
                     }
                 }
                 Lead.Cover -> Box(Modifier.size(48.dp)) {
-                    Cover(t.thumbs, 48.dp, Modifier.size(48.dp), RoundedCornerShape(12.dp))
+                    Cover(t.thumbs, 48.dp, Modifier.size(48.dp), Ytm.corners.thumb(12))
                     if (playing) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clip(Ytm.corners.thumb(12)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                             EqBars(false, Color.White)
                         }
                     }

@@ -108,7 +108,7 @@ internal fun MenuItem(icon: ImageVector, label: String, enabled: Boolean = true,
 @Composable
 internal fun MenuToggle(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ytm.chipSelBg else Ytm.surface2).clickable(onClick = onClick)
+        modifier.heightIn(min = 48.dp).clip(Ytm.corners.panel(16)).background(if (on) Ytm.chipSelBg else Ytm.surface2).clickable(onClick = onClick)
             .semantics { stateDescription = if (on) label else "" },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +125,7 @@ internal fun MenuToggle(icon: ImageVector, label: String, on: Boolean, modifier:
 internal fun ActionsMenu(ui: Ui, menu: ActionMenu) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(menu.thumbs, 56.dp, Modifier.size(56.dp), if (menu.round) CircleShape else RoundedCornerShape(12.dp))
+            Cover(menu.thumbs, 56.dp, Modifier.size(56.dp), if (menu.round) CircleShape else Ytm.corners.thumb(12))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(menu.title, color = Ytm.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

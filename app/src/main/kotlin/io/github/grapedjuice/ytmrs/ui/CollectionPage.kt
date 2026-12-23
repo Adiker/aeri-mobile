@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -373,7 +371,7 @@ private fun Header(
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = Ytm.corners.cover(24)
         Box(
             Modifier.size(248.dp)
                 .graphicsLayer {
@@ -387,7 +385,7 @@ private fun Header(
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                     alpha = 1f - ((y - 30.dp.toPx()) / 170.dp.toPx()).coerceIn(0f, 1f)
                 }
-                .dropShadow(shape, Shadow(radius = 56.dp, spread = (-24).dp, color = Color.Black.copy(alpha = 0.7f), offset = DpOffset(0.dp, 30.dp))),
+                .dropShadow(shape, Shadow(radius = 56.dp, spread = (-24).dp, color = Ytm.shadow(0.7f), offset = DpOffset(0.dp, 30.dp))),
         ) {
             val art = c?.art
             if (art != null) {
@@ -410,7 +408,7 @@ private fun Header(
         if (by.isNotEmpty()) {
             val first = by.firstOrNull { routeFor(it) != null }
             Row(
-                Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp).clip(RoundedCornerShape(16.dp))
+                Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp).clip(Ytm.corners.panel(16))
                     .then(if (first != null && by.size == 1) Modifier.clickable { routeFor(first)?.let { ui.go(it) } } else Modifier)
                     .padding(horizontal = 10.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -536,7 +534,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
 /** The big Play: a 48 pill in the accent with its soft glow. */
 @Composable
 fun PlayPill(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = Ytm.corners.button(24)
     // Disabled (nothing to play) it dims, as a disabled icon button does, and loses its glow.
     Row(
         modifier
@@ -559,7 +557,7 @@ fun Description(text: String) {
     var open by rememberSaveable { mutableStateOf(false) }
     var overflows by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(Ytm.corners.panel(16))
             .background(Ytm.surface).clickable(enabled = overflows || open) { open = !open }.padding(14.dp),
     ) {
         Text(

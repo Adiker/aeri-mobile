@@ -142,7 +142,7 @@ fun BottomSheet(
                 .then(if (open) Modifier.clickable(interactionSource = null, indication = null, onClick = onDismiss) else Modifier),
         )
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp
-        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        val shape = Ytm.corners.sheet(28)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sheetMod = if (tall) Modifier.height(maxHeight - top) else Modifier.heightIn(max = maxHeight * 0.92f)
             Column(
@@ -153,7 +153,7 @@ fun BottomSheet(
                         // Reduce motion: the sheet does not slide; it fades with its scrim.
                         if (motion.still) alpha = scrim
                     }
-                    .dropShadow(shape, Shadow(radius = 40.dp, color = Color.Black.copy(alpha = 0.35f), offset = DpOffset(0.dp, (-10).dp)))
+                    .dropShadow(shape, Shadow(radius = 40.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, (-10).dp)))
                     .blockPointers()
                     .clip(shape)
                     .background(Ytm.menu),
@@ -225,16 +225,16 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                     scaleX = s
                     scaleY = s
                 }
-                .dropShadow(RoundedCornerShape(16.dp), Shadow(radius = 24.dp, color = Color.Black.copy(alpha = 0.4f), offset = DpOffset(0.dp, 8.dp)))
+                .dropShadow(Ytm.corners.panel(16), Shadow(radius = 24.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 8.dp)))
                 .blockPointers()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF2B2731))
+                .clip(Ytm.corners.panel(16))
+                .background(Ytm.toastBg)
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                t.text, color = Color(0xFFF2F0F5), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                t.text, color = Ytm.toastText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
             )
             val undo = t.undo
@@ -242,7 +242,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                 Spacer(Modifier.width(10.dp))
                 // 48 to touch; the press shows on that, inside the 50 toast.
                 Box(
-                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+                    Modifier.heightIn(min = 48.dp).clip(Ytm.corners.panel(8))
                         .clickable(role = Role.Button) {
                             undo()
                             ui.dismissToast(t.id)
@@ -250,7 +250,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.undo), color = Ytm.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.undo), color = Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

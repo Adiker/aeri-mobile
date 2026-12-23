@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -175,7 +174,7 @@ fun CardListRow(c: Card, onClick: (Origin?) -> Unit) {
         }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(c.thumbs, 48.dp, Modifier.size(48.dp).onPlaced { placed[0] = it.boundsInRoot() }, if (c.round) CircleShape else RoundedCornerShape(12.dp))
+        Cover(c.thumbs, 48.dp, Modifier.size(48.dp).onPlaced { placed[0] = it.boundsInRoot() }, if (c.round) CircleShape else Ytm.corners.thumb(12))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(c.title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -239,7 +238,7 @@ private fun LazyListScope.moodGroup(g: MoodGroup, ui: Ui) {
             }
             if (g.moods.size > MOODS_SHOWN) {
                 Row(
-                    Modifier.minTouchTarget().clip(RoundedCornerShape(12.dp)).clickable { open[g.title] = !all }.padding(horizontal = 4.dp, vertical = 6.dp),
+                    Modifier.minTouchTarget().clip(Ytm.corners.thumb(12)).clickable { open[g.title] = !all }.padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(if (all) R.string.show_less else R.string.see_all), color = Ytm.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -256,7 +255,7 @@ private fun LazyListScope.moodGroup(g: MoodGroup, ui: Ui) {
 fun MoodTile(title: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
     val theme = Ytm.theme
     Box(
-        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
+        modifier.heightIn(min = 52.dp).clip(Ytm.corners.thumb(12))
             .tokenBackground(theme) { it.surface }
             .drawBehind {
                 // The mockup's 100deg gradient: from the left, a little downward.
@@ -286,7 +285,7 @@ private fun ChartRow(cards: List<Card>, ui: Ui) {
 /** A chart: a 150 square in its color, the playlist's art faint under it, its name at the bottom. */
 @Composable
 fun ChartCard(c: Card, color: Color, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = Ytm.corners.card(20)
     Box(modifier.size(150.dp).clip(shape).background(color).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
         Cover(c.thumbs, 150.dp, Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f }, shape)
         Box(

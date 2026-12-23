@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.delay
@@ -67,8 +67,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
-
-private val PTrack = Color.White.copy(alpha = 0.2f)
+import io.github.grapedjuice.ytmrs.ui.uiFont
 
 fun formatTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
@@ -192,6 +191,8 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                     frame = { frame },
                     touch = { touchScale },
                     accent = accent,
+                    knob = PText,
+                    track = Ytm.npTrack,
                 ),
         ) {
             if (touching) {
@@ -200,8 +201,8 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                     // 34 over the drawn bar's top, which is 8 below this (48 tall) box's.
                     Text(
                         formatTime((seekFrac * liveDuration).toLong()),
-                        color = Color(0xFF141218), fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.offset(x = x.dp, y = (-26).dp).clip(RoundedCornerShape(9.dp)).background(PText).padding(horizontal = 9.dp, vertical = 4.dp),
+                        color = Ytm.onNpText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.offset(x = x.dp, y = (-26).dp).clip(Ytm.corners.thumb(9)).background(PText).padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -247,7 +248,7 @@ fun CompactSeek(state: PlayerState, ui: Ui) {
 @Composable
 private fun SeekTimes(elapsedMs: Long, durationMs: Long, waiting: Boolean, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
-    val style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val style = TextStyle(fontFamily = uiFont, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
     val notice by animateFloatAsState(if (waiting) 1f else 0f, motion.fadeTween(200, ColorEase), label = "waitingNetwork")
     Row(modifier.fillMaxWidth().heightIn(min = 16.dp)) {
         Text(formatTime(elapsedMs), color = PDim, style = style)
@@ -270,6 +271,8 @@ private fun Modifier.drawWithSeek(
     frame: () -> Long,
     touch: () -> Float,
     accent: Color,
+    knob: Color,
+    track: Color,
 ): Modifier = drawBehind {
         frame()
         val f = fraction()
@@ -285,7 +288,7 @@ private fun Modifier.drawWithSeek(
         val barTop = cy - barH / 2
         // Unplayed track, from the knob (plus the gap) to the end.
         val from = (x + gap).coerceAtMost(w)
-        if (from < w) drawRoundRect(PTrack, Offset(from, barTop), Size(w - from, barH), CornerRadius(6f * dp))
+        if (from < w) drawRoundRect(track, Offset(from, barTop), Size(w - from, barH), CornerRadius(6f * dp))
         // Played part: a flat bar up to the gap before the knob.
         if (e > 0f) {
             clipRect(0f, 0f, e, size.height) {
@@ -297,10 +300,10 @@ private fun Modifier.drawWithSeek(
         // Its shadow (0 2 8 at .35) keeps its edge on a pale bar.
         drawIntoCanvas { canvas ->
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
+                color = knob.toArgb()
                 setShadowLayer(8f * dp / 2f, 0f, 2f * dp, android.graphics.Color.argb(89, 0, 0, 0))
             }
             canvas.nativeCanvas.drawRoundRect(x - 3f * dp, cy - kh / 2, x + 3f * dp, cy + kh / 2, 3f * dp, 3f * dp, paint)
         }
-        drawRoundRect(PText, Offset(x - 3f * dp, cy - kh / 2), Size(6f * dp, kh), CornerRadius(3f * dp))
+        drawRoundRect(knob, Offset(x - 3f * dp, cy - kh / 2), Size(6f * dp, kh), CornerRadius(3f * dp))
 }

@@ -150,9 +150,9 @@ private fun ListenRow(card: Card, live: Boolean, left: String?, isPlaying: Boole
     // Where the cover is, so an album or playlist can fly from it into its page.
     val placed = remember { arrayOf(Rect.Zero) }
     val px = coverPx(LISTEN_COVER)
-    val shape = if (card.round) CircleShape else RoundedCornerShape(8.dp)
+    val shape = if (card.round) CircleShape else Ytm.corners.thumb(8)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = LISTEN_COVER).clip(RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth().heightIn(min = LISTEN_COVER).clip(Ytm.corners.thumb(8))
             .combinedClickable(onLongClickLabel = stringResource(R.string.more_options), onLongClick = onLongPress, onClick = {
                 onClick(if (card.round) null else Origin(placed[0], coverUrl(card.thumbs, px), 8f))
             }),
@@ -220,7 +220,7 @@ internal fun ListenSkeleton(modifier: Modifier = Modifier) {
                     Column(Modifier.width(columnWidth), verticalArrangement = Arrangement.spacedBy(LISTEN_GAP)) {
                         repeat(LISTEN_ROWS) { r ->
                             Row(Modifier.fillMaxWidth().height(LISTEN_COVER), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(LISTEN_COVER).clip(RoundedCornerShape(8.dp)).background(fill))
+                                Box(Modifier.size(LISTEN_COVER).clip(Ytm.corners.thumb(8)).background(fill))
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Box(Modifier.fillMaxWidth(if (r % 2 == 0) 0.72f else 0.56f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(fill))

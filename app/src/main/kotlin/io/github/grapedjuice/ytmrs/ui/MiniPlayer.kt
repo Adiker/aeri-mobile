@@ -53,7 +53,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,7 +97,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
         }
     }
     val duration = state.durationMs
-    val shape = RoundedCornerShape(24.dp)
+    val shape = Ytm.corners.bar(24)
 
     // The sideways swipe.
     val sx = remember { Animatable(0f) }
@@ -118,7 +117,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     // 60 tall, taller only when large text needs it (its lines are never cut).
     Box(
         Modifier.fillMaxWidth().heightIn(min = 60.dp)
-            .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Color.Black.copy(alpha = 0.55f), offset = DpOffset(0.dp, 14.dp)))
+            .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
             .blockPointers()
             .clip(shape)
             .tokenBackground(theme) { it.miniBg }
@@ -242,7 +241,7 @@ private fun MiniInfoRow(info: MiniInfo, empty: Boolean, coverHidden: Boolean, mo
                 .graphicsLayer { alpha = if (coverHidden) 0f else 1f },
         ) {
             if (empty || info.artwork == null) {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Ytm.placeholder))
+                Box(Modifier.fillMaxSize().clip(Ytm.corners.thumb(12)).background(Ytm.placeholder))
             } else {
                 RetryImage { failed ->
                     AsyncImage(
@@ -252,7 +251,7 @@ private fun MiniInfoRow(info: MiniInfo, empty: Boolean, coverHidden: Boolean, mo
                         placeholder = ColorPainter(Ytm.placeholder),
                         error = ColorPainter(Ytm.placeholder),
                         onError = { failed() },
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Ytm.placeholder),
+                        modifier = Modifier.fillMaxSize().clip(Ytm.corners.thumb(12)).background(Ytm.placeholder),
                     )
                 }
             }

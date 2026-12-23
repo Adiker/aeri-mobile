@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -98,7 +97,7 @@ internal fun AccountCard(model: AppModel, onClick: () -> Unit) {
     val state by model.account.state.collectAsState()
     val s = state as? AccountState.SignedIn
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp).fillMaxWidth().clip(Ytm.corners.panel(24))
             .background(Brush.linearGradient(listOf(Ytm.accentSoft, Ytm.surface))).clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

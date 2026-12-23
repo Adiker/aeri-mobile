@@ -78,7 +78,7 @@ import io.github.grapedjuice.ytmrs.innertube.Thumb
  * never blurry, cropped to fill [modifier]'s box.
  */
 @Composable
-fun Cover(thumbs: List<Thumb>, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(12.dp)) {
+fun Cover(thumbs: List<Thumb>, size: Dp, modifier: Modifier = Modifier, shape: Shape = Ytm.corners.thumb(12)) {
     CoverPx(thumbs, coverPx(size), modifier, shape)
 }
 
@@ -93,7 +93,7 @@ fun coverPx(size: Dp): Int = coverBucket(with(LocalDensity.current) { size.round
  * the cover is cut away (for a wide card, where its sides would show as bars).
  */
 @Composable
-fun CoverPx(thumbs: List<Thumb>, px: Int, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(12.dp), overlay: Boolean = false, trimEdges: Boolean = false) {
+fun CoverPx(thumbs: List<Thumb>, px: Int, modifier: Modifier = Modifier, shape: Shape = Ytm.corners.thumb(12), overlay: Boolean = false, trimEdges: Boolean = false) {
     // A fixed size lets a cover already in memory show in the first frame, with no fade, when a
     // page comes back (as the cover flying home lands on it).
     val context = LocalPlatformContext.current
@@ -216,7 +216,7 @@ fun PillButton(label: String, onClick: () -> Unit, background: Color = Ytm.surfa
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp)).background(background).indication(press, LocalIndication.current).padding(horizontal = padding, vertical = 6.dp),
+            Modifier.heightIn(min = 32.dp).clip(Ytm.corners.button(16)).background(background).indication(press, LocalIndication.current).padding(horizontal = padding, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(label, color = Ytm.text, fontSize = fontSize, fontWeight = FontWeight.Bold)
@@ -255,7 +255,7 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
     val origin = { r: Float -> Origin(placed[0], coverUrl(c.thumbs, px), r) }
     if (c.round) {
         Column(
-            modifier = Modifier.width(112.dp).clip(RoundedCornerShape(16.dp)).combinedClickable(onLongClick = long, onClick = { onClick(null) }),
+            modifier = Modifier.width(112.dp).clip(Ytm.corners.card(16)).combinedClickable(onLongClick = long, onClick = { onClick(null) }),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Cover(c.thumbs, 112.dp, Modifier.size(112.dp), CircleShape)
@@ -263,14 +263,15 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
             Text(c.title, color = Ytm.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     } else {
+        val corners = Ytm.corners
         // The press shape rounds like the cover at the top only: a 20 corner at the bottom would
         // shave the first letter of the lines under it.
-        Column(modifier = Modifier.width(width).clip(RoundedCornerShape(20.dp, 20.dp, 4.dp, 4.dp)).combinedClickable(onLongClick = long, onClick = { onClick(origin(20f)) })) {
+        Column(modifier = Modifier.width(width).clip(corners.cardPress(20)).combinedClickable(onLongClick = long, onClick = { onClick(origin(20f * corners.card)) })) {
             // The mockup's card shadow: 0 14 28 -18 at .6.
             CoverPx(
                 c.thumbs, px,
-                Modifier.size(width).then(track).dropShadow(RoundedCornerShape(20.dp), Shadow(radius = 28.dp, spread = (-18).dp, color = Color.Black.copy(alpha = 0.6f), offset = DpOffset(0.dp, 14.dp))),
-                RoundedCornerShape(20.dp),
+                Modifier.size(width).then(track).dropShadow(corners.card(20), Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp))),
+                corners.card(20),
             )
             Spacer(Modifier.height(9.dp))
             Text(c.title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -294,6 +295,7 @@ fun ExplicitBadge() {
         Text(
             stringResource(R.string.explicit_short), color = Ytm.bg,
             style = androidx.compose.ui.text.TextStyle(
+                fontFamily = uiFont,
                 fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 10.sp,
                 lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
                     androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
@@ -343,7 +345,7 @@ fun Loading(modifier: Modifier = Modifier, rows: Int = 6) {
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { contentDescription = label }) {
         repeat(rows) { r ->
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(fill))
+                Box(Modifier.size(48.dp).clip(Ytm.corners.thumb(10)).background(fill))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Box(Modifier.fillMaxWidth(if (r % 2 == 0) 0.62f else 0.48f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(fill))
@@ -409,7 +411,7 @@ fun Failed(message: Int?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             Row(
-                modifier = Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Ytm.accent).indication(press, LocalIndication.current).padding(horizontal = 20.dp),
+                modifier = Modifier.height(44.dp).clip(Ytm.corners.button(22)).background(Ytm.accent).indication(press, LocalIndication.current).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Refresh, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(18.dp))

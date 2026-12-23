@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -215,6 +214,7 @@ private fun Hero(page: ArtistPage?, name: String, thumbs: List<Thumb>, list: Laz
                 Text(
                     name, color = Ytm.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
+                        fontFamily = uiFont,
                         fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em, lineHeight = 1.02.em,
                         shadow = Shadow(Ytm.bg.copy(alpha = 0.6f), blurRadius = 18f * LocalDensity.current.density, offset = androidx.compose.ui.geometry.Offset(0f, 1f)),
                     ),
@@ -266,7 +266,7 @@ private fun Hero(page: ArtistPage?, name: String, thumbs: List<Thumb>, list: Laz
  */
 @Composable
 private fun SubscribeButton(enabled: Boolean, subscribed: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Ytm.corners.button(18)
     Box(
         Modifier.heightIn(min = 36.dp).clip(shape)
             .then(if (subscribed) Modifier.background(Ytm.chipSelBg) else Modifier.border(1.5.dp, Ytm.line2, shape))

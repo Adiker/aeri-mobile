@@ -150,7 +150,8 @@ fun rememberCoverTokens(artwork: Any?, whileLoading: Tokens? = null): Tokens {
         known = artwork
     }
     if (whileLoading != null && known != artwork) return whileLoading
-    return remember(colors) { Palette.tokens(colors) }
+    val spec = LocalSpec.current
+    return remember(colors, spec) { Palette.tokens(colors, spec) }
 }
 
 /** "Hide explicit": lists leave explicit songs out. */
@@ -408,6 +409,7 @@ private fun DrawScope.glowAt(center: Offset, rx: Float, ry: Float, color: Color)
 
 /** Two or more plain lines at a 1.3 line height (no trimming, so the lines keep their spacing). */
 fun lines(size: TextUnit, weight: FontWeight, letterSpacing: TextUnit = TextUnit.Unspecified) = TextStyle(
+    fontFamily = uiFont,
     fontSize = size,
     fontWeight = weight,
     letterSpacing = letterSpacing,
@@ -417,6 +419,7 @@ fun lines(size: TextUnit, weight: FontWeight, letterSpacing: TextUnit = TextUnit
 
 /** A one-line text style with a 1.3 line height and no extra room above or below the line. */
 fun tight(size: TextUnit, weight: FontWeight, letterSpacing: TextUnit = TextUnit.Unspecified) = TextStyle(
+    fontFamily = uiFont,
     fontSize = size,
     fontWeight = weight,
     letterSpacing = letterSpacing,

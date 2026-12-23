@@ -217,6 +217,8 @@ private fun ArcCard(
     content: @Composable () -> Unit,
 ) {
     val p = ui.np
+    val corners = Ytm.corners
+    val small = 12f * corners.thumb
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             val ox = offset()
@@ -230,7 +232,7 @@ private fun ArcCard(
             val v = p.value.coerceIn(0f, 1f)
             val l = ui.lyr.value.coerceIn(0f, 1f)
             val scale = lerp(mini.width + (big.width - mini.width) * v, 44f * dpPx, l) / big.width
-            val radius = lerp(12f + 12f * v, 10f, l) * dpPx / scale.coerceAtLeast(0.05f)
+            val radius = lerp(small + (24f * corners.cover - small) * v, 10f * corners.thumb, l) * dpPx / scale.coerceAtLeast(0.05f)
             shape = RoundedCornerShape(radius)
             clip = true
             shadowElevation = 28f * dpPx * v

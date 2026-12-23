@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -171,7 +170,7 @@ fun EditPlaylistSheet(ui: Ui, ask: EditAsk) {
             for ((p, label) in listOf(Privacy.Private to R.string.privacy_private, Privacy.Unlisted to R.string.privacy_unlisted, Privacy.Public to R.string.privacy_public)) {
                 val on = privacy == p
                 Box(
-                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
+                    Modifier.heightIn(min = 40.dp).clip(Ytm.corners.button(20)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
                         .clickable { privacy = if (on) null else p }.padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -198,7 +197,7 @@ private const val DESCRIPTION_MAX = 5000
 @Composable
 private fun EditField(hint: String, state: androidx.compose.foundation.text.input.TextFieldState, singleLine: Boolean, limit: Int) {
     Box(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(if (singleLine) 25.dp else 20.dp))
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(if (singleLine) Ytm.corners.button(25) else Ytm.corners.panel(20))
             .background(Ytm.surface2).padding(horizontal = 18.dp, vertical = if (singleLine) 0.dp else 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -206,7 +205,7 @@ private fun EditField(hint: String, state: androidx.compose.foundation.text.inpu
         BasicTextField(
             state = state,
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 5),
-            textStyle = TextStyle(color = Ytm.text, fontSize = 15.sp),
+            textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
             cursorBrush = SolidColor(Ytm.accent),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (singleLine) ImeAction.Next else ImeAction.Default),
             inputTransformation = { if (length > limit) revertAllChanges() },

@@ -59,7 +59,7 @@ private fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.()
 @Composable
 fun MoodPage(route: Route.Mood, model: AppModel) {
     val src = remember(route.params) { model.pages.mood(route.params) }
-    ShelvesPage(route.title, remember(route.color) { Palette.tokensFor(Color(route.color)) }, src)
+    ShelvesPage(route.title, LocalSpec.current.let { spec -> remember(route.color, spec) { Palette.tokensFor(Color(route.color), spec) } }, src)
 }
 
 /** Any page of shelves behind a "More". */

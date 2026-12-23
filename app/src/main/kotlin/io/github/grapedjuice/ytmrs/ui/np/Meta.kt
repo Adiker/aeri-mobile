@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import io.github.grapedjuice.ytmrs.ui.SongLyrics
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
+import io.github.grapedjuice.ytmrs.ui.uiFont
 
 @Composable
 internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, song: SongLyrics?) {
@@ -70,7 +70,7 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
         FadeSwapText(
             if (empty) stringResource(R.string.nothing_playing) else state.title.orEmpty(),
             SongSwap.STEP_MS,
-            TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.2.em),
+            TextStyle(fontFamily = uiFont, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.2.em),
             PText,
             Modifier.weight(1f),
         )
@@ -85,7 +85,7 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
     val press = remember { MutableInteractionSource() }
     FadeSwapText(
         state.artist.orEmpty(), SongSwap.STEP_MS,
-        TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.3.em),
+        TextStyle(fontFamily = uiFont, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.3.em),
         PDim,
         Modifier.padding(end = 50.dp)
             .then(
@@ -97,7 +97,7 @@ internal fun Meta(state: PlayerState, queue: QueueView, ui: Ui, empty: Boolean, 
                     Modifier
                 },
             )
-            .clip(RoundedCornerShape(8.dp)).indication(press, LocalIndication.current),
+            .clip(Ytm.corners.thumb(8)).indication(press, LocalIndication.current),
     )
     LyricsPreview(ui, state, song)
 }

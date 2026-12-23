@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,13 +96,13 @@ private val DialScrim: Brush = run {
 
 @Composable
 private fun DialTile(t: Track, playing: Boolean, modifier: Modifier, onLongPress: () -> Unit, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = Ytm.corners.card(20)
     Box(modifier.clip(shape).combinedClickable(onLongClick = onLongPress, onClick = onClick)) {
         Cover(t.thumbs, (windowWidth() - 48.dp) / 3, Modifier.fillMaxSize(), shape)
         Box(Modifier.fillMaxSize().background(DialScrim))
         Text(
             t.title,
-            color = if (playing) Ytm.accent else Color.White,
+            color = if (playing) Ytm.accentOnDark else Color.White,
             fontSize = 12.5.sp,
             lineHeight = 1.15.em,
             fontWeight = FontWeight.Bold,
@@ -117,7 +116,7 @@ private fun DialTile(t: Track, playing: Boolean, modifier: Modifier, onLongPress
 
 @Composable
 private fun ShuffleTile(modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = Ytm.corners.card(20)
     Box(
         modifier.clip(shape).background(Ytm.accentSoft).border(1.dp, Ytm.line, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -14,12 +13,9 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
-/** The design's pressed wash (its `--ov`): white at 8% over what is held down. */
-val PressWash = Color.White.copy(alpha = 0.08f)
-
 /**
  * The app's press feedback, in place of Material's ripple: while a finger is down the pressed
- * thing gets [PressWash] (instantly, as the design's `:active`), and it fades off in 150 ms
+ * thing gets the look's wash, [Tokens.press] (instantly, as the design's `:active`), and it fades off in 150 ms
  * after release, so even a quick tap shows. It fills the node's bounds; a `clip` before the
  * `clickable` gives it the shape.
  */
@@ -86,6 +82,6 @@ private class PressNode(
         } else {
             drawContent()
         }
-        if (wash) drawRect(PressWash.copy(alpha = PressWash.alpha * p))
+        if (wash) drawRect(currentValueOf(LocalTheme).to.press.let { it.copy(alpha = it.alpha * p) })
     }
 }

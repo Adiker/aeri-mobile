@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -185,7 +184,7 @@ private fun Lobby(ui: Ui, s: JamState) {
                 BasicTextField(
                     state = name,
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = TextStyle(color = Ytm.text, fontSize = 14.5.sp),
+                    textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(Ytm.accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                     inputTransformation = { if (length > NAME_MAX) revertAllChanges() },
@@ -215,7 +214,7 @@ private fun Lobby(ui: Ui, s: JamState) {
                 BasicTextField(
                     state = code,
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = TextStyle(color = Ytm.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em),
+                    textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em),
                     cursorBrush = SolidColor(Ytm.accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                     onKeyboardAction = { join() },
@@ -233,7 +232,7 @@ private fun Lobby(ui: Ui, s: JamState) {
             else -> null
         }
         if (error != null) {
-            Text(error, color = Palette.fallbackAccent, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
+            Text(error, color = Ytm.error, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
         }
     }
 }
@@ -244,7 +243,7 @@ private fun Room(ui: Ui, s: JamState) {
     val jam = ui.player.jam
     val code = s.code.orEmpty()
     Column(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ytm.surface)
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
     ) {
         Text(stringResource(if (s.host) R.string.jam_share_code else R.string.jam_you_joined), color = Ytm.dim, fontSize = 13.5.sp)
@@ -361,7 +360,7 @@ fun OrderChips(ui: Ui, s: JamState, modifier: Modifier = Modifier) {
 @Composable
 private fun Chip(label: String, on: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
-        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
+        Modifier.height(34.dp).clip(Ytm.corners.button(17)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
             .clickable(onClick = onClick).padding(start = if (icon != null) 10.dp else 13.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -387,7 +386,7 @@ private fun JamGroup(title: String, note: String? = null, content: @Composable C
             Text(title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em, modifier = Modifier.weight(1f))
             if (note != null) Text(note, color = Ytm.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ytm.surface), content = content)
+        Column(Modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
     }
 }
 
@@ -415,7 +414,7 @@ private fun JamToggle(title: String, detail: String, on: Boolean, onChange: (Boo
 @Composable
 private fun Field(modifier: Modifier, hint: String, empty: Boolean, height: Int = 40, field: @Composable () -> Unit) {
     Box(
-        modifier.height(height.dp).clip(RoundedCornerShape((height / 2).dp)).background(Ytm.surface2).padding(horizontal = 14.dp),
+        modifier.height(height.dp).clip(Ytm.corners.button((height / 2).dp)).background(Ytm.surface2).padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (empty) Text(hint, color = Ytm.faint, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -427,7 +426,7 @@ private fun Field(modifier: Modifier, hint: String, empty: Boolean, height: Int 
 @Composable
 private fun JamButton(label: String, icon: ImageVector?, filled: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (filled) Ytm.accent else Ytm.surface2)
+        Modifier.height(40.dp).clip(Ytm.corners.button(20)).background(if (filled) Ytm.accent else Ytm.surface2)
             .clickable(onClick = onClick).padding(start = if (icon != null) 12.dp else 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

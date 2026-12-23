@@ -42,14 +42,12 @@ private class Shape(
     val dx: FloatArray,
     val dy: FloatArray,
     val s: FloatArray,
-    /** How strong the shape's color is at its center. */
-    val strength: Float,
 )
 
 private val shapes = listOf(
-    Shape(560.dp, (-230).dp, (-210).dp, fromRight = false, fromBottom = false, periodS = 26f, floatArrayOf(0f, 120f, 40f), floatArrayOf(0f, 90f, 220f), floatArrayOf(1f, 1.25f, 0.9f), 0.5f),
-    Shape(480.dp, (-250).dp, 240.dp, fromRight = true, fromBottom = false, periodS = 32f, floatArrayOf(0f, -140f, -60f), floatArrayOf(0f, 120f, -80f), floatArrayOf(1.1f, 0.85f, 1.2f), 0.5f * 0.85f),
-    Shape(440.dp, (-170).dp, (-230).dp, fromRight = false, fromBottom = true, periodS = 29f, floatArrayOf(0f, 160f, 220f), floatArrayOf(0f, -120f, -20f), floatArrayOf(0.9f, 1.2f, 1f), 0.5f * 0.6f),
+    Shape(560.dp, (-230).dp, (-210).dp, fromRight = false, fromBottom = false, periodS = 26f, floatArrayOf(0f, 120f, 40f), floatArrayOf(0f, 90f, 220f), floatArrayOf(1f, 1.25f, 0.9f)),
+    Shape(480.dp, (-250).dp, 240.dp, fromRight = true, fromBottom = false, periodS = 32f, floatArrayOf(0f, -140f, -60f), floatArrayOf(0f, 120f, -80f), floatArrayOf(1.1f, 0.85f, 1.2f)),
+    Shape(440.dp, (-170).dp, (-230).dp, fromRight = false, fromBottom = true, periodS = 29f, floatArrayOf(0f, 160f, 220f), floatArrayOf(0f, -120f, -20f), floatArrayOf(0.9f, 1.2f, 1f)),
 )
 
 /** CSS ease-in-out. */
@@ -73,7 +71,9 @@ private const val STEP_MS = 66L
 @Composable
 fun AmbientTint(theme: Theme, drifting: Boolean, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
-    val moving = drifting && !motion.lite && !motion.still
+    // A look with no lights behind its pages has nothing to move or draw.
+    val none = theme.to.tint1.alpha == 0f
+    val moving = drifting && !none && !motion.lite && !motion.still
     // Seconds of drift so far, counted only while moving, so a pause holds the shapes in place.
     var clock by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(moving, motion.dm) {
@@ -102,6 +102,7 @@ fun AmbientTint(theme: Theme, drifting: Boolean, modifier: Modifier = Modifier) 
         back = null
     }
 
+    if (none && back == null) return
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val w = maxWidth
         val h = maxHeight
@@ -112,7 +113,7 @@ fun AmbientTint(theme: Theme, drifting: Boolean, modifier: Modifier = Modifier) 
 
 @Composable
 private fun BoxScope.Shapes(t: Tokens, w: Dp, h: Dp, clock: () -> Float, alpha: () -> Float) {
-    val colors = listOf(t.blob1, t.blob2, t.blob3)
+    val colors = listOf(t.tint1, t.tint2, t.tint3)
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
         shapes.forEachIndexed { i, s -> ShapeLayer(s, colors[i], w, h, clock) }
     }
@@ -122,7 +123,7 @@ private fun BoxScope.Shapes(t: Tokens, w: Dp, h: Dp, clock: () -> Float, alpha: 
 private fun BoxScope.ShapeLayer(s: Shape, color: Color, w: Dp, h: Dp, clock: () -> Float) {
     val left = if (s.fromRight) w - s.size - s.x else s.x
     val top = if (s.fromBottom) h - s.size - s.y else s.y
-    val c = color.copy(alpha = s.strength)
+    val c = color
     Box(
         Modifier.align(Alignment.TopStart).offset(left, top).requiredSize(s.size)
             .graphicsLayer {

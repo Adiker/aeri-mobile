@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -251,7 +250,7 @@ private fun QueueButton(icon: ImageVector, label: String, on: Boolean, onClick: 
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(19.dp)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
+            Modifier.heightIn(min = 38.dp).clip(Ytm.corners.button(19)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
                 .indication(press, LocalIndication.current).padding(start = 11.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -267,8 +266,8 @@ private fun QueueButton(icon: ImageVector, label: String, on: Boolean, onClick: 
 private fun NowRow(item: QueueItem, playing: Boolean) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp)) {
-            Cover(thumbsOf(item), 56.dp, Modifier.size(56.dp), RoundedCornerShape(12.dp))
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+            Cover(thumbsOf(item), 56.dp, Modifier.size(56.dp), Ytm.corners.thumb(12))
+            Box(Modifier.size(56.dp).clip(Ytm.corners.thumb(12)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                 EqBars(playing, Color.White)
             }
         }
@@ -304,8 +303,8 @@ private fun QueueRow(ui: Ui, item: QueueItem, dimmed: Boolean, lifted: Boolean, 
         modifier = Modifier.graphicsLayer { alpha = if (dimmed) 0.45f else 1f }
             .then(
                 if (lifted) {
-                    Modifier.dropShadow(RoundedCornerShape(16.dp), Shadow(radius = 26.dp, color = Color.Black.copy(alpha = 0.4f), offset = DpOffset(0.dp, 10.dp)))
-                        .clip(RoundedCornerShape(16.dp)).background(Ytm.surface2.compositeOn(Ytm.menu))
+                    Modifier.dropShadow(Ytm.corners.panel(16), Shadow(radius = 26.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 10.dp)))
+                        .clip(Ytm.corners.panel(16)).background(Ytm.surface2.compositeOn(Ytm.menu))
                 } else {
                     Modifier
                 },
@@ -313,7 +312,7 @@ private fun QueueRow(ui: Ui, item: QueueItem, dimmed: Boolean, lifted: Boolean, 
     ) {
         // The grip's touch area is 48 and reaches the edge; the icon stays where it was.
         Row(Modifier.fillMaxSize().padding(start = 16.dp, end = if (grip != null) 2.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(thumbsOf(item), 48.dp, Modifier.size(48.dp), RoundedCornerShape(12.dp))
+            Cover(thumbsOf(item), 48.dp, Modifier.size(48.dp), Ytm.corners.thumb(12))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

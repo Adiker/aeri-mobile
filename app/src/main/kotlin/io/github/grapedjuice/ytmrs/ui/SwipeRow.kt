@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,7 +123,7 @@ fun SwipeRow(
         Box(
             Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 .graphicsLayer { translationX = x.value }
-                .then(if (v != 0f) Modifier.background(if (background == Color.Transparent) Ytm.menu else background, RoundedCornerShape(16.dp)) else Modifier)
+                .then(if (v != 0f) Modifier.background(if (background == Color.Transparent) Ytm.menu else background, Ytm.corners.panel(16)) else Modifier)
                 .pointerInput(onSwipeLeft != null, onSwipeRight != null) {
                     axisDrags(
                         onTap = { tap() },

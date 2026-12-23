@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ internal fun FlyLayer(ui: Ui, miniCover: Rect) {
     val from = f.from
     val startSize = from.width
     val endSize = with(density) { 16.dp.toPx() }
+    val round = Ytm.corners.thumb(12)
     Box(Modifier.fillMaxSize()) {
         AsyncImage(
             model = f.url,
@@ -60,7 +60,7 @@ internal fun FlyLayer(ui: Ui, miniCover: Rect) {
                     scaleX = size / startSize
                     scaleY = size / startSize
                     alpha = if (v > 0.9f) 1f - (v - 0.9f) * 10f * 0.4f else 1f
-                    shape = RoundedCornerShape(12.dp)
+                    shape = round
                     clip = true
                 },
         )

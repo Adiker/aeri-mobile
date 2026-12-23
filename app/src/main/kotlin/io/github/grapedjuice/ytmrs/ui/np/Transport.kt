@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -179,6 +178,7 @@ private fun PlayPause(playing: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val desc = stringResource(if (playing) R.string.pause else R.string.play)
     val accent = Ytm.accent
     val on = Ytm.onAccent
+    val round = Ytm.corners.button.coerceAtMost(1.6f)
     Box(
         Modifier.size(64.dp).clickable(source, indication = null, enabled = enabled, onClickLabel = desc, onClick = onClick)
             .semantics { contentDescription = desc }
@@ -186,12 +186,12 @@ private fun PlayPause(playing: Boolean, enabled: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         // One shape: a circle while paused, its corners closing to a 20 rounded square while playing.
-        val corners = RoundedCornerShape((32f - 12f * shape).dp)
+        val corners = RoundedCornerShape((32f - (32f - 20f * round) * shape).dp)
         Box(
             Modifier.size(64.dp).graphicsLayer {
                 scaleX = press
                 scaleY = press
-            }.dropShadow(corners, Shadow(radius = 24.dp, color = Color.Black.copy(alpha = 0.6f), offset = DpOffset(0.dp, 12.dp), spread = (-12).dp))
+            }.dropShadow(corners, Shadow(radius = 24.dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 12.dp), spread = (-12).dp))
                 .clip(corners).background(accent),
         )
         Box(Modifier.size(28.dp)) {

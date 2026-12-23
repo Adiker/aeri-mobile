@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,7 +107,7 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
 internal fun SongMenu(ui: Ui, track: Track, queued: Int? = null) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(track.thumbs, 56.dp, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+            Cover(track.thumbs, 56.dp, Modifier.size(56.dp), Ytm.corners.thumb(12))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = Ytm.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

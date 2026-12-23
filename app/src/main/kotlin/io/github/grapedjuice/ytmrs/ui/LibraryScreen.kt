@@ -213,7 +213,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
-                            Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(17.dp)).background(Ytm.surface)
+                            Modifier.heightIn(min = 34.dp).clip(Ytm.corners.button(17)).background(Ytm.surface)
                                 .indication(sortPress, LocalIndication.current)
                                 .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -410,11 +410,12 @@ private fun libTileWidth(): androidx.compose.ui.unit.Dp = (windowWidth() - 44.dp
 private fun LibRow(it: LibItem) {
     val placed = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
     val px = coverPx(56.dp)
+    val corners = Ytm.corners
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, placed[0], 14f, px)) }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, placed[0], 14f * corners.thumb, px)) }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = if (it.round) CircleShape else RoundedCornerShape(14.dp)
+        val shape = if (it.round) CircleShape else Ytm.corners.thumb(14)
         val art = it.art
         if (art != null) art(Modifier.size(56.dp).clip(shape)) else Cover(it.thumbs, 56.dp, Modifier.size(56.dp).onPlaced { lc -> placed[0] = lc.boundsInRoot() }, shape)
         Spacer(Modifier.width(12.dp))
@@ -438,8 +439,9 @@ private fun LibRow(it: LibItem) {
 private fun LibTile(it: LibItem, modifier: Modifier) {
     val placed = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
     val px = coverPx(libTileWidth())
-    Column(modifier.clip(RoundedCornerShape(20.dp, 20.dp, 4.dp, 4.dp)).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, placed[0], 20f, px)) }), horizontalAlignment = if (it.round) Alignment.CenterHorizontally else Alignment.Start) {
-        val shape = if (it.round) CircleShape else RoundedCornerShape(20.dp)
+    val corners = Ytm.corners
+    Column(modifier.clip(corners.cardPress(20)).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, placed[0], 20f * corners.card, px)) }), horizontalAlignment = if (it.round) Alignment.CenterHorizontally else Alignment.Start) {
+        val shape = if (it.round) CircleShape else corners.card(20)
         val m = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
         val art = it.art
         if (art != null) art(m) else Cover(it.thumbs, libTileWidth(), m.onPlaced { lc -> placed[0] = lc.boundsInRoot() }, shape)
@@ -463,7 +465,7 @@ private fun NewPlaylistRow(onClick: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
             Icon(Icons.Plus, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
@@ -513,7 +515,7 @@ private fun DownloadedHead(count: Int, shown: Int, onPlay: () -> Unit, onShuffle
 @Composable
 fun OfflineNotice(onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().clip(Ytm.corners.panel(16))
             .background(Ytm.surface).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -555,7 +557,7 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun FindField(state: TextFieldState) {
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp))
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().heightIn(min = 42.dp).clip(Ytm.corners.button(21))
             .background(Ytm.surface).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -567,7 +569,7 @@ private fun FindField(state: TextFieldState) {
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(color = Ytm.text, fontSize = 14.sp),
+                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 14.sp),
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 // The placeholder is drawn, not part of the field: TalkBack hears it this way.

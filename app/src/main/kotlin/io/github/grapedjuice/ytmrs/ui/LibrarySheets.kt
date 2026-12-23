@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -98,7 +97,7 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
     Column(Modifier.imePadding().padding(bottom = sheetBottom())) {
         SheetTitle(ask.title)
         Box(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(25.dp))
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(Ytm.corners.button(25))
                 .background(Ytm.surface2).padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -106,7 +105,7 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(color = Ytm.text, fontSize = 15.sp),
+                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 onKeyboardAction = { done() },
@@ -129,9 +128,9 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
 fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
         // Not ready yet (a filled one): the plain button with its edge, so it is still seen.
-        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
+        Modifier.heightIn(min = 44.dp).clip(Ytm.corners.button(22))
             .background(if (filled && enabled) Ytm.accent else Ytm.surface2)
-            .then(if (filled && !enabled) Modifier.border(1.dp, Ytm.line2, RoundedCornerShape(22.dp)) else Modifier)
+            .then(if (filled && !enabled) Modifier.border(1.dp, Ytm.line2, Ytm.corners.button(22)) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,

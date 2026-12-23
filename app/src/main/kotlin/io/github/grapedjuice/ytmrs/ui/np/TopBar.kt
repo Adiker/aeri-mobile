@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ui
+import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.tight
 
@@ -56,7 +56,7 @@ internal fun TopBar(state: PlayerState, ui: Ui, queue: QueueView) {
         PlayerIcon(Icons.ChevronDown, stringResource(R.string.close_now_playing), 44.dp, 24.dp) { ui.closeNowPlaying() }
         if (jam.active) Column(
             // In a jam: says so (a guest follows the host), and opens the Jam sheet.
-            Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { ui.openJam() },
+            Modifier.weight(1f).clip(Ytm.corners.thumb(8)).clickable { ui.openJam() },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -97,7 +97,7 @@ internal fun TopBar(state: PlayerState, ui: Ui, queue: QueueView) {
                     s.name, color = PText, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .then(if (route != null) Modifier.minTouchTarget().clickable(press, indication = null) { ui.go(route) }.wrapContentSize() else Modifier)
-                        .clip(RoundedCornerShape(8.dp)).indication(press, LocalIndication.current)
+                        .clip(Ytm.corners.thumb(8)).indication(press, LocalIndication.current)
                         .padding(horizontal = 4.dp),
                 )
             }

@@ -1,0 +1,102 @@
+package io.github.grapedjuice.ytmrs.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** What the pages are: dark, light, or dark on pure black (for screens that turn black pixels off). */
+enum class Tone { Dark, Light, Black }
+
+/** What is drawn behind the pages, and behind Now Playing. */
+enum class BackdropKind {
+    /** The design's own: soft lights in the cover's colors that drift while music plays. */
+    Lights,
+
+    /** One flat color. */
+    Plain,
+}
+
+/** Colors a theme sets itself, for dark pages. What it leaves out (null) is made from the cover, as usual. */
+@Immutable
+data class FixedColors(
+    val bg: Color? = null,
+    val text: Color? = null,
+    val dim: Color? = null,
+    val menu: Color? = null,
+    val mini: Color? = null,
+)
+
+/**
+ * How round each kind of thing is, against the design: 1 is as designed, 0 is square. The
+ * screens keep the design's own numbers and ask for them here: `Ytm.corners.thumb(12)`.
+ */
+@Immutable
+data class Corners(
+    /** Pictures on cards and tiles, and the big picture on Search. */
+    val card: Float = 1f,
+    /** The cover on Now Playing and at the top of an album or playlist. */
+    val cover: Float = 1f,
+    /** Small covers in rows, and the shape a pressed row or link shows. */
+    val thumb: Float = 1f,
+    /** Groups in Settings, boxes, choices side by side, toasts. */
+    val panel: Float = 1f,
+    /** The top of a sheet. */
+    val sheet: Float = 1f,
+    /** The mini player and the bar with the tabs. */
+    val bar: Float = 1f,
+    /** Buttons, chips and fields. */
+    val button: Float = 1f,
+) {
+    fun card(r: Int): RoundedCornerShape = RoundedCornerShape((r * card).dp)
+    fun cover(r: Int): RoundedCornerShape = RoundedCornerShape((r * cover).dp)
+    fun thumb(r: Int): RoundedCornerShape = RoundedCornerShape((r * thumb).dp)
+    fun panel(r: Int): RoundedCornerShape = RoundedCornerShape((r * panel).dp)
+    fun bar(r: Int): RoundedCornerShape = RoundedCornerShape((r * bar).dp)
+    fun button(r: Int): RoundedCornerShape = RoundedCornerShape((r * button).dp)
+    fun button(r: Dp): RoundedCornerShape = RoundedCornerShape(r * button)
+
+    /** A sheet's shape: round at the top only. */
+    fun sheet(r: Int): RoundedCornerShape = (r * sheet).dp.let { RoundedCornerShape(topStart = it, topEnd = it) }
+
+    /** What a card with a picture shows while pressed: as round as the picture at its top, nearly square under it. */
+    fun cardPress(r: Int): RoundedCornerShape =
+        (r * card).dp.let { RoundedCornerShape(it, it, minOf(4f, r * card).dp, minOf(4f, r * card).dp) }
+
+    /** All of it [k] times as round. */
+    operator fun times(k: Float): Corners =
+        if (k == 1f) this else Corners(card * k, cover * k, thumb * k, panel * k, sheet * k, bar * k, button * k)
+}
+
+/**
+ * How the app looks, but for the playing cover: what [Palette.tokens] makes the colors with, and
+ * the shapes and type the screens ask for. As it is here, it is the app's own design; a theme or
+ * a choice in Settings changes a part of it.
+ */
+@Immutable
+data class ThemeSpec(
+    val tone: Tone = Tone.Dark,
+    /** One accent for every cover, or null for each cover's own. */
+    val accent: Color? = null,
+    val colors: FixedColors = FixedColors(),
+    val corners: Corners = Corners(),
+    /** The interface's type, or null for the phone's own. */
+    val font: FontFamily? = null,
+    val pages: BackdropKind = BackdropKind.Lights,
+    val player: BackdropKind = BackdropKind.Lights,
+)
+
+/** The look in use. */
+val LocalSpec = compositionLocalOf { ThemeSpec() }
+
+/**
+ * The type of every text the app draws, or null for the phone's own. The text styles are made in
+ * plain functions, so this is one value for the app; reading it in composition follows a change.
+ */
+var uiFont: FontFamily? by mutableStateOf(null)
