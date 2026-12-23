@@ -101,7 +101,7 @@ class YtmServices private constructor(context: Context) {
     val scrobbler: Scrobbler = Scrobbler(http, { context.filesDir }, SecretVault(context), build.version, build.lastFm)
 
     /** The user's own audio sources, asked for a song before YouTube is. */
-    val sources: Sources = Sources(context, http, build.version, SecretVault(context))
+    val sources: Sources = Sources(context, http, build.version, SecretVault(context), audio) { isMetered() }
 
     /** Updating the app from its releases. */
     val updates: Updates = Updates.get(context)
@@ -122,6 +122,18 @@ class YtmServices private constructor(context: Context) {
 
     /** Each resolved song's loudness against YouTube's target, in dB (for normalization). */
     val loudness = ConcurrentHashMap<String, Float>()
+
+    /** Where each resolved song's audio is from. */
+    internal val sounds = ConcurrentHashMap<String, SoundStart>()
+
+    private val _sound = kotlinx.coroutines.flow.MutableStateFlow<SoundInfo?>(null)
+
+    /** What the playing song's audio is, or null while its file isn't open. */
+    val sound: kotlinx.coroutines.flow.StateFlow<SoundInfo?> = _sound
+
+    internal fun setSound(info: SoundInfo?) {
+        _sound.value = info
+    }
 
     private val _networkReturns = kotlinx.coroutines.flow.MutableStateFlow(0)
 

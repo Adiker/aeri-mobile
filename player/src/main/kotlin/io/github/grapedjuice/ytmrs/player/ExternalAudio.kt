@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.ParserException
 import androidx.media3.common.StreamKey
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
@@ -98,6 +99,10 @@ internal class ExternalStream(
     }
 
     private fun fail(cause: Throwable): ExternalFailed = ExternalFailed(track, audio, cause).also { failure = it }
+
+    /** The file can't be used, whatever address it is read from. */
+    @Synchronized
+    fun useless(cause: Throwable): ExternalFailed = failure ?: fail(cause)
 
     /** What [audio] is fetched with, [usual] unless its provider has a client of its own. */
     fun client(audio: Resolved.External, usual: OkHttpClient): OkHttpClient = provider?.client(audio) ?: usual
@@ -283,7 +288,12 @@ internal class CheckedPeriod(
 
     override fun maybeThrowPrepareError() {
         stream.failure?.let { throw it }
-        inner.maybeThrowPrepareError()
+        try {
+            inner.maybeThrowPrepareError()
+        } catch (e: ParserException) {
+            // It was read, and isn't audio.
+            throw stream.useless(e)
+        }
     }
 
     override fun onContinueLoadingRequested(source: MediaPeriod) {

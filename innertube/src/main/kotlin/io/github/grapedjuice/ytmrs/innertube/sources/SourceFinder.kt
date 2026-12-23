@@ -185,9 +185,12 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
 class Go(internal val started: Long, private val again: MutableList<Long> = ArrayList()) {
     internal fun next(started: Long) = Go(started, again)
 
-    internal fun times(mark: Long): Int = synchronized(again) { again.count { it == mark } }
+    /** How often the source with this [mark] is in it. */
+    fun times(mark: Long): Int = synchronized(again) { again.count { it == mark } }
 
-    internal fun add(mark: Long) = synchronized(again) { again.add(mark) }.let {}
+    fun add(mark: Long) {
+        synchronized(again) { again.add(mark) }
+    }
 }
 
 /**
@@ -418,6 +421,9 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
     /** Whether [waitOut] would wait. */
     fun dueBack(list: List<UserSource>, skip: (Long) -> Boolean): Boolean = state.backAt(list, skip) != null
 
+    /** The names of the sources a download would ask, but that are left out or left be just now. */
+    fun unavailable(list: List<UserSource>, skip: (Long) -> Boolean): List<String> = state.out(list, skip)
+
     /** The source [found] is from couldn't give the file just now: downloads leave it be for [wait], then ask again. */
     fun rest(found: FoundAudio, wait: Long? = null) = state.rest(found.source.url, wait?.takeIf { it > 0 } ?: times.rest)
 
@@ -455,7 +461,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
                 when (e.why) {
                     Why.Unreachable, Why.Slow, Why.Busy, Why.TooMany -> AddError.Unreachable
                     Why.Declined -> AddError.Declined
-                    Why.Refused, Why.Unusable -> AddError.NotASource
+                    Why.Refused, Why.Unusable, Why.Gone -> AddError.NotASource
                 },
             )
         }

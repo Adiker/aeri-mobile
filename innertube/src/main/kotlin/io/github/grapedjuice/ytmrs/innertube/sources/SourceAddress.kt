@@ -234,8 +234,8 @@ internal class Names(private val system: Dns, private val limitMs: Long) {
     }
 }
 
-/** Looks names up and keeps only the addresses of one kind. */
-internal class SourceDns(private val kind: Place, private val names: Names) : Dns {
+/** Looks names up and keeps only the addresses of some kinds. */
+internal class SourceDns(private val kinds: Set<Place>, private val names: Names) : Dns {
     override fun lookup(hostname: String): List<InetAddress> =
-        names.lookup(hostname).filter { placeOf(it) == kind }.ifEmpty { throw UnknownHostException("no address a source may use") }
+        names.lookup(hostname).filter { placeOf(it) in kinds }.ifEmpty { throw UnknownHostException("no address a source may use") }
 }

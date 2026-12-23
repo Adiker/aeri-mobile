@@ -133,12 +133,12 @@ class SourceAddressTest {
             override fun lookup(hostname: String): List<InetAddress> = listOf(ip("169.254.1.1"), ip("192.168.1.5"), ip("93.184.216.34"))
         }
         val names = Names(both, 1000)
-        assertEquals(listOf(ip("93.184.216.34")), SourceDns(Place.Public, names).lookup("example.com"))
-        assertEquals(listOf(ip("192.168.1.5")), SourceDns(Place.Local, names).lookup("example.com"))
+        assertEquals(listOf(ip("93.184.216.34")), SourceDns(setOf(Place.Public), names).lookup("example.com"))
+        assertEquals(listOf(ip("192.168.1.5")), SourceDns(setOf(Place.Local), names).lookup("example.com"))
         val home = Names(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> = listOf(ip("10.0.0.1"))
         }, 1000)
-        val e = assertFailsWith<UnknownHostException> { SourceDns(Place.Public, home).lookup("secret.example.com") }
+        val e = assertFailsWith<UnknownHostException> { SourceDns(setOf(Place.Public), home).lookup("secret.example.com") }
         assertFalse("secret" in e.toString())
         // A lookup that never ends is given up on.
         val stuck = Names(object : Dns {

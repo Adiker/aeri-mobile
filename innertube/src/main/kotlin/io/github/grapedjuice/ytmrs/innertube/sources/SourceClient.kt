@@ -46,6 +46,9 @@ enum class Why(internal val said: String) {
 
     /** Asked too much: HTTP 429. */
     TooMany("the source is asked too much just now"),
+
+    /** A file that isn't served: it's gone, or its address ran out. */
+    Gone("the source's file isn't served"),
 }
 
 /** A request to a source that came to nothing. Its message never has an address in it. [after]: how long a 429 asked to be left alone, in ms. */
@@ -64,6 +67,8 @@ class SourceTimes(
     val short: Long = 2_000,
     /** How long a download leaves be a source that can't answer just now, and didn't say for how long. */
     val rest: Long = 5_000,
+    /** How long an audio file's server may send nothing. */
+    val quiet: Long = 5_000,
 )
 
 /** What a request in the making can be stopped by, from any thread. */
@@ -97,19 +102,21 @@ class SourceClient(http: OkHttpClient, version: String, internal val times: Sour
     /** Where `https` names lead ([whereIs]), each with when that stops counting. */
     private val places = Kept<Place>(now)
 
-    private val local by lazy { client(http, Place.Local) }
-    private val public by lazy { client(http, Place.Public) }
+    private val local by lazy { client(http, setOf(Place.Local)).build() }
+    private val public by lazy { client(http, setOf(Place.Public)).build() }
+    private val localAudio by lazy { audio(http, setOf(Place.Local, Place.Public)) }
+    private val publicAudio by lazy { audio(http, setOf(Place.Public)) }
 
-    private fun client(http: OkHttpClient, kind: Place): OkHttpClient = http.newBuilder()
+    private fun client(http: OkHttpClient, kinds: Set<Place>): OkHttpClient.Builder = http.newBuilder()
         .apply {
             interceptors().clear()
             networkInterceptors().clear()
         }
-        .dns(SourceDns(kind, names))
+        .dns(SourceDns(kinds, names))
         // Connected to directly: a proxy would look the names up itself, unchecked.
         .proxy(Proxy.NO_PROXY)
         // Plain http is for the home network alone.
-        .connectionSpecs(if (kind == Place.Local) listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT) else listOf(ConnectionSpec.MODERN_TLS))
+        .connectionSpecs(if (Place.Local in kinds) listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT) else listOf(ConnectionSpec.MODERN_TLS))
         .followRedirects(false)
         .followSslRedirects(false)
         .cookieJar(CookieJar.NO_COOKIES)
@@ -117,13 +124,44 @@ class SourceClient(http: OkHttpClient, version: String, internal val times: Sour
         .connectTimeout(times.connect, TimeUnit.MILLISECONDS)
         // Only so that nothing hangs for good: what asks has a shorter limit of its own.
         .readTimeout(times.budget, TimeUnit.MILLISECONDS)
-        // Before a byte of the request (its address may hold a token) goes out: the other end is of this kind.
+        // Before a byte of the request (its address may hold a token) goes out: the other end is of a kind it may be.
         .addNetworkInterceptor { chain ->
-            val at = chain.connection()?.route()?.socketAddress?.address
-            if (at == null || placeOf(at) != kind) throw SourceFail(Why.Refused)
+            val at = chain.connection()?.route()?.socketAddress?.address ?: throw SourceFail(Why.Refused)
+            val place = placeOf(at)
+            if (place !in kinds || (place != Place.Local && !chain.request().isHttps)) throw SourceFail(Why.Refused)
             chain.proceed(chain.request())
         }
+
+    private fun audio(http: OkHttpClient, kinds: Set<Place>): OkHttpClient = client(http, kinds)
+        .readTimeout(times.quiet, TimeUnit.MILLISECONDS)
+        .addInterceptor { chain ->
+            var at = chain.request().url
+            repeat(REDIRECTS + 1) {
+                permitted(at, fromLocal = Place.Local in kinds)
+                val answer = chain.proceed(asked(chain.request().newBuilder(), at))
+                if (answer.code !in 300..399) return@addInterceptor answer
+                at = onward(at, answer)
+            }
+            throw SourceFail(Why.Refused)
+        }
         .build()
+
+    /**
+     * What the player reads a source's audio with, [fromLocal] when it's a local one: each address it's
+     * sent to is held to the rules, and a server that goes quiet is given up on in seconds.
+     */
+    fun audio(fromLocal: Boolean): OkHttpClient = if (fromLocal) localAudio else publicAudio
+
+    /** [request] for [at], as the app and not as anyone, but for a name and password written in the address itself. */
+    private fun asked(request: Request.Builder, at: HttpUrl): Request = request.url(at).header("User-Agent", agent).apply {
+        if (at.username.isNotEmpty() || at.password.isNotEmpty()) header("Authorization", Credentials.basic(at.username, at.password, Charsets.UTF_8))
+    }.build()
+
+    /** Where the redirect [answer] leads from [at]. */
+    private fun onward(at: HttpUrl, answer: Response): HttpUrl {
+        val to = answer.use { it.header("Location") } ?: throw SourceFail(Why.Unusable)
+        return addressFrom(at, to) ?: throw SourceFail(Why.Refused)
+    }
 
     /**
      * [placeOf], and for an `https` name that says nothing of where it is, what it leads to, remembered a
@@ -156,20 +194,16 @@ class SourceClient(http: OkHttpClient, version: String, internal val times: Sour
             // A local source's own name, or one it points at, may lead home.
             if (fromLocal && place == Place.Public) place = whereIs(at)
             if (place == Place.Never) throw SourceFail(Why.Refused)
-            val request = Request.Builder().url(at).header("User-Agent", agent)
-            headers.forEach { (k, v) -> request.header(k, v) }
-            // A name and password written in the address itself, as browsers send them.
-            if (at.username.isNotEmpty() || at.password.isNotEmpty()) request.header("Authorization", Credentials.basic(at.username, at.password, Charsets.UTF_8))
+            val request = Request.Builder().apply { headers.forEach { (k, v) -> header(k, v) } }
             val answer = try {
-                stop.run((if (place == Place.Local) local else public).newCall(request.build()))
+                stop.run((if (place == Place.Local) local else public).newCall(asked(request, at)))
             } catch (e: SourceFail) {
                 throw e
             } catch (_: IOException) {
                 throw SourceFail(Why.Unreachable)
             }
             if (answer.code !in 300..399) return answer
-            val to = answer.use { it.header("Location") } ?: throw SourceFail(Why.Unusable)
-            at = addressFrom(at, to) ?: throw SourceFail(Why.Refused)
+            at = onward(at, answer)
         }
         throw SourceFail(Why.Refused)
     }
@@ -280,7 +314,7 @@ suspend fun <T> stoppable(block: (Stop) -> T): T = suspendCancellableCoroutine {
 private val IO = Dispatchers.IO.asExecutor()
 
 /** What's kept under a name until it stops counting. Used from any thread. */
-internal class Kept<T : Any>(private val now: () -> Long) {
+class Kept<T : Any>(private val now: () -> Long) {
     private val map = HashMap<Any, Pair<Long, T>>()
 
     @Synchronized operator fun get(key: Any): T? = map[key]?.takeIf { it.first > now() }?.second
@@ -303,5 +337,5 @@ internal class Kept<T : Any>(private val now: () -> Long) {
 
     operator fun contains(key: Any): Boolean = until(key) != null
 
-    @get:Synchronized val size: Int get() = map.size
+    @get:Synchronized internal val size: Int get() = map.size
 }

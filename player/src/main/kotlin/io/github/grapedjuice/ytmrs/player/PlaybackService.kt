@@ -145,6 +145,8 @@ class PlaybackService : MediaSessionService() {
             Crossfader(services, main, fader) { newPlayer(handleAudioFocus = false) },
             LikeWatch(services, main),
             PlayingNowPart(applicationContext, services, main),
+            SoundInfoPart(services),
+            SourcesAhead(services, main),
         )
         parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }
@@ -510,13 +512,21 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        /** An audio provider's file that opened well and then couldn't be read or decoded, if that is what [error] is about. */
+        private fun unplayable(id: String, index: Int, error: PlaybackException): ExternalFailed? {
+            if (error.errorCode !in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED) return null
+            val audio = services.sounds[id]?.external ?: return null
+            return ExternalFailed(player.getMediaItemAt(index).toTrack(), audio, error)
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             val causes = generateSequence(error as Throwable) { it.cause }.take(20).toList()
             val index = failedIndex(error, causes) ?: return
             val id = player.getMediaItemAt(index).mediaId
             // An audio provider's file that failed says nothing about the network or the song:
             // it goes on where it was, from another file or YouTube.
-            causes.filterIsInstance<ExternalFailed>().firstOrNull()?.let { failed ->
+            val failed = causes.filterIsInstance<ExternalFailed>().firstOrNull() ?: unplayable(id, index, error)
+            if (failed != null) {
                 Log.w(TAG, "$id goes on from elsewhere: ${redact(causes.joinToString(" <- ") { it.toString() })}")
                 services.songCache.distrust(id, causes)
                 services.audio.failed(failed)

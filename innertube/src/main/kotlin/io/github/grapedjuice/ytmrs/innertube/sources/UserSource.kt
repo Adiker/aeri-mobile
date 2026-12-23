@@ -29,7 +29,7 @@ data class UserSource(
     val host: String get() = addressOf(url)?.host.orEmpty()
 
     /** This source, told from the others by a number that gives nothing of its address away. */
-    val mark: Long by lazy(LazyThreadSafetyMode.PUBLICATION) { ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(url.toByteArray())).long }
+    val mark: Long by lazy(LazyThreadSafetyMode.PUBLICATION) { markOf(url) }
 
     /** Whether it's on the home network by its address, which Android asks a permission for. */
     val onHomeNetwork: Boolean get() = onHomeNetwork(url)
@@ -105,5 +105,14 @@ class FoundAudio internal constructor(
     /** What it was looked for as. */
     val song: SourceSong,
 ) {
+    /** The track's id at the source, as a number: tells its files apart, and gives nothing away. */
+    val trackMark: Long by lazy(LazyThreadSafetyMode.PUBLICATION) { markOf(track) }
+
+    /** Whether [other] is the same track of the same source, in the same form: its file at another address. */
+    fun sameFile(other: FoundAudio): Boolean =
+        source.url == other.source.url && track == other.track && audio.dash == other.audio.dash && audio.codec == other.audio.codec && audio.container == other.audio.container
+
     override fun toString(): String = "FoundAudio(${source.name}, ${audio.codec}, dash=${audio.dash})"
 }
+
+private fun markOf(s: String): Long = ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())).long

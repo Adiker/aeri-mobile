@@ -81,6 +81,7 @@ class ResolvingMediaSource(
             val db = d.loudnessDb
             if (db != null) services.loudness[videoId] = db else services.loudness.remove(videoId)
             services.onLoudness?.invoke(videoId)
+            services.sounds[videoId] = SoundStart.of(d)
             val c = offlineChild(d)
             child = c
             prepareChildSource(0, c)
@@ -111,6 +112,7 @@ class ResolvingMediaSource(
                         }
                         if (db != null) services.loudness[id] = db else services.loudness.remove(id)
                         services.onLoudness?.invoke(id)
+                        services.sounds[id] = SoundStart.of(r, item.toTrack().duration, services.sources::nameOf)
                         childFor(r, found.reading)
                     },
                     onFailure = { e -> failedChild(ResolveFailed(videoId, e)) },

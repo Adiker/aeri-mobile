@@ -69,6 +69,9 @@ internal interface AudioProvider {
      */
     fun failed(track: Track, audio: Resolved.External, error: Throwable) {}
 
+    /** [audio], which was asked for as a download, is saved whole. */
+    fun saved(track: Track, audio: Resolved.External) {}
+
     /** What [audio] is fetched with, when not with the app's own client: one that checks each address, say. */
     fun client(audio: Resolved.External): OkHttpClient? = null
 }

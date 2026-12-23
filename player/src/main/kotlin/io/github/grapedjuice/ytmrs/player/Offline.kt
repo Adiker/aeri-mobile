@@ -416,6 +416,7 @@ internal class ResolvingDownloader(
                 val size = ContentMetadata.getContentLength(cache.getContentMetadata(id))
                 if (size <= 0 || !cache.isCached(id, 0, size)) throw ExternalFailed(track, audio, IOException("the file came out short"))
                 offline.index.finish(id, "audio/${audio.container ?: audio.codec ?: "*"}", size, audio.loudnessDb, audio.provider)
+                services.audio[audio.provider]?.saved(track, audio)
                 return true
             } catch (e: ExternalFailed) {
                 startOver(cache, id, null)
