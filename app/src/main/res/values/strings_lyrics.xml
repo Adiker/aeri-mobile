@@ -42,6 +42,28 @@
     <string name="lyrics_share_picture">Share as a picture</string>
     <string name="lyrics_share_failed">Couldn\'t share the picture</string>
 
+    <!-- The look -->
+    <string name="grp_lyrics_look">Look</string>
+    <string name="lyrics_look">Look</string>
+    <string name="align_right">Right</string>
+    <string name="lyrics_weight">Text weight</string>
+    <string name="lyrics_weight_medium">Medium</string>
+    <string name="lyrics_weight_bold">Bold</string>
+    <string name="lyrics_weight_heavy">Heavy</string>
+    <string name="lyrics_spacing">Line spacing</string>
+    <string name="lyrics_spacing_tight">Tight</string>
+    <string name="lyrics_spacing_normal">Normal</string>
+    <string name="lyrics_spacing_wide">Wide</string>
+    <string name="lyrics_motion">Movement</string>
+    <string name="lyrics_motion_glide">Glide</string>
+    <string name="lyrics_motion_spring">Spring</string>
+    <string name="lyrics_motion_fade">Fade</string>
+    <string name="lyrics_motion_detail">How the lyrics go from line to line.</string>
+    <string name="lyrics_dim_far">Dim far lines</string>
+    <string name="lyrics_dim_far_detail">Lines further from the one being sung are darker.</string>
+    <string name="lyrics_hide_controls">Hide the controls</string>
+    <string name="lyrics_hide_controls_detail">They go after 8 seconds without a touch while a song plays. A tap brings them back.</string>
+
     <!-- Settings > Lyrics > Lyrics sources -->
     <string name="grp_lyrics_from">Where they come from</string>
     <string name="lyrics_sources">Lyrics sources</string>

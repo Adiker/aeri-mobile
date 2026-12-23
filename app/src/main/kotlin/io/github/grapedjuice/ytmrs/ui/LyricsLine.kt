@@ -56,6 +56,8 @@ internal fun LyricLineView(
     sync: LyricsSync,
     options: LyricsOptions,
     pos: () -> Long,
+    /** How bright the line is when it is not sung. */
+    rest: Float,
     /** Whether the line is picked, while lines are being picked; null when they are not. */
     picked: Boolean?,
     onClick: (() -> Unit)?,
@@ -63,16 +65,30 @@ internal fun LyricLineView(
 ) {
     val motion = LocalMotion.current
     val k = options.scale
-    val on by animateFloatAsState(if (picked ?: active || sync == LyricsSync.None) 1f else 0f, motion.moveTween(500, Settle), label = "lineOn")
+    val on by animateFloatAsState(
+        if (picked ?: active || sync == LyricsSync.None) 1f else 0f,
+        when (options.motion) {
+            LyricsMotion.Glide -> motion.moveTween(500, Settle)
+            LyricsMotion.Spring -> motion.spring(150f, 0.62f)
+            LyricsMotion.Fade -> motion.fadeTween(350, ColorEase)
+        },
+        label = "lineOn",
+    )
+    val dim by animateFloatAsState(rest, motion.fadeTween(500, ColorEase), label = "lineRest")
+    val grow = if (options.motion == LyricsMotion.Fade) 0f else 0.05f
     val mark by animateFloatAsState(if (picked == true) 1f else 0f, motion.fadeTween(150), label = "linePicked")
     val ink = PText
-    val align = if (options.center) TextAlign.Center else TextAlign.Start
-    val origin = if (options.center) TransformOrigin(0.5f, 0.5f) else TransformOrigin(0f, 0.5f)
+    val align = when (options.align) {
+        LyricsAlign.Left -> TextAlign.Start
+        LyricsAlign.Center -> TextAlign.Center
+        LyricsAlign.Right -> TextAlign.End
+    }
+    val origin = TransformOrigin(options.align.ordinal / 2f, 0.5f)
     Column(
-        Modifier.padding(bottom = (20 * k).dp)
+        Modifier.padding(bottom = (20 * k * LyricsLook.SPACINGS[options.spacing]).dp)
             .graphicsLayer {
-                alpha = 0.38f + 0.62f * on
-                val s = 0.95f + 0.05f * on
+                alpha = (dim + (1f - dim) * on).coerceIn(0f, 1f)
+                val s = 1f - grow + grow * on
                 scaleX = s
                 scaleY = s
                 transformOrigin = origin
@@ -96,13 +112,13 @@ internal fun LyricLineView(
                     )
                 },
             ),
-        horizontalAlignment = if (options.center) Alignment.CenterHorizontally else Alignment.Start,
+        horizontalAlignment = options.align.horizontal(),
     ) {
         if (line.instrumental || line.text.isBlank()) {
             Text("• • •", color = PText.copy(alpha = 0.3f), fontSize = 22.sp, letterSpacing = 0.3.em, fontWeight = FontWeight.ExtraBold)
             return@Column
         }
-        val style = TextStyle(fontFamily = uiFont, fontSize = (30 * k).sp, fontWeight = FontWeight.ExtraBold, lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
+        val style = TextStyle(fontFamily = uiFont, fontSize = (30 * k).sp, fontWeight = FontWeight(LyricsLook.WEIGHTS[options.weight]), lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
         val text = LyricsTiming.lineText(line)
         // A line of background vocals alone has no words of its own to light: it is lit whole.
         if (sync == LyricsSync.Word && active && picked == null && LyricsTiming.mainWords(line).isNotEmpty()) {
@@ -117,6 +133,12 @@ internal fun LyricLineView(
             Text(it, color = PText.copy(alpha = 0.62f), style = style.copy(fontSize = (30 * k * 0.56f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
         }
     }
+}
+
+internal fun LyricsAlign.horizontal(): Alignment.Horizontal = when (this) {
+    LyricsAlign.Left -> Alignment.Start
+    LyricsAlign.Center -> Alignment.CenterHorizontally
+    LyricsAlign.Right -> Alignment.End
 }
 
 /** What a line shows, as it is copied and shared: its text, and nothing for a pause. */

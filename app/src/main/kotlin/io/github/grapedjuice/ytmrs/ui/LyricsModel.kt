@@ -34,7 +34,16 @@ data class LyricsOptions(
     /** 0 to 4: 0.8, 0.9, 1, 1.12 or 1.25 times the base size. */
     val size: Int = 2,
     val wordSync: Boolean = true,
-    val center: Boolean = false,
+    val align: LyricsAlign = LyricsAlign.Left,
+    /** A place in [LyricsLook.WEIGHTS]. */
+    val weight: Int = 2,
+    /** A place in [LyricsLook.SPACINGS]. */
+    val spacing: Int = 1,
+    val motion: LyricsMotion = LyricsMotion.Glide,
+    /** Lines further from the sung one are dimmer. */
+    val dimFar: Boolean = false,
+    /** The controls go after a while without a touch. */
+    val hideControls: Boolean = true,
     val romanization: Boolean = true,
     val translation: Boolean = false,
     /** The language to translate into (a code from [TRANSLATE_LANGUAGES]); null: English. */
@@ -147,7 +156,13 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
                 val o = LyricsOptions(
                     size = prefs.getInt(SIZE, 2).coerceIn(0, LyricsOptions.SIZES.lastIndex),
                     wordSync = prefs.getBoolean(WORD, true),
-                    center = prefs.getBoolean(CENTER, false),
+                    // Centered was a switch of its own before there were three.
+                    align = LyricsAlign.entries.getOrElse(prefs.getInt(ALIGN, if (prefs.getBoolean(CENTER, false)) 1 else 0)) { LyricsAlign.Left },
+                    weight = prefs.getInt(WEIGHT, 2).coerceIn(0, LyricsLook.WEIGHTS.lastIndex),
+                    spacing = prefs.getInt(SPACING, 1).coerceIn(0, LyricsLook.SPACINGS.lastIndex),
+                    motion = LyricsMotion.entries.getOrElse(prefs.getInt(MOTION, 0)) { LyricsMotion.Glide },
+                    dimFar = prefs.getBoolean(DIM_FAR, false),
+                    hideControls = prefs.getBoolean(HIDE, true),
                     romanization = prefs.getBoolean(ROMAN, true),
                     translation = prefs.getBoolean(TRANS, false),
                     translationLang = prefs.getString(TRANS_LANG, null),
@@ -300,7 +315,12 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
             prefs.edit {
                 putInt(SIZE, o.size)
                 putBoolean(WORD, o.wordSync)
-                putBoolean(CENTER, o.center)
+                putInt(ALIGN, o.align.ordinal)
+                putInt(WEIGHT, o.weight)
+                putInt(SPACING, o.spacing)
+                putInt(MOTION, o.motion.ordinal)
+                putBoolean(DIM_FAR, o.dimFar)
+                putBoolean(HIDE, o.hideControls)
                 putBoolean(ROMAN, o.romanization)
                 putBoolean(TRANS, o.translation)
                 putString(TRANS_LANG, o.translationLang)
@@ -334,6 +354,12 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
         const val SIZE = "size"
         const val WORD = "wordSync"
         const val CENTER = "center"
+        const val ALIGN = "align"
+        const val WEIGHT = "weight"
+        const val SPACING = "spacing"
+        const val MOTION = "motion"
+        const val DIM_FAR = "dimFar"
+        const val HIDE = "hideControls"
         const val ROMAN = "romanization"
         const val TRANS = "translation"
         const val TRANS_LANG = "translationLang"

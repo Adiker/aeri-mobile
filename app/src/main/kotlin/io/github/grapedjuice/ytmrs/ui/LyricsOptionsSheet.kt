@@ -113,7 +113,7 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
         }
         // Sync and alignment side by side. Sync stays in place, off, when the song has only line timing.
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(2f)) {
                 SmallLabel(stringResource(R.string.sync_label))
                 Segmented(
                     listOf(stringResource(R.string.sync_pick_word) to true, stringResource(R.string.sync_pick_line) to false),
@@ -121,13 +121,18 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
                     enabled = lyrics?.sync == LyricsSync.Word,
                 ) { v -> lyr.setOptions { it.copy(wordSync = v) } }
             }
-            Column(Modifier.weight(1f)) {
-                SmallLabel(stringResource(R.string.alignment_label))
-                Segmented(listOf(stringResource(R.string.align_left) to false, stringResource(R.string.align_center) to true), o.center) { v -> lyr.setOptions { it.copy(center = v) } }
-            }
+            Column(Modifier.weight(3f)) { AlignmentPick(o) { v -> lyr.setOptions { it.copy(align = v) } } }
         }
-        Row(Modifier.padding(vertical = 8.dp)) {
+        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(stringResource(R.string.keep_screen_on), o.keepScreenOn) { lyr.setOptions { it.copy(keepScreenOn = !it.keepScreenOn) } }
+            // Weight, spacing and movement, on a sheet of their own so the lyrics show above it.
+            Row(
+                Modifier.heightIn(min = 34.dp).clip(Ytm.corners.button(17)).background(Ytm.surface2).clickable(role = Role.Button) { ui.openSheet { LyricsLookSheet(ui) } }.padding(start = 14.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.lyrics_look), color = Ytm.dim, style = tight(13.sp, FontWeight.SemiBold))
+                Icon(Icons.ChevronRight, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(16.dp))
+            }
         }
         // Source.
         val set = (song.load as? Load.Ready)?.value
@@ -168,6 +173,57 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
         if (lyrics != null) Text(stringResource(R.string.lyrics_pick_note), color = Ytm.dim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
     }
 }
+
+/** The rest of the look: weight, spacing, movement, far lines, and whether the controls go. It applies as it is picked. */
+@Composable
+private fun LyricsLookSheet(ui: Ui) {
+    val o by ui.lyrics.options.collectAsState()
+    val set = ui.lyrics::setOptions
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = sheetBottom())) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.lyrics_look), color = Ytm.text, style = tight(19.sp, FontWeight.ExtraBold), modifier = Modifier.weight(1f))
+            IconButton(Icons.Check, stringResource(R.string.done), onClick = ui::closeSheet, size = 40.dp, iconSize = 22.dp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
+                SmallLabel(stringResource(R.string.lyrics_weight))
+                Segmented(lyricsWeights().mapIndexed { i, l -> l to i }, o.weight) { v -> set { it.copy(weight = v) } }
+            }
+            Column { AlignmentPick(o) { v -> set { it.copy(align = v) } } }
+            Column {
+                SmallLabel(stringResource(R.string.lyrics_spacing))
+                Segmented(lyricsSpacings().mapIndexed { i, l -> l to i }, o.spacing) { v -> set { it.copy(spacing = v) } }
+            }
+            Column {
+                SmallLabel(stringResource(R.string.lyrics_motion))
+                Segmented(lyricsMotions().mapIndexed { i, l -> l to i }, o.motion.ordinal) { v -> set { it.copy(motion = LyricsMotion.entries[v]) } }
+            }
+            FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(stringResource(R.string.lyrics_dim_far), o.dimFar) { set { it.copy(dimFar = !it.dimFar) } }
+                Chip(stringResource(R.string.lyrics_hide_controls), o.hideControls) { set { it.copy(hideControls = !it.hideControls) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlignmentPick(o: LyricsOptions, onPick: (LyricsAlign) -> Unit) {
+    SmallLabel(stringResource(R.string.alignment_label))
+    Segmented(lyricsAligns().mapIndexed { i, l -> l to LyricsAlign.entries[i] }, o.align, onPick = onPick)
+}
+
+// The choices' names, in their order; Settings shows the same ones.
+@Composable
+internal fun lyricsAligns(): List<String> = listOf(R.string.align_left, R.string.align_center, R.string.align_right).map { stringResource(it) }
+
+@Composable
+internal fun lyricsWeights(): List<String> = listOf(R.string.lyrics_weight_medium, R.string.lyrics_weight_bold, R.string.lyrics_weight_heavy).map { stringResource(it) }
+
+@Composable
+internal fun lyricsSpacings(): List<String> = listOf(R.string.lyrics_spacing_tight, R.string.lyrics_spacing_normal, R.string.lyrics_spacing_wide).map { stringResource(it) }
+
+@Composable
+internal fun lyricsMotions(): List<String> = listOf(R.string.lyrics_motion_glide, R.string.lyrics_motion_spring, R.string.lyrics_motion_fade).map { stringResource(it) }
 
 /** A source's name; with the kind of timing after it when the same site gives more than one. */
 @Composable

@@ -323,8 +323,6 @@
     <string name="lyrics_text_size_detail">Also in Lyrics options, on the Lyrics screen.</string>
     <string name="word_sync">Word sync</string>
     <string name="word_sync_detail">Lights up each word as it is sung, where the lyrics have it.</string>
-    <string name="lyrics_center">Centered</string>
-    <string name="lyrics_center_detail">Lines sit in the middle instead of on the left.</string>
     <string name="romanization_detail">Latin letters under lyrics in other scripts.</string>
     <string name="translation_detail">Translated by Unison, or Google when it can\'t. Lyrics that ship their own translation use it.</string>
     <string name="keep_screen_on_detail">While the Lyrics screen is open.</string>

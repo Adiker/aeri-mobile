@@ -21,12 +21,18 @@ import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.LyricsAlign
+import io.github.grapedjuice.ytmrs.ui.LyricsMotion
 import io.github.grapedjuice.ytmrs.ui.LyricsOptions
 import io.github.grapedjuice.ytmrs.ui.LyricsTiming
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SmallButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.lyricsAligns
+import io.github.grapedjuice.ytmrs.ui.lyricsMotions
+import io.github.grapedjuice.ytmrs.ui.lyricsSpacings
+import io.github.grapedjuice.ytmrs.ui.lyricsWeights
 import io.github.grapedjuice.ytmrs.ui.tight
 
 /** Settings › Lyrics. */
@@ -36,7 +42,7 @@ internal val lyricsSection = SettingsSection(
     icon = Icons.Mic,
     title = R.string.set_lyrics,
     detail = { stringResource(R.string.set_lyrics_detail) },
-    words = "karaoke romanization translation translate language timing offset word sync sources order better lyrics unison lrclib netease",
+    words = "karaoke romanization translation translate language timing offset word sync sources order better lyrics unison lrclib netease look size weight bold align center right spacing movement animation dim hide controls",
 ) { LyricsPage(it) }
 
 @Composable
@@ -45,14 +51,27 @@ private fun LyricsPage(model: AppModel) {
     val o by model.lyrics.options.collectAsState()
     val set = model.lyrics::setOptions
     Column {
-        Group(stringResource(R.string.grp_lyrics_defaults)) {
+        Group(stringResource(R.string.grp_lyrics_look)) {
             Opt(stringResource(R.string.lyrics_text_size), stringResource(R.string.lyrics_text_size_detail)) {
                 Segmented(listOf("S", "M", "L", "XL", "XXL").let { it.take(LyricsOptions.SIZES.size) }, o.size) { v -> set { it.copy(size = v) } }
             }
             Divider()
-            Toggle(stringResource(R.string.word_sync), stringResource(R.string.word_sync_detail), o.wordSync) { v -> set { it.copy(wordSync = v) } }
+            Opt(stringResource(R.string.lyrics_weight), null) { Segmented(lyricsWeights(), o.weight) { v -> set { it.copy(weight = v) } } }
             Divider()
-            Toggle(stringResource(R.string.lyrics_center), stringResource(R.string.lyrics_center_detail), o.center) { v -> set { it.copy(center = v) } }
+            Opt(stringResource(R.string.alignment_label), null) { Segmented(lyricsAligns(), o.align.ordinal) { v -> set { it.copy(align = LyricsAlign.entries[v]) } } }
+            Divider()
+            Opt(stringResource(R.string.lyrics_spacing), null) { Segmented(lyricsSpacings(), o.spacing) { v -> set { it.copy(spacing = v) } } }
+            Divider()
+            Opt(stringResource(R.string.lyrics_motion), stringResource(R.string.lyrics_motion_detail)) {
+                Segmented(lyricsMotions(), o.motion.ordinal) { v -> set { it.copy(motion = LyricsMotion.entries[v]) } }
+            }
+            Divider()
+            Toggle(stringResource(R.string.lyrics_dim_far), stringResource(R.string.lyrics_dim_far_detail), o.dimFar) { v -> set { it.copy(dimFar = v) } }
+            Divider()
+            Toggle(stringResource(R.string.lyrics_hide_controls), stringResource(R.string.lyrics_hide_controls_detail), o.hideControls) { v -> set { it.copy(hideControls = v) } }
+        }
+        Group(stringResource(R.string.grp_lyrics_defaults)) {
+            Toggle(stringResource(R.string.word_sync), stringResource(R.string.word_sync_detail), o.wordSync) { v -> set { it.copy(wordSync = v) } }
             Divider()
             Toggle(stringResource(R.string.romanization), stringResource(R.string.romanization_detail), o.romanization) { v -> set { it.copy(romanization = v) } }
             Divider()

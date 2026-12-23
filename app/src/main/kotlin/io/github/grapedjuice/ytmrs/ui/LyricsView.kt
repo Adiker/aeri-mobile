@@ -1,6 +1,8 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
@@ -10,6 +12,8 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
@@ -62,8 +66,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -185,14 +192,18 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
         onDispose { view.keepScreenOn = false }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        LyricsTopBar(ui, state, song, sync)
+    // Bumped by every touch: the controls go a while after the last.
+    var touches by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().tapsBringBack({ ui.lyricsBars.targetValue < 0.5f }) { touches++ }) {
+        Box(Modifier.graphicsLayer { alpha = ui.lyricsBars.value }) { LyricsTopBar(ui, state, song, sync) }
         // Whether the person scrolled away from the sung line; kept per song and source.
         val follow = remember(song?.track?.id, lyrics?.provider) { Follow() }
         // Lines picked to copy or share, and the text of every line as it would go out.
         val picking = remember(song?.track?.id, lyrics?.provider) { Picking() }
         val texts = remember(lyrics) { lyrics?.lines?.map { shownText(it) }.orEmpty() }
         LaunchedEffect(shown) { if (!shown) picking.clear() }
+        val stay = !options.hideControls || !playing || sync == LyricsSync.None || picking.on || ui.sheet != Sheet.None || ui.over != Sheet.None
+        HidingBars(ui.lyricsBars, stay, touches)
         Box(Modifier.weight(1f).fillMaxWidth()) {
         BoxWithConstraints(
             Modifier.fillMaxSize()
@@ -212,14 +223,16 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
                 song.load is Load.Failed && lyrics == null -> Failed(song.load.message, onRetry = song.retry, modifier = Modifier.align(Alignment.Center))
                 lyrics == null -> NoLyrics(Modifier.align(Alignment.Center)) { ui.openLyricsSearch(song.track) }
                 else -> key(song.track.id, lyrics.provider) {
-                    LyricsBody(ui, lyrics, sync, options, offset, clock, viewH, ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions, follow, picking, texts)
+                    LyricsBody(ui, lyrics, sync, options, offset, clock, viewH, ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions || ui.sheet == Sheet.Custom, follow, picking, texts)
                 }
             }
         }
         // Outside the faded box, so it stays solid.
         if (lyrics != null && sync != LyricsSync.None && !picking.on) BackToLinePill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         }
-        if (picking.on && song != null) PickBar(ui, picking, song.track, texts) else LyricsBottomBar(ui, state)
+        Box(Modifier.graphicsLayer { alpha = ui.lyricsBars.value }) {
+            if (picking.on && song != null) PickBar(ui, picking, song.track, texts) else LyricsBottomBar(ui, state)
+        }
         Spacer(Modifier.height(navInset))
     }
 }
@@ -328,14 +341,15 @@ private fun LyricsBody(
     val pos = { LyricsTiming.position(clock(), offset) }
     val current by remember(lines, timed, offset) { derivedStateOf { if (timed) LyricsTiming.lineAt(lines, pos()) else -1 } }
     val anchor = if (sheetOpen) 0.2f else 0.37f
-    val center = options.center
 
     // Follow the sung line, unless the person is reading elsewhere.
     LaunchedEffect(current, manual, anchor, contentH, picking.on) {
         if (manual || picking.on || !timed || current < 0 || contentH == 0f) return@LaunchedEffect
         // A line's top is within the padded column, which starts [TOP_PAD] of the view down.
         val target = (viewH * TOP_PAD + tops[current] - viewH * anchor).coerceIn(-viewH, contentH)
-        if (scroll.value == 0f && scroll.targetValue == 0f && current == 0) scroll.snapTo(target) else scroll.animateTo(target, motion.moveTween(800, ScrollEase))
+        if (scroll.value == 0f && scroll.targetValue == 0f && current == 0) scroll.snapTo(target) else {
+            scroll.animateTo(target, if (options.motion == LyricsMotion.Spring) motion.spring(70f, 0.78f, 0.5f) else motion.moveTween(800, ScrollEase))
+        }
     }
 
     fun pause() {
@@ -384,12 +398,13 @@ private fun LyricsBody(
                 .onSizeChanged { contentH = it.height.toFloat() }
                 .padding(horizontal = 24.dp)
                 .padding(top = with(density) { (viewH * TOP_PAD).toDp() }, bottom = with(density) { (viewH * 0.6f).toDp() }),
-            horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
+            horizontalAlignment = options.align.horizontal(),
         ) {
             lines.forEachIndexed { i, line ->
                 Box(Modifier.onPlaced { tops[i] = it.positionInParentY() }) {
                     LyricLineView(
                         line, i == current, sync, options, pos,
+                        rest = LyricsLook.rest(i, current, options.dimFar, manual || picking.on),
                         picked = if (picking.on) i in picking.lines else null,
                         onClick = when {
                             line.instrumental -> null
@@ -406,6 +421,45 @@ private fun LyricsBody(
                 }
             }
             Attribution(lyrics)
+        }
+    }
+}
+
+/**
+ * Shows the controls again at every touch ([touches]) and hides them [LyricsLook.HIDE_MS] after
+ * the last, unless they are to [stay]. With a screen reader on they always stay.
+ */
+@Composable
+internal fun HidingBars(bars: Animatable<Float, AnimationVector1D>, stay: Boolean, touches: Int) {
+    val motion = LocalMotion.current
+    val context = LocalContext.current
+    LaunchedEffect(stay, touches) {
+        bars.animateTo(1f, motion.fadeTween(180, ColorEase))
+        val reader = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        if (stay || reader) return@LaunchedEffect
+        delay(LyricsLook.HIDE_MS)
+        bars.animateTo(0f, motion.fadeTween(500, ColorEase))
+    }
+}
+
+/** Tells [onTouch] of every touch. While the controls are [gone], a tap only brings them back; a drag still scrolls. */
+internal fun Modifier.tapsBringBack(gone: () -> Boolean, onTouch: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val hidden = gone()
+        if (!hidden) onTouch()
+        var moved = false
+        while (true) {
+            val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+            if (c.pressed) continue
+            if (!moved && hidden && c.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                c.consume()
+                onTouch()
+            } else if (!hidden) {
+                onTouch()
+            }
+            break
         }
     }
 }

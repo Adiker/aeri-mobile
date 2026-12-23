@@ -92,6 +92,9 @@ class Ui(
     /** The Lyrics screen inside Now Playing: 0 the player, 1 the lyrics. */
     val lyr = Animatable(0f)
 
+    /** The Lyrics screen's controls: 1 shown, 0 gone after a while without a touch. */
+    val lyricsBars = Animatable(1f)
+
     /**
      * How far the dock has hidden for a scroll down, 0 to 1: the nav goes down off the screen
      * and the mini player drops into its place ([DOCK_DROP]). With Reduce motion the nav only

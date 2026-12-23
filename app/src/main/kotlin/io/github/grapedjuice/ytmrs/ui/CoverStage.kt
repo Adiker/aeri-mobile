@@ -231,6 +231,8 @@ private fun ArcCard(
             scaleY = s
             val v = p.value.coerceIn(0f, 1f)
             val l = ui.lyr.value.coerceIn(0f, 1f)
+            // The small cover on the Lyrics screen goes and comes with the controls it sits among.
+            alpha = 1f - l * (1f - ui.lyricsBars.value)
             val scale = lerp(mini.width + (big.width - mini.width) * v, 44f * dpPx, l) / big.width
             val radius = lerp(small + (24f * corners.cover - small) * v, 10f * corners.thumb, l) * dpPx / scale.coerceAtLeast(0.05f)
             shape = RoundedCornerShape(radius)
