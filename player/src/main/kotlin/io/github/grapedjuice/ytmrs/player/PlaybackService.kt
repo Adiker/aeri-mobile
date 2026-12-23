@@ -138,6 +138,7 @@ class PlaybackService : MediaSessionService() {
             HiddenSkip(services),
             ListenPart(services, main),
             SkipPart(services, main),
+            SongFade(services, main),
             LikeWatch(services, main),
             PlayingNowPart(applicationContext, services, main),
         )

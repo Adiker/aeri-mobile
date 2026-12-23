@@ -8,6 +8,19 @@
     <string name="size_mb">%1$d MB</string>
     <string name="size_gb">%1$d GB</string>
 
+    <!-- Settings > Playback: how one song runs into the next -->
+    <string name="grp_between_songs">Between songs</string>
+    <string name="between_songs">Fade between songs</string>
+    <string name="between_off_detail">Songs play as they were made.</string>
+    <string name="between_fade">Fade</string>
+    <string name="between_fade_detail">The end of each song is turned down, and the start of the next one up. Albums played in order run on as they are.</string>
+    <string name="fade_length">Length</string>
+    <string name="fade_secs">%1$d s</string>
+    <string name="fade_style">Style</string>
+    <string name="fade_style_detail">Smooth starts and ends more gently.</string>
+    <string name="fade_linear">Linear</string>
+    <string name="fade_smooth">Smooth</string>
+
     <!-- Settings > Playback: parts of music videos that are not music -->
     <string name="grp_music_videos">Music videos</string>
     <string name="skip_parts">Skip non-music parts</string>

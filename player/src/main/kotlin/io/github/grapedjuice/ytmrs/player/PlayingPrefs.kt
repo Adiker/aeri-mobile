@@ -33,11 +33,27 @@ class PlayingPrefs(context: Context) {
     /** Skip the parts of music videos that aren't music ([PartSkips]). */
     val skipParts: StateFlow<Boolean> = _skipParts.asStateFlow()
 
+    private val _between = MutableStateFlow(Between.Off)
+
+    /** How one song runs into the next. */
+    val between: StateFlow<Between> = _between.asStateFlow()
+
+    private val _fadeSecs = MutableStateFlow(Fades.DEFAULT_SECS)
+
+    /** How long that takes, in seconds: [Fades.MIN_SECS] to [Fades.MAX_SECS]. */
+    val fadeSecs: StateFlow<Int> = _fadeSecs.asStateFlow()
+
+    private val _fadeStyle = MutableStateFlow(FadeStyle.Linear)
+    val fadeStyle: StateFlow<FadeStyle> = _fadeStyle.asStateFlow()
+
     init {
         scope.launch {
             try {
                 _songCacheMb.value = SongCacheSize.nearest(prefs.getInt(SONG_CACHE_MB, SongCacheSize.DEFAULT_MB))
                 _skipParts.value = prefs.getBoolean(SKIP_PARTS, false)
+                _between.value = Between.entries.firstOrNull { it.name == prefs.getString(BETWEEN, null) } ?: Between.Off
+                _fadeSecs.value = prefs.getInt(FADE_SECS, Fades.DEFAULT_SECS).coerceIn(Fades.MIN_SECS, Fades.MAX_SECS)
+                _fadeStyle.value = FadeStyle.entries.firstOrNull { it.name == prefs.getString(FADE_STYLE, null) } ?: FadeStyle.Linear
             } finally {
                 loaded.complete(Unit)
             }
@@ -54,8 +70,28 @@ class PlayingPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(SKIP_PARTS, on) } }
     }
 
+    fun setBetween(between: Between) {
+        _between.value = between
+        scope.launch { prefs.edit { putString(BETWEEN, between.name) } }
+    }
+
+    fun setFadeSecs(secs: Int) {
+        val s = secs.coerceIn(Fades.MIN_SECS, Fades.MAX_SECS)
+        if (s == _fadeSecs.value) return
+        _fadeSecs.value = s
+        scope.launch { prefs.edit { putInt(FADE_SECS, s) } }
+    }
+
+    fun setFadeStyle(style: FadeStyle) {
+        _fadeStyle.value = style
+        scope.launch { prefs.edit { putString(FADE_STYLE, style.name) } }
+    }
+
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"
         const val SKIP_PARTS = "skip_parts"
+        const val BETWEEN = "between_songs"
+        const val FADE_SECS = "fade_secs"
+        const val FADE_STYLE = "fade_style"
     }
 }
