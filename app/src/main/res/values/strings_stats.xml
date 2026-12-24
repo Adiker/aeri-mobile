@@ -7,7 +7,7 @@
     <string name="stats_year">Year</string>
     <string name="stats_all">All time</string>
     <string name="stats_empty">Play some music and your stats show up here.</string>
-    <string name="stats_none_now">Nothing played in this time.</string>
+    <string name="stats_none_now">Nothing played in this time</string>
     <string name="stats_under_minute">Under a minute</string>
     <string name="stats_hours">%1$s hr</string>
     <string name="stats_hours_minutes">%1$s hr %2$d min</string>

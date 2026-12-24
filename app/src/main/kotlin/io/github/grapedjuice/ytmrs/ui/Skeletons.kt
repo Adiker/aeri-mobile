@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,7 +121,7 @@ internal fun TitleBone(modifier: Modifier = Modifier, share: Float = 0.4f) {
     }
 }
 
-/** A row of [CardItem]s, the last one past the edge as the row's is. */
+/** A row of [CardItem]s ([lines]: with a title and a line under each), the last one past the edge as the row's is. */
 @Composable
 internal fun CardBones(width: Dp = 144.dp, height: Dp = width, round: Boolean = false, lines: Boolean = true) {
     Box(Modifier.fillMaxWidth().clipToBounds()) {
@@ -160,21 +161,29 @@ internal fun GridBones(rows: Int = 3, round: Boolean = false) {
 }
 
 /**
- * The entrance of what a skeleton stood for: [Cascade]'s rise, once, when [ready] turns true on
+ * A skeleton as an item of its page's list, for the list to take out once the page is there: its
+ * gray fades out where it stood, under what comes in ([rememberArrival]).
+ */
+internal fun LazyListScope.skeletonItem(key: Any = "loading", skeleton: @Composable () -> Unit) = item(key = key) {
+    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = LocalMotion.current.fadeTween<Float>(280, EaseOut))) { skeleton() }
+}
+
+/**
+ * The entrance of what a skeleton stood for: [Entrance.Page], once, when [ready] turns true on
  * a page that showed its skeleton. What was there when the page opened just shows, and coming
  * back to the page plays nothing.
  */
 @Composable
-internal fun rememberArrival(ready: Boolean, ms: Int = CASCADE_MS, lift: Dp = 12.dp): Cascade {
+internal fun rememberArrival(ready: Boolean, by: Entrance = Entrance.Page): Cascade {
     val waited = rememberSaveable { !ready }
-    return rememberCascade(if (ready && waited) true else null, ms, lift)
+    return rememberCascade(if (ready && waited) true else null, by)
 }
 
 /** How many of a page's rows rise in: about a tall screen's worth. The rest are not on screen yet. */
 private const val ARRIVING_ROWS = 14
 
-/** Row [i] of a page that comes in with [arrival]. */
-internal fun Modifier.arrive(arrival: Cascade, i: Int): Modifier = if (i < ARRIVING_ROWS) cascade(arrival, i) else this
+/** Row [i] of a page that comes in with [arrival]; null for one that is just there. */
+internal fun Modifier.arrive(arrival: Cascade?, i: Int): Modifier = if (arrival != null && i < ARRIVING_ROWS) cascade(arrival, i) else this
 
 /** A skeleton that fades out before what it stood for comes in. */
 @Stable
@@ -217,6 +226,67 @@ internal fun ArtistSkeleton() = Skeleton {
     RowBones(TOP_COLUMN, height = 58.dp)
     TitleBone(Modifier.padding(top = 24.dp, bottom = 10.dp), share = 0.28f)
     CardBones()
+}
+
+/** Search's Moods & genres: the heading, the group's name and its first eight tiles. */
+@Composable
+internal fun MoodsSkeleton() = Skeleton {
+    TitleBone(Modifier.padding(top = 16.dp, bottom = 10.dp), share = 0.46f)
+    Bone(Modifier.padding(start = 16.dp, top = 7.dp, bottom = 11.dp).size(width = 110.dp, height = 10.dp))
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(4) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(2) { Bone(Modifier.weight(1f).height(76.dp), Ytm.corners.thumb(14)) }
+            }
+        }
+    }
+}
+
+/** Search's row of charts. */
+@Composable
+internal fun ChartRowSkeleton() = Skeleton {
+    TitleBone(Modifier.padding(top = 10.dp, bottom = 10.dp), share = 0.26f)
+    CardBones(150.dp, lines = false)
+}
+
+/** [shelves] rows of cards under their headings, as the pages behind a mood or a More have them. */
+@Composable
+internal fun ShelvesSkeleton(shelves: Int = 3, top: Dp = 24.dp) = Skeleton {
+    repeat(shelves) { i ->
+        TitleBone(Modifier.padding(top = if (i == 0) top else 24.dp, bottom = 10.dp), share = if (i % 2 == 0) 0.42f else 0.3f)
+        CardBones()
+    }
+}
+
+/** A page of cards in two columns. */
+@Composable
+internal fun GridSkeleton(rows: Int = 3) = Skeleton { GridBones(rows) }
+
+/** The charts: their playlists, then the top songs. */
+@Composable
+internal fun ChartsSkeleton() = Skeleton {
+    CardBones()
+    TitleBone(Modifier.padding(top = 24.dp, bottom = 10.dp))
+    NumberedBones(6)
+}
+
+/** History: two days and their songs. */
+@Composable
+internal fun HistorySkeleton() = Skeleton {
+    TitleBone(Modifier.padding(top = 14.dp, bottom = 6.dp), share = 0.2f)
+    RowBones(4)
+    TitleBone(Modifier.padding(top = 14.dp, bottom = 6.dp), share = 0.28f)
+    RowBones(4)
+}
+
+/** A rounded box of a page, with the shape of what is in it; under a small heading when it is [titled], as the groups of Settings are. */
+@Composable
+internal fun PanelBones(titled: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    if (titled) Bone(Modifier.padding(start = 22.dp, top = 4.dp, bottom = 11.dp).size(width = 92.dp, height = 9.dp))
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().background(Ytm.surface, Ytm.corners.panel(24)).padding(14.dp),
+        content = content,
+    )
 }
 
 /** The Library's lists: songs ([songs]), rows with larger covers, or the [grid]; [round] for artists. */

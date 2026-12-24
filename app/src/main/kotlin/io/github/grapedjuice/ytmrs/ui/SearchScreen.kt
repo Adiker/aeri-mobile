@@ -234,8 +234,8 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
         // chip has its own: one whose list is there already just shows it.
         val loading = if (filter == SearchFilter.All) results is Load.Loading else filteredLoad == null || filteredLoad is Load.Loading
         val standIn = androidx.compose.runtime.key(filter, filteredFlow) { rememberStandIn(searched != null && loading) }
-        val resultCascade = rememberCascade((results as? Load.Ready)?.value.takeIf { !standIn.showing }, RISE_MS, RISE)
-        val filteredArrival = androidx.compose.runtime.key(filteredFlow) { rememberArrival(filteredLoad is Load.Ready && !standIn.showing, RISE_MS, RISE) }
+        val resultCascade = rememberCascade((results as? Load.Ready)?.value.takeIf { !standIn.showing }, RISE)
+        val filteredArrival = androidx.compose.runtime.key(filteredFlow) { rememberArrival(filteredLoad is Load.Ready && !standIn.showing, RISE) }
         // Back from the results: everything under the field fades in (it and the title stay).
         val fadeIn = Modifier.graphicsLayer {
             compositingStrategy = if (clearing || browseFade.value < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
@@ -490,8 +490,7 @@ private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
 }
 
 /** How the results rise in: longer and from further down than a page's rows. */
-private const val RISE_MS = 340
-private val RISE = 18.dp
+private val RISE = Entrance(ms = 340, rise = 18.dp)
 
 /** Everything found, kind by kind; [none] when that is nothing. */
 private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui, cascade: Cascade, none: @Composable () -> Unit) {

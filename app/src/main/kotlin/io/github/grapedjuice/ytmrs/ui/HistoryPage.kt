@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -105,6 +105,7 @@ fun HistoryPage(model: AppModel) {
         remember(days, today, locale) { days?.map { d -> HistoryGroup("d${d.day}", dayTitle(context, d.day, today, locale), d.rows) } }
     }
     val rows = remember(groups) { groups.orEmpty().flatMap { it.rows } }
+    val arrival = androidx.compose.runtime.key(onAccount) { rememberArrival(groups != null) }
 
     val queue by ui.player.queue.collectAsState()
     val nowItem = queue.current?.item
@@ -138,14 +139,15 @@ fun HistoryPage(model: AppModel) {
             val load = remote.history
             when {
                 onAccount && load is Load.Failed -> item(key = "failed") { Failed(load.message, onRetry = { model.library.loadRemote() }) }
-                groups == null -> item(key = "loading") { Loading() }
+                groups == null -> skeletonItem { HistorySkeleton() }
                 rows.isEmpty() -> item(key = "empty") {
-                    Text(
-                        stringResource(if (query.isEmpty()) R.string.no_history else R.string.history_no_match),
-                        color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
-                    )
+                    if (query.isEmpty()) {
+                        NoSongs(Icons.History, stringResource(R.string.no_history_yet), stringResource(R.string.no_history))
+                    } else {
+                        NothingFound(stringResource(R.string.history_no_match)) { find.clearText() }
+                    }
                 }
-                else -> historyRows(ui, groups, playingAt, { Date(it) }, clock::format, play, if (onAccount) null else { row -> removeRow(model, ui, row) })
+                else -> historyRows(ui, groups, arrival, playingAt, { Date(it) }, clock::format, play, if (onAccount) null else { row -> removeRow(model, ui, row) })
             }
         }
         GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = {
@@ -166,6 +168,7 @@ fun HistoryPage(model: AppModel) {
 private fun LazyListScope.historyRows(
     ui: Ui,
     groups: List<HistoryGroup>,
+    arrival: Cascade,
     playingAt: Int,
     date: (Long) -> Date,
     clock: (Date) -> String,
@@ -176,7 +179,7 @@ private fun LazyListScope.historyRows(
     for (g in groups) {
         val first = base
         base += g.rows.size
-        item(key = g.key, contentType = "day") { SectionTitle(g.title, Modifier.padding(top = 14.dp, bottom = 6.dp), size = 18.sp) }
+        item(key = g.key, contentType = "day") { SectionTitle(g.title, Modifier.arrive(arrival, first).padding(top = 14.dp, bottom = 6.dp), size = 18.sp) }
         items(g.rows.size, key = { "${g.key}:${g.rows[it].track.id}" }, contentType = { "song" }) { i ->
             val row = g.rows[i]
             val t = row.track
@@ -186,7 +189,9 @@ private fun LazyListScope.historyRows(
                 row.plays.firstOrNull()?.let { clock(date(it.localMs)) },
                 if (times > 1) ui.plural(R.plurals.plays_times, times, times) else null,
             ).joinToString(" · ")
-            SongRow(t, first + i == playingAt, onClick = { play(first + i) }, sub = linkedText(line, t.artists), onRemove = remove?.let { r -> { r(row) } })
+            Box(Modifier.arrive(arrival, first + i + 1)) {
+                SongRow(t, first + i == playingAt, onClick = { play(first + i) }, sub = linkedText(line, t.artists), onRemove = remove?.let { r -> { r(row) } })
+            }
         }
     }
 }

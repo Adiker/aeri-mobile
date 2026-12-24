@@ -43,7 +43,7 @@
     <string name="open_theme_site_detail">Pictures, ratings, and making your own</string>
     <string name="theme_no_browser">No app on this phone opens web pages.</string>
     <string name="show_more_themes">Show more</string>
-    <string name="themes_none">No themes there yet.</string>
+    <string name="themes_none">No themes there yet</string>
     <string name="themes_no_match">No theme matches that.</string>
     <plurals name="theme_downloads">
         <item quantity="one">%1$s download</item>

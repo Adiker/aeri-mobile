@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -82,21 +83,28 @@ private fun ShelvesPage(title: String, tokens: Tokens?, src: PagedSource<io.gith
     val p = (load as? Load.Ready)?.value
     val filter = LocalContentFilter.current
     val shelves = remember(p, filter) { filter.shelves(p?.items.orEmpty()) }
+    val arrival = rememberArrival(p != null)
     TitledPage(p?.head?.title?.takeIf { it.isNotBlank() } ?: title, tokens) {
         when (val l = load) {
             is Load.Ready -> {
-                shelves.forEachIndexed { i, s -> shelfItems(s, state.mediaId, top = if (i == 0) 8.dp else 24.dp) }
+                shelves.forEachIndexed { i, s -> shelfItems(s, state.mediaId, top = if (i == 0) 8.dp else 24.dp, arrival, i) }
+                if (shelves.isEmpty() && l.value.token == null) item(key = "empty") { NothingHere(Icons.ListMusic) { src.load() } }
                 if (l.value.token != null) item(key = "more") {
                     // The next shelves load as this comes into view.
                     androidx.compose.runtime.LaunchedEffect(l.value.items.size) { src.more() }
-                    if (l.value.busy) Loading(rows = 2) else Spacer(Modifier.height(1.dp))
+                    if (l.value.busy) ShelvesSkeleton(1) else Spacer(Modifier.height(1.dp))
                 }
             }
             is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
-            Load.Loading -> item { Loading() }
+            Load.Loading -> skeletonItem { ShelvesSkeleton(top = 8.dp) }
         }
     }
 }
+
+/** A page that loaded and has nothing in it; [again] loads it once more. */
+@Composable
+private fun NothingHere(icon: ImageVector, again: () -> Unit) =
+    EmptyPage(icon, stringResource(R.string.page_empty), stringResource(R.string.page_empty_line), action = stringResource(R.string.retry), onAction = again)
 
 /** An artist's albums or singles, as a grid that loads more as it is scrolled. */
 @Composable
@@ -107,17 +115,19 @@ fun ReleasesPage(route: Route.Releases, model: AppModel) {
     val items = (load as? Load.Ready)?.value?.items
     // An artist's own releases stay on their page even while the artist is hidden.
     val cards = remember(items, filter) { if (route.artist != null) filter.cards(items.orEmpty()) else items.orEmpty().filter(filter::offers) }
+    val arrival = rememberArrival(items != null)
     TitledPage(route.title, null) {
         when (val l = load) {
             is Load.Ready -> {
-                cardGrid(cards, "r")
+                cardGrid(cards, "r", arrival)
+                if (cards.isEmpty() && l.value.token == null) item(key = "empty") { NothingHere(Icons.Disc) { src.load() } }
                 if (l.value.token != null && !l.value.failed) item(key = "more") {
                     androidx.compose.runtime.LaunchedEffect(l.value.items.size) { src.more() }
-                    if (l.value.busy) Loading(rows = 2) else Spacer(Modifier.height(1.dp))
+                    if (l.value.busy) GridSkeleton(rows = 1) else Spacer(Modifier.height(1.dp))
                 }
             }
             is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
-            Load.Loading -> item { Loading() }
+            Load.Loading -> skeletonItem { GridSkeleton() }
         }
     }
 }
@@ -127,7 +137,10 @@ fun ReleasesPage(route: Route.Releases, model: AppModel) {
 fun CardsPage(route: Route.Cards) {
     val filter = LocalContentFilter.current
     val cards = remember(route.cards, filter) { route.cards.filter(filter::offers) }
-    TitledPage(route.title, null) { cardGrid(cards, "c") }
+    TitledPage(route.title, null) {
+        cardGrid(cards, "c")
+        if (cards.isEmpty()) item(key = "empty") { EmptyPage(Icons.Disc, stringResource(R.string.page_empty), stringResource(R.string.page_empty_line)) }
+    }
 }
 
 /** The charts: the top songs, then the chart playlists, artists and albums. */
@@ -141,27 +154,31 @@ fun ChartsPage(model: AppModel) {
     val filter = LocalContentFilter.current
     val page = (load as? Load.Ready)?.value
     val top = remember(page, filter) { filter.tracks(page?.top.orEmpty()) }
+    val arrival = rememberArrival(page != null)
     TitledPage(title, null) {
         when (val l = load) {
             is Load.Ready -> {
                 val c = l.value
                 if (c.playlists.isNotEmpty()) {
-                    item(key = "pl") { CardRow(c.playlists) { card, o -> openCard(card, ui, o) } }
+                    item(key = "pl") { Box(Modifier.arrive(arrival, 0)) { CardRow(c.playlists) { card, o -> openCard(card, ui, o) } } }
                 }
                 if (top.isNotEmpty()) {
-                    item(key = "top-t") { SectionTitle(ui.string(R.string.top_songs), Modifier.padding(top = 24.dp, bottom = 10.dp)) }
+                    item(key = "top-t") { SectionTitle(ui.string(R.string.top_songs), Modifier.arrive(arrival, 1).padding(top = 24.dp, bottom = 10.dp)) }
                     val source = PlaySource(SourceKind.Songs, title)
                     items(top.size, key = { "top$it" }) { i ->
                         val t = top[i]
                         // Its place in the chart, whatever is hidden above it.
-                        SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(top, i, source) }, lead = Lead.Number(c.top.indexOf(t) + 1))
+                        Box(Modifier.arrive(arrival, i + 2)) {
+                            SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(top, i, source) }, lead = Lead.Number(c.top.indexOf(t) + 1))
+                        }
                     }
                 }
                 cardShelf("artists", ui.string(R.string.top_artists), c.artists.filter(filter::offers), ui)
                 cardShelf("albums", ui.string(R.string.albums), c.albums.filter(filter::offers), ui)
+                if (c.playlists.isEmpty() && top.isEmpty() && c.artists.none(filter::offers) && c.albums.none(filter::offers)) item(key = "empty") { NothingHere(Icons.Stats) { src.load() } }
             }
             is Load.Failed -> item { Failed(l.message, onRetry = { src.load() }) }
-            Load.Loading -> item { Loading() }
+            Load.Loading -> skeletonItem { ChartsSkeleton() }
         }
     }
 }

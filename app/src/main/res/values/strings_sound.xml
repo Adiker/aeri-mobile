@@ -31,8 +31,8 @@
     <string name="headphone_presets">Headphone presets</string>
     <string name="headphone_presets_detail">Set the bands to make your model sound even</string>
     <string name="search_headphones">Search headphones</string>
-    <string name="headphones_loading">Getting the list…</string>
-    <string name="headphones_unreachable">Couldn\'t get the list. Check your connection.</string>
+    <string name="headphones_unreachable">Couldn\'t get the list</string>
+    <string name="headphones_unreachable_line">Check your connection and try again.</string>
     <string name="headphones_count">%1$s headphones. Search for yours.</string>
     <string name="headphones_none">No headphones by that name.</string>
     <string name="connected_now">Connected now</string>
@@ -72,7 +72,7 @@
     <string name="remember_song_detail">“%1$s” keeps this speed, pitch, reverb and equalizer</string>
     <string name="remembered_songs">Remembered songs</string>
     <string name="remembered_songs_detail">Songs with a speed, reverb or equalizer of their own</string>
-    <string name="remembered_songs_none">No songs yet. Turn on Remember for this song while one plays, on the speed sheet or the equalizer page.</string>
+    <string name="remembered_songs_none">Turn on Remember for this song while one plays, on the speed sheet or the equalizer page.</string>
     <plurals name="songs_remembered">
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>

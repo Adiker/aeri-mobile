@@ -253,7 +253,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     // The account's playlists come in under Liked songs and History, which are always there.
     val playlistsIn = rememberArrival(!signedIn || remote.playlists is Load.Ready)
     // "Find in library" found nothing: its one way on is to look at everything again.
-    val notFound: @Composable () -> Unit = { EmptyPage(Icons.Search, stringResource(R.string.nothing_found), action = stringResource(R.string.clear_search)) { find.clearText() } }
+    val notFound: @Composable () -> Unit = { NothingFound(stringResource(R.string.nothing_found)) { find.clearText() } }
     // What each row is found by when they are sorted by name, for the letter beside the handle.
     val names = remember { RowNames() }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
@@ -382,7 +382,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t)) }
                 }
-                if (songs.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_songs)) else notFound() }
+                if (songs.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_yet), stringResource(R.string.no_liked_songs)) else notFound() }
                 loadState(likedLoad, songs = true) { lib.loadRemote() }
             }
             LibChip.Downloaded -> {
@@ -396,7 +396,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t)) }
                 }
-                if (songs.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads)) else notFound() }
+                if (songs.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads_yet), stringResource(R.string.no_downloads)) else notFound() }
             }
             LibChip.Uploads -> {
                 val load = uploads ?: Load.Loading
@@ -404,7 +404,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t)) }
                 }
-                if (songs.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads)) else notFound() }
+                if (songs.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads_yet), stringResource(R.string.no_uploads), action = stringResource(R.string.check_again)) { lib.loadUploads(again = true) } else notFound() }
                 loadState(load, songs = true) { lib.loadUploads(again = true) }
             }
             LibChip.Albums -> {
@@ -412,7 +412,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 val items = cards.map { cardItem(it, ui) }
                 names.set(items, grid)
                 libItems(items, grid, cascade)
-                if (cards.isEmpty() && remote.albums is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Disc, stringResource(R.string.no_albums)) else notFound() }
+                if (cards.isEmpty() && remote.albums is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Disc, stringResource(R.string.no_albums_yet), stringResource(R.string.no_albums), R.string.find_albums) else notFound() }
                 loadState(remote.albums, grid = grid) { lib.loadRemote() }
             }
             LibChip.Artists -> {
@@ -420,7 +420,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 val items = cards.map { cardItem(it, ui) }
                 names.set(items, grid)
                 libItems(items, grid, cascade)
-                if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.User, stringResource(R.string.no_artists)) else notFound() }
+                if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.User, stringResource(R.string.no_artists_yet), stringResource(R.string.no_artists), R.string.find_artists) else notFound() }
                 loadState(remote.artists, grid = grid, round = true) { lib.loadRemote() }
             }
             LibChip.Podcasts -> {
@@ -428,7 +428,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 val items = cards.map { cardItem(it, ui) }
                 names.set(items, grid)
                 libItems(items, grid, cascade)
-                if (cards.isEmpty() && remote.podcasts is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Mic, stringResource(R.string.no_podcasts)) else notFound() }
+                if (cards.isEmpty() && remote.podcasts is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Mic, stringResource(R.string.no_podcasts_yet), stringResource(R.string.no_podcasts), R.string.find_podcasts) else notFound() }
                 loadState(remote.podcasts, grid = grid) { lib.loadPodcasts(again = true) }
             }
         }
@@ -488,7 +488,7 @@ private fun cardItem(c: Card, ui: Ui, late: Boolean = false): LibItem = LibItem(
 /** The shape of what a part will show while it loads, or why it did not. */
 private fun LazyListScope.loadState(l: Load<*>, songs: Boolean = false, grid: Boolean = false, round: Boolean = false, retry: () -> Unit) {
     when (l) {
-        is Load.Loading -> item(key = "loading") { LibrarySkeleton(songs, grid, round) }
+        is Load.Loading -> skeletonItem { LibrarySkeleton(songs, grid, round) }
         is Load.Failed -> item(key = "failed") { Failed(l.message, onRetry = retry) }
         is Load.Ready -> {}
     }
@@ -775,6 +775,7 @@ fun LikedPage(entry: Entry, model: AppModel) {
             art = { m -> LikedArt(m) },
             editing = Editing(remove = { _, t -> ui.toggleLike(t) }, removeAll = { l -> ui.unlikeAll(l) }, move = null),
             empty = stringResource(R.string.no_liked_songs),
+            emptyTitle = stringResource(R.string.no_liked_yet),
             emptyIcon = Icons.Heart,
             download = Downloadable(if (signedIn) "LM" else null) { l },
         )

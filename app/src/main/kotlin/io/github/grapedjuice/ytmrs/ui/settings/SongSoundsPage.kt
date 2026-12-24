@@ -26,6 +26,7 @@ import io.github.grapedjuice.ytmrs.player.SoundMemory
 import io.github.grapedjuice.ytmrs.player.Tempo
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.ConfirmAsk
+import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.IconButton
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
@@ -55,7 +56,7 @@ private fun SongSoundsPage(model: AppModel) {
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
     Column {
         if (songs.isEmpty()) {
-            Note(stringResource(R.string.remembered_songs_none))
+            EmptyPage(Icons.Sliders, stringResource(R.string.no_songs_yet), stringResource(R.string.remembered_songs_none))
             return@Column
         }
         Group(stringResource(R.string.remembered_songs)) {

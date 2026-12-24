@@ -267,7 +267,7 @@ internal fun LyricsPane(
             val viewH = with(density) { maxHeight.toPx() }
             when {
                 song == null -> {}
-                song.load is Load.Loading -> Loading(Modifier.align(Alignment.Center))
+                song.load is Load.Loading -> LyricsSkeleton(Modifier.align(Alignment.Center))
                 song.load is Load.Failed && lyrics == null -> Failed(song.load.message, onRetry = song.retry, modifier = Modifier.align(Alignment.Center))
                 lyrics == null -> NoLyrics(Modifier.align(Alignment.Center), onSearch)
                 else -> key(song.track.id, lyrics.provider) {
@@ -338,6 +338,16 @@ internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         }
     }
 }
+
+/** The shape of a few lines while the lyrics load. */
+@Composable
+private fun LyricsSkeleton(modifier: Modifier) = Skeleton(modifier.padding(horizontal = 24.dp)) {
+    for (w in LYRIC_WIDTHS) {
+        Box(Modifier.padding(bottom = 18.dp).fillMaxWidth(w).height(24.dp).background(PText.copy(alpha = 0.14f), Ytm.corners.thumb(8)))
+    }
+}
+
+private val LYRIC_WIDTHS = floatArrayOf(0.78f, 0.54f, 0.88f, 0.42f, 0.7f, 0.6f, 0.82f)
 
 @Composable
 private fun NoLyrics(modifier: Modifier, onSearch: (() -> Unit)?) {

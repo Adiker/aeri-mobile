@@ -22,11 +22,12 @@ internal fun FollowedReleasesPage(model: AppModel) {
     val cards = remember(found, filter) { found?.map { it.asCard() }?.filter(filter::offers) }
     // Seen here, they need no notification any more.
     LaunchedEffect(found) { if (!found.isNullOrEmpty()) releases.looked() }
+    val arrival = rememberArrival(cards != null)
     TitledPage(stringResource(R.string.followed_releases), null) {
         when {
-            cards == null -> item(key = "wait") { Loading() }
-            cards.isEmpty() -> item(key = "empty") { EmptyPage(Icons.Disc, stringResource(R.string.followed_releases_empty)) }
-            else -> cardGrid(cards, "n")
+            cards == null -> skeletonItem { GridSkeleton() }
+            cards.isEmpty() -> item(key = "empty") { NoSongs(Icons.Disc, stringResource(R.string.no_releases_yet), stringResource(R.string.followed_releases_empty), R.string.find_artists) }
+            else -> cardGrid(cards, "n", arrival)
         }
     }
 }

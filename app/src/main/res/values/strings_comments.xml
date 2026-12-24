@@ -5,8 +5,8 @@
     <string name="comments_top">Top</string>
     <string name="comments_newest">Newest</string>
     <string name="comments_failed">Couldn\'t load the comments.</string>
-    <string name="comments_off">YouTube doesn\'t allow comments here.</string>
-    <string name="comments_none">No comments yet.</string>
+    <string name="comments_off">YouTube doesn\'t allow comments here</string>
+    <string name="comments_none">No comments yet</string>
     <string name="comments_of_video">From the song\'s music video</string>
     <string name="comments_read_more">Read more</string>
     <string name="comments_more_replies">Show more replies</string>

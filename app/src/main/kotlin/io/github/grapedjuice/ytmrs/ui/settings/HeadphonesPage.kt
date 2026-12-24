@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -25,10 +25,14 @@ import io.github.grapedjuice.ytmrs.player.HeadphoneCurves
 import io.github.grapedjuice.ytmrs.player.HeadphonePick
 import io.github.grapedjuice.ytmrs.player.Headphones
 import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LineBones
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.NothingFound
+import io.github.grapedjuice.ytmrs.ui.PanelBones
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
-import io.github.grapedjuice.ytmrs.ui.SheetButton
+import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.rememberOutputName
 import java.text.NumberFormat
@@ -76,13 +80,10 @@ private fun HeadphonesPage(model: AppModel) {
         SearchBox(find, R.string.search_headphones)
         val list = all
         when {
-            list == null && failed -> Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Said(stringResource(R.string.headphones_unreachable))
-                SheetButton(stringResource(R.string.retry), filled = false, enabled = true) { tries++ }
-            }
-            list == null -> Said(stringResource(R.string.headphones_loading))
+            list == null && failed -> EmptyPage(Icons.Headphones, stringResource(R.string.headphones_unreachable), stringResource(R.string.headphones_unreachable_line), action = stringResource(R.string.retry)) { tries++ }
+            list == null -> Skeleton { PanelBones(titled = true) { repeat(4) { i -> LineBones(i, Modifier.padding(vertical = 13.dp)) } } }
             shown.isEmpty() && query.isEmpty() -> Said(stringResource(R.string.headphones_count, NumberFormat.getIntegerInstance().format(list.size)))
-            shown.isEmpty() -> Said(stringResource(R.string.headphones_none))
+            shown.isEmpty() -> NothingFound(stringResource(R.string.headphones_none)) { find.clearText() }
             else -> Group(if (query.isEmpty()) stringResource(R.string.connected_now) else stringResource(R.string.grp_headphones)) {
                 shown.forEachIndexed { i, h ->
                     if (i > 0) Divider()

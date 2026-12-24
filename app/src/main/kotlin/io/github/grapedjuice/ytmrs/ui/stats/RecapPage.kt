@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -44,18 +43,23 @@ import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.StatsMath
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cover
+import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.GlassHeader
-import io.github.grapedjuice.ytmrs.ui.Loading
+import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.PageTitle
 import io.github.grapedjuice.ytmrs.ui.PlayPill
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.arrive
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
+import io.github.grapedjuice.ytmrs.ui.rememberArrival
 import io.github.grapedjuice.ytmrs.ui.rememberToday
 import io.github.grapedjuice.ytmrs.ui.routeFor
 import io.github.grapedjuice.ytmrs.ui.settings.Divider
+import io.github.grapedjuice.ytmrs.ui.skeletonItem
 import io.github.grapedjuice.ytmrs.ui.statusTop
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +78,7 @@ fun RecapPage(year: Int, model: AppModel) {
         recap = withContext(Dispatchers.Default) { Recaps.of(plays, year, today) }
         read = true
     }
+    val arrival = rememberArrival(read)
     val words = rememberStatsWords(today)
     var open by rememberSaveable { mutableStateOf("") }
     val toggle = { list: String -> { open = if (list in open) open.replace(list, "") else open + list } }
@@ -87,20 +92,18 @@ fun RecapPage(year: Int, model: AppModel) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
             item(key = "title") { Box(Modifier.padding(top = statusTop() + 60.dp)) { PageTitle(title) } }
             val s = recap?.stats
-            if (s == null) {
-                item(key = "wait") {
-                    if (!read) {
-                        Loading()
-                    } else {
-                        Text(
-                            stringResource(R.string.recap_not_yet, year), color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
-                        )
+            if (!read) {
+                skeletonItem { RecapSkeleton() }
+            } else if (s == null) {
+                item(key = "empty") {
+                    EmptyPage(Icons.Crown, stringResource(R.string.no_recap_yet), stringResource(R.string.recap_not_yet, year), action = stringResource(R.string.recap_see_stats)) {
+                        // Mostly opened from there: then back to it.
+                        if (ui.nav.under?.route == Route.Stats) ui.nav.pop() else ui.go(Route.Stats)
                     }
                 }
             } else {
                 item(key = "sum") {
-                    Panel {
+                    Panel(Modifier.arrive(arrival, 0)) {
                         Column(Modifier.padding(14.dp)) {
                             val minutes = (s.heardMs / StatsMath.MINUTE_MS).toInt()
                             Text(words.number(minutes), color = Ytm.accent, fontSize = 48.sp, lineHeight = 1.05.em, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em)
@@ -114,7 +117,7 @@ fun RecapPage(year: Int, model: AppModel) {
                     }
                 }
                 item(key = "best") {
-                    Panel {
+                    Panel(Modifier.arrive(arrival, 1)) {
                         s.topArtists.firstOrNull()?.let { a ->
                             val route = routeFor(a.item.link)
                             Best(a.item.thumbs, CircleShape, stringResource(R.string.recap_top_artist), a.item.link.name, words.playsAndTime(a.plays, a.heardMs), route?.let { r -> { ui.go(r) } })
@@ -128,7 +131,7 @@ fun RecapPage(year: Int, model: AppModel) {
                 item(key = "play") {
                     val songs = s.topSongs.map { it.item }
                     val name = stringResource(R.string.recap_playlist, year)
-                    Row(Modifier.padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.arrive(arrival, 2).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PlayPill(enabled = songs.isNotEmpty()) { ui.player.playAll(songs, PlaySource(SourceKind.Songs, name)) }
                         SheetButton(stringResource(R.string.recap_save), filled = false, enabled = songs.isNotEmpty()) { ui.library.createWith(name, songs) { ui.toast(it) } }
                     }

@@ -35,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -54,11 +53,12 @@ import io.github.grapedjuice.ytmrs.player.StatsMath
 import io.github.grapedjuice.ytmrs.player.StatsPeriod
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cover
+import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.GlassHeader
 import io.github.grapedjuice.ytmrs.ui.Icons
-import io.github.grapedjuice.ytmrs.ui.Loading
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.NoSongs
 import io.github.grapedjuice.ytmrs.ui.PageTitle
 import io.github.grapedjuice.ytmrs.ui.PillButton
 import io.github.grapedjuice.ytmrs.ui.Route
@@ -66,15 +66,18 @@ import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.SongRow
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.arrive
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.linkedText
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
+import io.github.grapedjuice.ytmrs.ui.rememberArrival
 import io.github.grapedjuice.ytmrs.ui.rememberToday
 import io.github.grapedjuice.ytmrs.ui.routeFor
 import io.github.grapedjuice.ytmrs.ui.settings.Divider
 import io.github.grapedjuice.ytmrs.ui.settings.NavRow
 import io.github.grapedjuice.ytmrs.ui.settings.Note
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
+import io.github.grapedjuice.ytmrs.ui.skeletonItem
 import io.github.grapedjuice.ytmrs.ui.statusTop
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +99,7 @@ fun StatsPage(model: AppModel) {
         val plays = listening.plays()
         shown = withContext(Dispatchers.Default) { Shown(StatsMath.of(plays, period, today), plays.isNotEmpty(), Recaps.years(plays, today)) }
     }
+    val arrival = rememberArrival(shown != null)
     val words = rememberStatsWords(today)
     // Which of the three lists are open past their first five.
     var open by rememberSaveable { mutableStateOf("") }
@@ -119,18 +123,19 @@ fun StatsPage(model: AppModel) {
             val now = shown
             val s = now?.stats
             when {
-                now == null -> item(key = "loading") { Loading() }
+                now == null -> skeletonItem { StatsSkeleton() }
                 s == null -> item(key = "none") {
-                    Text(
-                        stringResource(if (now.any) R.string.stats_none_now else R.string.stats_empty), color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
-                    )
+                    if (now.any && period != StatsPeriod.All) {
+                        EmptyPage(Icons.Stats, stringResource(R.string.stats_none_now), stringResource(R.string.stats_none_line), action = stringResource(R.string.stats_see_all)) { period = StatsPeriod.All }
+                    } else {
+                        NoSongs(Icons.Stats, stringResource(R.string.no_stats_yet), stringResource(R.string.stats_empty))
+                    }
                 }
                 else -> {
-                    for (year in now.recaps.take(1)) item(key = "recap") { RecapCard(year, ui) }
-                    item(key = "sum") { Summary(s, words) }
-                    item(key = "time") { Panel { BarChart(stringResource(words.barsTitle(s.bars)), remember(s, words) { words.overTime(s.bars) }, words::time) } }
-                    item(key = "hours") { Panel { BarChart(stringResource(R.string.stats_by_hour), remember(s, words) { words.byHour(s.byHour) }, words::time) } }
+                    for (year in now.recaps.take(1)) item(key = "recap") { Box(Modifier.arrive(arrival, 0)) { RecapCard(year, ui) } }
+                    item(key = "sum") { Box(Modifier.arrive(arrival, 1)) { Summary(s, words) } }
+                    item(key = "time") { Panel(Modifier.arrive(arrival, 2)) { BarChart(stringResource(words.barsTitle(s.bars)), remember(s, words) { words.overTime(s.bars) }, words::time) } }
+                    item(key = "hours") { Panel(Modifier.arrive(arrival, 3)) { BarChart(stringResource(R.string.stats_by_hour), remember(s, words) { words.byHour(s.byHour) }, words::time) } }
                     if (s.period != StatsPeriod.Week) {
                         item(key = "weekdays") { Panel { BarChart(stringResource(R.string.stats_by_weekday), remember(s, words) { words.byWeekday(s.byWeekday) }, words::time) } }
                     }
@@ -152,8 +157,8 @@ private fun flip(open: String, list: String): String = if (list in open) open.re
 
 /** A rounded box as the settings groups have, for one part of the page. */
 @Composable
-internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
+internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
 }
 
 @Composable

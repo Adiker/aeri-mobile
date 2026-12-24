@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.State
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Cascade
+import io.github.grapedjuice.ytmrs.ui.Entrance
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
@@ -195,7 +196,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     // Which feed shows (Home or a mood chip's) and how it starts: more shelves arriving under it, or
     // the same feed sent again, appear in place; another feed cascades in, once.
     val feedKey = remember(page) { page?.let { p -> listOf(p.chips.firstOrNull { it.selected }?.params, p.shelves.firstOrNull()?.title) } }
-    val cascade = rememberCascade(feedKey)
+    val cascade = rememberCascade(feedKey, Entrance.Page)
     // The chips stay put while a mood loads, the tapped one lit; only the feed under them swaps.
     var chips by remember { mutableStateOf(page?.chips.orEmpty()) }
     if (page != null && page.chips.isNotEmpty() && page.chips != chips) chips = page.chips

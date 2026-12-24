@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,18 +39,22 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.themes.ThemeCard
 import io.github.grapedjuice.ytmrs.player.themes.ThemeSite
 import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.Bone
 import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.CoverColors
 import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LineBones
 import io.github.grapedjuice.ytmrs.ui.LocalLook
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Look
 import io.github.grapedjuice.ytmrs.ui.LookBackground
+import io.github.grapedjuice.ytmrs.ui.NothingFound
 import io.github.grapedjuice.ytmrs.ui.Palette
-import io.github.grapedjuice.ytmrs.ui.RowBones
+import io.github.grapedjuice.ytmrs.ui.PanelBones
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
+import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.openInBrowser
 import io.github.grapedjuice.ytmrs.ui.reason
@@ -104,9 +109,10 @@ private fun ThemeGalleryPage(model: AppModel) {
         val failed = list.failed
         when {
             list.cards.isEmpty() && failed != null ->
-                EmptyPage(PaletteIcon, stringResource(reason(failed)), action = stringResource(R.string.retry)) { tries++ }
-            list.cards.isEmpty() && (list.loading || list.query != query) -> RowBones(5, height = 126.dp, lead = 58.dp)
-            list.cards.isEmpty() -> EmptyPage(PaletteIcon, stringResource(if (query.isEmpty()) R.string.themes_none else R.string.themes_no_match))
+                EmptyPage(PaletteIcon, stringResource(R.string.themes_failed), stringResource(reason(failed)), action = stringResource(R.string.retry)) { tries++ }
+            list.cards.isEmpty() && (list.loading || list.query != query) -> ThemesSkeleton()
+            list.cards.isEmpty() && query.isNotEmpty() -> NothingFound(stringResource(R.string.themes_no_match)) { find.clearText() }
+            list.cards.isEmpty() -> EmptyPage(PaletteIcon, stringResource(R.string.themes_none), action = stringResource(R.string.retry)) { tries++ }
             else -> Group(stringResource(if (list.query.isEmpty()) R.string.grp_top_themes else R.string.grp_found_themes)) {
                 list.cards.forEachIndexed { i, card ->
                     if (i > 0) Divider()
@@ -138,6 +144,20 @@ private fun ThemeGalleryPage(model: AppModel) {
         Group(stringResource(R.string.grp_theme_site)) {
             NavRow(Icons.External, stringResource(R.string.open_theme_site), stringResource(R.string.open_theme_site_detail), chevron = false) {
                 if (!openInBrowser(ui.context, ThemeSite.GALLERY)) ui.toast(ui.string(R.string.theme_no_browser))
+            }
+        }
+    }
+}
+
+/** The first themes while the site answers: the app drawn small, and the lines beside it. */
+@Composable
+private fun ThemesSkeleton() = Skeleton {
+    PanelBones(titled = true) {
+        repeat(4) { i ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Bone(Modifier.width(58.dp).aspectRatio(9f / 16f), Ytm.corners.thumb(10))
+                Spacer(Modifier.width(12.dp))
+                LineBones(i, Modifier.weight(1f))
             }
         }
     }

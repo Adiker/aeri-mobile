@@ -44,7 +44,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,12 +59,14 @@ import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.Cover
+import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.Failed
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
-import io.github.grapedjuice.ytmrs.ui.Loading
+import io.github.grapedjuice.ytmrs.ui.RowBones
 import io.github.grapedjuice.ytmrs.ui.SheetTitle
+import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.icon
@@ -115,13 +116,10 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
     // As tall whatever is in it, so the sheet doesn't jump as they come.
     Box(Modifier.fillMaxWidth().weight(1f)) {
         when (val load = s.load) {
-            Load.Loading -> Loading()
+            Load.Loading -> Skeleton(Modifier.padding(top = 4.dp)) { RowBones(6, height = 72.dp, lead = 32.dp, shape = CircleShape) }
             is Load.Failed -> Failed(load.message, onRetry = s::start)
             is Load.Ready -> if (s.list.isEmpty()) {
-                Text(
-                    stringResource(if (load.value) R.string.comments_none else R.string.comments_off), color = Ytm.dim, fontSize = 15.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
-                )
+                EmptyPage(CommentIcons.Bubble, stringResource(if (load.value) R.string.comments_none else R.string.comments_off))
             } else {
                 // Its times are for the song it was opened for.
                 val seek: ((Int) -> Unit)? = if (s.timesFit && player.mediaId == track.id) { sec -> ui.player.seekTo(sec * 1000L) } else null

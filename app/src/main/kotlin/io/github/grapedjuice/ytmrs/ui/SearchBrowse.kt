@@ -65,6 +65,10 @@ class Browse(
     val releases: State<Load<List<Card>>>,
     /** The covers on the mood tiles, by the mood's params. */
     val moodCovers: State<Map<String, List<Thumb>>>,
+    /** How the three parts come in, each once its own has loaded. */
+    val moodsIn: Cascade,
+    val chartsIn: Cascade,
+    val releasesIn: Cascade,
     val retryMoods: () -> Unit,
 )
 
@@ -73,7 +77,13 @@ fun rememberBrowse(model: AppModel): Browse {
     val moods = remember { model.pages.moods() }
     val charts = remember { model.pages.charts() }
     val releases = remember { model.pages.newReleases() }
-    val browse = Browse(moods.state.collectAsState(), charts.state.collectAsState(), releases.state.collectAsState(), model.moodCovers.tiles.collectAsState()) { moods.load() }
+    val moodsNow = moods.state.collectAsState()
+    val chartsNow = charts.state.collectAsState()
+    val releasesNow = releases.state.collectAsState()
+    val browse = Browse(
+        moodsNow, chartsNow, releasesNow, model.moodCovers.tiles.collectAsState(),
+        rememberArrival(moodsNow.value is Load.Ready), rememberArrival(chartsNow.value is Load.Ready), rememberArrival(releasesNow.value is Load.Ready),
+    ) { moods.load() }
     val home by model.home.collectAsState()
     val filter = LocalContentFilter.current
     // The tiles take their covers from what Home and this page load, once all of it is there: from the
@@ -218,43 +228,46 @@ private const val MOODS_SHOWN = 8
 fun LazyListScope.browseItems(b: Browse, ui: Ui) {
     when (val m = b.moods.value) {
         is Load.Ready -> if (m.value.isNotEmpty()) {
-            item(key = "moods-title") { SectionTitle(stringResource(R.string.moods_genres), Modifier.padding(top = 16.dp, bottom = 10.dp)) }
-            for (g in m.value) moodGroup(g, b.moodCovers, ui)
+            item(key = "moods-title") { SectionTitle(stringResource(R.string.moods_genres), Modifier.cascade(b.moodsIn, 0).padding(top = 16.dp, bottom = 10.dp)) }
+            m.value.forEachIndexed { i, g -> moodGroup(g, b.moodCovers, ui, Modifier.arrive(b.moodsIn, i + 1)) }
         }
         is Load.Failed -> item(key = "moods-failed") { Failed(m.message, onRetry = b.retryMoods) }
-        Load.Loading -> item(key = "moods-loading") { Loading() }
+        Load.Loading -> skeletonItem("moods-loading") { MoodsSkeleton() }
     }
+    if (b.charts.value is Load.Loading) skeletonItem("charts-loading") { ChartRowSkeleton() }
     (b.charts.value as? Load.Ready)?.value?.let { c ->
         if (c.playlists.isNotEmpty()) {
             item(key = "charts-title") {
-                SectionTitle(stringResource(R.string.charts), Modifier.padding(top = 10.dp, bottom = 10.dp)) { MorePill { ui.go(Route.Charts) } }
+                SectionTitle(stringResource(R.string.charts), Modifier.cascade(b.chartsIn, 0).padding(top = 10.dp, bottom = 10.dp)) { MorePill { ui.go(Route.Charts) } }
             }
-            item(key = "charts") { ChartRow(c.playlists, ui) }
+            item(key = "charts") { Box(Modifier.cascade(b.chartsIn, 1)) { ChartRow(c.playlists, ui) } }
         }
     }
+    if (b.releases.value is Load.Loading) skeletonItem("new-loading") { ShelvesSkeleton(1) }
     (b.releases.value as? Load.Ready)?.value?.let { cards ->
         if (cards.isNotEmpty()) {
             item(key = "new-title") {
                 val title = stringResource(R.string.new_releases)
-                SectionTitle(title, Modifier.padding(top = 24.dp, bottom = 10.dp)) { MorePill { ui.go(Route.Cards(title, cards)) } }
+                SectionTitle(title, Modifier.cascade(b.releasesIn, 0).padding(top = 24.dp, bottom = 10.dp)) { MorePill { ui.go(Route.Cards(title, cards)) } }
             }
-            item(key = "new") { CardRow(cards) { c, o -> openCard(c, ui, o) } }
+            item(key = "new") { Box(Modifier.cascade(b.releasesIn, 1)) { CardRow(cards) { c, o -> openCard(c, ui, o) } } }
         }
     }
 }
 
-private fun LazyListScope.moodGroup(g: MoodGroup, covers: State<Map<String, List<Thumb>>>, ui: Ui) {
+/** A group of moods: its name, then its tiles. [entrance] moves both in as one. */
+private fun LazyListScope.moodGroup(g: MoodGroup, covers: State<Map<String, List<Thumb>>>, ui: Ui, entrance: Modifier) {
     item(key = "mg-${g.title}") {
         Text(
             g.title, color = Ytm.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.02.em,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            modifier = entrance.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
         )
     }
     item(key = "mgt-${g.title}") {
         val open = remember { mutableStateMapOf<String, Boolean>() }
         val all = open[g.title] == true
         val shown = if (all) g.moods else g.moods.take(MOODS_SHOWN)
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(entrance.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in shown.chunked(2)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (mood in row) {

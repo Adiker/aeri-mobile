@@ -32,10 +32,12 @@ import io.github.grapedjuice.ytmrs.ui.AccountState
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Avatar
 import io.github.grapedjuice.ytmrs.ui.Icons
-import io.github.grapedjuice.ytmrs.ui.Loading
+import io.github.grapedjuice.ytmrs.ui.LineBones
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.PanelBones
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
+import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.tight
 
@@ -56,7 +58,10 @@ private fun AccountPage(model: AppModel) {
     val state by model.account.state.collectAsState()
     val busy by model.account.busy.collectAsState()
     when (val s = state) {
-        AccountState.Loading -> Loading()
+        AccountState.Loading -> Skeleton {
+            PanelBones { LineBones(1, Modifier.padding(vertical = 6.dp)) }
+            PanelBones(titled = true) { repeat(2) { i -> LineBones(i + 2, Modifier.padding(vertical = 8.dp)) } }
+        }
         AccountState.SignedOut -> Column {
             Group(stringResource(R.string.grp_google)) {
                 Opt(stringResource(R.string.sign_in), stringResource(R.string.sign_in_explain)) {

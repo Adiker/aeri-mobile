@@ -136,13 +136,18 @@ fun ColumnScope.RelatedSheet(ui: Ui, track: Track, state: PlayerState, modifier:
         }
     }
     when (val l = page) {
-        is Load.Loading -> Loading()
+        is Load.Loading -> Skeleton {
+            TitleBone(Modifier.padding(top = 8.dp, bottom = 10.dp))
+            RowBones(4)
+            TitleBone(Modifier.padding(top = 8.dp, bottom = 10.dp), share = 0.3f)
+            CardBones()
+        }
         is Load.Failed -> Failed(l.message, onRetry = { attempt++ })
         is Load.Ready -> {
             val filter = LocalContentFilter.current
             val shelves = remember(l, filter) { filter.shelves(l.value.shelves) }
             if (shelves.isEmpty()) {
-                Text(stringResource(R.string.related_none), color = Ytm.dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+                EmptyPage(Icons.ListMusic, stringResource(R.string.page_empty), stringResource(R.string.related_none))
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = sheetBottom() + 20.dp)) {
                     for (s in shelves) shelfItems(s, state.mediaId, top = 8.dp)

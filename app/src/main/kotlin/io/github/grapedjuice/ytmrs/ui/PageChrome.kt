@@ -490,32 +490,32 @@ fun openCard(card: Card, ui: Ui, origin: Origin?) {
 }
 
 /** A shelf: its title (with its "More" when it has one) and its cards or songs. */
-fun LazyListScope.shelfItems(shelf: Shelf, playing: String?, top: Dp = 24.dp) {
+fun LazyListScope.shelfItems(shelf: Shelf, playing: String?, top: Dp = 24.dp, arrival: Cascade? = null, at: Int = 0) {
     item(key = "shelf-title-${shelf.title}-${shelf.hashCode()}") {
         val ui = LocalUi.current
-        SectionTitle(shelf.title, Modifier.padding(top = top, bottom = 10.dp)) {
+        SectionTitle(shelf.title, Modifier.arrive(arrival, at).padding(top = top, bottom = 10.dp)) {
             shelf.more?.let { ref -> MorePill { ui.go(routeForMore(ref, shelf.title, null)) } }
         }
     }
     when (val k = shelf.kind) {
         is ShelfKind.Cards -> item(key = "shelf-${shelf.hashCode()}") {
             val ui = LocalUi.current
-            CardRow(k.cards, withKind = false) { c, o -> openCard(c, ui, o) }
+            Box(Modifier.arrive(arrival, at)) { CardRow(k.cards, withKind = false) { c, o -> openCard(c, ui, o) } }
         }
         is ShelfKind.Songs -> items(k.tracks.size, key = { "shelf-${shelf.hashCode()}-$it" }) { i ->
             val ui = LocalUi.current
             val t = k.tracks[i]
-            SongRow(t, t.id == playing, onClick = { ui.player.play(t) })
+            Box(Modifier.arrive(arrival, at)) { SongRow(t, t.id == playing, onClick = { ui.player.play(t) }) }
         }
     }
 }
 
-/** Cards in a two-column grid (an artist's releases, New releases, a "More" page). */
-fun LazyListScope.cardGrid(cards: List<Card>, keyPrefix: String) {
+/** Cards in a two-column grid (an artist's releases, New releases, a "More" page). Its first rows come in with [arrival]. */
+fun LazyListScope.cardGrid(cards: List<Card>, keyPrefix: String, arrival: Cascade? = null) {
     val rows = (cards.size + 1) / 2
     items(rows, key = { "$keyPrefix-$it" }) { r ->
         val ui = LocalUi.current
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.arrive(arrival, r).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (c in 0 until 2) {
                 val card = cards.getOrNull(r * 2 + c)
                 if (card == null) {

@@ -112,8 +112,9 @@ data class Collection(
     val editing: Editing? = null,
     /** More rows for the page's menu (Rename, Delete). */
     val extra: List<Action> = emptyList(),
-    /** Shown when there are no songs, with [emptyIcon] over it. */
+    /** Shown when there are no songs, under [emptyIcon] and [emptyTitle]. */
     val empty: String? = null,
+    val emptyTitle: String? = null,
     val emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.ListMusic,
     /** Null for what can't be downloaded (a mix, uploads). */
     val download: Downloadable? = null,
@@ -375,16 +376,16 @@ fun CollectionScreen(
                             }
                         }
                         if (shown.rows.isEmpty() && c.tracks.isNotEmpty() && !hasMore) {
-                            item(key = "none") { EmptyPage(Icons.Search, stringResource(R.string.nothing_found), action = stringResource(R.string.clear_search)) { find.clearText() } }
+                            item(key = "none") { NothingFound(stringResource(R.string.nothing_found)) { find.clearText() } }
                         }
                         // Not while more is on its way: a page can start with songs that are hidden.
                         if (c.tracks.isEmpty() && !hasMore && !busy) {
                             item(key = "empty") {
                                 Box(Modifier.cascade(arrival, 1)) {
                                     when {
-                                        hiddenText != null -> EmptyPage(c.emptyIcon, hiddenText)
-                                        c.empty != null -> NoSongs(c.emptyIcon, c.empty)
-                                        else -> EmptyPage(c.emptyIcon, stringResource(R.string.no_songs_here))
+                                        hiddenText != null -> EmptyPage(c.emptyIcon, stringResource(R.string.all_hidden), hiddenText, action = stringResource(R.string.change_settings)) { ui.go(Route.Settings(SettingsPage.Content)) }
+                                        c.empty != null -> NoSongs(c.emptyIcon, c.emptyTitle ?: stringResource(R.string.no_songs_yet), c.empty)
+                                        else -> NoSongs(c.emptyIcon, stringResource(R.string.no_songs_here), stringResource(R.string.no_songs_here_line))
                                     }
                                 }
                             }
@@ -397,7 +398,7 @@ fun CollectionScreen(
                         if (tools && (finding || query.isNotEmpty()) && shown.rows.size < SCREENFUL) item(key = "room") { Spacer(Modifier.fillParentMaxHeight(0.7f)) }
                     }
                     load is Load.Failed -> item(key = "failed") { Failed(load.message, onRetry = onRetry) }
-                    else -> item(key = "loading") { SongsSkeleton(numbered) }
+                    else -> skeletonItem { SongsSkeleton(numbered) }
                 }
             }
             LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)

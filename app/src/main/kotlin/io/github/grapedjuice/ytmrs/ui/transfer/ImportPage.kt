@@ -58,7 +58,7 @@ import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.ConfirmAsk
 import io.github.grapedjuice.ytmrs.ui.GlassHeader
 import io.github.grapedjuice.ytmrs.ui.Icons
-import io.github.grapedjuice.ytmrs.ui.Loading
+import io.github.grapedjuice.ytmrs.ui.LineBones
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.NameAsk
 import io.github.grapedjuice.ytmrs.ui.PageTitle
@@ -66,6 +66,8 @@ import io.github.grapedjuice.ytmrs.ui.PickMark
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.SheetButton
+import io.github.grapedjuice.ytmrs.ui.Skeleton
+import io.github.grapedjuice.ytmrs.ui.TitleBone
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.headerScroll
@@ -119,7 +121,11 @@ internal fun ImportPage(model: AppModel) {
                 ImportStep.None -> item(key = "start") { Start(ui, importer, s.problem) { pick(ui, open, arrayOf("*/*")) } }
                 ImportStep.Reading -> item(key = "reading") {
                     Column {
-                        Loading()
+                        // Its playlists to pick from, as they will stand here.
+                        Skeleton {
+                            TitleBone(Modifier.padding(top = 6.dp, bottom = 4.dp))
+                            repeat(4) { i -> LineBones(i, Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) }
+                        }
                         Words(stringResource(R.string.import_reading))
                         Buttons { SheetButton(stringResource(R.string.cancel), filled = false, enabled = true) { importer.drop() } }
                     }

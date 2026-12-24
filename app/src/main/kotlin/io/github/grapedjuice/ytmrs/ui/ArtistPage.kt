@@ -117,7 +117,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
                 when {
                     page != null -> artistBody(shown ?: page, latest, history, state.mediaId, ui, filter.forArtist(page), arrival)
                     load is Load.Failed -> item(key = "failed") { Failed((load as Load.Failed).message, onRetry = { src.load() }) }
-                    else -> item(key = "loading") { ArtistSkeleton() }
+                    else -> skeletonItem { ArtistSkeleton() }
                 }
             }
             GlassHeader(name, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = page?.let { p -> { ui.openActions(artistMenu(ui, p)) } })
@@ -374,6 +374,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(
         }
     }
     if (p.topSongs.isEmpty() && p.shelves.all { it.cards.isEmpty() } && desc == null && stats.isEmpty()) {
-        item(key = "empty") { EmptyPage(Icons.User, stringResource(R.string.artist_empty)) }
+        item(key = "empty") { NoSongs(Icons.User, stringResource(R.string.artist_empty), stringResource(R.string.artist_empty_line)) }
     }
 }
