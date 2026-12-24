@@ -140,6 +140,8 @@ fun SwipeRow(
                             if (dx < 0 && left == null) dx *= 0.12f
                             scope.launch { x.snapTo(dx) }
                         },
+                        // A swipe that was taken away does nothing to the song.
+                        onCancel = { scope.launch { x.animateTo(0f, motion.moveTween(260)) } },
                         onEnd = { _, vel ->
                             val dx = x.value
                             val w = width
