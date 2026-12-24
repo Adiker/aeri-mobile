@@ -121,7 +121,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Content, R.string.show_podcasts, "episodes shows hide"),
     SettingEntry(SettingsPage.Content, R.string.tell_releases, "notification alert follow followed subscribed artists album single"),
     SettingEntry(SettingsPage.Content, R.string.found_lately, "new releases followed artists albums", or = R.string.tell_releases),
-    SettingEntry(SettingsPage.HomeSections, R.string.home_sections, "order move hide shelves rows layout", on = SettingsPage.Content),
+    SettingEntry(SettingsPage.HomeSections, R.string.home_sections, "arrange order move hide shelves rows layout", on = SettingsPage.Content),
     SettingEntry(SettingsPage.HomeSections, R.string.sections_reset, "default order shelves home"),
     SettingEntry(SettingsPage.Content, R.string.content_language, "region locale youtube music"),
     SettingEntry(SettingsPage.Content, R.string.content_country, "region location charts youtube music"),
