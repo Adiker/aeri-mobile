@@ -55,7 +55,7 @@ class Releases(context: Context, private val services: YtmServices) {
         block()
     }
 
-    /** The app opened: Android forgets the daily check when the phone restarts, so it is set up again. */
+    /** The app opened: sets up the daily check where there is none, as in an app moved to another phone. */
     fun arm() {
         launch { if (_on.value) ReleaseJob.daily(app) }
     }

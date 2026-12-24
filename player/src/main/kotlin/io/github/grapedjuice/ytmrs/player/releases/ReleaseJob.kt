@@ -17,8 +17,8 @@ import io.github.grapedjuice.ytmrs.player.YtmServices
 import kotlinx.coroutines.Job
 
 /**
- * The daily look for new releases ([Releases]), on any network. Android forgets it when the
- * phone restarts; the app sets it up again when it opens.
+ * The daily look for new releases ([Releases]), on any network. It stays set up when the phone
+ * restarts.
  */
 class ReleaseJob : JobService() {
     private var running: Job? = null
@@ -55,7 +55,7 @@ class ReleaseJob : JobService() {
             if (s.getPendingJob(ID) != null) return
             s.schedule(
                 JobInfo.Builder(ID, ComponentName(context, ReleaseJob::class.java))
-                    .setPeriodic(DAY_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true)
+                    .setPeriodic(DAY_MS).setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true)
                     .setBackoffCriteria(RETRY_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL).build(),
             )
         }
