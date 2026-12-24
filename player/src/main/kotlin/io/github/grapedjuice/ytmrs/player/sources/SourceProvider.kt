@@ -46,8 +46,8 @@ import java.util.concurrent.ConcurrentHashMap
  * of the first that has the song, and passes a source over for a song whose file there was no use.
  *
  * A play waits three seconds, longer only when YouTube wants an account for the song, and the
- * lookup goes on without it: what it finds is
- * there for the next time the song starts, and the next song's is begun early ([prefetch]).
+ * lookup goes on without it: what it finds is there for the next time the song starts, and the
+ * next song's is begun early ([prefetch]).
  * A download waits for a source that can't answer just now, since what it takes instead is kept
  * for good.
  */

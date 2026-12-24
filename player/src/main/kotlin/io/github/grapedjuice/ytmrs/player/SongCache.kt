@@ -22,6 +22,7 @@ import io.github.grapedjuice.ytmrs.innertube.Want
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +57,9 @@ internal object SongKey {
     /** What every key of a song's files begins with. */
     fun prefix(videoId: String): String = "$videoId|"
 
+    /** The song a key is of. */
+    fun song(key: String): String = key.substringBefore('|')
+
     /** The format and size in a key [youtube] made, or null for any other. */
     fun parse(key: String): Pair<Int, Long>? {
         val parts = key.split('|')
@@ -74,6 +78,9 @@ internal object SongCopies {
     /** What is noted beside a file: what it was picked for. */
     const val WANT = "aeri_want"
 
+    /** And which of YouTube's players gave it. */
+    const val SOURCE = "aeri_source"
+
     /** The file under [key], when it is one of YouTube's and every byte of it is there: one cut short has a hole, or no end. */
     fun whole(cache: Cache, key: String): SongCopy? {
         val (itag, size) = SongKey.parse(key) ?: return null
@@ -82,6 +89,12 @@ internal object SongCopies {
         if (ContentMetadata.getContentLength(m) != size || !cache.isCached(key, 0, size)) return null
         return SongCopy(key, itag, size, want)
     }
+
+    /** Which of YouTube's players a file is from, by what is noted beside it. */
+    fun source(m: ContentMetadata): Source? = m.get(SOURCE, "").let { name -> Source.entries.firstOrNull { it.name == name } }
+
+    /** Whether the file under [key] plays with nothing looked up: whole, and all that is needed is noted. */
+    fun playable(cache: Cache, key: String): Boolean = whole(cache, key) != null && source(cache.getContentMetadata(key)) != null
 
     /** How good a file picked for [want] sounds: data saver, the usual one, Premium's. */
     fun rank(want: Want): Int = when {
@@ -112,7 +125,8 @@ internal object SongCopies {
 @OptIn(UnstableApi::class)
 class SongCache internal constructor(context: Context, private val services: YtmServices, private val db: () -> DatabaseProvider) {
     private val prefs = services.playingPrefs
-    private val evictor = SongEvictor(SongCacheSize.bytes(prefs.songCacheMb.value))
+    private val kept = KeptSongs { on }
+    private val evictor = SongEvictor(SongCacheSize.bytes(prefs.songCacheMb.value), kept)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Whether the cache was opened: until a song plays it isn't. */
@@ -142,6 +156,16 @@ class SongCache internal constructor(context: Context, private val services: Ytm
 
     private val on: Boolean get() = prefs.songCacheMb.value > 0
 
+    /** The songs that play from here without a network, by id. Empty until the cache is open: a song that plays opens it, and [open] does. */
+    val playable: StateFlow<Set<String>> get() = kept.ids
+
+    /** Opens the cache, for [playable] to be known. */
+    suspend fun open() = withContext(Dispatchers.IO) {
+        ready()
+        if (on) runCatching { cache }.onFailure { Log.w(TAG, "could not open the played songs: ${it.javaClass.simpleName}") }
+        Unit
+    }
+
     /** Waits for the saved size: opened with another, the cache could throw songs out. */
     internal suspend fun ready() = prefs.loaded.await()
 
@@ -158,7 +182,7 @@ class SongCache internal constructor(context: Context, private val services: Ytm
             val copies = keysOf(videoId).mapNotNull { SongCopies.whole(cache, it) }
             val c = SongCopies.choose(copies, want, online) ?: return null
             val m = cache.getContentMetadata(c.key)
-            val source = Source.entries.firstOrNull { it.name == m.text(SOURCE) } ?: return null
+            val source = SongCopies.source(m) ?: return null
             Resolved.File(
                 AudioStream(
                     url = "", itag = c.itag, size = c.size, durationMs = m.get(DURATION, 0L),
@@ -184,9 +208,10 @@ class SongCache internal constructor(context: Context, private val services: Ytm
         val key = SongKey.youtube(videoId, s.itag, s.size)
         return kept(videoId, key, network) {
             if (s.url.isNotEmpty()) {
-                val m = ContentMetadataMutations().set(MIME, s.mimeType).set(SOURCE, r.source.name).set(SongCopies.WANT, r.want.name)
+                val m = ContentMetadataMutations().set(MIME, s.mimeType).set(SongCopies.SOURCE, r.source.name).set(SongCopies.WANT, r.want.name)
                     .set(DURATION, s.durationMs).set(USER_AGENT, s.userAgent).set(LOUDNESS, s.loudnessDb?.toString().orEmpty())
                 cache.applyContentMetadataMutations(key, ContentMetadataMutations.setContentLength(m, s.size))
+                synchronized(cache) { kept.added(cache, key) }
             }
         }
     }
@@ -223,7 +248,9 @@ class SongCache internal constructor(context: Context, private val services: Ytm
      * before the song is read again, which fetches it afresh. Any thread, nothing waits.
      */
     internal fun distrust(videoId: String, causes: List<Throwable>) {
-        if (opened && mayBeTheCopy(causes)) doubted += videoId
+        if (!opened || !mayBeTheCopy(causes)) return
+        doubted += videoId
+        kept.doubted(videoId)
     }
 
     private fun dropDoubted(videoId: String) {
@@ -257,7 +284,6 @@ class SongCache internal constructor(context: Context, private val services: Ytm
 
         // What is noted beside a file, to play it with nothing looked up.
         private const val MIME = "aeri_mime"
-        private const val SOURCE = "aeri_source"
         private const val DURATION = "aeri_duration"
         private const val USER_AGENT = "aeri_agent"
         private const val LOUDNESS = "aeri_loudness"
@@ -274,10 +300,10 @@ class SongCache internal constructor(context: Context, private val services: Ytm
 
 /**
  * Keeps a cache within a size that can change while it is open: past it, what was read longest
- * ago goes first. Called by the cache with its lock held.
+ * ago goes first. It passes on to [kept] what comes and goes. Called by the cache with its lock held.
  */
 @OptIn(UnstableApi::class)
-internal class SongEvictor(@Volatile private var maxBytes: Long) : CacheEvictor {
+internal class SongEvictor(@Volatile private var maxBytes: Long, private val kept: KeptSongs? = null) : CacheEvictor {
     private val oldestFirst = TreeSet<CacheSpan> { a, b ->
         if (a.lastTouchTimestamp != b.lastTouchTimestamp) a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp) else a.compareTo(b)
     }
@@ -291,26 +317,39 @@ internal class SongEvictor(@Volatile private var maxBytes: Long) : CacheEvictor 
 
     override fun requiresCacheSpanTouches(): Boolean = true
 
-    override fun onCacheInitialized() {}
+    override fun onCacheInitialized() {
+        kept?.opened()
+    }
 
     override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
         if (length != C.LENGTH_UNSET.toLong()) makeRoom(cache, length)
     }
 
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
+        add(cache, span)
+        kept?.added(cache, span.key)
+    }
+
+    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
+        remove(span)
+        kept?.removed(span.key)
+    }
+
+    // The same piece, read again: nothing came or went.
+    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
+        remove(oldSpan)
+        add(cache, newSpan)
+    }
+
+    private fun add(cache: Cache, span: CacheSpan) {
         oldestFirst.add(span)
         size += span.length
         makeRoom(cache, 0)
     }
 
-    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
+    private fun remove(span: CacheSpan) {
         oldestFirst.remove(span)
         size -= span.length
-    }
-
-    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
-        onSpanRemoved(cache, oldSpan)
-        onSpanAdded(cache, newSpan)
     }
 
     private fun makeRoom(cache: Cache, bytes: Long) {

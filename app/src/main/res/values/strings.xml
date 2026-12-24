@@ -394,7 +394,7 @@
     <string name="toast_download_canceled">Download canceled</string>
     <string name="cancel_download">Cancel download</string>
     <string name="no_downloads">Songs you download play without a connection.</string>
-    <string name="offline_notice">Can\'t reach YouTube Music. Downloaded songs still play.</string>
+    <string name="offline_notice">Can\'t reach YouTube Music. Songs on this phone still play.</string>
     <string name="downloads_summary">%1$s · %2$s</string>
     <string name="grp_downloads">Downloads</string>
     <string name="downloads_storage">Downloaded songs</string>

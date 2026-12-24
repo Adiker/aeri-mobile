@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -52,7 +51,6 @@ import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
-import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.releases.ReleaseRules
 import java.util.Locale
 
@@ -156,10 +154,7 @@ private val plays by lazy { CompactDecimalFormat.getInstance(Locale.US, CompactD
 private fun TopSong(t: Track, playing: Boolean, dimmed: Boolean, divided: Boolean, onClick: () -> Unit) {
     val ui = LocalUi.current
     val lit = playing || (t.musicVideo && t.id == LocalListedId.current)
-    // Offline, what isn't on the phone can't play.
-    val downloads = ui.offline.states.collectAsState()
-    val here by remember(t.id) { derivedStateOf { downloads.value[t.id]?.status == DownloadStatus.Done } }
-    val online by ui.offline.online.collectAsState()
+    val dim = rowDimmed(t.id, lit, dimmed)
     val rule = Ytm.line
     val line = t.plays?.let { pluralString(R.plurals.plays_count, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), plays.format(it)) } ?: t.album?.name ?: t.artistLine
     Row(
@@ -170,7 +165,7 @@ private fun TopSong(t: Track, playing: Boolean, dimmed: Boolean, divided: Boolea
             }
             .clip(Ytm.corners.thumb(12))
             .combinedClickable(onLongClickLabel = stringResource(R.string.more_options), onLongClick = { ui.openMenu(t) }, onClick = onClick)
-            .graphicsLayer { alpha = if (dimmed || (!online && !here)) 0.45f else 1f }
+            .graphicsLayer { alpha = if (dim) 0.45f else 1f }
             .padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

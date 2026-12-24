@@ -668,7 +668,7 @@ private fun DownloadedHead(count: Int, shown: Int, onPlay: () -> Unit, onShuffle
     }
 }
 
-/** No connection: a line saying downloaded songs still play; [onClick] (Home's) opens them. */
+/** No connection: a line saying that songs on the phone still play; [onClick] (Home's) opens the downloaded ones. */
 @Composable
 fun OfflineNotice(onClick: (() -> Unit)? = null) {
     Row(

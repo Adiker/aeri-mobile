@@ -170,7 +170,7 @@ class YtmServices private constructor(context: Context) {
 
     private val _online = kotlinx.coroutines.flow.MutableStateFlow(true)
 
-    /** Whether there is a default network (downloaded songs still play without one). */
+    /** Whether there is a default network (songs that are on the phone still play without one). */
     val online: kotlinx.coroutines.flow.StateFlow<Boolean> = _online
 
     private val _waitingForNetwork = kotlinx.coroutines.flow.MutableStateFlow(false)

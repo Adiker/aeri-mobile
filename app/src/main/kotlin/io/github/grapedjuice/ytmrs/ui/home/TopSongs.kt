@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +31,6 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
-import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.ui.ContentFilter
@@ -54,6 +50,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.linkedText
 import io.github.grapedjuice.ytmrs.ui.playNext
 import io.github.grapedjuice.ytmrs.ui.routeFor
+import io.github.grapedjuice.ytmrs.ui.rowDimmed
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -135,11 +132,7 @@ internal val topSongsSection = HomeSection { feed ->
 /** A song and its place: the number large, a 54 cover, its title and artist. Like any song's row otherwise. */
 @Composable
 private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> Unit) {
-    val downloads = ui.offline.states.collectAsState()
-    val here by remember(t.id) { derivedStateOf { downloads.value[t.id]?.status == DownloadStatus.Done } }
-    val online by ui.offline.online.collectAsState()
-    // Offline, what isn't on the phone can't play: dimmed, and so is a hidden song.
-    val dim = (!online && !here) || LocalContentFilter.current.dims(t)
+    val dim = rowDimmed(t.id, live, LocalContentFilter.current.dims(t))
     // Where the cover is, for its flight into the queue badge on a swipe right.
     val at = remember { arrayOf(Rect.Zero) }
     SwipeRow(

@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +90,12 @@ internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
                 if (button == null) ui.toast(words) else ui.toast(words, button) { context.startActivity(Intent(context, SignInActivity::class.java)) }
             }
         }
+    }
+
+    // Offline, lists show which songs still play: the ones kept from being played are looked up by then.
+    LaunchedEffect(Unit) {
+        model.services.online.first { !it }
+        model.services.songCache.open()
     }
 
     // What the account has to say (signed out by Google, a sign-in that did not take).

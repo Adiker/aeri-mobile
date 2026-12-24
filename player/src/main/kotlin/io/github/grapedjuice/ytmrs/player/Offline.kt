@@ -92,8 +92,11 @@ class Offline internal constructor(private val context: Context, private val ser
     /** Counts up each time a download's files are gone from the disk (sizes shown are stale until then). */
     val removed: StateFlow<Int> = _removed.asStateFlow()
 
-    /** Whether there is a network: without one, only downloaded songs play. */
+    /** Whether there is a network: without one, only what is on the phone plays, downloaded or [played] before. */
     val online: StateFlow<Boolean> get() = services.online
+
+    /** The songs kept whole from being played, by id ([SongCache.playable]). */
+    val played: StateFlow<Set<String>> get() = services.songCache.playable
 
     private var managerMade: DownloadManager? = null
 
