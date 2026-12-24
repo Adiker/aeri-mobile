@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -196,6 +198,8 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     val shownPos = if (touching) (seekFrac * liveDuration).toLong() else pos
     val stateText = stringResource(R.string.seek_state, formatTime(shownPos), formatTime(duration))
     val canSeek = liveDuration > 0 && state.mediaId != null
+    // The song runs the way the language does, as the times under it do.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column {
         Box(
             Modifier.fillMaxWidth().height(32.dp)
@@ -215,20 +219,20 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                         disabled()
                     }
                 }
-                .pointerInput(liveDuration, state.mediaId) {
+                .pointerInput(liveDuration, state.mediaId, rtl) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         if (liveDuration <= 0) return@awaitEachGesture
                         down.consume()
                         try {
-                            seekFrac = (down.position.x / size.width).coerceIn(0f, 1f)
+                            seekFrac = SeekWay.share(down.position.x, size.width.toFloat(), rtl)
                             touching = true
                             while (true) {
                                 val e = awaitPointerEvent()
                                 val c = e.changes.firstOrNull { it.id == down.id } ?: break
                                 c.consume()
                                 if (!c.pressed) break
-                                seekFrac = (c.position.x / size.width).coerceIn(0f, 1f)
+                                seekFrac = SeekWay.share(c.position.x, size.width.toFloat(), rtl)
                             }
                             seekTo((seekFrac * liveDuration).toLong())
                         } finally {
@@ -273,6 +277,22 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                 modifier = Modifier.graphicsLayer { alpha = timesAlpha.value },
             )
         }
+    }
+}
+
+/** Where things are on the seek bar, which starts at its left or, in a language that runs from the right ([rtl]), at its right. */
+internal object SeekWay {
+    /** How far into the song the place [x] is on a bar [width] wide, 0 to 1. */
+    fun share(x: Float, width: Float, rtl: Boolean): Float {
+        if (width <= 0f) return 0f
+        val s = (x / width).coerceIn(0f, 1f)
+        return if (rtl) 1f - s else s
+    }
+
+    /** Where the middle of the knob is, [radius] large, for a place [share] of the way into the song. All of it stays on the bar, at both ends too. */
+    fun knob(share: Float, width: Float, radius: Float, rtl: Boolean): Float {
+        val x = (share * width).coerceIn(minOf(radius, width / 2f), maxOf(width - radius, width / 2f))
+        return if (rtl) width - x else x
     }
 }
 
@@ -451,20 +471,20 @@ private fun Modifier.drawWithSeek(
         val shown = if (look.knob) 1f else ((s - 1f) / 0.4f).coerceIn(0f, 1f)
         // The knob is a dot 8 wider than the bar is tall, never smaller than 14; it grows by 8 under a finger.
         val r = (maxOf(look.height + 8f, 14f) + ((s - 1f) / 0.4f * 8f).coerceAtLeast(0f)) / 2f * dp * shown
-        // All of it stays on the bar, at both ends too.
-        val x = (f * w).coerceIn(minOf(r, w / 2f), maxOf(w - r, w / 2f))
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val x = SeekWay.knob(f, w, r, rtl)
         val barH = look.height * dp * s
         val barTop = cy - barH / 2
         val round = CornerRadius(look.radius * dp * s)
         // The unplayed track from the knob to the end, and on it the part that has loaded.
-        clipRect(x, 0f, w, size.height) {
+        clipRect(if (rtl) 0f else x, 0f, if (rtl) x else w, size.height) {
             drawRoundRect(track, Offset(0f, barTop), Size(w, barH), round)
             val to = loaded() * w
-            if (to > x) drawRoundRect(more, Offset(0f, barTop), Size(to, barH), round)
+            if (to > (if (rtl) w - x else x)) drawRoundRect(more, Offset(if (rtl) w - to else 0f, barTop), Size(to, barH), round)
         }
         // Played part: a flat bar up to the knob.
-        if (x > 0f) {
-            clipRect(0f, 0f, x, size.height) {
+        if (if (rtl) x < w else x > 0f) {
+            clipRect(if (rtl) x else 0f, 0f, if (rtl) w else x, size.height) {
                 drawRoundRect(accent, Offset(0f, barTop), Size(w, barH), round)
             }
         }
