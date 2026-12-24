@@ -81,6 +81,7 @@ import io.github.grapedjuice.ytmrs.ui.SeekLook
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
+import io.github.grapedjuice.ytmrs.ui.playsElsewhere
 import io.github.grapedjuice.ytmrs.ui.uiFont
 
 fun formatTime(ms: Long): String {
@@ -92,9 +93,9 @@ fun formatTime(ms: Long): String {
  * The seek bar: the played part is a flat bar, then a round knob and the unplayed track, with the
  * part of it that has loaded a little stronger. Dragging anywhere on it seeks, with a time bubble
  * over the knob, which stays where it was let go until the player is there ([SeekHold]). Under it
- * the elapsed time, what the sound is ("Opus 124 kbps") and the length; a tap on that one shows
- * what is left in its place. While playing and shown it redraws only when the knob has moved a
- * pixel; paused, only as more of the song loads.
+ * the elapsed time, what the sound is ("Opus 124 kbps", a tap says more: [openSound]) and the
+ * length; a tap on that one shows what is left in its place. While playing and shown it redraws
+ * only when the knob has moved a pixel; paused, only as more of the song loads.
  *
  * It is drawn 32 tall but takes touches (and is announced as a slider) over 48. On a song
  * change it keeps the old song's place and times until the title's step of the ladder
@@ -157,6 +158,9 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     val services = YtmServices.get(LocalContext.current)
     val sounds by services.sound.collectAsState()
     val sound = sounds?.takeIf { state.computer == null && it.videoId == state.mediaId }
+    // What stands between the times (Now Playing only) and opens what is known of the sound: without words of its own, just "Sound".
+    val away = !compact && state.mediaId != null && playsElsewhere(ui) != null
+    val quality = if (compact || (sound == null && !away)) null else sound?.let { qualityWords(it) } ?: stringResource(R.string.set_sound)
     // How much has loaded, looked at once a second until all of it has, or it is paused and no more comes. Read only as the bar is drawn.
     val loaded = remember { mutableLongStateOf(0L) }
     val onPhone = sound?.origin == SoundOrigin.Downloaded
@@ -264,7 +268,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
             val timeLeft by services.playingPrefs.timeLeft.collectAsState()
             SeekTimes(
                 shownPos, duration, timeLeft, onFlip = { services.playingPrefs.setTimeLeft(!timeLeft) },
-                quality = if (compact) null else sound?.let { qualityWords(it) },
+                quality = quality, onQuality = ui::openSound,
                 waiting = !compact && waiting && state.mediaId != null && state.computer == null,
                 jump = jump,
                 modifier = Modifier.graphicsLayer { alpha = timesAlpha.value },
@@ -360,12 +364,13 @@ internal fun endTime(elapsedMs: Long, durationMs: Long, left: Boolean): String =
 
 /**
  * Elapsed on the left, the song's length on the right or what is [left] of it (a tap flips them), and
- * the [quality] of the sound between them (16 tall, more with large text). While the player
- * [waiting]s for the network, a short line says so in the quality's place; they fade over in 200 ms,
- * and nothing around them moves. While a [jump] goes through the song, how far it has gone is there.
+ * the [quality] of the sound between them, to tap for more (16 tall, more with large text). While
+ * the player [waiting]s for the network, a short line says so in the quality's place; they fade over
+ * in 200 ms, and nothing around them moves. While a [jump] goes through the song, how far it has
+ * gone is there.
  */
 @Composable
-private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: () -> Unit, quality: String?, waiting: Boolean, jump: SongJump?, modifier: Modifier = Modifier) {
+private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: () -> Unit, quality: String?, onQuality: () -> Unit, waiting: Boolean, jump: SongJump?, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
     val style = TextStyle(fontFamily = uiFont, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
     val notice by animateFloatAsState(if (waiting) 1f else 0f, motion.fadeTween(200, ColorEase), label = "waitingNetwork")
@@ -378,8 +383,8 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: 
         Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             if (quality != null && notice < 1f) {
                 Text(
-                    quality, color = pText(0.62f), style = style.copy(fontSize = 11.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = said * (1f - notice) * (1f - badge) },
+                    quality, color = pText(0.62f), style = style.copy(fontSize = 11.5.sp), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.tapLine(stringResource(R.string.sound_details), onQuality).widthIn(min = 48.dp).graphicsLayer { alpha = said * (1f - notice) * (1f - badge) },
                 )
             }
             if (notice > 0f) {

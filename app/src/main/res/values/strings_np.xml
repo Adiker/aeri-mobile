@@ -13,4 +13,14 @@
     <!-- Up next -->
     <string name="queue_time_left">%1$s left</string>
     <string name="queue_played">Played</string>
+
+    <!-- The sound of the song that plays, from the label under the seek bar -->
+    <string name="sound_details">Sound details</string>
+    <string name="sound_format">Format</string>
+    <string name="sound_quality">Quality</string>
+    <string name="sound_origin">Comes from</string>
+    <string name="sound_loudness">Loudness</string>
+    <string name="sound_place">Playing on</string>
+    <string name="loudness_off">Normalization is off</string>
+    <string name="sound_elsewhere">The format and loudness are only known while it plays on this phone.</string>
 </resources>
