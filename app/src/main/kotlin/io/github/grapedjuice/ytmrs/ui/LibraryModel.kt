@@ -81,6 +81,9 @@ class LibraryModel(
     /** The order each song list was last put in. */
     val sorts = ListSorts(context)
 
+    /** The Library page as it was left. */
+    val view = LibraryViews(context)
+
     /** What is pinned to Home, hidden from it and moved on it. */
     val home = HomePrefs(context)
     val history: StateFlow<List<Track>> = services.history.tracks

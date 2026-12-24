@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -70,6 +72,7 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
+import kotlinx.coroutines.flow.first
 
 /** The Library's chips. Albums, Artists and Uploads come from the account, so only show signed in. */
 enum class LibChip(val label: Int, val needsAccount: Boolean) {
@@ -85,6 +88,9 @@ enum class LibChip(val label: Int, val needsAccount: Boolean) {
 
     /** A list of songs, not of playlists or the like. */
     val songs: Boolean get() = this == Songs || this == Downloaded || this == Uploads
+
+    /** It can be picked: some are the account's, and Podcasts can be turned off. */
+    fun there(signedIn: Boolean, podcasts: Boolean): Boolean = (signedIn || !needsAccount) && (podcasts || this != Podcasts)
 
     /** What its order is kept by ([ListSorts]). */
     val sortId: String get() = "lib-$name"
@@ -153,6 +159,8 @@ private class LibItem(
     /** Drawn instead of a cover. */
     val art: (@Composable (Modifier) -> Unit)? = null,
     val pinned: Boolean = false,
+    /** All of it is downloaded. */
+    val onPhone: Boolean = false,
     /** It loads after the rows over it, and comes in when it is there. */
     val late: Boolean = false,
     val onLong: (() -> Unit)? = null,
@@ -163,7 +171,7 @@ private class LibItem(
 /**
  * The Library: its title, chips (Playlists, Songs, and Albums and Artists while signed in),
  * a sort button and a grid/list switch, "Find in library", then the list. Liked songs is
- * always first, pinned.
+ * always first, pinned. It opens the way it was left ([LibraryViews]).
  */
 @Composable
 fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) = Box(Modifier.fillMaxSize()) { Library(model, state, list) }
@@ -179,30 +187,30 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     val localPlaylists by lib.playlists.all.collectAsState()
     val history by lib.history.collectAsState()
     val remote by lib.remote.collectAsState()
-    var chip by rememberSaveable { mutableStateOf(LibChip.Playlists) }
     val podcasts by model.contentPrefs.podcasts.collectAsState()
-    if (chip.needsAccount && !signedIn || chip == LibChip.Podcasts && !podcasts) chip = LibChip.Playlists
+    val left by lib.view.view.collectAsState()
+    // A chip the app opened itself, in place of the one picked last: that one is kept.
+    var instead by rememberSaveable { mutableStateOf<LibChip?>(null) }
+    val chip = LibView.shown(instead ?: left.chip, signedIn, podcasts)
     // Each chip has its own order, kept for next time.
     val sorts by lib.sorts.sorts.collectAsState()
     val sort = ListSorts.of(sorts, chip.sortId)?.let { name -> LibSort.entries.firstOrNull { it.name == name } } ?: LibSort.Recent
     // Songs being picked in a list of them; another chip ends it.
     val picks = remember(chip) { SongPicks() }
     val glow = remember { RowGlow() }
-    var grid by rememberSaveable { mutableStateOf(false) }
+    val grid = left.grid == true
     val find = rememberTextFieldState()
     val q = find.text.toString().trim()
     val content = LocalContentFilter.current.withVideos()
     val online by model.services.online.collectAsState()
     val downloaded by ui.offline.index.entries.collectAsState()
     val uploads by lib.uploads.collectAsState()
-    // With no connection, the Library opens on what plays without one.
-    LaunchedEffect(online) { if (!online && chip == LibChip.Playlists) chip = LibChip.Downloaded }
     // Opened on a chip from outside (the app icon's shortcut).
     LaunchedEffect(Unit) {
         model.libraryChip.collect { c ->
             if (c == null) return@collect
             model.libraryChip.value = null
-            chip = c
+            instead = c
         }
     }
     // Opened to find something Search found nowhere.
@@ -251,10 +259,13 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
         LibChip.Uploads -> uploads is Load.Ready
     }
     val cascade = rememberCascade(if (ready) chip else null)
+    // With no connection, the Library opens on what plays without one, unless the chip it was left on is loaded already.
+    LaunchedEffect(online) { if (!online && (chip == LibChip.Playlists || !ready)) instead = LibChip.Downloaded }
     // The account's playlists come in under Liked songs and History, which are always there.
     val playlistsIn = rememberArrival(!signedIn || remote.playlists is Load.Ready)
     // "Find in library" found nothing: its one way on is to look at everything again.
     val notFound: @Composable () -> Unit = { NothingFound(stringResource(R.string.nothing_found)) { find.clearText() } }
+    val phone = remember(downloaded) { ListsOnPhone(downloaded) }
     // What each row is found by when they are sorted by name, for the letter beside the handle.
     val names = remember { RowNames() }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
@@ -262,13 +273,25 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
         item(key = "top") {
             Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {
                 PageTitle(stringResource(R.string.nav_library))
+                val chips = LibChip.entries.filter { it.there(signedIn, podcasts) }
+                val chipRow = rememberLazyListState()
+                // Opened on a chip further along than the row shows: that one comes into view.
+                LaunchedEffect(chip) {
+                    val seen = snapshotFlow { chipRow.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+                    val at = chips.indexOf(chip)
+                    if (at >= 0 && seen.none { it.index == at }) chipRow.scrollToItem(at)
+                }
                 LazyRow(
+                    state = chipRow,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
                 ) {
-                    items(LibChip.entries.filter { (signedIn || !it.needsAccount) && (podcasts || it != LibChip.Podcasts) }) { c ->
-                        FilterChip(stringResource(c.label), c == chip) { chip = c }
+                    items(chips) { c ->
+                        FilterChip(stringResource(c.label), c == chip) {
+                            instead = null
+                            lib.view.setChip(c)
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +317,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     }
                     Spacer(Modifier.weight(1f))
                     if (!chip.songs) {
-                        IconButton(if (grid) Icons.ListIcon else Icons.Grid, stringResource(R.string.grid_or_list), { grid = !grid }, iconSize = 20.dp)
+                        IconButton(if (grid) Icons.ListIcon else Icons.Grid, stringResource(R.string.grid_or_list), { lib.view.setGrid(!grid) }, iconSize = 20.dp)
                     } else if (songs.isNotEmpty()) {
                         SelectButton { picks.start() }
                     }
@@ -326,6 +349,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                                 "liked", ui.string(R.string.liked_songs),
                                 likedCount?.let { ui.string(R.string.auto_playlist_count, ui.plural(R.plurals.songs_count, it, it)) } ?: ui.string(R.string.auto_playlist),
                                 emptyList(), art = { m -> LikedArt(m) }, pinned = true,
+                                onPhone = (likedLoad as? Load.Ready)?.value?.let(phone::all) ?: phone.list("LM"),
                                 onLong = {
                                     val songs = (likedLoad as? Load.Ready)?.value.orEmpty()
                                     val name = ui.string(R.string.liked_songs)
@@ -350,7 +374,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     if (signedIn) {
                         val cards = (remote.playlists as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }
                         // "Liked Music" is the card above.
-                        addAll(sorted(cards.filter { (it.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.id != "LM" }, sort, plays).map { cardItem(it, ui, late = true) })
+                        addAll(sorted(cards.filter { (it.target as? io.github.grapedjuice.ytmrs.innertube.Target.Playlist)?.id != "LM" }, sort, plays).map { cardItem(it, ui, phone.card(it), late = true) })
                     }
                     // Signed in, the phone has some too: from before, or imported to it. They come after the account's.
                     if (!signedIn || remote.playlists is Load.Ready) {
@@ -361,7 +385,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                                 LibItem(
                                     p.id, p.name,
                                     ui.string(if (signedIn) R.string.phone_playlist_count else R.string.playlist_count, ui.plural(R.plurals.songs_count, p.tracks.size, p.tracks.size)),
-                                    emptyList(), art = { m -> CollageArt(p.tracks, m) }, late = signedIn,
+                                    emptyList(), art = { m -> CollageArt(p.tracks, m) }, onPhone = phone.all(p.tracks), late = signedIn,
                                     onLong = { ui.openActions(localPlaylistMenu(ui, lib, p)) },
                                 ) { ui.go(Route.LocalPlaylist(p.id)) }
                             },
@@ -410,7 +434,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             }
             LibChip.Albums -> {
                 val cards = sorted((remote.albums as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }, sort, plays)
-                val items = cards.map { cardItem(it, ui) }
+                val items = cards.map { cardItem(it, ui, phone.card(it)) }
                 names.set(items, grid)
                 libItems(items, grid, cascade)
                 if (cards.isEmpty() && remote.albums is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Disc, stringResource(R.string.no_albums_yet), stringResource(R.string.no_albums), R.string.find_albums) else notFound() }
@@ -426,7 +450,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             }
             LibChip.Podcasts -> {
                 val cards = sorted((remote.podcasts as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }, sort, plays)
-                val items = cards.map { cardItem(it, ui) }
+                val items = cards.map { cardItem(it, ui, phone.card(it)) }
                 names.set(items, grid)
                 libItems(items, grid, cascade)
                 if (cards.isEmpty() && remote.podcasts is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Mic, stringResource(R.string.no_podcasts_yet), stringResource(R.string.no_podcasts), R.string.find_podcasts) else notFound() }
@@ -482,12 +506,13 @@ private class RowNames {
 
 private fun sorted(l: List<Card>, sort: LibSort, plays: Plays): List<Card> = plays.order(l, sort, { it.title }, plays::plays, plays::last)
 
-private fun cardItem(c: Card, ui: Ui, late: Boolean = false): LibItem = LibItem(
+private fun cardItem(c: Card, ui: Ui, onPhone: Boolean = false, late: Boolean = false): LibItem = LibItem(
     key = "c-" + c.target.hashCode() + c.title,
     title = c.title,
     sub = c.detail,
     thumbs = c.thumbs,
     round = c.round,
+    onPhone = onPhone,
     late = late,
     // A long press (or its ⋮) opens the card's menu, as everywhere else.
     onLong = { ui.openCardMenu(c) },
@@ -553,6 +578,7 @@ private fun LibRow(it: LibItem) {
                     Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accent, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
                     Spacer(Modifier.width(5.dp))
                 }
+                if (it.onPhone) OnPhoneMark()
                 if (it.sub.isNotEmpty()) Text(it.sub, color = Ytm.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(13.sp, FontWeight.Normal))
             }
         }
@@ -574,12 +600,13 @@ private fun LibTile(it: LibItem, modifier: Modifier) {
         if (art != null) art(m) else Cover(it.thumbs, libTileWidth(), m.onPlaced { lc -> placed[0] = lc.boundsInRoot() }, shape)
         Spacer(Modifier.height(9.dp))
         Text(it.title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (it.round) TextAlign.Center else TextAlign.Start)
-        if ((it.sub.isNotEmpty() || it.pinned) && !it.round) {
+        if ((it.sub.isNotEmpty() || it.pinned || it.onPhone) && !it.round) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (it.pinned) {
                     Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accent, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
                     Spacer(Modifier.width(5.dp))
                 }
+                if (it.onPhone) OnPhoneMark()
                 if (it.sub.isNotEmpty()) Text(it.sub, color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -674,6 +701,19 @@ internal fun FilterChip(label: String, on: Boolean, end: (@Composable () -> Unit
         }
     }
 }
+
+/** Before the line of a list that is on the phone as a whole: an arrow down in a small circle of the accent. */
+@Composable
+private fun OnPhoneMark() {
+    val said = stringResource(R.string.downloaded)
+    Box(Modifier.size(15.dp).background(Ytm.accent, CircleShape).semantics { contentDescription = said }, contentAlignment = Alignment.Center) {
+        Icon(ArrowDown, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(10.dp))
+    }
+    Spacer(Modifier.width(5.dp))
+}
+
+/** The download arrow with thicker lines, to be seen this small. */
+private val ArrowDown = icon("on_phone", "M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", width = 3f)
 
 /** Liked songs' art: a white heart on a pink-to-violet gradient. */
 @Composable
