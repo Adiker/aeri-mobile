@@ -43,7 +43,9 @@ class PaletteTest {
             same("bg", bg, t.bg)
             same("menu", menu, t.menu)
             same("text", text, t.text)
-            same("dim", dim, t.dim)
+            // On a raised box at the top of the page, the lightest place it stands on, the design's own can be a hair too dark: it is one step lighter then.
+            val short = Palette.contrast(dim, t.surface.compositeOver(t.bgTop)) < 5.5
+            same("dim", if (short) Palette.hsl(dim).let { (hue, sat, light) -> Palette.hslColor(hue, sat, light + 0.012f) } else dim, t.dim)
             same("surface", surface, t.surface)
             same("navBg", Palette.mix(menu, bg, 0.3f), t.navBg)
             same("miniBg", Palette.mix(menu, t.accent, 0.1f), t.miniBg)
