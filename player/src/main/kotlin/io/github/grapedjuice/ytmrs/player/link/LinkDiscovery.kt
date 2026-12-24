@@ -29,6 +29,29 @@ import kotlin.coroutines.resume
 data class FoundComputer(val id: String, val name: String, val address: LinkAddress)
 
 /**
+ * The computers a search has found, by the names they go by on the network. One that has another
+ * name since is under both until the old one runs out, which can take more than an hour.
+ */
+internal class FoundComputers {
+    private val here = LinkedHashMap<String, FoundComputer>()
+
+    /** Each once, as it was found last. */
+    val all: List<FoundComputer> get() = here.values.associateBy { it.id }.values.toList()
+
+    /** [c] was found as [service]. Whether that is news. */
+    fun found(service: String, c: FoundComputer): Boolean {
+        if (here[service] == c) return false
+        // To the end, as the latest.
+        here -= service
+        here[service] = c
+        return true
+    }
+
+    /** Nothing goes by [service] any more. Whether something did. */
+    fun gone(service: String): Boolean = here.remove(service) != null
+}
+
+/**
  * Looks for computers on the network, with the system's own search. It runs only while
  * somebody follows [found]: it keeps the Wi-Fi awake for the answers.
  */
@@ -69,16 +92,16 @@ internal class LinkDiscovery(context: Context, scope: CoroutineScope) {
         try {
             awake?.acquire()
             nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
-            val here = LinkedHashMap<String, FoundComputer>()
+            val here = FoundComputers()
             for (s in said) {
                 val changed = when (s) {
                     is Said.Here -> {
                         val c = resolve(nsd, s.service)?.let(::computer)
-                        c != null && here.put(s.service.serviceName, c) != c
+                        c != null && here.found(s.service.serviceName, c)
                     }
-                    is Said.Gone -> here.remove(s.name) != null
+                    is Said.Gone -> here.gone(s.name)
                 }
-                if (changed) emit(here.values.distinctBy { it.id })
+                if (changed) emit(here.all)
             }
         } catch (_: SecurityException) {
             Log.w(TAG, "link: the search is not allowed")
