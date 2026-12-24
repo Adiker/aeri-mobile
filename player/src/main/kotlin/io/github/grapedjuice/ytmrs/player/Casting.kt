@@ -2,7 +2,6 @@ package io.github.grapedjuice.ytmrs.player
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.annotation.OptIn
@@ -314,7 +313,7 @@ class Casting internal constructor(private val context: Context, private val ser
         val sockets = wifi.network.socketFactory
         return when (device.protocol) {
             CastProtocol.DLNA -> DlnaLink(device, closing, LanHttp(sockets))
-            CastProtocol.FCAST -> FCastLink(device, closing, FCastLink.Sender(Build.MODEL, APP_NAME, YtmServices.build.version), sockets)
+            CastProtocol.FCAST -> FCastLink(device, closing, FCastLink.Sender(APP_NAME, APP_NAME, YtmServices.build.version), sockets)
             CastProtocol.CHROMECAST -> ChromecastLink(device, closing, sockets, userAgent = APP_NAME)
         }
     }
