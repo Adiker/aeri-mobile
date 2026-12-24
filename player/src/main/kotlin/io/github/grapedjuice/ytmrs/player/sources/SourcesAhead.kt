@@ -1,11 +1,11 @@
 package io.github.grapedjuice.ytmrs.player.sources
 
 import android.os.Handler
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import io.github.grapedjuice.ytmrs.player.PlaybackPart
 import io.github.grapedjuice.ytmrs.player.SwapPlayer
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.player.nextShown
 import io.github.grapedjuice.ytmrs.player.toTrack
 import kotlinx.coroutines.CoroutineScope
 
@@ -35,8 +35,9 @@ internal class SourcesAhead(private val services: YtmServices, private val main:
 
     private fun lookAhead() {
         if (!player.isPlaying || services.jam.active || player.repeatMode == Player.REPEAT_MODE_ONE) return
-        val next = player.nextMediaItemIndex
-        if (next == C.INDEX_UNSET) return
+        // Past the hidden songs, as playback goes.
+        val next = services.nextShown(player)
+        if (next < 0) return
         val track = player.getMediaItemAt(next).toTrack()
         if (services.offline.playable(track.id) == null) services.sources.prefetch(track)
     }
