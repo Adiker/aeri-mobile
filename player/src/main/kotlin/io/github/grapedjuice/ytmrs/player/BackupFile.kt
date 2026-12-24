@@ -113,7 +113,8 @@ internal object BackupParts {
     /** Whether the settings file [name] is the app's own (not a library's) and goes in a backup. */
     fun settings(name: String): Boolean = name !in STAY && SETTINGS_NAME.matches(name)
 
-    fun secretKey(key: String): Boolean = SECRET_KEY.containsMatchIn(key)
+    /** Whether the setting [key] stays with the phone: a secret, or the number that says how new its own settings are. */
+    fun secretKey(key: String): Boolean = key == LINK_STAMP || SECRET_KEY.containsMatchIn(key)
 
     /** Whether [name] (`lyrics/<id>.json.gz`) is a file of one of the [FOLDERS]. */
     fun filed(name: String): Boolean {

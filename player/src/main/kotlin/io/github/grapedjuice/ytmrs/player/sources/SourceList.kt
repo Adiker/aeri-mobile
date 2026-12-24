@@ -45,6 +45,10 @@ class SourceList internal constructor(
     /** Whether [list] is what was saved, rather than not read yet. */
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
+    /** Whether [list] was saved once. False when there was none at the start: what is missing from it was not removed by anyone. */
+    @Volatile internal var asSaved = false
+        private set
+
     private val _waiting = MutableStateFlow<List<WaitingSource>>(emptyList())
 
     /** The sources a backup brought back without their address: not in [list] until it is typed in again. */
@@ -68,6 +72,7 @@ class SourceList internal constructor(
                 Stored.None -> true.also { _ready.value = true }
                 is Stored.Found -> {
                     _list.value = UserSource.read(saved.value)
+                    asSaved = true
                     _ready.value = true
                     true
                 }
@@ -109,6 +114,7 @@ class SourceList internal constructor(
             if (new == old) return@withLock true
             _list.value = new
             val saved = vault.set(NAME, UserSource.write(new).toByteArray())
+            if (saved) asSaved = true
             if (saved) _ready.value = true else _list.value = old
             if (saved) {
                 val still = _waiting.value.toMutableList()

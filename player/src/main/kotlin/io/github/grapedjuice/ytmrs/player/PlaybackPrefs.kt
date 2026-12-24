@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.pow
 
 /** How loud songs play against each other. */
@@ -81,6 +82,12 @@ object QualityRules {
 
 /** What downloads are kept as: AAC (in MP4), or Opus (in WebM) where the song has it. */
 enum class DownloadFormat { Aac, Opus }
+
+/**
+ * What a settings file with something in it that syncs with a computer has the number of the last
+ * sync's ledger under: a ledger with a later one was saved after what is in the file.
+ */
+internal const val LINK_STAMP = "link_stamp"
 
 /**
  * Playback settings shared by the UI and the playback service (one process). Read from disk
@@ -248,6 +255,12 @@ class PlaybackPrefs(context: Context) {
             }
         }
     }
+
+    /** Has every setting there is on the disk before it returns, with [stamp] beside them ([LINK_STAMP]). False when they could not be saved. */
+    internal suspend fun keep(stamp: Long): Boolean = withContext(disk) { prefs.edit().putLong(LINK_STAMP, stamp).commit() }
+
+    /** Whether the settings that were read had [stamp] beside them, or a later one. */
+    internal suspend fun holds(stamp: Long): Boolean = withContext(disk) { prefs.getLong(LINK_STAMP, 0) >= stamp }
 
     private fun applyEq() = eqParams.set(_eqOn.value, _eqGains.value.toFloatArray(), _eqNoClip.value)
 

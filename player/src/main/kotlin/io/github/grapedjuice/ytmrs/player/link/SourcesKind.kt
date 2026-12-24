@@ -133,6 +133,12 @@ internal class SourcesKind(
         return saved
     }
 
+    /** The list is saved as it changes, and an empty one too: with none saved, what was here is lost, not removed. */
+    override suspend fun holds(stamp: Long): Boolean {
+        all()
+        return list.asSaved
+    }
+
     companion object {
         /** The item that has the ids in the order the sources are asked. */
         const val ORDER = "order"

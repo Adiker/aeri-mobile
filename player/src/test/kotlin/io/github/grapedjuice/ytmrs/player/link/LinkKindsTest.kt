@@ -167,6 +167,19 @@ class LinkKindsTest {
     }
 
     @Test
+    fun `sources that were never saved were not removed by anyone`() = runBlocking {
+        val vault = Vault()
+        fun kind(list: SourceList) = SourcesKind(list, { error("not asked") }, {})
+        val first = SourceList(vault)
+        assertFalse(kind(first).holds(1))
+        assertTrue(first.change { listOf(source(1)) })
+        assertTrue(kind(first).holds(1))
+        // An empty list is saved as one.
+        assertTrue(first.change { emptyList() })
+        assertTrue(kind(SourceList(vault)).holds(7))
+    }
+
+    @Test
     fun `a source that comes is asked first`() = runBlocking {
         var came = 0
         val asked = ArrayList<String>()

@@ -70,6 +70,17 @@ interface LinkKind {
 
     /** All of a message's items are in. False when they could not be saved: then none was taken. */
     suspend fun done(): Boolean = true
+
+    /**
+     * Has what [items] says on the disk, with [stamp] beside it: only then is the ledger saved,
+     * which says that it is here. Otherwise what a computer sent just before the app was gone would
+     * look deleted at the next start, and go from the computer too. False when it could not be
+     * saved. A kind that is saved as it changes needs nothing.
+     */
+    suspend fun keep(stamp: Long): Boolean = true
+
+    /** Whether what was read at the start is at least as new as what was [keep]t with [stamp]. */
+    suspend fun holds(stamp: Long): Boolean = true
 }
 
 /**
@@ -87,6 +98,12 @@ class LinkSync(
 ) {
     private val kinds = kinds.associateBy { it.name }
     private val peers = CopyOnWriteArraySet<Peer>()
+
+    /** The kinds there has been a look at since the start. */
+    private val met = HashSet<String>()
+
+    /** Those whose ledger is to be saved. */
+    private val due = HashSet<String>()
 
     /** A connected computer: the names of the kinds it shares, and what sends it a message. */
     class Peer(val shares: Set<String>, val send: (JsonObject) -> Unit)
@@ -120,10 +137,25 @@ class LinkSync(
             touched += k.name
             tell(k, ids, not)
         }
-        if (touched.isNotEmpty()) save(touched)
+        keep(touched)
     }
 
-    private suspend fun look(k: LinkKind): Set<String> = ledger.look(k.name, k.items(), now(), k.deletions)
+    private suspend fun look(k: LinkKind): Set<String> {
+        val values = k.items()
+        if (k.name !in met) {
+            if (!k.holds(ledger.stamp(k.name))) ledger.older(k.name, values)
+            met += k.name
+        }
+        return ledger.look(k.name, values, now(), k.deletions)
+    }
+
+    /** Saves the ledger of the kinds [names], and of those it could not be saved for before: after what it says is here. */
+    private suspend fun keep(names: Set<String>) {
+        due += names
+        if (due.isEmpty() || !due.toList().all { kinds.getValue(it).keep(ledger.stamped(it)) }) return
+        save(due.toSet())
+        due.clear()
+    }
 
     private fun tell(k: LinkKind, ids: Set<String>, not: Peer? = null) {
         val to = peers.filter { it !== not && k.name in it.shares }
@@ -192,7 +224,7 @@ class LinkSync(
         }
         if (taken > 0 && !k.done()) {
             // Not saved, and not noted either: it is asked for again the next time.
-            if (before.isNotEmpty()) save(setOf(k.name))
+            if (before.isNotEmpty()) keep(setOf(k.name))
             tell(k, before)
             return
         }
@@ -210,7 +242,7 @@ class LinkSync(
         }
         // Taking one can change another (a list's order, with a new item in it): that is a change made here.
         val more = look(k)
-        save(setOf(k.name))
+        keep(setOf(k.name))
         tell(k, before + settled + more)
         tell(k, came.keys - settled - unusable, not = peer)
     }

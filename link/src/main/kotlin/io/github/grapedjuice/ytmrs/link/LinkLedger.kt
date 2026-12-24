@@ -6,6 +6,7 @@ import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -24,9 +25,13 @@ class LinkLedger(saved: JsonElement? = null) {
 
     private val kinds = HashMap<String, MutableMap<String, Mark>>()
 
+    /** How often each kind was saved ([stamped]). */
+    private val stamps = HashMap<String, Long>()
+
     init {
+        saved[STAMPS].let { it as? JsonObject }?.forEach { (kind, n) -> n.long?.let { stamps[kind] = it } }
         (saved as? JsonObject)?.forEach { (kind, marks) ->
-            if (marks is JsonObject) kinds[kind] = marks.mapNotNullTo(ArrayList()) { (id, m) -> mark(m)?.let { id to it } }.toMap(LinkedHashMap())
+            if (marks is JsonObject && kind != STAMPS) kinds[kind] = marks.mapNotNullTo(ArrayList()) { (id, m) -> mark(m)?.let { id to it } }.toMap(LinkedHashMap())
         }
     }
 
@@ -35,6 +40,30 @@ class LinkLedger(saved: JsonElement? = null) {
         val bad = m["bad"].bool ?: false
         val hash = m["h"].str
         return if (gone || bad || hash != null) Mark(hash.takeIf { !gone && !bad }, (m["at"].long ?: 0).coerceAtLeast(0), gone, bad) else null
+    }
+
+    /**
+     * The number of the last save of [kind]. The settings it speaks of hold the same one and are
+     * saved first ([LinkKind.keep]), so that a start knows which of the two is newer.
+     */
+    fun stamp(kind: String): Long = stamps[kind] ?: 0
+
+    /** [kind] is about to be saved: its next number. */
+    fun stamped(kind: String): Long = (stamp(kind) + 1).also { stamps[kind] = it }
+
+    /**
+     * What there is of [kind] ([values], as [look] has them) is older than what this says: the app
+     * was gone before it was saved, or the settings were lost. Nobody changed what is different,
+     * nor deleted what is missing. A computer that has it gave it or was given it: with the time 0,
+     * its own is the later one, and what is missing is new here.
+     */
+    fun older(kind: String, values: Map<String, String>) {
+        val marks = kinds[kind] ?: return
+        marks.entries.removeAll { (id, m) -> !m.gone && !m.bad && id !in values }
+        for ((id, value) in values) {
+            val hash = hash(value)
+            if (marks[id]?.hash != hash) marks[id] = Mark(hash, 0, gone = false)
+        }
     }
 
     /** Whether there has been a look at [kind]. */
@@ -138,7 +167,10 @@ class LinkLedger(saved: JsonElement? = null) {
     /** What to keep of [kind], or of all but [without]. */
     fun save(kind: String): JsonObject = marks(kinds[kind].orEmpty())
 
-    fun save(without: Set<String>): JsonObject = JsonObject(kinds.filterKeys { it !in without }.mapValues { marks(it.value) })
+    fun save(without: Set<String>): JsonObject = JsonObject(
+        kinds.filterKeys { it !in without }.mapValues { marks(it.value) } +
+            (STAMPS to JsonObject(stamps.filterKeys { it !in without }.mapValues { JsonPrimitive(it.value) })),
+    )
 
     private fun marks(m: Map<String, Mark>) = JsonObject(
         m.mapValues { (_, x) ->
@@ -152,6 +184,9 @@ class LinkLedger(saved: JsonElement? = null) {
     )
 
     companion object {
+        /** What [stamps] are saved as, beside the kinds. */
+        private const val STAMPS = "stamps"
+
         /** A deletion is remembered for 180 days. */
         const val FORGET_MS = 180L * 24 * 60 * 60 * 1000
 

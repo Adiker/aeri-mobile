@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -175,11 +177,20 @@ class HiddenStore(context: Context) {
     /** Makes what [f] says of the list there is, and saves it. */
     internal fun change(f: (Hidden) -> Hidden) {
         _state.update(f)
-        scope.launch {
-            val saved = _state.value.saved()
-            prefs.edit { for ((key, v) in saved) putString(key, v.toString()) }
-        }
+        scope.launch { prefs.edit { put(_state.value) } }
     }
+
+    private fun SharedPreferences.Editor.put(all: Hidden) {
+        for ((key, v) in all.saved()) putString(key, v.toString())
+    }
+
+    /** Has the list as it is on the disk before it returns, with [stamp] beside it ([LINK_STAMP]). False when it could not be saved. */
+    internal suspend fun keep(stamp: Long): Boolean = withContext(disk) {
+        prefs.edit().apply { put(_state.value) }.putLong(LINK_STAMP, stamp).commit()
+    }
+
+    /** Whether the list that was read had [stamp] beside it, or a later one. */
+    internal suspend fun holds(stamp: Long): Boolean = withContext(disk) { prefs.getLong(LINK_STAMP, 0) >= stamp }
 
     /** A new queue of [tracks] plays from [source]: notes whether it is a hidden artist's own list. */
     fun playing(tracks: List<Track>, source: PlaySource?) {

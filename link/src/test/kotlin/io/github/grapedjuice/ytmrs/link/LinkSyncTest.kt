@@ -32,6 +32,11 @@ class LinkSyncTest {
         /** Taken in, and then not kept. */
         var full = false
         var saves = true
+
+        /** What is on the disk, with the number beside it, and whether there is room on it. */
+        var disk: Map<String, String> = emptyMap()
+        var number = 0L
+        var room = true
         var preparing: () -> Unit = {}
         private var was: Map<String, String>? = null
 
@@ -47,6 +52,14 @@ class LinkSyncTest {
             return false
         }
 
+        override suspend fun keep(stamp: Long): Boolean {
+            if (!room) return false
+            disk = map.toMap()
+            number = stamp
+            return true
+        }
+
+        override suspend fun holds(stamp: Long) = number >= stamp
         override suspend fun items() = map.toMap()
         override suspend fun data(id: String): JsonElement? = map[id]?.let(::JsonPrimitive)
         override suspend fun take(id: String, data: JsonElement?, first: Boolean): Taken {
@@ -64,10 +77,18 @@ class LinkSyncTest {
     }
 
     /** One device: its ledger outlives its sessions. Its own clock is [ahead] of the right time. */
-    private inner class Side(val kinds: List<Values>, var ahead: Long = 0) {
-        val ledger = LinkLedger()
+    private inner class Side(val kinds: List<Values>, var ahead: Long = 0, val ledger: LinkLedger = LinkLedger()) {
         val names = kinds.map { it.name }.toSet()
-        val sync = LinkSync(ledger, kinds, { clock + ahead }, {})
+
+        /** The ledger as it was saved last. */
+        var saved = JsonObject(emptyMap())
+        val sync = LinkSync(ledger, kinds, { clock + ahead }) {
+            saved = ledger.save(without = emptySet())
+            // Nothing is said to be here that isn't on the disk.
+            for (k in kinds) for ((id, at) in ledger.times(k.name, deletions = false)) {
+                assertTrue(id in k.disk, "$id is in the ledger as of $at, and not on the disk")
+            }
+        }
         val sent = ArrayDeque<JsonObject>()
         val peer = LinkSync.Peer(names) { sent += it }
 
@@ -75,6 +96,15 @@ class LinkSyncTest {
     }
 
     private fun side(vararg k: Values) = Side(k.toList())
+
+    /** [side] after the app was gone at once and is started again: with what was on the disk. */
+    private fun again(side: Side): Side {
+        for (k in side.kinds) {
+            k.map.clear()
+            k.map += k.disk
+        }
+        return Side(side.kinds, side.ahead, LinkLedger(side.saved))
+    }
 
     /** A session: both start, and messages go back and forth until neither has more to say. Counts them. */
     private fun talk(a: Side, b: Side, start: Boolean = true): Int = runBlocking {
@@ -219,6 +249,67 @@ class LinkSyncTest {
         clock += 1000
         talk(phone, desk)
         assertEquals("One", p.map["s:1"])
+    }
+
+    @Test
+    fun theLedgerIsSavedAfterWhatItSaysIsHere() {
+        val p = hidden()
+        val d = hidden().apply { map["s:1"] = "One" }
+        val (phone, desk) = side(p) to side(d)
+        p.room = false
+        talk(phone, desk)
+        assertEquals("One", p.map["s:1"])
+        assertTrue(phone.saved.isEmpty())
+        // Gone and started again, it has neither the song nor a word of it, and takes it once more.
+        var restarted = again(phone)
+        assertTrue(p.map.isEmpty())
+        clock += 1000
+        talk(restarted, desk)
+        assertEquals("One", d.map["s:1"])
+        assertEquals("One", p.map["s:1"])
+        // With room again, whatever changes next saves both.
+        p.room = true
+        p.map["s:2"] = "Two"
+        runBlocking { restarted.look() }
+        restarted = again(restarted)
+        assertEquals(setOf("s:1", "s:2"), p.map.keys)
+        clock += 1000
+        talk(restarted, desk)
+        assertEquals(setOf("s:1", "s:2"), d.map.keys)
+    }
+
+    @Test
+    fun settingsOlderThanTheLedgerDeleteAndChangeNothing() {
+        fun sound(eq: String) = Values("sound", deletions = false, settles = true).apply { map["eq"] = eq }
+        val (p, d) = hidden().apply { map["s:mine"] = "Mine" } to hidden().apply { map["s:1"] = "One" }
+        val (pSound, dSound) = sound("0") to sound("0")
+        val (phone, desk) = side(p, pSound) to side(d, dSound)
+        talk(phone, desk)
+        clock += 1000
+        d.map["s:2"] = "Two"
+        dSound.map["eq"] = "1"
+        runBlocking { desk.look() }
+        talk(phone, desk, start = false)
+        assertEquals("1", pSound.map["eq"])
+        // The phone's settings are gone, or an old copy of them is back. The ledger is not.
+        p.disk = emptyMap()
+        p.number = 0
+        pSound.disk = mapOf("eq" to "0")
+        pSound.number = 1
+        val restarted = again(phone)
+        clock += 1000
+        talk(restarted, desk)
+        assertEquals(setOf("s:mine", "s:1", "s:2"), d.map.keys)
+        assertEquals(d.map.keys, p.map.keys)
+        assertEquals("1", dSound.map["eq"])
+        assertEquals("1", pSound.map["eq"])
+        // From then on what is missing was deleted, as ever: also when it went while nobody looked.
+        p.map -= "s:1"
+        p.disk = p.map.toMap()
+        val later = again(restarted)
+        clock += 1000
+        talk(later, desk)
+        assertEquals(setOf("s:mine", "s:2"), d.map.keys)
     }
 
     @Test
@@ -475,7 +566,12 @@ class LinkSyncTest {
         assertEquals(emptySet(), l.look("hidden", mapOf("s:1" to "One", "s:2" to "Two"), clock, true))
         assertEquals(setOf("s:2"), l.look("hidden", mapOf("s:1" to "One"), clock, true))
         l.look("sources", mapOf("abc" to "x"), clock, true)
-        assertEquals(setOf("hidden"), l.save(without = setOf("sources")).keys)
+        l.stamped("sources")
+        assertEquals(listOf(1L, 2L), List(2) { l.stamped("hidden") })
+        val saved = l.save(without = setOf("sources"))
+        assertEquals(setOf("hidden", "stamps"), saved.keys)
+        assertEquals(2L to 0L, LinkLedger(saved).let { it.stamp("hidden") to it.stamp("sources") })
+        assertFalse("stamps" in LinkLedger(saved))
         val back = LinkLedger(JsonObject(mapOf("hidden" to l.save("hidden"))))
         assertEquals(mapOf("s:1" to 0L, "s:2" to -clock), back.times("hidden", true))
         // The kind was looked at before, so a new one is new.

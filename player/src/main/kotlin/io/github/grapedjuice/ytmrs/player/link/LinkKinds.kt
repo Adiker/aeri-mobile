@@ -33,7 +33,10 @@ import kotlinx.serialization.json.put
 /** Everything that syncs with a computer. [arrived] hears how many sources came from one. */
 internal fun linkKinds(services: YtmServices, arrived: (Int) -> Unit): List<LinkKind> = listOf(
     SoundKind(services.playbackPrefs) { services.soundMemory },
-    HiddenKind(services.hidden.state, { services.hidden.loaded.await() }, { services.hidden.change(it) }),
+    HiddenKind(
+        services.hidden.state, { services.hidden.loaded.await() }, { services.hidden.change(it) },
+        { services.hidden.keep(it) }, { services.hidden.holds(it) },
+    ),
     ThemesKind(ThemeSync(services.themes)),
     SourcesKind(services.sources.list, { services.sources.check(it) }, arrived),
 )
@@ -98,6 +101,14 @@ internal class SoundKind(private val playback: PlaybackPrefs, private val memory
         }
         if (taken == null) Taken.Unusable else Taken.Yes
     }
+
+    override suspend fun keep(stamp: Long): Boolean {
+        // A band that is still held isn't saved yet, and a sound of the song's own may be in.
+        withContext(Dispatchers.Main) { playback.saveUsual(sounds().usual.eq, keepPitch = null) }
+        return playback.keep(stamp)
+    }
+
+    override suspend fun holds(stamp: Long): Boolean = playback.holds(stamp)
 }
 
 /** Hidden songs (`s:` and the video's id) and artists (`a:` and the channel's). */
@@ -105,6 +116,8 @@ internal class HiddenKind(
     private val state: StateFlow<Hidden>,
     private val loaded: suspend () -> Unit,
     private val change: ((Hidden) -> Hidden) -> Unit,
+    private val keep: suspend (Long) -> Boolean = { true },
+    private val holds: suspend (Long) -> Boolean = { true },
 ) : LinkKind {
     override val name = LinkCaps.HIDDEN
     override val deletions = true
@@ -157,6 +170,9 @@ internal class HiddenKind(
         change { it.taking(these) }
         return true
     }
+
+    override suspend fun keep(stamp: Long): Boolean = keep.invoke(stamp)
+    override suspend fun holds(stamp: Long): Boolean = holds.invoke(stamp)
 }
 
 private const val SONG = "s:"

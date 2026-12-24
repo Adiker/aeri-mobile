@@ -106,6 +106,18 @@ class BackupStoreTest {
 
     private fun empty() = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets())
 
+    @Test
+    fun `how new the settings are to a computer stays the phone's own`() {
+        val from = Phone(tmp.newFolder(), FakeSettings("hidden" to mapOf("hidden_tracks" to "[1]", "link_stamp" to 90L)), FakeSecrets())
+        val to = Phone(tmp.newFolder(), FakeSettings("hidden" to mapOf("hidden_tracks" to "[2]", "link_stamp" to 7L)), FakeSecrets())
+        val bytes = zip(from)
+        restore(bytes, to)
+        assertEquals(mapOf<String, Any>("hidden_tracks" to "[1]", "link_stamp" to 7L), to.settings.files["hidden"])
+        val new = empty()
+        restore(bytes, new)
+        assertEquals(mapOf<String, Any>("hidden_tracks" to "[1]"), new.settings.files["hidden"])
+    }
+
     private fun zip(phone: Phone, signIns: Boolean = false): ByteArray {
         val dir = tmp.newFolder()
         val given = phone.store.collect(dir, signIns)
