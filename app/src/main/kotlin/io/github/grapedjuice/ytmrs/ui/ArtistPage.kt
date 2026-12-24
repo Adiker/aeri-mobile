@@ -68,9 +68,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
-import android.icu.text.CompactDecimalFormat
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
-import java.util.Locale
 import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
 /**
@@ -86,6 +84,8 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
     val filter = LocalContentFilter.current
     val shown = remember(page, filter) { page?.let { filter.forArtist(it).artist(it) } }
     val arrival = rememberArrival(page != null)
+    val latest = remember(shown) { shown?.let { LatestRelease.of(it) } }
+    val history = rememberArtistHistory(model.services.listening, page)
     // Hidden from a song's menu, which knows only one of their ids: the others go too.
     androidx.compose.runtime.LaunchedEffect(page, filter.hidden) {
         if (page == null || !filter.hiddenArtist(page)) return@LaunchedEffect
@@ -115,7 +115,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
                     Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, nameAnchor, playAnchor, onPlay = play)
                 }
                 when {
-                    page != null -> artistBody(shown ?: page, state.mediaId, ui, filter.forArtist(page), arrival)
+                    page != null -> artistBody(shown ?: page, latest, history, state.mediaId, ui, filter.forArtist(page), arrival)
                     load is Load.Failed -> item(key = "failed") { Failed((load as Load.Failed).message, onRetry = { src.load() }) }
                     else -> item(key = "loading") { ArtistSkeleton() }
                 }
@@ -314,34 +314,36 @@ private fun Modifier.pullUp(dp: Int): Modifier = layout { m, c ->
     layout(p.width, (p.height - up).coerceAtLeast(0)) { p.place(0, -up) }
 }
 
-private val plays = CompactDecimalFormat.getInstance(Locale.US, CompactDecimalFormat.CompactStyle.SHORT).apply { maximumFractionDigits = 1 }
-
-/** Top songs (five, with their plays), then the artist's shelves in the order the page has them. */
-private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(p: ArtistPage, playing: String?, ui: Ui, filter: ContentFilter, arrival: Cascade) {
+/** The latest release, Top songs, what was heard of them on this phone, then the artist's shelves in the order the page has them. */
+private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(
+    p: ArtistPage, latest: LatestRelease?, history: ArtistHistory?, playing: String?, ui: Ui, filter: ContentFilter, arrival: Cascade,
+) {
     val artist = Link(p.name, p.channelId ?: p.id)
     var block = 1
+    if (latest != null) {
+        val m = Modifier.cascade(arrival, block++)
+        item(key = "latest") { LatestCard(latest, m) }
+    }
     if (p.topSongs.isNotEmpty()) {
         val m = Modifier.cascade(arrival, block++)
-        item(key = "top-title") {
-            SectionTitle(stringResource(R.string.top_songs), m.padding(top = 8.dp, bottom = 10.dp)) {
-                p.topSongsMore?.let { ref -> MorePill { ui.go(routeForMore(ref, ui.string(R.string.top_songs_of, p.name), artist)) } }
-            }
-        }
-        val top = p.topSongs.take(5)
-        items(top.size, key = { "top$it" }) { i ->
-            val t = top[i]
-            val sub = t.plays?.let { ui.string(R.string.plays_count, plays.format(it)) }
-            Box(Modifier.cascade(arrival, i + 2)) {
-                SongRow(
-                    t, t.id == playing,
-                    onClick = { ui.player.play(p.topSongs, i, artistSource(p)) },
-                    lead = Lead.Number(i + 1),
-                    sub = sub?.let { androidx.compose.ui.text.AnnotatedString(it) },
-                    dimmed = filter.dims(t),
+        item(key = "top") {
+            Column(m) {
+                OpenTitle(
+                    stringResource(R.string.top_songs), Modifier.padding(top = if (latest != null) 20.dp else 0.dp, bottom = 2.dp),
+                    onClick = p.topSongsMore?.let { ref -> { ui.go(routeForMore(ref, ui.string(R.string.top_songs_of, p.name), artist)) } },
                 )
+                TopSongs(p, playing, filter)
             }
         }
-        block += top.size
+    }
+    if (history != null) {
+        val m = Modifier.cascade(arrival, block++)
+        item(key = "you") {
+            Column(m) {
+                SectionTitle(stringResource(R.string.artist_and_you), Modifier.padding(top = 20.dp, bottom = 10.dp))
+                ArtistHistoryCard(history, filter)
+            }
+        }
     }
     for (s in p.shelves) {
         if (s.cards.isEmpty()) continue

@@ -132,7 +132,7 @@ object ReleaseRules {
         log.copy(artists = log.artists + (id to SeenArtist(now, log.artists[id]?.ids.orEmpty())))
 
     /** The year in the line under a release, when there is one. */
-    internal fun year(detail: String): Int? = YEAR.findAll(detail).lastOrNull()?.value?.toInt()
+    fun year(detail: String): Int? = YEAR.findAll(detail).lastOrNull()?.value?.toInt()
 
     private val YEAR = Regex("(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])")
 }

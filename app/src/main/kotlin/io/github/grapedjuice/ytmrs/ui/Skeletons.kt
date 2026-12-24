@@ -179,11 +179,12 @@ internal fun SearchSkeleton() = Skeleton {
 @Composable
 internal fun SongsSkeleton(numbered: Boolean) = Skeleton { if (numbered) NumberedBones(6) else RowBones(6) }
 
-/** An artist's page under the photo: Top songs, then a row of cards. */
+/** An artist's page under the photo: the latest release, a column of Top songs, then a row of cards. */
 @Composable
 internal fun ArtistSkeleton() = Skeleton {
-    TitleBone(Modifier.padding(top = 8.dp, bottom = 10.dp))
-    NumberedBones(5)
+    Bone(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).fillMaxWidth().height(124.dp), Ytm.corners.panel(24))
+    TitleBone(Modifier.padding(top = 28.dp, bottom = 10.dp))
+    RowBones(TOP_COLUMN, height = 58.dp)
     TitleBone(Modifier.padding(top = 24.dp, bottom = 10.dp), share = 0.28f)
     CardBones()
 }
