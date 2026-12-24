@@ -30,11 +30,12 @@ object M3u {
             when {
                 line.isEmpty() -> {}
                 line.startsWith(NAME, ignoreCase = true) -> line.substring(NAME.length).trim().ifEmpty { null }?.let { name = it }
-                line.startsWith(SONG, ignoreCase = true) -> about = line.substring(SONG.length)
+                line.startsWith(SONG, ignoreCase = true) -> about = line.substring(SONG.length).take(ImportFile.LONGEST)
                 line.startsWith("#") -> {}
                 else -> {
-                    val song = song(about, line)
+                    val song = song(about, line.take(ImportFile.LONGEST))
                     if (song == null) skipped++ else songs += song
+                    if (songs.size > ImportFile.MOST_SONGS) throw ImportError(ImportProblem.TooBig)
                     about = null
                 }
             }

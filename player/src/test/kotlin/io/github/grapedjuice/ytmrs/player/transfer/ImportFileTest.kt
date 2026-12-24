@@ -153,6 +153,16 @@ class ImportFileTest {
     }
 
     @Test
+    fun aFileMadeToFillTheMemoryIsTurnedDown() {
+        assertEquals(ImportProblem.TooBig, problem(("title,artist" + "\n".repeat(2_000_000)).toByteArray()))
+        assertEquals(ImportProblem.TooBig, problem(("title,artist\n" + ",".repeat(3_000_000)).toByteArray()))
+        assertEquals(ImportProblem.TooBig, problem(("#EXTM3U\n" + "a\n".repeat(200_001)).toByteArray(), "a.m3u"))
+        val laughs = (1..9).joinToString("") { "<!ENTITY l$it \"${"&l${it - 1};".repeat(10)}\">" }
+        val xml = "<?xml version=\"1.0\"?><!DOCTYPE plist [<!ENTITY l0 \"ha\">$laughs]><plist><dict><key>&l9;</key></dict></plist>"
+        assertEquals(ImportProblem.NotText, problem(xml.toByteArray(), "Library.xml"))
+    }
+
+    @Test
     fun appleMusicsLibrary() {
         fun track(id: Int, name: String, artist: String, more: String = "") =
             "<key>$id</key><dict><key>Track ID</key><integer>$id</integer><key>Name</key><string>$name</string><key>Artist</key><string>$artist</string><key>Total Time</key><integer>215400</integer>$more</dict>"

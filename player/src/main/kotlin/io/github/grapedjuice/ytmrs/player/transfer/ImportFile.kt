@@ -141,6 +141,7 @@ object ImportFile {
         var skipped = 0
         var backup = false
         var texts = 0
+        var songs = 0
         var left = MAX_ZIP
         try {
             ZipInputStream(input).use { zip ->
@@ -157,8 +158,10 @@ object ImportFile {
                         val read = readText(decode(bytes), nameOf(file))
                         lists += read.lists
                         skipped += read.skipped
+                        songs += read.lists.sumOf { it.songs.size }
                     } catch (_: ImportError) {
                     }
+                    if (songs > MOST_SONGS) break
                 }
             }
         } catch (e: IOException) {
@@ -168,6 +171,7 @@ object ImportFile {
             if (lists.isEmpty()) throw ImportError(ImportProblem.NotText, e)
         }
         if (backup) throw ImportError(ImportProblem.Backup)
+        if (songs > MOST_SONGS) throw ImportError(ImportProblem.TooBig)
         if (lists.isEmpty()) throw ImportError(if (texts == 0) ImportProblem.NotText else ImportProblem.NoSongs)
         return ReadLists(lists, skipped)
     }
@@ -224,7 +228,7 @@ object ImportFile {
         val lists = LinkedHashMap<String, MutableList<WantedSong>>()
         var skipped = 0
         for (row in rows.drop(1)) {
-            fun cell(i: Int?): String? = i?.let { row.getOrNull(it) }?.trim()?.ifEmpty { null }
+            fun cell(i: Int?): String? = i?.let { row.getOrNull(it) }?.trim()?.take(LONGEST)?.ifEmpty { null }
             val id = cell(video)?.let(::videoId)
             val song = cell(title)
             if (song == null && id == null) {
@@ -256,7 +260,7 @@ object ImportFile {
         val parts = when (joined) {
             Joined.Escaped -> cell.split(Regex("""(?<!\\),""")).map { it.replace("\\,", ",") }
             Joined.Semicolon -> cell.split(';')
-            Joined.Guess -> cell.split(Regex("""\s*[,;]\s*""")).fold(ArrayList<String>()) { all, piece ->
+            Joined.Guess -> cell.split(',', ';').map { it.trim() }.fold(ArrayList<String>()) { all, piece ->
                 // "Tyler, The Creator": a piece that starts so is the end of the name before it.
                 if (all.isNotEmpty() && piece.startsWith("The ", ignoreCase = true)) all[all.lastIndex] = all.last() + ", " + piece else all += piece
                 all
@@ -297,9 +301,18 @@ object ImportFile {
         var row = ArrayList<String>()
         val cell = StringBuilder()
         var quoted = false
+        var size = 0
         fun endCell() {
-            row.add(cell.toString())
+            // More than any list has: a file of nothing but commas or empty lines would fill the memory.
+            if (++size > MOST_CELLS) throw ImportError(ImportProblem.TooBig)
+            row.add(if (cell.isEmpty()) "" else cell.toString())
             cell.clear()
+        }
+        fun endRow() {
+            endCell()
+            rows.add(row)
+            row = ArrayList()
+            size += ROW
         }
         var i = 0
         while (i < text.length) {
@@ -313,19 +326,12 @@ object ImportFile {
                 quoted -> cell.append(c)
                 c == delimiter -> endCell()
                 c == '\r' && text.getOrNull(i + 1) == '\n' -> Unit
-                c == '\r' || c == '\n' -> {
-                    endCell()
-                    rows.add(row)
-                    row = ArrayList()
-                }
+                c == '\r' || c == '\n' -> endRow()
                 else -> cell.append(c)
             }
             i++
         }
-        if (cell.isNotEmpty() || row.isNotEmpty()) {
-            endCell()
-            rows.add(row)
-        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) endRow()
         return rows
     }
 
@@ -340,6 +346,15 @@ object ImportFile {
         return out.toByteArray()
     }
 
+    /** Songs in one file at most, more than anyone's library has. */
+    const val MOST_SONGS = 200_000
+
+    /** A table's cells at most; a row counts for a few more. */
+    private const val MOST_CELLS = 2_000_000
+    private const val ROW = 3
+
+    /** Of a cell, a title or a link, no more than this is read. */
+    const val LONGEST = 2_000
     private const val HEAD = 1024
     private val ENDINGS = listOf(".csv", ".txt", ".tsv", ".m3u", ".m3u8")
 }
