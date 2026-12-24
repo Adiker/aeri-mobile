@@ -8,8 +8,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,6 +133,7 @@ class Importer(
     private fun read(what: suspend () -> ReadLists) {
         scope.launch {
             looked = true
+            ended()
             if (job?.isActive == true) return@launch
             problem = null
             _state.value = ImportState(ImportStep.Reading, running = true)
@@ -145,6 +149,8 @@ class Importer(
                     throw e
                 } catch (e: Exception) {
                     problem = (e as? ImportError)?.problem ?: ImportProblem.Unreadable
+                } catch (e: OutOfMemoryError) {
+                    problem = ImportProblem.TooBig
                 }
                 job = null
                 show()
@@ -188,30 +194,51 @@ class Importer(
     }
 
     /** Goes on after a stop. With another account signed in by now, it goes there, unless a part is on the first one already. */
-    fun goOn() = change { r ->
-        val a = maker.account
-        if (r.to == ImportTo.Account && a != null && a != r.account && r.chosen.all { r.made(it).isEmpty() }) r.choose(r.chosen, r.to, a)
-        r.hold(false)
-        work()
+    fun goOn() {
+        scope.launch {
+            ended()
+            run?.let { r ->
+                val a = maker.account
+                if (r.to == ImportTo.Account && a != null && a != r.account && r.chosen.all { r.made(it).isEmpty() }) r.choose(r.chosen, r.to, a)
+                r.hold(false)
+                work()
+            }
+            show()
+        }
     }
 
     /** Stops for now; [goOn] takes it up again. */
-    fun pause() = change { r ->
-        job?.cancel()
-        job = null
-        r.hold(true)
+    fun pause() {
+        scope.launch {
+            val r = run ?: return@launch
+            r.hold(true)
+            val ending = job
+            ending?.cancel()
+            show()
+            ending?.join()
+            if (job === ending) job = null
+            show()
+        }
     }
 
     /** Ends the import: what was found is forgotten, playlists already made stay. */
     fun drop() {
         scope.launch {
+            val ending = job.takeIf { run?.step == ImportStep.Saving }
             job?.cancel()
-            job = null
             run = null
             problem = null
-            place.delete()
             show()
+            // One being made notes itself in the file, which goes after that.
+            ending?.join()
+            job = null
+            place.delete()
         }
+    }
+
+    /** Waits for what was told to stop: a playlist being made just then is made first, and noted, so that it is not made again. */
+    private suspend fun ended() {
+        job?.takeIf { it.isCancelled }?.join()
     }
 
     private fun change(what: (ImportRun) -> Unit) {
@@ -245,6 +272,8 @@ class Importer(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Ended meanwhile: nobody waits for it.
+                if (run !== r) throw CancellationException("dropped", e)
                 problem = why(e)
             }
             job = null
@@ -354,7 +383,7 @@ class Importer(
                 val before = n * MAX_SONGS
                 val name = r.lists[l].name.let { if (parts.size > 1) "$it (${n + 1})" else it }
                 if (r.to == ImportTo.Phone) {
-                    if (r.made(l).size <= n) r.saved(l, maker.onPhone(name, part), before + part.size)
+                    if (r.made(l).size <= n) wholly { r.saved(l, maker.onPhone(name, part), before + part.size) }
                 } else {
                     onAccount(r, l, n, before, name, part.map { it.id })
                 }
@@ -367,7 +396,7 @@ class Importer(
     private suspend fun onAccount(r: ImportRun, list: Int, n: Int, before: Int, name: String, ids: List<String>) {
         val id = r.made(list).getOrNull(n) ?: try {
             // Not tried twice: one that got no answer may have been made all the same.
-            maker.create(name, ids.take(BATCH)).also { r.saved(list, it, before + minOf(BATCH, ids.size)) }
+            wholly { maker.create(name, ids.take(BATCH)).also { r.saved(list, it, before + minOf(BATCH, ids.size)) } }
         } catch (e: IOException) {
             throw if (e is NotSignedIn || e is Revoked || (e is ApiError && e.status == 401)) e else ImportError(ImportProblem.NotSaved, e)
         }
@@ -389,6 +418,12 @@ class Importer(
             r.saved(list, id, before + done + batch.size)
             show()
         }
+    }
+
+    /** Makes a playlist and notes it, both or neither: a stop comes before or after. */
+    private suspend fun <T> wholly(make: suspend () -> T): T {
+        currentCoroutineContext().ensureActive()
+        return withContext(NonCancellable) { make() }
     }
 
     // ------------------------------------------------------------------ showing it

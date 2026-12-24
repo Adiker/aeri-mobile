@@ -4,6 +4,7 @@ import io.github.grapedjuice.ytmrs.innertube.ApiError
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlin.test.assertFalse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +55,13 @@ private class FakeMaker : PlaylistMaker {
     var createFails: IOException? = null
     var addFails = 0
 
+    /** Set: a new playlist is asked for ([asking]), and made once this is complete. */
+    var slow: CompletableDeferred<Unit>? = null
+    val asking = MutableStateFlow(0)
+
     override suspend fun create(name: String, ids: List<String>): String {
+        asking.value++
+        slow?.await()
         createFails?.let { throw it }
         names += name
         return "PL${made.size}".also { made[it] = ids.toMutableList() }
@@ -208,6 +215,65 @@ class ImporterTest {
             i.at(ImportStep.Done)
         }
         assertEquals(1, maker.made.size)
+    }
+
+    /** Pressed while the first of two playlists is being made. */
+    private fun whileSaving(maker: FakeMaker, test: suspend (Importer, CompletableDeferred<Unit>) -> Unit) {
+        val answer = CompletableDeferred<Unit>()
+        maker.account = "me"
+        maker.slow = answer
+        val read = ReadLists(listOf(WantedList("A", listOf(WantedSong("Alpha", listOf("Ann")))), WantedList("B", listOf(WantedSong("Bravo", listOf("Bo"))))))
+        with(FakeSearch(listOf(one, two)), maker, read) { i ->
+            i.readLink("x")
+            i.at(ImportStep.Choosing)
+            i.start()
+            maker.asking.first { it == 1 }
+            test(i, answer)
+        }
+    }
+
+    @Test
+    fun aPlaylistBeingMadeAtAPauseIsNotMadeAgain() {
+        val maker = FakeMaker()
+        whileSaving(maker) { i, answer ->
+            i.pause()
+            i.at(ImportStep.Saving)
+            // Before the answer is there: it waits for it.
+            i.goOn()
+            repeat(20) { yield() }
+            assertEquals(1, maker.asking.value)
+            answer.complete(Unit)
+            assertEquals(listOf(listOf("PL0"), listOf("PL1")), i.at(ImportStep.Done).lists.map { it.made })
+        }
+        assertEquals(listOf("A", "B"), maker.names)
+    }
+
+    @Test
+    fun noOtherPlaylistIsMadeAfterAPause() {
+        val maker = FakeMaker()
+        whileSaving(maker) { i, answer ->
+            i.pause()
+            i.at(ImportStep.Saving)
+            answer.complete(Unit)
+            assertEquals(listOf("PL0"), i.state.first { it.lists[0].made.isNotEmpty() }.lists[0].made)
+            repeat(20) { yield() }
+            assertEquals(listOf("A"), maker.names)
+        }
+        assertTrue(assertNotNull(ImportRun.resume(file())).held)
+    }
+
+    @Test
+    fun anImportEndedWhileAPlaylistIsMadeLeavesNothingBehind() {
+        val maker = FakeMaker()
+        whileSaving(maker) { i, answer ->
+            i.drop()
+            i.at(ImportStep.None)
+            answer.complete(Unit)
+            repeat(20) { yield() }
+            assertEquals(ImportState(), i.state.value)
+            assertFalse(file().exists())
+        }
+        assertEquals(listOf("A"), maker.names)
     }
 
     @Test
