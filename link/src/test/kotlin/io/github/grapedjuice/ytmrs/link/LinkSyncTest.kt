@@ -63,11 +63,11 @@ class LinkSyncTest {
         }
     }
 
-    /** One device: its ledger outlives its sessions. */
-    private inner class Side(val kinds: List<Values>) {
+    /** One device: its ledger outlives its sessions. Its own clock is [ahead] of the right time. */
+    private inner class Side(val kinds: List<Values>, var ahead: Long = 0) {
         val ledger = LinkLedger()
         val names = kinds.map { it.name }.toSet()
-        val sync = LinkSync(ledger, kinds, { clock }, {})
+        val sync = LinkSync(ledger, kinds, { clock + ahead }, {})
         val sent = ArrayDeque<JsonObject>()
         val peer = LinkSync.Peer(names) { sent += it }
 
@@ -270,6 +270,114 @@ class LinkSyncTest {
     }
 
     @Test
+    fun aChangeHereStandsThoughTheComputersClockIsAhead() {
+        val p = Values("sound", deletions = false, settles = true).apply { map["eq"] = "0" }
+        val d = Values("sound", deletions = false, settles = false).apply { map["eq"] = "0" }
+        val phone = side(p)
+        val desk = Side(listOf(d), ahead = 2 * MINUTE)
+        talk(phone, desk)
+        clock += 10 * MINUTE
+        d.map["eq"] = "1"
+        runBlocking { desk.look() }
+        talk(phone, desk, start = false)
+        assertEquals("1", p.map["eq"])
+        // Switched off here a minute later: by the clocks that is before it was switched on there.
+        clock += MINUTE
+        p.map["eq"] = "0"
+        runBlocking { phone.look() }
+        talk(phone, desk, start = false)
+        assertEquals("0", d.map["eq"])
+        // And it doesn't come back when they connect again.
+        talk(phone, desk)
+        assertEquals("0", p.map["eq"])
+        assertEquals("0", d.map["eq"])
+        assertEquals(phone.ledger.times("sound", false), desk.ledger.times("sound", false))
+        // What the computer changes after that is later still, and wins.
+        clock += MINUTE
+        d.map["eq"] = "1"
+        runBlocking { desk.look() }
+        talk(phone, desk, start = false)
+        assertEquals("1", p.map["eq"])
+    }
+
+    @Test
+    fun aDeletionHereStandsThoughTheComputersClockIsAhead() {
+        val p = hidden()
+        val d = hidden()
+        val phone = side(p)
+        val desk = Side(listOf(d), ahead = 2 * MINUTE)
+        talk(phone, desk)
+        clock += 10 * MINUTE
+        d.map["s:1"] = "One"
+        runBlocking { desk.look() }
+        talk(phone, desk, start = false)
+        assertEquals("One", p.map["s:1"])
+        clock += MINUTE
+        p.map -= "s:1"
+        runBlocking { phone.look() }
+        talk(phone, desk, start = false)
+        talk(phone, desk)
+        assertTrue(p.map.isEmpty())
+        assertTrue(d.map.isEmpty())
+        // Hidden there once more: that is later than the deletion.
+        clock += MINUTE
+        d.map["s:1"] = "Again"
+        talk(phone, desk)
+        assertEquals("Again", p.map["s:1"])
+    }
+
+    @Test
+    fun aChangeHereStandsThoughThePhonesClockWentBack() {
+        val p = hidden().apply { map["s:1"] = "One" }
+        val d = hidden()
+        val (phone, desk) = side(p) to side(d)
+        talk(phone, desk)
+        clock += MINUTE
+        d.map += mapOf("s:1" to "Uno", "s:2" to "Two")
+        talk(phone, desk)
+        assertEquals(d.map, p.map)
+        phone.ahead = -DAY
+        clock += MINUTE
+        p.map["s:1"] = "Eins"
+        p.map -= "s:2"
+        talk(phone, desk)
+        assertEquals(mapOf("s:1" to "Eins"), p.map.toMap())
+        assertEquals(p.map, d.map)
+        assertEquals(phone.ledger.times("hidden", true), desk.ledger.times("hidden", true))
+        // The clock is right again: the later change wins as ever.
+        phone.ahead = 0
+        clock += MINUTE
+        d.map["s:1"] = "Un"
+        talk(phone, desk)
+        assertEquals("Un", p.map["s:1"])
+    }
+
+    @Test
+    fun theTimeOfAChangeComesAfterWhatItChangedAndNoFurther() {
+        val l = LinkLedger()
+        l.look("hidden", mapOf("s:1" to "One", "s:2" to "Two"), clock, true)
+        assertEquals(mapOf("s:1" to 0L, "s:2" to 0L), l.times("hidden", true), "the first look knows no times")
+        val theirs = clock + 2 * MINUTE
+        l.put("hidden", "s:1", "Uno", theirs, clock)
+        l.put("hidden", "s:2", "Dos", theirs, clock)
+        assertEquals(setOf("s:1", "s:2"), l.look("hidden", mapOf("s:1" to "One"), clock, true))
+        assertEquals(mapOf("s:1" to theirs + 1, "s:2" to -(theirs + 1)), l.times("hidden", true))
+        // After a restart it is still so, with a clock that went back too: no change is made up, and a real one comes after.
+        val back = LinkLedger(JsonObject(mapOf("hidden" to l.save("hidden"))))
+        assertEquals(l.times("hidden", true), back.times("hidden", true))
+        assertEquals(emptySet(), back.look("hidden", mapOf("s:1" to "One"), clock - DAY, true))
+        back.look("hidden", mapOf("s:1" to "Eins", "s:2" to "Zwei"), clock - DAY, true)
+        assertEquals(mapOf("s:1" to theirs + 2, "s:2" to theirs + 2), back.times("hidden", true))
+        // Once the clock is past it, it is the plain time again.
+        back.look("hidden", mapOf("s:1" to "Un", "s:2" to "Zwei"), clock + DAY, true)
+        assertEquals(clock + DAY, back.times("hidden", true)["s:1"])
+        // A time from far ahead was taken as now, so what comes after it is no further than that.
+        l.put("hidden", "s:9", "Nine", clock + 365 * DAY, clock)
+        l.look("hidden", mapOf("s:1" to "One", "s:9" to "Neun"), clock, true)
+        assertEquals(clock + 1, l.times("hidden", true)["s:9"])
+    }
+
+    @Test
     fun aClockFarAheadCountsAsNow() {
         val l = LinkLedger()
         l.look("hidden", mapOf("s:1" to "One"), clock, true)
@@ -332,5 +440,10 @@ class LinkSyncTest {
         p.sync.hear(p.peer, LinkIn.Put("sources", listOf(SyncItem("a", 5, JsonPrimitive("x")))))
         assertTrue(p.sent.isEmpty())
         assertEquals(0, p.kinds[0].took)
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val DAY = 24 * 60 * MINUTE
     }
 }

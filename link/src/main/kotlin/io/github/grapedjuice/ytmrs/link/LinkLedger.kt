@@ -42,10 +42,11 @@ class LinkLedger(saved: JsonElement? = null) {
 
     /**
      * Looks at [values] (each item of [kind] with a text that differs when its value does): a new
-     * or changed one gets the time [now], and so does one that is gone. The first look at a kind
-     * gives them all 0, as nobody knows. The ids that changed come back. A deletion the other
-     * side is told of ([deletions]) is forgotten after [FORGET_MS]; one it is not keeps the
-     * other's copy from coming back, for good.
+     * or changed one gets the time [now], and so does one that is gone, but never one before what
+     * it takes the place of ([after]). The first look at a kind gives them all 0, as nobody
+     * knows. The ids that changed come back. A deletion the other side is told of ([deletions])
+     * is forgotten after [FORGET_MS]; one it is not keeps the other's copy from coming back, for
+     * good.
      */
     fun look(kind: String, values: Map<String, String>, now: Long, deletions: Boolean): Set<String> {
         val first = kind !in kinds
@@ -53,14 +54,15 @@ class LinkLedger(saved: JsonElement? = null) {
         val changed = LinkedHashSet<String>()
         for ((id, value) in values) {
             val hash = hash(value)
-            if (marks[id]?.hash == hash) continue
-            marks[id] = Mark(hash, if (first) 0 else now, gone = false)
+            val was = marks[id]
+            if (was?.hash == hash) continue
+            marks[id] = Mark(hash, if (first) 0 else after(was, now), gone = false)
             changed += id
         }
         for ((id, m) in marks.entries.toList()) {
             if (id in values) continue
             if (!m.gone && !m.bad) {
-                marks[id] = Mark(null, now, gone = true)
+                marks[id] = Mark(null, after(m, now), gone = true)
                 changed += id
             } else if (m.gone && deletions && now - m.at > FORGET_MS) {
                 marks -= id
@@ -68,6 +70,13 @@ class LinkLedger(saved: JsonElement? = null) {
         }
         return changed
     }
+
+    /**
+     * When something that was as [was] says changed, if that is [now]. What it was can have a later
+     * time: from a computer whose clock is ahead (as far as [sane] lets it), or from before this
+     * phone's clock was set back. With the plain time, the older value would win and come back.
+     */
+    private fun after(was: Mark?, now: Long): Long = if (was == null) now else maxOf(now, was.at + 1)
 
     /** The times of [ids] (all when null) as they are sent: negative for a deletion. Without [deletions], deleted ones are left out. */
     fun times(kind: String, deletions: Boolean, ids: Set<String>? = null): Map<String, Long> =
