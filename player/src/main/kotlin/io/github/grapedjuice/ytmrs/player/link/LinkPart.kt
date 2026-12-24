@@ -45,6 +45,7 @@ internal class LinkPart(
     override fun start(at: Long?) {
         if (at != null) player.seekTo(at)
         player.playWhenReady = true
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
     }
 
     override fun pause() = stop()

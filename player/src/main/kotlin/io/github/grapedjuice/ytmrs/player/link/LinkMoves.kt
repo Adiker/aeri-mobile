@@ -32,7 +32,7 @@ internal interface LinkHost {
     /** Puts [queue] in the place of what there is, and plays it if [play]. */
     fun load(queue: SavedQueue, play: Boolean)
 
-    /** Plays what is loaded, from [at] in the song when given. */
+    /** Plays what is loaded, from [at] in the song when given. One that failed is loaded again. */
     fun start(at: Long?)
 
     /** Pauses, wherever it plays: a speaker it casts to gives the music back, and it stands on the phone. */
@@ -168,11 +168,11 @@ internal class LinkMoves(
 
     /**
      * Plays what was loaded once it can, from where the computer has got to with it by then, and
-     * waits for it to be heard: false when it can't be, or takes too long.
+     * waits for it to be heard: false when it can't be, or takes too long. A song that failed is
+     * played as well: only for music that plays is another address of it looked for.
      */
     private suspend fun starts(host: LinkHost, remote: LinkRemote, theirs: LinkQueue): Boolean = withTimeoutOrNull(startMs) {
         while (!host.ready && !host.failed) delay(POLL_MS)
-        if (host.failed) return@withTimeoutOrNull false
         val there = remote.view.playing?.takeIf { it.state.playing && it.state.track?.id == theirs.items[theirs.index].id }
         host.start(there?.positionAt(now())?.takeIf { it > theirs.pos })
         while (!host.sounding && !host.failed) delay(POLL_MS)

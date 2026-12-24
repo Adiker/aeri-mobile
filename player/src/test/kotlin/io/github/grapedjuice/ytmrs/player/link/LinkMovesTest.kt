@@ -220,13 +220,25 @@ class LinkMovesTest {
         assertEquals(MoveEnd.Failed, moves.toPhone(phone, pc.remote, hideExplicit = false))
         assertEquals(listOf("take"), pc.sent)
         assertEquals(mine to false, phone.loaded.last())
-        // Nor is one that doesn't even load started.
-        phone.started.clear()
+    }
+
+    @Test
+    fun `a song that fails while it loads is played all the same`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 7_000), playing = false)
         phone.ready = false
-        phone.failed = true
-        assertEquals(MoveEnd.Failed, moves.toPhone(phone, pc.remote, hideExplicit = false))
-        assertTrue(phone.started.isEmpty())
-        assertEquals(mine to false, phone.loaded.last())
+        phone.onLoad = { phone.failed = true }
+        // Its address was refused, and only what plays is looked up anew.
+        phone.onStart = {
+            phone.failed = false
+            pc.scope.launch {
+                delay(60)
+                phone.sounding = true
+            }
+        }
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
+        assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
+        assertEquals(1, phone.started.size)
+        assertEquals(listOf("take", "pause"), pc.sent)
     }
 
     @Test
