@@ -305,7 +305,7 @@ class FCastLink(
 
     private fun onInitial(info: FCast.ReceiverInfo?) {
         receiverInfo = info
-        val name = info?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+        val name = shownName(info?.displayName)
         if (name != null && device.name == device.host) device = device.copy(name = name)
         initialHeard.complete(Unit)
     }

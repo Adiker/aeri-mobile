@@ -111,9 +111,9 @@ object UpnpDevice {
         return DlnaRenderer(
             location = location,
             udn = udn?.takeIf { it.isNotBlank() } ?: "location:$location",
-            friendlyName = friendlyName?.takeIf { it.isNotBlank() } ?: modelName?.takeIf { it.isNotBlank() } ?: host ?: "Renderer",
-            manufacturer = manufacturer?.takeIf { it.isNotBlank() },
-            modelName = modelName?.takeIf { it.isNotBlank() },
+            friendlyName = shownName(friendlyName) ?: shownName(modelName) ?: host ?: "Renderer",
+            manufacturer = shownName(manufacturer),
+            modelName = shownName(modelName),
             avTransport = avTransport,
             renderingControl = service(RENDERING_CONTROL),
             connectionManager = service(CONNECTION_MANAGER),

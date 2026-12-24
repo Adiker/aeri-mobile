@@ -202,7 +202,7 @@ class FCastLinkTest {
         // As the receivers do: Initial once the sender's Version is in.
         thread(isDaemon = true) {
             receiver.next(FCast.VERSION_MESSAGE)
-            receiver.send(FCast.INITIAL, """{"displayName":"Living room TV","appName":"FCast","appVersion":"2.0"}""")
+            receiver.send(FCast.INITIAL, """{"displayName":" \u202eLiving\u2066 room TV\n","appName":"FCast","appVersion":"2.0"}""")
         }
         runBlocking { link.connect() }
         assertEquals("Living room TV", link.device.name)

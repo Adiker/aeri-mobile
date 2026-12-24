@@ -195,6 +195,16 @@ class UpnpTest {
     }
 
     @Test
+    fun `a renderer's name can't turn the text around it`() {
+        val turning = renderer.replace("Living Room TV", "\u202eLiving \u2067Room\u2069 TV").replace("Samsung", "Sam\u200fsung").replace("UE55", "&#x202E;UE55")
+        val found = UpnpDevice.parse(turning, location)!!
+        assertEquals("Living Room TV", found.friendlyName)
+        assertEquals("Samsung", found.manufacturer)
+        assertEquals("UE55", found.modelName)
+        assertEquals("UE55", UpnpDevice.parse(turning.replace("Living ", "").replace("Room", "").replace(" TV", ""), location)!!.friendlyName)
+    }
+
+    @Test
     fun `a renderer that gives no name or UDN still gets one`() {
         val nameless = renderer.replace("<friendlyName>Living Room TV</friendlyName>", "").replace("<UDN>uuid:1234-abcd</UDN>", "")
         val found = UpnpDevice.parse(nameless, location)!!

@@ -25,12 +25,13 @@ object CastDevices {
 
     /** An FCast receiver as NSD found it. Its TXT record says little that matters to a sender. */
     fun fcast(serviceName: String, host: InetAddress, port: Int, attributes: Map<String, ByteArray?>): CastDevice {
-        val appName = attributes["appName"]?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
+        val appName = shownName(attributes["appName"]?.toString(Charsets.UTF_8))
+        val address = host.hostAddress ?: host.toString()
         return CastDevice(
             protocol = CastProtocol.FCAST,
             id = "fcast:$serviceName",
-            name = serviceName,
-            host = host.hostAddress ?: host.toString(),
+            name = shownName(serviceName) ?: address,
+            host = address,
             port = port,
             model = appName?.let { "FCast $it" },
         )
@@ -45,13 +46,14 @@ object CastDevices {
      */
     fun chromecast(serviceName: String, host: InetAddress, port: Int, attributes: Map<String, ByteArray?>): CastDevice {
         fun text(key: String) = attributes[key]?.toString(Charsets.UTF_8)?.trim()?.takeIf { it.isNotEmpty() }
-        val model = text("md")
+        val model = shownName(text("md"))
+        val address = host.hostAddress ?: host.toString()
         val capabilities = text("ca")?.toIntOrNull()
         return CastDevice(
             protocol = CastProtocol.CHROMECAST,
             id = "chromecast:${text("id") ?: serviceName}",
-            name = text("fn") ?: model ?: serviceName,
-            host = host.hostAddress ?: host.toString(),
+            name = shownName(text("fn")) ?: model ?: shownName(serviceName) ?: address,
+            host = address,
             port = port,
             model = model,
             audioOnly = capabilities != null && capabilities and CAPABILITY_VIDEO_OUT == 0,

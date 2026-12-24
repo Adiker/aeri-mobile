@@ -38,6 +38,9 @@ class RecentReceiversTest {
     fun `written and read back whole`() {
         val list = listOf(pixel, tv, group, renderer)
         assertEquals(list, RecentReceivers.decode(RecentReceivers.encode(list)))
+        // Kept by a version that took names as they came.
+        val old = listOf(tv.copy(name = "\u202eDen TV", model = "Chromecast\u200f Ultra"), pixel.copy(name = "\u202e"))
+        assertEquals(listOf(tv, pixel.copy(name = pixel.host)), RecentReceivers.decode(RecentReceivers.encode(old)))
     }
 
     @Test

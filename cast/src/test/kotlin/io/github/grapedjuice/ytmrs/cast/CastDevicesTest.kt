@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.cast
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.DatagramPacket
@@ -52,6 +53,30 @@ class CastDevicesTest {
         assertEquals("Chromecast-77", bare.name)
         assertEquals("chromecast:Chromecast-77", bare.id)
         assertFalse(bare.audioOnly)
+    }
+
+    @Test
+    fun `a name can't turn the text around it`() {
+        val at = InetAddress.getByName("192.168.1.40")
+        fun text(s: String) = s.toByteArray()
+        val fcast = CastDevices.fcast("\u202eDen \u2066TV\u2069", at, 46899, mapOf("appName" to text("\u200fReceiver\n")))
+        assertEquals("Den TV", fcast.name)
+        assertEquals("FCast Receiver", fcast.model)
+        // It is still known by what it announced, which is what the search says when it goes.
+        assertEquals("fcast:\u202eDen \u2066TV\u2069", fcast.id)
+        val cast = CastDevices.chromecast("Chromecast-1", at, 8009, mapOf("fn" to text("Living\u202d room"), "md" to text("\u061cNest\u200e Hub")))
+        assertEquals("Living room", cast.name)
+        assertEquals("Nest Hub", cast.model)
+        // Nothing left of one: the next best, and at last the address.
+        assertEquals("Nest Hub", CastDevices.chromecast("Chromecast-1", at, 8009, mapOf("fn" to text("\u202e \u200f"), "md" to text("Nest Hub"))).name)
+        assertEquals("192.168.1.40", CastDevices.fcast("\u202e", at, 46899, emptyMap()).name)
+        assertEquals("192.168.1.40", CastDevices.chromecast("\u202e", at, 8009, emptyMap()).name)
+        // A right-to-left name needs none of them, and what joins its letters stays.
+        val hebrew = "\u05d4\u05de\u05d7\u05e9\u05d1 \u05e9\u05dc\u05d9"
+        assertEquals(hebrew, CastDevices.fcast("\u200f\u202b$hebrew\u202c", at, 46899, emptyMap()).name)
+        val persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+        assertEquals(persian, CastDevices.fcast(persian, at, 46899, emptyMap()).name)
+        assertNull(shownName(null))
     }
 
     @Test

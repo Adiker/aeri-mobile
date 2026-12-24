@@ -80,14 +80,16 @@ object RecentReceivers {
             runCatching {
                 val o = element.jsonObject
                 fun text(key: String) = o[key]?.jsonPrimitive?.contentOrNull
+                val host = text("host")!!
                 CastDevice(
                     protocol = CastProtocol.valueOf(text("protocol")!!),
                     id = text("id")!!,
-                    name = text("name")!!,
-                    host = text("host")!!,
+                    // An older version kept names as they came.
+                    name = shownName(text("name")!!) ?: host,
+                    host = host,
                     port = o["port"]!!.jsonPrimitive.intOrNull!!,
                     location = text("location"),
-                    model = text("model"),
+                    model = shownName(text("model")),
                     audioOnly = o["audioOnly"]?.jsonPrimitive?.booleanOrNull ?: false,
                 )
             }.getOrNull()
