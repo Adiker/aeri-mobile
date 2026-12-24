@@ -141,6 +141,45 @@ class LyricsTimingTest {
         assertEquals(LyricsTiming.litEdge(100f, 220f, 220f, 24f), LyricsTiming.litEdge(100f, 220f, 900f, 24f))
     }
 
+    /** The glow ends softly a little past what is sung, on the side the text runs to, and is never cut off at a word's end. */
+    @Test
+    fun theGlowEndsSoftlyAfterWhatIsSung() {
+        assertEquals(124f, LyricsTiming.glowEnd(100f, 220f, 100f, 24f), 0f)
+        assertEquals(184f, LyricsTiming.glowEnd(100f, 220f, 160f, 24f), 0f)
+        assertEquals(244f, LyricsTiming.glowEnd(100f, 220f, 900f, 24f), 0f)
+        // From right to left.
+        assertEquals(136f, LyricsTiming.glowEnd(220f, 100f, 160f, 24f), 0f)
+        assertEquals(76f, LyricsTiming.glowEnd(220f, 100f, 100f, 24f), 0f)
+        // Always past the end of the lit letters' own edge.
+        for (i in 0..100) for ((from, to) in listOf(100f to 220f, 220f to 100f)) {
+            val way = if (to < from) -1f else 1f
+            val at = from + (to - from) * i / 100f
+            assertTrue("$i", (LyricsTiming.glowEnd(from, to, at, 24f) - LyricsTiming.litEdge(from, to, at, 24f).second) * way >= 0f)
+        }
+    }
+
+    @Test
+    fun theFirstGlowOfARowComesUpWithItsLetters() {
+        for ((from, to) in listOf(100f to 220f, 220f to 100f, 100f to 106f)) {
+            fun at(share: Float) = LyricsTiming.glowStrength(from, to, from + (to - from) * share, 24f)
+            assertEquals(0f, at(0f), 0f)
+            // All there by the end of the word, however short it is.
+            assertEquals(1f, at(1f), 0f)
+            for (i in 1..100) assertTrue("$i", at(i / 100f) >= at((i - 1) / 100f))
+        }
+        assertEquals(0.5f, LyricsTiming.glowStrength(100f, 220f, 124f, 24f), 0.001f)
+        // A word without a width.
+        assertEquals(0f, LyricsTiming.glowStrength(100f, 100f, 100f, 24f), 0f)
+    }
+
+    @Test
+    fun lettersSideBySideAreOneStretch() {
+        assertEquals(emptyList<Pair<Float, Float>>(), LyricsTiming.joined(emptyList()))
+        assertEquals(listOf(0f to 30f), LyricsTiming.joined(listOf(0f to 10f, 10f to 20f, 20.4f to 30f)))
+        // The words of a row that goes both ways, sung from the left and then from the right.
+        assertEquals(listOf(0f to 20f, 80f to 100f), LyricsTiming.joined(listOf(0f to 10f, 10f to 20f, 90f to 100f, 80f to 90f)))
+    }
+
     @Test
     fun wordRangesPointIntoTheLineText() {
         val text = LyricsTiming.lineText(wordLine)

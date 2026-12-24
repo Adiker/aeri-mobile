@@ -87,6 +87,28 @@ object LyricsTiming {
         return from + way * (sung - half) to from + way * (sung + half)
     }
 
+    /**
+     * Where the glow around the lit letters is gone, for the same word: [soft] past what is sung. It may go on
+     * over the word's end, as there are no letters lit by it, so at the end of a word it isn't cut off there.
+     */
+    fun glowEnd(from: Float, to: Float, at: Float, soft: Float): Float =
+        at.coerceIn(minOf(from, to), maxOf(from, to)) + if (to < from) -soft else soft
+
+    /** How strong the glow of a row's first word is, 0 to 1: it comes up over the first letters, not all at once. */
+    fun glowStrength(from: Float, to: Float, at: Float, soft: Float): Float =
+        (abs(at - from) / minOf(2 * soft, abs(to - from)).coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+    /** Stretches of a row, as left to right, in order: those that touch or lie over each other as one. */
+    fun joined(stretches: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
+        val out = ArrayList<Pair<Float, Float>>()
+        for (s in stretches.sortedBy { it.first }) {
+            val last = out.lastOrNull()
+            // Letters stand side by side, but for a rounding.
+            if (last != null && s.first <= last.second + 1f) out[out.lastIndex] = last.first to maxOf(last.second, s.second) else out += s
+        }
+        return out
+    }
+
     /** [ms] moved by [steps] of 100 ms, kept within ±[max] (3 s). */
     fun nudge(ms: Int, steps: Int, max: Int = MAX_OFFSET_MS): Int = (ms + steps * OFFSET_STEP_MS).coerceIn(-max, max)
 
