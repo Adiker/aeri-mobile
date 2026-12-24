@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -59,6 +60,8 @@ internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.(
 @Composable
 fun MoodPage(route: Route.Mood, model: AppModel) {
     val src = remember(route.params) { model.pages.mood(route.params) }
+    // Its first covers go on its tile in Search.
+    LaunchedEffect(src) { model.moodCovers.learn(route.params, src.state) }
     ShelvesPage(route.title, LocalSpec.current.let { spec -> remember(route.color, spec) { Palette.tokensFor(Color(route.color), spec) } }, src)
 }
 

@@ -138,6 +138,8 @@ class AppModel private constructor(context: Context) {
     val pages = PageData(api, scope)
     /** What Search opens with, next to the recent searches. */
     internal val searchMemory = SearchMemory(context, services, pages, scope).also { nav.opened = it::note }
+    /** The covers on Search's mood tiles. */
+    internal val moodCovers by lazy { MoodCovers(context, services.listening.keep, scope) }
     /** Lyrics and their options. */
     val lyrics = LyricsModel(context, api, scope)
     /** Links, credits and Related. */

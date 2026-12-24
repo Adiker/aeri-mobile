@@ -27,8 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.layout.boundsInRoot
@@ -53,19 +55,37 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Charts
 import io.github.grapedjuice.ytmrs.innertube.MoodGroup
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** What Search shows before anything is typed: Moods & genres, Charts and New releases. */
-class Browse(val moods: State<Load<List<MoodGroup>>>, val charts: State<Load<Charts>>, val releases: State<Load<List<Card>>>, val retryMoods: () -> Unit)
+class Browse(
+    val moods: State<Load<List<MoodGroup>>>,
+    val charts: State<Load<Charts>>,
+    val releases: State<Load<List<Card>>>,
+    /** The covers on the mood tiles, by the mood's params. */
+    val moodCovers: State<Map<String, List<Thumb>>>,
+    val retryMoods: () -> Unit,
+)
 
 @Composable
 fun rememberBrowse(model: AppModel): Browse {
     val moods = remember { model.pages.moods() }
     val charts = remember { model.pages.charts() }
     val releases = remember { model.pages.newReleases() }
-    return Browse(moods.state.collectAsState(), charts.state.collectAsState(), releases.state.collectAsState()) { moods.load() }
+    val browse = Browse(moods.state.collectAsState(), charts.state.collectAsState(), releases.state.collectAsState(), model.moodCovers.tiles.collectAsState()) { moods.load() }
+    val home by model.home.collectAsState()
+    val filter = LocalContentFilter.current
+    // The tiles take their covers from what Home and this page load, once all of it is there: from the
+    // first part alone, a few covers would have to do for every tile.
+    LaunchedEffect(browse.moods.value, home, browse.charts.value, browse.releases.value) {
+        val groups = (browse.moods.value as? Load.Ready)?.value ?: return@LaunchedEffect
+        if (home is Load.Loading || browse.charts.value is Load.Loading || browse.releases.value is Load.Loading) return@LaunchedEffect
+        val shelves = filter.shelves((home as? Load.Ready)?.value?.shelves.orEmpty())
+        val cards = (browse.releases.value as? Load.Ready)?.value.orEmpty() + (browse.charts.value as? Load.Ready)?.value?.playlists.orEmpty()
+        model.moodCovers.fill(groups.flatMap { it.moods }, shelves, cards.filter(filter::offers))
+    }
+    return browse
 }
 
 /** The chips over the results: All, then one kind each. */
@@ -200,7 +220,7 @@ fun LazyListScope.browseItems(b: Browse, ui: Ui) {
     when (val m = b.moods.value) {
         is Load.Ready -> if (m.value.isNotEmpty()) {
             item(key = "moods-title") { SectionTitle(stringResource(R.string.moods_genres), Modifier.padding(top = 16.dp, bottom = 10.dp)) }
-            for (g in m.value) moodGroup(g, ui)
+            for (g in m.value) moodGroup(g, b.moodCovers, ui)
         }
         is Load.Failed -> item(key = "moods-failed") { Failed(m.message, onRetry = b.retryMoods) }
         Load.Loading -> item(key = "moods-loading") { Loading() }
@@ -224,7 +244,7 @@ fun LazyListScope.browseItems(b: Browse, ui: Ui) {
     }
 }
 
-private fun LazyListScope.moodGroup(g: MoodGroup, ui: Ui) {
+private fun LazyListScope.moodGroup(g: MoodGroup, covers: State<Map<String, List<Thumb>>>, ui: Ui) {
     item(key = "mg-${g.title}") {
         Text(
             g.title, color = Ytm.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.02.em,
@@ -238,7 +258,9 @@ private fun LazyListScope.moodGroup(g: MoodGroup, ui: Ui) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in shown.chunked(2)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (mood in row) MoodTile(mood.title, Color(mood.color), Modifier.weight(1f)) { ui.go(Route.Mood(mood.params, mood.title, mood.color)) }
+                    for (mood in row) {
+                        MoodTile(mood.title, Color(mood.color), covers.value[mood.params].orEmpty(), Modifier.weight(1f)) { ui.go(Route.Mood(mood.params, mood.title, mood.color)) }
+                    }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
@@ -256,26 +278,31 @@ private fun LazyListScope.moodGroup(g: MoodGroup, ui: Ui) {
     }
 }
 
-/** A mood: a 52 tile with the mood's color washed across it from the left and a 5 stripe at its edge. */
+/** A mood: a 76 tile in the mood's color, stronger at the left, its name at the top and two tilted [covers] in the corner. */
 @Composable
-fun MoodTile(title: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+fun MoodTile(title: String, color: Color, covers: List<Thumb>, modifier: Modifier, onClick: () -> Unit) {
     val theme = Ytm.theme
+    val text = Ytm.text
+    val page = Ytm.bg
+    // Less of the color where the name would not read on it.
+    val strong = remember(color, text, page) {
+        var share = 0.55f
+        while (share > 0.16f && Palette.contrast(text, Palette.mix(page, color, share)) < 4.5) share -= 0.05f
+        share
+    }
     Box(
-        modifier.heightIn(min = 52.dp).clip(Ytm.corners.thumb(12))
-            .tokenBackground(theme) { it.surface }
+        modifier.heightIn(min = 76.dp).clip(Ytm.corners.thumb(14))
             .drawBehind {
-                // The mockup's 100deg gradient: from the left, a little downward.
-                val a = Math.toRadians(100.0 - 90.0)
-                val dx = cos(a).toFloat() * size.width
-                val dy = sin(a).toFloat() * size.width
-                drawRect(Brush.linearGradient(0f to color.copy(alpha = 0.34f), 0.7f to color.copy(alpha = 0.12f), start = Offset.Zero, end = Offset(dx, dy)))
-                drawRect(color, size = size.copy(width = 5.dp.toPx()))
+                val bg = theme.color { it.bg }
+                drawRect(Brush.horizontalGradient(listOf(Palette.mix(bg, color, strong), Palette.mix(bg, color, 0.16f))))
             }
-            .clickable(onClick = onClick)
-            .padding(start = 17.dp, end = 10.dp),
-        contentAlignment = Alignment.CenterStart,
+            .clickable(onClick = onClick),
     ) {
-        Text(title, color = Ytm.text, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TiltedCovers(covers)
+        Text(
+            title, color = text, style = tight(15.sp, FontWeight.Bold, (-0.01).em), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp),
+        )
     }
 }
 
