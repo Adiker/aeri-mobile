@@ -57,6 +57,7 @@ import io.github.grapedjuice.ytmrs.ui.Settle
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
+import kotlin.math.roundToInt
 
 /**
  * The transport on one centerline, edge to edge on the seek bar's margins: shuffle and
@@ -212,12 +213,15 @@ private fun PlayPause(playing: Boolean, enabled: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         // One shape: a circle while paused, its corners closing to a 20 rounded square while playing.
-        val corners = RoundedCornerShape((32f - (32f - 20f * round) * shape).dp)
+        val r = 32f - (32f - 20f * round) * shape
+        val corners = RoundedCornerShape(r.dp)
+        // Its shadow follows in whole steps: each corner it is given is another blur, made in that frame and kept.
+        val shade = RoundedCornerShape(r.roundToInt().dp)
         Box(
             Modifier.size(64.dp).graphicsLayer {
                 scaleX = press
                 scaleY = press
-            }.dropShadow(corners, Shadow(radius = 24.dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 12.dp), spread = (-12).dp))
+            }.dropShadow(shade, Shadow(radius = 24.dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 12.dp), spread = (-12).dp))
                 .clip(corners).background(accent),
         )
         Box(Modifier.size(28.dp)) {

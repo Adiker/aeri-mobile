@@ -53,6 +53,9 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -86,6 +90,7 @@ import io.github.grapedjuice.ytmrs.ui.Tab
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx
+import io.github.grapedjuice.ytmrs.ui.easedShadow
 import io.github.grapedjuice.ytmrs.ui.np.formatTime
 import io.github.grapedjuice.ytmrs.ui.openCard
 import io.github.grapedjuice.ytmrs.ui.playCard
@@ -94,6 +99,7 @@ import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.Spot
 import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.tokenBackground
 import io.github.grapedjuice.ytmrs.ui.windowWidth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -292,9 +298,10 @@ private fun HeroCard(
     tag: @Composable () -> Unit, onLongPress: () -> Unit, onPlay: () -> Unit, onOpen: () -> Unit,
 ) {
     val shape = Ytm.corners.card(28)
+    val theme = Ytm.theme
     Box(
         Modifier.size(width, HERO_HEIGHT)
-            .dropShadow(shape, Shadow(radius = 50.dp, spread = (-26).dp, color = Ytm.accent.copy(alpha = 0.4f), offset = DpOffset(0.dp, 26.dp)))
+            .easedShadow(shape, radius = 50.dp, spread = (-26).dp, offset = DpOffset(0.dp, 26.dp)) { theme.color { it.accent }.copy(alpha = 0.4f) }
             .clip(shape)
             .combinedClickable(onLongClickLabel = stringResource(R.string.more_options), onLongClick = onLongPress, onClick = onOpen),
     ) {
@@ -319,10 +326,11 @@ private fun HeroCard(
 private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: Modifier, onPlay: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause_name else R.string.play_name, title)
     val press = remember { MutableInteractionSource() }
+    val theme = Ytm.theme
     Box(
         modifier.stepSpot(Spot.PlayButton, here = !playing).size(48.dp).indication(press, PressScale)
             .dropShadow(CircleShape, Shadow(radius = 22.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
-            .clip(CircleShape).background(Ytm.accent)
+            .clip(CircleShape).tokenBackground(theme) { it.accent }
             .clickable(press, indication = null, enabled = !busy, onClickLabel = label, role = Role.Button, onClick = onPlay)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -337,10 +345,18 @@ private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: M
 private fun Dots(pager: PagerState, bound: MutableIntState, count: Int, modifier: Modifier) {
     val motion = LocalMotion.current
     val shown = if (bound.intValue >= 0) bound.intValue else pager.targetPage
+    val theme = Ytm.theme
+    val rest = Ytm.ov2
     Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(count) { i ->
-            val on by animateFloatAsState(if (shown == i) 1f else 0f, motion.moveTween(300), label = "dot")
-            Box(Modifier.size(width = 6.dp + 16.dp * on, height = 6.dp).background(lerp(Ytm.ov2, Ytm.accent, on), CircleShape))
+            val on = animateFloatAsState(if (shown == i) 1f else 0f, motion.moveTween(300), label = "dot")
+            // How far it is on is read as it is laid out and drawn, so the dots aren't composed again in every frame of a slide.
+            Box(
+                Modifier.layout { measurable, _ ->
+                    val p = measurable.measure(Constraints.fixed((6.dp + 16.dp * on.value).roundToPx(), 6.dp.roundToPx()))
+                    layout(p.width, p.height) { p.place(0, 0) }
+                }.drawBehind { drawRoundRect(lerp(rest, theme.color { it.accent }, on.value), cornerRadius = CornerRadius(size.height / 2)) },
+            )
         }
     }
 }

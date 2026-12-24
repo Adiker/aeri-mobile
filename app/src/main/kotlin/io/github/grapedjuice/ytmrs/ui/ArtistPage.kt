@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,7 +68,6 @@ import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
-import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
 /**
  * An artist: the photo edge to edge under the status bar, fading into the page's own color
@@ -264,8 +262,8 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
                 val label = stringResource(R.string.play_name, name)
                 Box(
                     Modifier.onPlaced { playAnchor.target = it }.size(48.dp)
-                        .dropShadow(CircleShape, DropShadow(radius = 24.dp, spread = (-12).dp, color = Ytm.accent.copy(alpha = 0.6f), offset = DpOffset(0.dp, 12.dp)))
-                        .clip(CircleShape).background(Ytm.accent).clickable(enabled = page != null, onClick = onPlay)
+                        .easedShadow(CircleShape, radius = 24.dp, spread = (-12).dp, offset = DpOffset(0.dp, 12.dp)) { theme.color { it.accent }.copy(alpha = 0.6f) }
+                        .clip(CircleShape).tokenBackground(theme) { it.accent }.clickable(enabled = page != null, onClick = onPlay)
                         .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
                 ) {

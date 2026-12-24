@@ -579,8 +579,12 @@ class Theme(val from: Tokens, val to: Tokens, private val progress: Animatable<F
 
     /** The eased value of one token; read it while drawing. */
     fun color(pick: (Tokens) -> Color): Color {
+        val a = pick(from)
+        val b = pick(to)
+        // One the change leaves alone doesn't read the progress, so nothing follows it frame by frame.
+        if (a == b) return b
         val t = progress.value
-        return if (t >= 1f) pick(to) else lerp(pick(from), pick(to), t)
+        return if (t >= 1f) b else lerp(a, b, t)
     }
 
     /** All tokens as they are drawn right now. */

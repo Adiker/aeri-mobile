@@ -14,7 +14,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -93,6 +92,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
@@ -358,13 +358,7 @@ private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> U
     val shadow = Ytm.shadow(0.5f)
     Row(
         outer.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp)
-            .dropShadow(shape) {
-                radius = 26.dp.toPx()
-                spread = (-12).dp.toPx()
-                offset = Offset(0f, 10.dp.toPx())
-                color = shadow
-                alpha = lift
-            }
+            .easedShadow(shape, radius = 26.dp, spread = (-12).dp, offset = DpOffset(0.dp, 10.dp)) { shadow.copy(alpha = shadow.alpha * lift) }
             .blockPointers()
             .clip(shape)
             .drawBehind { drawRect(lerp(base, solid, lift)) }
