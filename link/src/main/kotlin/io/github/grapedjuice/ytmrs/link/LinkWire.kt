@@ -5,6 +5,7 @@ import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.double
 import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.long
+import io.github.grapedjuice.ytmrs.innertube.shown
 import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.jam.JamWire
 import kotlinx.serialization.SerializationException
@@ -143,6 +144,7 @@ object LinkWire {
     const val IDS = 5000
 
     private const val NAME_MAX = 40
+    private const val TITLE_MAX = 200
 
     /** [o] with its length in front. */
     internal fun frame(o: JsonObject): ByteArray {
@@ -162,9 +164,8 @@ object LinkWire {
         null
     }
 
-    /** A device's name as it is shown: one line, not endless, and never empty. */
-    fun name(text: String?, otherwise: String): String =
-        text.orEmpty().filter { !it.isISOControl() }.trim().take(NAME_MAX).ifEmpty { otherwise }
+    /** A device's name as it is shown: one line that leaves the text around it as it is, not endless, and never empty. */
+    fun name(text: String?, otherwise: String): String = shown(text.orEmpty(), NAME_MAX).ifEmpty { otherwise }
 
     // ------------------------------------------------------------------ outgoing
 
@@ -406,7 +407,7 @@ object LinkWire {
                 playing = o["playing"].bool ?: false,
                 repeat = LinkRepeat.of(o["repeat"].str),
                 order = (o["order"] as? JsonArray)?.mapNotNull { it.str },
-                title = o["title"].str,
+                title = o["title"].str?.let { shown(it, TITLE_MAX) }?.ifEmpty { null },
             ),
         )
     }

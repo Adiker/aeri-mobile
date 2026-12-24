@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player.link
 
 import io.github.grapedjuice.ytmrs.innertube.get
+import io.github.grapedjuice.ytmrs.innertube.shown
 import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.jam.JamWire
 import io.github.grapedjuice.ytmrs.link.LinkCaps
@@ -188,7 +189,7 @@ internal fun Hidden.taking(items: Map<String, JsonElement?>): Hidden {
     return Hidden(songs, titles, artists)
 }
 
-private fun text(v: JsonElement?): String = v.str.orEmpty().filter { !it.isISOControl() }.trim().take(TEXT_MAX)
+private fun text(v: JsonElement?): String = shown(v.str.orEmpty(), TEXT_MAX)
 
 /**
  * The installed themes. One that comes is checked as any other and only added, never put to

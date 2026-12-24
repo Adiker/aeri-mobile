@@ -78,9 +78,9 @@ class LinkKindsTest {
         assertEquals(setOf("s:$song", "a:UC1"), kind.items().keys)
         val taken = kind.message(
             SyncItem("s:$song", 5, null),
-            SyncItem("s:$other", 5, json("""{"title":" New\u0007 "}""")),
+            SyncItem("s:$other", 5, json("""{"title":" \u202eNew\u0007 "}""")),
             SyncItem("a:UC1", 5, null),
-            SyncItem("a:UC2", 5, json("""{"name":"Two","main":"UC3"}""")),
+            SyncItem("a:UC2", 5, json("""{"name":"\u2067Two\u2069","main":"UC3"}""")),
             SyncItem("s:not a song", 5, json("{}")),
             SyncItem("a:<b>", 5, json("{}")),
             SyncItem("x:1", 5, json("{}")),

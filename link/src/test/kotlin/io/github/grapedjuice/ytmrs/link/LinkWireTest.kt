@@ -49,6 +49,10 @@ class LinkWireTest {
         assertEquals(2, g.queue.items.size)
         assertEquals(0, g.queue.index)
         assertEquals(listOf("dQw4w9WgXcQ"), g.queue.order)
+        assertEquals("Mix", g.queue.title)
+        fun title(said: String) = assertIs<LinkIn.Give>(read("""{"t":"give","re":8,"items":[$rick],"index":0,"title":"$said"}""")).queue.title
+        assertEquals("My mix", title("\u202eMy\u2066 mix"))
+        assertNull(title("\u200f "))
         assertNull(read("""{"t":"give","re":8,"items":[{"id":"bad"},$rick],"index":0}"""), "the song to play can't be read")
         assertNull(read("""{"t":"give","items":[$rick],"index":0}"""), "only as an answer")
     }
@@ -119,6 +123,11 @@ class LinkWireTest {
     fun namesAreOneShortLine() {
         assertEquals("My PC", LinkWire.name(" My\n PC ", "Computer"))
         assertEquals("Computer", LinkWire.name("\u0000 ", "Computer"))
+        // Anybody on the network can announce one: it must not turn the row it stands in.
+        assertEquals("My PC", LinkWire.name("\u202eMy \u2066PC\u2069\u200f", "Computer"))
+        assertEquals("Computer", LinkWire.name("\u202e\u200f", "Computer"))
+        val rightToLeft = "\u05d4\u05de\u05d7\u05e9\u05d1 \u05e9\u05dc\u05d9"
+        assertEquals(rightToLeft, LinkWire.name("\u200f$rightToLeft", "Computer"))
         assertEquals(40, LinkWire.name("x".repeat(500), "Computer").length)
     }
 

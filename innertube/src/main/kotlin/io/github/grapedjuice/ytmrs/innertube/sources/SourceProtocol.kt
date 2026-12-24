@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.innertube.sources
 
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
+import io.github.grapedjuice.ytmrs.innertube.shown
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -72,12 +73,6 @@ internal fun flag(v: JsonElement?): Boolean? {
         "0", "false", "no", "" -> false
         else -> null
     }
-}
-
-/** A name a source gave, fit to show: no control characters, none that turn the text around it the other way, not endless. */
-internal fun shown(s: String, most: Int): String {
-    val kept = s.filter { c -> !c.isISOControl() && c != '\u061c' && c != '\u200e' && c != '\u200f' && c !in '\u202a'..'\u202e' && c !in '\u2066'..'\u2069' }.trim()
-    return if (kept.codePointCount(0, kept.length) <= most) kept else kept.substring(0, kept.offsetByCodePoints(0, most))
 }
 
 /** A short word for a codec or container ("flac"), or nothing if it isn't one. */
