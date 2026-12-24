@@ -23,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -75,8 +77,12 @@ internal class SoundKind(private val playback: PlaybackPrefs, private val memory
     override val name = LinkCaps.SOUND
     override val deletions = false
     override val settles = true
-    override val changes: Flow<Any?> =
-        merge(playback.eqOn.drop(1), playback.eqGains.drop(1), playback.eqNoClip.drop(1), playback.normalization.drop(1))
+
+    /** Also when a song is given a sound of its own: the usual one goes back to what it was before that song, and nothing else tells. */
+    override val changes: Flow<Any?> = flow {
+        val own = withContext(Dispatchers.Main) { memory().own }
+        emitAll(merge(playback.eqOn.drop(1), playback.eqGains.drop(1), playback.eqNoClip.drop(1), playback.normalization.drop(1), own.drop(1)))
+    }
 
     /** Once what is saved is read. On the main thread. */
     private suspend fun sounds(): SoundMemory = memory().also { it.loaded.await() }
