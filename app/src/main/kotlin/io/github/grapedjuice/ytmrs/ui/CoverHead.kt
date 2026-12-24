@@ -70,6 +70,7 @@ internal object CoverFade {
         val height = COVER_HEIGHT.value
         val solid = left(scrolled) * (1f - (((from + to) / 2f / height - MELTS) / (MELTED - MELTS)).coerceIn(0f, 1f))
         fun seen(gray: Float) = beneath + (gray * (1f - dim) - beneath) * solid
+        fun seen(end: BarEnd) = BarEnd(seen(end.darkest), seen(end.lightest))
         return top.ends(width, height, from, to).let { BarEnds(seen(it.left), seen(it.right)) }
     }
 

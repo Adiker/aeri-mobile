@@ -36,8 +36,17 @@ sealed interface UnderBar {
     data class Painted(val left: Color, val right: Color) : UnderBar
 }
 
-/** How light it looks behind the clock and behind the battery, each as a gray's channel: 0 is black, 1 white. */
-internal data class BarEnds(val left: Float, val right: Float)
+/**
+ * How light it looks behind the clock, or behind the battery, as a gray's channel (0 is black, 1 white): the
+ * [darkest] place there, where black icons read worst, and the [lightest], where white ones do.
+ */
+internal data class BarEnd(val darkest: Float, val lightest: Float)
+
+/** Both ends of the status bar: the clock's and the battery's. */
+internal data class BarEnds(val left: BarEnd, val right: BarEnd) {
+    val darkest: Float get() = min(left.darkest, right.darkest)
+    val lightest: Float get() = max(left.lightest, right.lightest)
+}
 
 /** What the status bar has under it with the page scrolled that far, in dp. */
 internal fun interface BehindBar {
@@ -64,8 +73,8 @@ internal object BarSums {
         return if (dark) (light + 0.05f) / 0.05f else 1.05f / (light + 0.05f)
     }
 
-    /** The same where they read worse: behind the clock or behind the battery. */
-    fun worst(dark: Boolean, ends: BarEnds): Float = min(contrast(dark, ends.left), contrast(dark, ends.right))
+    /** The same in the place where they read worst: a dark lock of hair behind half of the clock is enough to lose black ones. */
+    fun worst(dark: Boolean, ends: BarEnds): Float = contrast(dark, if (dark) ends.darkest else ends.lightest)
 
     /** Whether the icons over [ends] are dark: the page's [own] where those read, or else the ones that read better. */
     fun dark(ends: BarEnds, own: Boolean): Boolean {
@@ -84,16 +93,15 @@ internal object BarSums {
         if (worst(dark, ends) >= READS) return 0f
         val need = edge(dark)
         val strength = if (dark) {
-            val gray = min(ends.left, ends.right)
-            (need - gray) / (1f - gray)
+            (need - ends.darkest) / (1f - ends.darkest)
         } else {
-            1f - need / max(ends.left, ends.right)
+            1f - need / ends.lightest
         }
         return strength.coerceIn(0f, MOST_SHADE)
     }
 }
 
-/** How light a cover is from place to place: [SIDE] by [SIDE] parts of it, row by row, each with its light (relative luminance). It is [wide] times as wide as it is tall. */
+/** How light a cover is from place to place: [COLS] by [ROWS] parts of it, row by row, each with its light (relative luminance). It is [wide] times as wide as it is tall. */
 internal class CoverLight(private val parts: FloatArray, private val wide: Float) {
     /** The light of all of it together. */
     val all: Float = parts.average().toFloat()
@@ -108,35 +116,37 @@ internal class CoverLight(private val parts: FloatArray, private val wide: Float
         val across = tall * wide
         val cutX = (across - width) / 2f
         val cutY = (tall - height) * (1f + lean) / 2f
-        val cols = touched((cutX + x0 * width) / across, (cutX + x1 * width) / across)
-        val rows = touched((cutY + y0) / tall, (cutY + y1) / tall)
+        val cols = touched((cutX + x0 * width) / across, (cutX + x1 * width) / across, COLS)
+        val rows = touched((cutY + y0) / tall, (cutY + y1) / tall, ROWS)
         var sum = 0f
-        for (y in rows) for (x in cols) sum += parts[y * SIDE + x]
+        for (y in rows) for (x in cols) sum += parts[y * COLS + x]
         return CoverBlur.encoded(sum / (rows.count() * cols.count()))
     }
 
-    /** The rows or columns that [from] to [to] (0 to 1) touches, one at least. */
-    private fun touched(from: Float, to: Float): IntRange {
-        val first = (from * SIDE).toInt().coerceIn(0, SIDE - 1)
-        return first..(ceil(to * SIDE).toInt() - 1).coerceIn(first, SIDE - 1)
+    /** Which of [count] rows or columns [from] to [to] (0 to 1) touches, one at least. */
+    private fun touched(from: Float, to: Float, count: Int): IntRange {
+        val first = (from * count).toInt().coerceIn(0, count - 1)
+        return first..(ceil(to * count).toInt() - 1).coerceIn(first, count - 1)
     }
 
     companion object {
-        const val SIDE = 32
+        /** Many side by side: of an artist's wide photo only the middle is on the screen, and the clock is over a little of that. */
+        private const val COLS = 128
+        private const val ROWS = 32
 
         /** [px], a picture [w] by [h] (ARGB); null for none. */
         fun of(px: IntArray, w: Int, h: Int): CoverLight? {
             if (w <= 0 || h <= 0 || px.size < w * h) return null
             val linear = FloatArray(256) { CoverBlur.linear(it / 255f) }
             fun light(p: Int) = 0.2126f * linear[p shr 16 and 0xFF] + 0.7152f * linear[p shr 8 and 0xFF] + 0.0722f * linear[p and 0xFF]
-            val parts = FloatArray(SIDE * SIDE) { i ->
-                val col = i % SIDE
-                val row = i / SIDE
+            val parts = FloatArray(COLS * ROWS) { i ->
+                val col = i % COLS
+                val row = i / COLS
                 // One pixel at least, of a very small picture too.
-                val x0 = col * w / SIDE
-                val x1 = max(x0 + 1, (col + 1) * w / SIDE)
-                val y0 = row * h / SIDE
-                val y1 = max(y0 + 1, (row + 1) * h / SIDE)
+                val x0 = col * w / COLS
+                val x1 = max(x0 + 1, (col + 1) * w / COLS)
+                val y0 = row * h / ROWS
+                val y1 = max(y0 + 1, (row + 1) * h / ROWS)
                 var sum = 0f
                 for (y in y0 until y1) for (x in x0 until x1) sum += light(px[y * w + x])
                 sum / ((x1 - x0) * (y1 - y0))
@@ -147,7 +157,7 @@ internal class CoverLight(private val parts: FloatArray, private val wide: Float
         /** One color. */
         fun of(color: Color): CoverLight {
             val light = 0.2126f * CoverBlur.linear(color.red) + 0.7152f * CoverBlur.linear(color.green) + 0.0722f * CoverBlur.linear(color.blue)
-            return CoverLight(FloatArray(SIDE * SIDE) { light }, 1f)
+            return CoverLight(FloatArray(COLS * ROWS) { light }, 1f)
         }
     }
 }
@@ -163,16 +173,28 @@ internal class CoverTop(private val left: CoverLight, private val right: CoverLi
     /** What is behind the clock and the battery with those [from] to [to] dp down the picture, which is [width] by [height] dp; [lean] as in [CoverLight.gray]. */
     fun ends(width: Float, height: Float, from: Float, to: Float, lean: Float = 0f): BarEnds {
         val times = if (halves) 0.5f else 1f
-        val side = END / times
-        return BarEnds(
-            left.gray(width * times, height * times, 0f, side, from, to, lean),
-            right.gray(width * times, height * times, 1f - side, 1f, from, to, lean),
-        )
+
+        /** The end that begins [start] of the bar's width from the left of its [cover]. */
+        fun end(cover: CoverLight, start: Float): BarEnd {
+            var darkest = 1f
+            var lightest = 0f
+            for (i in 0 until PLACES) {
+                val gray = cover.gray(width * times, height * times, (start + i * PLACE) / times, (start + (i + 1) * PLACE) / times, from, to, lean)
+                darkest = min(darkest, gray)
+                lightest = max(lightest, gray)
+            }
+            return BarEnd(darkest, lightest)
+        }
+        return BarEnds(end(left, EDGE), end(right, times - EDGE - PLACES * PLACE))
     }
 
     private companion object {
-        /** How much of the bar's width the clock with its icons takes, and the battery with its own. */
-        const val END = 0.3f
+        /** Where the clock with its icons begins, and the battery with its own from the other side, in parts of the bar's width. */
+        const val EDGE = 0.04f
+
+        /** From there on it is looked at in this many places beside each other, each about as wide as a digit. */
+        const val PLACES = 10
+        const val PLACE = 0.021f
     }
 }
 
