@@ -225,7 +225,7 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
     private fun tellMoved(before: Shown) {
         val now = Shown(this)
         if (before.timeline != now.timeline) queue(Player.EVENT_TIMELINE_CHANGED) { it.onTimelineChanged(now.timeline, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
-        tellRest(before, now)
+        tellRest(before, now, newSong = false)
     }
 
     /** Tells the listeners what a swap changed, in the order a player tells of a song change. */
@@ -233,13 +233,13 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
         if (a.timeline != b.timeline) queue(Player.EVENT_TIMELINE_CHANGED) { it.onTimelineChanged(b.timeline, Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) }
         queue(Player.EVENT_POSITION_DISCONTINUITY) { it.onPositionDiscontinuity(a.place, b.place, if (skipped) Player.DISCONTINUITY_REASON_SEEK else Player.DISCONTINUITY_REASON_AUTO_TRANSITION) }
         queue(Player.EVENT_MEDIA_ITEM_TRANSITION) { it.onMediaItemTransition(b.place.mediaItem, if (skipped) Player.MEDIA_ITEM_TRANSITION_REASON_SEEK else Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
-        tellRest(a, b)
+        tellRest(a, b, newSong = true)
     }
 
     /** What else differs between [a] and [b], then the listeners hear all that is queued. */
-    private fun tellRest(a: Shown, b: Shown) {
+    private fun tellRest(a: Shown, b: Shown, newSong: Boolean) {
         if (a.error != b.error) queue(Player.EVENT_PLAYER_ERROR) { it.onPlayerErrorChanged(b.error) }
-        if (a.tracks != b.tracks) queue(Player.EVENT_TRACKS_CHANGED) { it.onTracksChanged(b.tracks) }
+        if (tellsTracks(newSong, a.tracks, b.tracks)) queue(Player.EVENT_TRACKS_CHANGED) { it.onTracksChanged(b.tracks) }
         if (a.metadata != b.metadata) queue(Player.EVENT_MEDIA_METADATA_CHANGED) { it.onMediaMetadataChanged(b.metadata) }
         if (a.loading != b.loading) queue(Player.EVENT_IS_LOADING_CHANGED) { it.onIsLoadingChanged(b.loading) }
         if (a.state != b.state) queue(Player.EVENT_PLAYBACK_STATE_CHANGED) { it.onPlaybackStateChanged(b.state) }
@@ -498,9 +498,16 @@ internal class SwapPlayer(first: ExoPlayer, private val main: Handler) : BasePla
     @Deprecated("Media3 keeps it for older callers.")
     override fun setDeviceMuted(muted: Boolean) = front.setDeviceMuted(muted, 0)
 
-    private companion object {
+    internal companion object {
+        /**
+         * Whether a swap tells of the tracks. A player does for each [newSong], also when its file
+         * looks just like the last one's (two songs in the same format): what is read from the open
+         * file is another song's from then on.
+         */
+        fun tellsTracks(newSong: Boolean, before: Tracks, after: Tracks): Boolean = newSong || before != after
+
         /** Where [p] is, as a position change tells it. */
-        fun placeOf(p: Player): Player.PositionInfo {
+        private fun placeOf(p: Player): Player.PositionInfo {
             val timeline = p.currentTimeline
             val index = p.currentMediaItemIndex
             val period = p.currentPeriodIndex

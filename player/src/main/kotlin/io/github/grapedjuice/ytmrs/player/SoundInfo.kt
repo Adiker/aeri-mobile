@@ -90,17 +90,23 @@ internal class SoundInfoPart(private val services: YtmServices) : PlaybackPart, 
 
     override fun onTracksChanged(tracks: Tracks) {
         val id = player.currentMediaItem?.mediaId
-        val start = if (id == null) null else services.sounds[id]
-        val format = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.getTrackFormat(0)
-        services.setSound(if (id == null || start == null || format == null) null else SoundInfo.of(id, start, format.sampleMimeType, bits(format), format.sampleRate))
+        services.setSound(if (id == null) null else soundOf(id, services.sounds[id], tracks))
     }
 
-    private fun bits(f: Format): Int? = when (f.pcmEncoding) {
-        C.ENCODING_PCM_8BIT -> 8
-        C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
-        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
-        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
-        // ALAC says it in its own header, and nowhere else.
-        else -> if (f.sampleMimeType == MimeTypes.AUDIO_ALAC) f.initializationData.firstOrNull()?.getOrNull(5)?.toInt() else null
+    internal companion object {
+        /** What the audio of [videoId] is by the [tracks] of its open file, or null when there is none open. */
+        fun soundOf(videoId: String, start: SoundStart?, tracks: Tracks): SoundInfo? {
+            val format = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.getTrackFormat(0)
+            return if (start == null || format == null) null else SoundInfo.of(videoId, start, format.sampleMimeType, bits(format), format.sampleRate)
+        }
+
+        private fun bits(f: Format): Int? = when (f.pcmEncoding) {
+            C.ENCODING_PCM_8BIT -> 8
+            C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
+            C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
+            C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
+            // ALAC says it in its own header, and nowhere else.
+            else -> if (f.sampleMimeType == MimeTypes.AUDIO_ALAC) f.initializationData.firstOrNull()?.getOrNull(5)?.toInt() else null
+        }
     }
 }
