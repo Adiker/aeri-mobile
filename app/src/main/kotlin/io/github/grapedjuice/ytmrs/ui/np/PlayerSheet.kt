@@ -272,7 +272,7 @@ private suspend fun PointerInputScope.catchWhole(caught: () -> Boolean) {
     }
 }
 
-/** Dragging the player up and down, from the bar, from the whole screen or from anywhere between ([loaded]: with a song in it). */
+/** Dragging the player up and down, from the bar, from the whole screen or from anywhere between. Only one with a song in it ([loaded]) opens; one that lost its song while open still closes. */
 private suspend fun PointerInputScope.playerDrags(ui: Ui, geo: PlayerGeometry, loaded: () -> Boolean) {
     var caught = false
     var start = 0f
@@ -284,7 +284,7 @@ private suspend fun PointerInputScope.playerDrags(ui: Ui, geo: PlayerGeometry, l
             caught = ui.playerCaught
             if (caught) Axis.Y else null
         },
-        accept = { it == Axis.Y && loaded() && geo.ready && ui.npFade.value == 1f && ui.lyr.value < 0.05f },
+        accept = { it == Axis.Y && (loaded() || ui.np.value > 0f) && geo.ready && ui.npFade.value == 1f && ui.lyr.value < 0.05f },
         onStart = {
             wasOpen = ui.nowPlayingOpen
             ui.np.grab()
