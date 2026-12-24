@@ -1,7 +1,9 @@
 package io.github.grapedjuice.ytmrs.player.sources
 
 import android.os.Handler
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import io.github.grapedjuice.ytmrs.player.PlaybackPart
 import io.github.grapedjuice.ytmrs.player.SwapPlayer
 import io.github.grapedjuice.ytmrs.player.YtmServices
@@ -13,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
  * Looks the next song up at the user's sources while this one plays, so its file is known when its
  * turn comes: a source that takes longer than a play waits is then as good as a fast one.
  */
+@OptIn(UnstableApi::class)
 internal class SourcesAhead(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private val soon = Runnable { lookAhead() }

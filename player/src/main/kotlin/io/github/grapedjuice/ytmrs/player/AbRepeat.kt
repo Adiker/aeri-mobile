@@ -3,9 +3,11 @@ package io.github.grapedjuice.ytmrs.player
 import android.os.Handler
 import android.os.SystemClock
 import androidx.annotation.MainThread
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,6 +85,7 @@ class AbRepeat {
 }
 
 /** Goes back to the start of the part that is on repeat each time its end comes. */
+@OptIn(UnstableApi::class)
 internal class RepeatPart(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private val repeat = services.abRepeat

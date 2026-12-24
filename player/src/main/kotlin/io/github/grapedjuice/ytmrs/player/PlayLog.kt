@@ -1,8 +1,10 @@
 package io.github.grapedjuice.ytmrs.player
 
 import android.os.Handler
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,6 +14,7 @@ import kotlinx.coroutines.withContext
  * at launch does not count until it is played), is reported to YouTube, and the scrobbler
  * hears where it is while it plays. [onPlay] is told each song's id as it starts.
  */
+@OptIn(UnstableApi::class)
 internal class PlayLog(private val services: YtmServices, private val main: Handler, private val onPlay: (String) -> Unit) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
 

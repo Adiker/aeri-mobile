@@ -4,9 +4,11 @@ import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.MainThread
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import io.github.grapedjuice.ytmrs.innertube.Segment
 import io.github.grapedjuice.ytmrs.innertube.SponsorBlock
 import kotlinx.coroutines.CancellationException
@@ -96,6 +98,7 @@ internal object PartRules {
  * switched on. Album songs have none and are never asked about. A jam's guest follows the host,
  * who does the skipping.
  */
+@OptIn(UnstableApi::class)
 internal class SkipPart(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private lateinit var scope: CoroutineScope

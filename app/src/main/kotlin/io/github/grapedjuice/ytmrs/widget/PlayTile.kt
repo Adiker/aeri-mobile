@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.widget
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -69,6 +70,7 @@ class PlayTile : TileService() {
     }
 
     @Suppress("DEPRECATION")
+    @SuppressLint("StartActivityAndCollapseDeprecated") // The new one is used where there is one.
     private fun openApp() {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

@@ -151,6 +151,7 @@ internal fun leftBehindByRadio(origins: List<Origin>, current: Int): List<Int> =
     origins.indices.filter { it < current || (it > current && origins[it] != Origin.User) }
 
 /** Finds out whether the song playing is liked on the account, once it has played for a moment. */
+@OptIn(UnstableApi::class)
 internal class LikeWatch(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private val ask = Runnable {

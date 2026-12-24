@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -134,6 +136,7 @@ internal class PlugResume {
  * second is on. Not for a jam's guest, whose playback is the host's, nor while the music plays
  * on a speaker or a computer.
  */
+@OptIn(UnstableApi::class)
 internal class PlugPart(private val context: Context, private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private val audio = context.getSystemService(AudioManager::class.java)

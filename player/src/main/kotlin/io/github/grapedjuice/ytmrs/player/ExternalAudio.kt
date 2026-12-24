@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.ParserException
 import androidx.media3.common.StreamKey
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
@@ -341,7 +342,7 @@ internal class PieceDataSource(private val http: OkHttpClient, private val strea
  * [inner], which the player is only told is ready to play once [stream]'s provider accepts the
  * opened file ([AudioProvider.accepts]); refused, the song fails before any of it is heard.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 internal class CheckedPeriod(
     val inner: MediaPeriod,
     private val stream: ExternalStream,

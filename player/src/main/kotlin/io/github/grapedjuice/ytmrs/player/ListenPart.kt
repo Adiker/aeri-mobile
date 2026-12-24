@@ -1,8 +1,10 @@
 package io.github.grapedjuice.ytmrs.player
 
 import android.os.Handler
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import java.util.TimeZone
 
@@ -62,6 +64,7 @@ internal class ListenMeter {
 }
 
 /** Notes every play in the listening history, while it is kept ([Listening.keep]). */
+@OptIn(UnstableApi::class)
 internal class ListenPart(private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private val listening = services.listening

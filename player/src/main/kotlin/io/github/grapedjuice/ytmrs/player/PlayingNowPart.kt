@@ -3,12 +3,15 @@ package io.github.grapedjuice.ytmrs.player
 import android.content.Context
 import android.os.Handler
 import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Tells [PlayingNowStore] what plays, and the app that its widgets have something new to show. */
+@OptIn(UnstableApi::class)
 internal class PlayingNowPart(private val context: Context, private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
     private val store = PlayingNowStore.get(context)

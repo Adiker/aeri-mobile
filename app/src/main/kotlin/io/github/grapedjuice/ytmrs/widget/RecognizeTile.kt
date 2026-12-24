@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.widget
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -36,6 +37,7 @@ class RecognizeTile : TileService() {
     }
 
     @Suppress("DEPRECATION")
+    @SuppressLint("StartActivityAndCollapseDeprecated") // The new one is used where there is one.
     private fun openApp() {
         // The app's first screen comes to the front as it is, without the full screen lyrics that may be over it.
         val intent = Intent(this, MainActivity::class.java).setAction(RECOGNIZE_ACTION)

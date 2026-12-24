@@ -424,6 +424,7 @@ class PlaybackService : MediaLibraryService() {
     private fun ownPlayer(player: Player?): SwapPlayer? = (if (player is JamGuardPlayer) player.wrappedPlayer else player) as? SwapPlayer
 
     /** Puts the saved queue back, paused where it stopped, unless something was played meanwhile. */
+    @OptIn(UnstableApi::class)
     private fun restoreQueue(player: SwapPlayer) {
         scope.launch {
             val saved = try {
@@ -584,6 +585,7 @@ class PlaybackService : MediaLibraryService() {
      * this network); a song that keeps failing is skipped. The song blamed is the one the
      * error belongs to, which near a song's end can be the next one.
      */
+    @OptIn(UnstableApi::class)
     private inner class Recovery(private val player: SwapPlayer) : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
@@ -716,6 +718,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** Starts the song again when the network comes back after playback stopped for it. */
+    @OptIn(UnstableApi::class)
     private fun watchNetwork(player: SwapPlayer) {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
