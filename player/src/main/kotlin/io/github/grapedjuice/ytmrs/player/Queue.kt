@@ -69,6 +69,18 @@ object QueuePlan {
         return before.asReversed() + q.currentIndex + upcoming(q)
     }
 
+    /** The songs before the current one in play order, oldest first: the last [max] of them. */
+    fun played(q: QueueList, max: Int): List<Int> {
+        if (q.size == 0 || q.currentIndex < 0) return emptyList()
+        val out = ArrayList<Int>()
+        var i = q.previousIndex(q.currentIndex)
+        while (i >= 0 && out.size < max) {
+            out += i
+            i = q.previousIndex(i)
+        }
+        return out.asReversed()
+    }
+
     /** "Added by you": the songs right after the current one that the person added. */
     fun user(q: QueueList): List<Int> = upcoming(q).takeWhile { q.origin(it) == Origin.User }
 
@@ -287,8 +299,14 @@ data class QueueView(
     val user: List<QueueItem> = emptyList(),
     /** The rest of the played list, then autoplay. */
     val rest: List<QueueItem> = emptyList(),
+    /** The songs before the current one, oldest first, at most [MAX_PLAYED]. */
+    val played: List<QueueItem> = emptyList(),
 ) {
     val next: QueueItem? get() = user.firstOrNull { !it.hidden } ?: rest.firstOrNull { !it.hidden }
+
+    companion object {
+        const val MAX_PLAYED = 100
+    }
 }
 
 internal fun queueItem(index: Int, item: MediaItem, room: String? = null, hidden: Boolean = false): QueueItem {
@@ -312,5 +330,7 @@ fun queueView(player: Player, room: String? = null, skips: (MediaItem) -> Boolea
         previous = if (prev >= 0) at(prev) else null,
         user = user.map(::at),
         rest = rest.map(::at),
+        // One playback went past was not played.
+        played = QueuePlan.played(q, QueueView.MAX_PLAYED).map(::at).filter { !it.hidden },
     )
 }

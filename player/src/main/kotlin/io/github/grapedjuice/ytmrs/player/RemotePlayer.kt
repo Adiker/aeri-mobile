@@ -97,10 +97,12 @@ internal class RemotePlayer(private val services: YtmServices, private val scope
         if (of == madeOf) return made
         val all = rows()
         madeOf = of
+        val before = all.filter { it.index < s.index }
         made = QueueView(
             current = queueItem(s.index, t.toMediaItem()),
-            previous = all.lastOrNull { it.index < s.index },
+            previous = before.lastOrNull(),
             user = all.filter { it.index > s.index },
+            played = before.takeLast(QueueView.MAX_PLAYED),
         )
         return made
     }

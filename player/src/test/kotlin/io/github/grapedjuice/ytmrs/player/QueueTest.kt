@@ -224,6 +224,25 @@ class QueueTest {
     }
 
     @Test
+    fun playedSongsAreTheOnesBeforeInPlayOrder() {
+        val q = FakeQueue(Origin.Context, Origin.Context, Origin.Context, Origin.Context, current = 3)
+        assertEquals(listOf("s0", "s1", "s2"), q.ids(QueuePlan.played(q, 100)))
+        // Only the last ones when there are more.
+        assertEquals(listOf("s1", "s2"), q.ids(QueuePlan.played(q, 2)))
+        q.currentIndex = 0
+        assertEquals(emptyList(), QueuePlan.played(q, 100))
+        assertEquals(emptyList(), QueuePlan.played(FakeQueue(current = -1), 100))
+    }
+
+    @Test
+    fun withShufflePlayedSongsFollowTheShuffle() {
+        val q = FakeQueue(Origin.Context, Origin.Context, Origin.Context, Origin.Context, current = 2, shuffle = true)
+        q.shuffled(1, 3, 2, 0) // s1, s3, s2 (current), s0
+        assertEquals(listOf("s1", "s3"), q.ids(QueuePlan.played(q, 100)))
+        assertEquals(QueuePlan.playOrder(q), QueuePlan.played(q, 100) + q.currentIndex + QueuePlan.upcoming(q))
+    }
+
+    @Test
     fun withoutShuffleUndoRestoresTheListPlace() {
         val q = FakeQueue(Origin.Context, Origin.Context, Origin.Context, Origin.Auto)
         q.playNext("x")

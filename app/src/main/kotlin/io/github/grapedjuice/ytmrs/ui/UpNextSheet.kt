@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,13 +73,15 @@ import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val RowHeight = 64.dp
 
 /**
- * Up next: what plays now, "Added by you" (always plays first; drag the grip to reorder),
- * then the rest of the list and its autoplay, with the autoplay switch. Swipe a row right to
+ * Up next: the songs already played, dimmed, what plays now, "Added by you" (always plays first;
+ * drag the grip to reorder), then the rest of the list and its autoplay, with the autoplay switch. It
+ * opens at the last played songs, and the earlier ones are above. Swipe a row right to
  * play it next or left to remove it (both with Undo), tap it to play it, long-press it for its menu.
  */
 @Composable
@@ -111,10 +116,8 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.up_next), color = Ytm.text, style = tight(24.sp, FontWeight.ExtraBold, letterSpacing = (-0.03).em))
                 val from = computer?.let { stringResource(R.string.playing_on_name, it.name) } ?: source?.let { stringResource(R.string.playing_from_name, it.name) }
-                from?.let {
-                    Spacer(Modifier.height(1.dp))
-                    Text(it, color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                val toCome = remember(state.repeatMode, state.computer?.id, state.queueSize, queue, autoplay, jam.guest) { lengthsToCome(state, queue, autoplay, jam.guest) }
+                QueueFrom(ui, state, from, toCome)
             }
             IconButton(Icons.Close, stringResource(R.string.close_queue), onClick = ui::closeSheet)
         }
@@ -123,10 +126,10 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
             Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 QueueButton(Icons.Users, stringResource(R.string.jam_in_a_jam), on = true) { ui.openJam() }
                 if (jam.host) OrderChips(ui, jam)
+                if (queue.current != null) QueueButton(Icons.PlaylistAdd, stringResource(R.string.save_queue), on = false) { ui.saveQueue(queue) }
             }
         } else Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QueueButton(Icons.ShuffleL, stringResource(R.string.shuffle), on = state.shuffle) { player.toggleShuffle() }
-            queue.current?.let { cur -> QueueButton(Icons.Disc, stringResource(R.string.related), on = false) { ui.openRelated(cur.item.toTrack()) } }
             if (queue.current != null) QueueButton(Icons.PlaylistAdd, stringResource(R.string.save_queue), on = false) { ui.saveQueue(queue) }
             if (queue.user.isNotEmpty() && computer == null) {
                 QueueButton(Icons.ListX, stringResource(R.string.clear), on = false) {
@@ -134,32 +137,51 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
                     if (removed.isNotEmpty()) ui.toast(ui.string(R.string.toast_cleared), { player.restoreAll(removed) })
                 }
             }
+            queue.current?.let { cur -> QueueButton(Icons.Disc, stringResource(R.string.related), on = false) { ui.openRelated(cur.item.toTrack()) } }
         }
     }
     // Rows keep their key while the list changes around them (a song's id and which copy of
     // it this is), so they slide to their new places and fade in and out (320 ms).
+    val playedKeys = remember(queue.played) { stableKeys("p", queue.played) }
     val userKeys = remember(queue.user) { stableKeys("u", queue.user) }
     val restKeys = remember(queue.rest) { stableKeys("r", queue.rest) }
     // The rows there when the sheet opened; any row after that is new and slides in from the left.
     val known = remember { (userKeys + restKeys).toMutableSet() }
     val reordering = lifted >= 0
     val place = if (reordering) null else motion.moveTween<IntOffset>(320, Settle)
+    // It opens with the last played songs in view and stays there as songs go by, until it is scrolled.
+    val list = rememberLazyListState(opensAt(queue.played.size))
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    var scrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) { if (dragged) scrolled = true }
+    LaunchedEffect(queue.played) {
+        if (scrolled) return@LaunchedEffect
+        val at = opensAt(queue.played.size)
+        if (motion.still) list.scrollToItem(at) else list.animateScrollToItem(at)
+    }
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f),
+        state = list,
         contentPadding = PaddingValues(bottom = sheetBottom() + 20.dp),
     ) {
-        item { QueueSection(stringResource(R.string.now_playing_section)) }
+        if (queue.played.isNotEmpty()) item(key = "h-played") { QueueSection(stringResource(R.string.queue_played)) }
+        itemsIndexed(queue.played, key = { i, _ -> playedKeys[i] }) { _, item ->
+            Box(Modifier.animateItem(fadeInSpec = motion.fadeTween<Float>(320), placementSpec = place, fadeOutSpec = motion.fadeTween<Float>(200))) {
+                QueueRow(ui, item, dimmed = true, lifted = false, grip = null)
+            }
+        }
+        item(key = "h-now") { QueueSection(stringResource(R.string.now_playing_section)) }
         queue.current?.let { cur -> item(key = "now") { NowRow(cur, state.isPlaying) } }
         if (computer != null) {
-            if (queue.user.isNotEmpty()) item { QueueSection(stringResource(R.string.link_coming_up)) }
-        } else if (!jam.active) item {
+            if (queue.user.isNotEmpty()) item(key = "h-user") { QueueSection(stringResource(R.string.link_coming_up)) }
+        } else if (!jam.active) item(key = "h-user") {
             QueueSection(
                 stringResource(R.string.added_by_you),
                 pluralStringResource(R.plurals.added_count, queue.user.size, queue.user.size),
             )
         }
         if (queue.user.isEmpty() && !jam.active && computer == null) {
-            item { Text(stringResource(R.string.added_empty), color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) }
+            item(key = "added-none") { Text(stringResource(R.string.added_empty), color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) }
         }
         itemsIndexed(queue.user, key = { i, _ -> userKeys[i] }) { i, item ->
             // The others make room for the lifted one as it passes them.
@@ -208,7 +230,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
                 )
             }
         }
-        if (!jam.guest && computer == null) item {
+        if (!jam.guest && computer == null) item(key = "autoplay") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.autoplay), color = Ytm.text, style = tight(14.sp, FontWeight.Bold))
@@ -222,6 +244,29 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
                 QueueRow(ui, item, dimmed = item.hidden || (!autoplay && item.origin == Origin.Auto), lifted = false, grip = null)
             }
         }
+    }
+}
+
+/** Under the title: where the queue is [from], and how long it plays on, by the lengths of the songs [toCome] (null when that can't be told). */
+@Composable
+private fun QueueFrom(ui: Ui, state: PlayerState, from: String?, toCome: List<Long?>?) {
+    val duration = state.durationMs
+    fun minutes(): Int? = toCome?.let { timeLeftMs(duration - ui.player.positionMs(), it) }?.let(::wholeMinutes)
+    // Counted again every few seconds, but it only changes with the minute.
+    var left by remember(toCome, duration, state.jumps) { mutableStateOf(minutes()) }
+    LaunchedEffect(toCome, duration, state.jumps) {
+        while (toCome != null) {
+            delay(5_000)
+            left = minutes()
+        }
+    }
+    val time = left?.let { stringResource(R.string.queue_time_left, durationWords(it * 60)) }
+    if (from == null && time == null) return
+    Spacer(Modifier.height(1.dp))
+    Row(Modifier.semantics(mergeDescendants = true) {}) {
+        // A long name gives way to the time.
+        from?.let { Text(it, color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
+        time?.let { Text(if (from != null) " · $it" else it, color = Ytm.dim, fontSize = 13.sp, maxLines = 1) }
     }
 }
 

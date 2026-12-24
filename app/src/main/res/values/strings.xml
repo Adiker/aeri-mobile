@@ -113,7 +113,7 @@
     <string name="toast_playing_next">“%1$s” plays next</string>
     <string name="toast_added_to_queue">Added “%1$s” to the queue</string>
     <string name="toast_removed">Removed from the queue</string>
-    <string name="toast_cleared">Cleared your added songs</string>
+    <string name="toast_cleared">Cleared your queue</string>
     <string name="toast_liked">Added to your likes</string>
     <string name="toast_unliked">Removed from your likes</string>
     <string name="toast_disliked">You won\'t be recommended this song</string>
