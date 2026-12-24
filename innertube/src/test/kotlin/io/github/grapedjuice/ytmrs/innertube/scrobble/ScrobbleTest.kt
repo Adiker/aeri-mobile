@@ -490,6 +490,23 @@ class ScrobbleTest {
     }
 
     @Test
+    fun aTokenThatCantBeSentIsSignedOutAndKeepsWhatWaits() = runBlocking {
+        val d = dir()
+        val vault = Vault()
+        val http = client { s -> if (s.url.encodedPath.endsWith("validate-token")) 200 to """{"valid":true,"user_name":"ann"}""" else throw IOException("offline") }
+        connected(http, d, vault).submit(listen(1))
+        vault.kept["listenbrainz"] = "ann\nTOK\u00c9N".toByteArray()
+        val lb = ListenBrainz(http, { d }, vault, "1.0")
+        assertTrue(lb.load())
+        assertNull(lb.user())
+        lb.nowPlaying(listen(2))
+        lb.submit(listen(2))
+        assertFailsWith<ScrobbleError.TokenRefused> { lb.connect("TO\nKEN", "") }
+        assertEquals("ann", lb.connect("TOKEN", ""))
+        assertEquals(1, lb.waiting())
+    }
+
+    @Test
     fun offlineListensWaitAndGoOutInOrder() = runBlocking {
         val d = dir()
         var status = 0

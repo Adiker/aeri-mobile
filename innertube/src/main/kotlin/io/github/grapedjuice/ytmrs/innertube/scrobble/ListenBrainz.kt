@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.innertube.scrobble
 
 import io.github.grapedjuice.ytmrs.innertube.await
 import io.github.grapedjuice.ytmrs.innertube.bool
+import io.github.grapedjuice.ytmrs.innertube.fitsHeader
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
@@ -78,7 +79,8 @@ class ListenBrainz(
             val parts = text.split('\n', limit = 3)
             val name = parts.getOrNull(0).orEmpty()
             val token = parts.getOrNull(1).orEmpty()
-            if (name.isBlank() || token.isBlank()) return@let null
+            // A token that can't be sent would throw at each listen: signed out, too.
+            if (name.isBlank() || token.isBlank() || !token.fitsHeader()) return@let null
             // A saved address is checked again; one that no longer passes means signed out.
             val root = when (val r = parts.getOrNull(2)) {
                 null -> null
@@ -125,6 +127,7 @@ class ListenBrainz(
     suspend fun connect(token: String, server: String): String {
         val t = token.trim()
         if (t.isEmpty()) throw ScrobbleError.TokenMissing()
+        if (!t.fitsHeader()) throw ScrobbleError.TokenRefused()
         val root = apiRoot(server)
         val request = Request.Builder().url((root ?: ROOT) + "validate-token").header("Authorization", "Token $t").build()
         val (code, text) = http.newCall(request).await(TIMEOUT_MS).use { it.code to it.body.wholeText() }

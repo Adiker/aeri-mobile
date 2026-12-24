@@ -86,6 +86,7 @@ class InnerTube(
         if (!cacheRead) {
             cacheRead = true
             web = cache?.load()?.let { runCatching { json.decodeFromString<Web>(it) }.getOrNull() }
+                ?.takeIf { it.version.fitsHeader() && it.visitorData.fitsHeader() }
         }
         val now = clock() / 1000
         val current = web
@@ -116,15 +117,15 @@ class InnerTube(
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
             // The visitor ID also arrives as a cookie; the page's ytcfg has it too.
             val cookie = resp.headers("Set-Cookie").firstNotNullOfOrNull { c ->
-                c.takeIf { it.startsWith("__Secure-YEC=") }?.removePrefix("__Secure-YEC=")?.substringBefore(';')?.takeIf { it.isNotEmpty() }
+                c.takeIf { it.startsWith("__Secure-YEC=") }?.removePrefix("__Secure-YEC=")?.substringBefore(';')?.takeIf { it.isNotEmpty() && it.fitsHeader() }
             }
             val html = resp.body.wholeText()
             // The full page carries its region; the "not available" one is a short stub.
             if (!html.contains("\"INNERTUBE_CONTEXT_GL\"") && html.length < 100_000) throw Unavailable()
-            val visitor = cookie ?: between(html, "\"VISITOR_DATA\":\"", "\"") ?: throw IOException("no visitor data on the page")
-            val version = between(html, "\"INNERTUBE_CLIENT_VERSION\":\"", "\"")
-                ?: between(html, "\"INNERTUBE_CONTEXT_CLIENT_VERSION\":\"", "\"")
-                ?: FALLBACK_VERSION
+            val visitor = cookie ?: between(html, "\"VISITOR_DATA\":\"", "\"")?.takeIf { it.fitsHeader() } ?: throw IOException("no visitor data on the page")
+            val version = (between(html, "\"INNERTUBE_CLIENT_VERSION\":\"", "\"")
+                ?: between(html, "\"INNERTUBE_CONTEXT_CLIENT_VERSION\":\"", "\""))
+                ?.takeIf { it.fitsHeader() } ?: FALLBACK_VERSION
             return Web(version, visitor, clock() / 1000)
         }
     }
@@ -247,17 +248,20 @@ class InnerTube(
 
     /**
      * Checks [cookie] with YouTube and reads which account slot and channel it is for, and its
-     * visitor ID. Throws [NotSignedIn] when YouTube does not see a signed-in session in it.
+     * visitor ID. Throws [NotSignedIn] when YouTube does not see a signed-in session in it. Of its
+     * cookies, one that can't be sent in a header is left out.
      */
     suspend fun sessionFromCookie(cookie: String): Session {
+        val sent = cookie.split(';').map { it.trim() }.filter { it.isNotEmpty() && it.fitsHeader() }.joinToString("; ")
+        if (sent.isEmpty()) throw NotSignedIn()
         val req = Request.Builder()
             .url("https://www.youtube.com/results?search_query=")
             .header("User-Agent", WEB_UA)
-            .header("Cookie", cookie)
+            .header("Cookie", sent)
             .build()
         http.newCall(req).await(15_000).use { resp ->
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
-            return Session.fromPage(cookie, resp.body.wholeText()) ?: throw NotSignedIn()
+            return Session.fromPage(sent, resp.body.wholeText()) ?: throw NotSignedIn()
         }
     }
 

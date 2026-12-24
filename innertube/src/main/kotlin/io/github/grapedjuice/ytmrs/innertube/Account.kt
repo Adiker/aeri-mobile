@@ -90,7 +90,7 @@ data class Session(
             val gone = value.isEmpty() ||
                 attr("max-age")?.toLongOrNull()?.let { it <= 0 } == true ||
                 attr("expires")?.split(Regex("[^0-9]+"))?.firstOrNull { it.length == 4 }?.toIntOrNull()?.let { it < year } == true
-            if (!wide || gone) continue
+            if (!wide || gone || !first.fitsHeader()) continue
             val i = jar.indexOfFirst { it.first == name }
             when {
                 i < 0 -> {
@@ -117,6 +117,16 @@ data class Session(
         },
     )
 
+    /**
+     * This session if it can be sent at all: a cookie or channel that doesn't fit in a header, from a
+     * damaged file or a made-up backup, is no session. A visitor ID that doesn't is left out.
+     */
+    private fun sendable(): Session? = when {
+        !cookie.fitsHeader() || pageId?.fitsHeader() == false -> null
+        visitorData?.fitsHeader() == false -> copy(visitorData = null)
+        else -> this
+    }
+
     /** For logs: never the cookies. */
     override fun toString(): String = "Session(index=$sessionIndex, channel=${pageId != null})"
 
@@ -126,6 +136,7 @@ data class Session(
         /** The cookie only a signed-in session has. */
         const val SESSION_COOKIE = "SAPISID"
 
+        /** The session saved as [text]. Null, which counts as signed out, when it can't be read or sent. */
         fun fromJson(text: String): Session? = runCatching {
             val o = InnerTube.json.parseToJsonElement(text).jsonObject
             Session(
@@ -134,7 +145,7 @@ data class Session(
                 pageId = o["pageId"].str,
                 visitorData = o["visitorData"].str,
                 user = o["user"].str,
-            )
+            ).sendable()
         }.getOrNull()
 
         /**
@@ -152,7 +163,7 @@ data class Session(
             val user = datasync?.let { (page, user) -> user.ifEmpty { page } }?.takeIf { it.isNotEmpty() }
             val index = between(html, "\"SESSION_INDEX\":\"", "\"")?.toIntOrNull() ?: 0
             val visitor = between(html, "\"VISITOR_DATA\":\"", "\"")?.takeIf { it.isNotEmpty() }
-            return Session(cookie, index, pageId, visitor, user)
+            return Session(cookie, index, pageId, visitor, user).sendable()
         }
 
         fun sha1Hex(s: String): String =
@@ -217,6 +228,7 @@ object AccountParse {
                 if (k < 0) null else d.substring(0, k) to d.substring(k + 2)
             }
             val pageId = tokens.firstNotNullOfOrNull { it["pageIdToken"]["pageId"].str }
+            if (pageId?.fitsHeader() == false) return@mapNotNull null
             val login = datasync?.let { (a, b) -> if (b.isEmpty()) a else b }?.takeIf { it.isNotEmpty() }
             val handle = plain(i["channelHandle"]) ?: plain(i["accountByline"])?.takeIf { it.startsWith("@") }
             val has = i["hasChannel"].bool ?: tokens.firstNotNullOfOrNull { it["accountStateToken"]["hasChannel"].bool } ?: true

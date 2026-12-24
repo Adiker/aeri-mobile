@@ -1,7 +1,14 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -85,6 +92,54 @@ class AccountTest {
         assertNull(Session.fromJson("not json"))
         // The cookies never show in logs.
         assertFalse(s.toString().contains("SAPISID"))
+    }
+
+    @Test
+    fun aSavedSessionThatCantBeSentIsSignedOut() {
+        val s = Session("SAPISID=k; SID=s", 1, "222", "visitor", "111")
+        for (bad in listOf("\n", "\r\n", "\u0000", "\u007f", "\u00e9", "\u2028")) {
+            assertNull(Session.fromJson(s.copy(cookie = "SAPISID=k$bad; SID=s").toJson()))
+            assertNull(Session.fromJson(s.copy(pageId = "2${bad}2").toJson()))
+            // A new visitor ID is easily had: no reason to be signed out.
+            assertEquals(s.copy(visitorData = null), Session.fromJson(s.copy(visitorData = "v$bad").toJson()))
+        }
+    }
+
+    @Test
+    fun whatFitsAHeaderIsWhatTheClientTakes() {
+        for (c in '\u0000'..'\u0100') {
+            val text = "a${c}b"
+            val taken = runCatching { Request.Builder().url(origin).header("Cookie", text) }.isSuccess
+            assertEquals(taken, text.fitsHeader(), "character ${c.code}")
+        }
+    }
+
+    /** A client that answers everything with [text], and keeps the cookies it was sent in [cookies]. */
+    private fun answering(text: String, cookies: MutableList<String?> = ArrayList()): OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
+        cookies += chain.request().header("Cookie")
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("").body(text.toResponseBody()).build()
+    }.build()
+
+    @Test
+    fun aCookieThatCantBeSentIsLeftOutWhenSigningIn() = runBlocking {
+        val cookies = ArrayList<String?>()
+        val api = InnerTube(answering("""x"USER_SESSION_ID":"9","datasyncId":"111||"y""", cookies))
+        assertEquals("SID=s; SAPISID=k", api.sessionFromCookie("SID=s; NAME=\u00e9; SAPISID=k\n").cookie)
+        assertEquals(listOf<String?>("SID=s; SAPISID=k"), cookies)
+        // With none left, nothing is asked.
+        assertFailsWith<NotSignedIn> { api.sessionFromCookie("SAPISID=a\nb") }
+        assertEquals(1, cookies.size)
+        assertNull(Session("SID=s").updated(listOf("SID=\u00e9; Domain=.youtube.com"), 2026))
+    }
+
+    @Test
+    fun aKeptVisitorIdThatCantBeSentIsReadAgain() = runBlocking {
+        val kept = object : WebCache {
+            override fun load(): String = """{"version":"1.2","visitorData":"V\nX","at":${System.currentTimeMillis() / 1000}}"""
+            override fun save(value: String) = Unit
+        }
+        val page = """"INNERTUBE_CONTEXT_GL":"US","VISITOR_DATA":"VIS","INNERTUBE_CLIENT_VERSION":"1.3"""" + " "
+        assertEquals("VIS", InnerTube(answering(page), kept).visitorData())
     }
 
     @Test

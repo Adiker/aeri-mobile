@@ -60,6 +60,9 @@ fun ResponseBody.wholeText(): String {
     return string()
 }
 
+/** Whether this can be sent in a header. OkHttp throws on a line break and all else that isn't plain ASCII. */
+fun String.fitsHeader(): Boolean = all { it == '\t' || it in ' '..'~' }
+
 /** Text between the first [start] and the next [end] after it. */
 fun between(s: String, start: String, end: String): String? {
     val i = s.indexOf(start).takeIf { it >= 0 }?.plus(start.length) ?: return null
