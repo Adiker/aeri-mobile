@@ -165,7 +165,7 @@ class BackupStoreTest {
     @Test
     fun aRestoreKeepsWhatThisPhoneKnowsBetter() {
         val bytes = zip(full())
-        val here = Phone(tmp.newFolder(), FakeSettings("lyrics" to mapOf("size" to "three", "token" to "mine"), "sound" to mapOf("new" to true)), FakeSecrets("session" to "me", "sources" to UserSource.write(listOf(secret))))
+        val here = Phone(tmp.newFolder(), FakeSettings("lyrics" to mapOf("size" to "three", "token" to "mine"), "playback" to mapOf("preset" to 7), "sound" to mapOf("new" to true)), FakeSecrets("session" to "me", "sources" to UserSource.write(listOf(secret))))
         here.log.finish(play("p2", 2_000))
         here.log.finish(play("p3", 9_000))
         File(here.home, "history.json").writeText(json("p3", "p2"))
@@ -178,8 +178,9 @@ class BackupStoreTest {
         // The sign-in here stays, and a source known here gets its address from here.
         assertEquals("me", here.secrets.text("session"))
         assertEquals(listOf(open, secret), UserSource.read(here.secrets.all["sources"]!!))
-        // A setting that is another kind of thing here is left out; what the backup knows nothing of stays.
-        assertEquals(mapOf<String, Any>("token" to "mine"), here.settings.files["lyrics"])
+        // A setting that is another kind of thing here is left out, but for one the app knows the kind of; what the backup knows nothing of stays.
+        assertFalse("preset" in here.settings.files["playback"]!!)
+        assertEquals(mapOf<String, Any>("size" to 3, "token" to "mine"), here.settings.files["lyrics"])
         assertEquals(mapOf<String, Any>("new" to true), here.settings.files["sound"])
     }
 
@@ -273,6 +274,24 @@ class BackupStoreTest {
         phone.store.apply(dir, phone.store.prepare(dir, null))
         assertEquals("[]", own.readText())
         assertEquals(emptyMap(), phone.settings.files.toMap())
+    }
+
+    @Test
+    fun aMadeUpSettingOfTheWrongKindIsLeftOut() {
+        val new = empty()
+        restore(
+            made(
+                "backup.json" to """{"app":"aeri-android","format":1,"parts":["settings/playback.json","settings/look.json","settings/motion.json"]}""",
+                "settings/playback.json" to """{"quality":{"text":"high"},"eq":{"int":1},"listenedAt":{"int":5},"eqGains":{"texts":["0"]},"tempo":{"bool":true},"later":{"int":9}}""",
+                "settings/look.json" to """{"theme":{"bool":true}}""",
+                "settings/motion.json" to """{"durationScale":{"float":1e99},"effects":{"int":1}}""",
+            ),
+            new,
+        )
+        // One this version doesn't know stays, for the version that does.
+        assertEquals(mapOf<String, Any>("tempo" to true, "later" to 9), new.settings.files["playback"])
+        assertEquals(emptyMap(), new.settings.files["look"])
+        assertEquals(mapOf<String, Any>("effects" to 1), new.settings.files["motion"])
     }
 
     @Test

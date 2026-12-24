@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.OptIn
@@ -21,6 +22,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.scrobble.LastFm
 import io.github.grapedjuice.ytmrs.player.Backups
+import io.github.grapedjuice.ytmrs.player.SafeSettings
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.Likes
 import io.github.grapedjuice.ytmrs.widget.Widgets
@@ -44,6 +46,9 @@ class YtmApp : Application(), SingletonImageLoader.Factory {
             LastFm.unmask(BuildConfig.LASTFM_MASKED.hexToByteArray(), BuildConfig.LASTFM_PAD.hexToByteArray()),
         )
     }
+
+    // Settings are only read through the application, never an activity or service: this covers all of them.
+    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = SafeSettings(super.getSharedPreferences(name, mode))
 
     // Covers load over the app's one HTTP client.
     override fun newImageLoader(context: PlatformContext): ImageLoader {

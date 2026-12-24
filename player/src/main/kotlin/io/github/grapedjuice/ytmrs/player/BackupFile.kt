@@ -149,7 +149,7 @@ internal object SettingsJson {
 
     /** Null when it is not a settings file. */
     fun decode(v: JsonElement?): Map<String, Any>? = (v as? JsonObject)?.mapNotNull { (k, o) ->
-        val value: Any? = o["bool"].bool ?: o["int"].long?.toInt() ?: o["long"].long ?: o["float"].double?.toFloat() ?: o["text"].str
+        val value: Any? = o["bool"].bool ?: o["int"].long?.toInt() ?: o["long"].long ?: o["float"].double?.toFloat()?.takeIf { it.isFinite() } ?: o["text"].str
             ?: (o["texts"] as? JsonArray)?.items?.mapNotNull { it.str }?.toSet()
         value?.let { k to it }
     }?.toMap()

@@ -179,10 +179,11 @@ internal class BackupStore(
     fun prepare(from: File, signIns: JsonObject?): Map<String, ByteArray> {
         val parts = BackupParts.named(json(from, BackupParts.INFO))
         for (name in parts.filter { it.startsWith(BackupParts.SETTINGS) }) {
-            val here = settings.read(name.removePrefix(BackupParts.SETTINGS).removeSuffix(".json"))
-            // A setting that has become another kind of thing since would end the app when it is read.
+            val file = name.removePrefix(BackupParts.SETTINGS).removeSuffix(".json")
+            val here = settings.read(file)
+            // A setting that has become another kind of thing since, or was made up, is left out.
             val values = SettingsJson.decode(json(from, name)).orEmpty()
-                .filter { (k, v) -> !BackupParts.secretKey(k) && (here[k]?.let { it is Set<*> && v is Set<*> || it::class == v::class } ?: true) }
+                .filter { (k, v) -> !BackupParts.secretKey(k) && SettingsKinds.fits(file, k, v, here[k]) }
             write(from, name, SettingsJson.encode(values + here.filterKeys(BackupParts::secretKey)))
         }
         if (BackupParts.PLAYS in parts) ListenLog({ from }).merge(ListenLog({ home }).read().plays)

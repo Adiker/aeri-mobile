@@ -74,7 +74,7 @@ private const val NAME_KEY = "jam_name"
 
 /** The name typed before, read from disk. */
 private suspend fun storedJamName(context: Context): String = withContext(Dispatchers.IO) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAME_KEY, "").orEmpty()
+    context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAME_KEY, "").orEmpty()
 }
 
 /** The name others in the jam see: the one [typed], else the account's, else Guest. */
@@ -141,7 +141,7 @@ private fun Lobby(ui: Ui, s: JamState) {
         snapshotFlow { name.text.toString().trim() }.collect {
             if (it == kept) return@collect
             kept = it
-            withContext(Dispatchers.IO) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(NAME_KEY, it) } }
+            withContext(Dispatchers.IO) { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(NAME_KEY, it) } }
         }
     }
     // With the kept name still being read, it is waited for.
