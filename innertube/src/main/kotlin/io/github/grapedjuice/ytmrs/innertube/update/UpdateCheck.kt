@@ -6,6 +6,7 @@ import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.innertube.wholeText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -209,7 +210,7 @@ object UpdateCheck {
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             // A Wi-Fi sign-in page can answer in GitHub's place: that does not mean "up to date".
             val feed = try {
-                Json.parseToJsonElement(r.body.string()) as? JsonArray
+                Json.parseToJsonElement(r.body.wholeText()) as? JsonArray
             } catch (_: Exception) {
                 null
             } ?: throw IOException("GitHub did not answer with its releases")

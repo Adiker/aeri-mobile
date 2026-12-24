@@ -42,7 +42,7 @@ class SponsorBlock(private val http: OkHttpClient, private val api: String = API
             // No video with that prefix has any.
             if (r.code == 404) return emptyList()
             if (!r.isSuccessful) throw IOException("SponsorBlock: HTTP ${r.code}")
-            return parse(r.body.string(), videoId)
+            return parse(r.body.wholeText(), videoId)
         }
     }
 

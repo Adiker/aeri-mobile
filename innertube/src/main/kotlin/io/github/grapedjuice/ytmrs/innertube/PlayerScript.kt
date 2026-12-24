@@ -113,7 +113,7 @@ class PlayerScript(
         val req = Request.Builder().url(url).build()
         return http.newCall(req).await(30_000).use { r ->
             if (!r.isSuccessful) throw ApiError(r.code, "")
-            r.body.string()
+            r.body.wholeText()
         }
     }
 

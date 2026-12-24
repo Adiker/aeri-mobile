@@ -214,7 +214,7 @@ class LyricsClient(
             .apply { if (q.album != null) addQueryParameter("album", q.album) }
             .build()
         val resp = get(url) ?: return emptyList()
-        val body = resp.use { it.body.string() }
+        val body = resp.use { it.body.wholeText() }
         return fromUnison(InnerTube.json.parseToJsonElement(body)["data"], q.videoId, (q.duration ?: 0) * 1000)
     }
 
@@ -233,7 +233,7 @@ class LyricsClient(
             }
             .build()
         val resp = get(url) ?: return emptyList()
-        val body = resp.use { it.body.string() }
+        val body = resp.use { it.body.wholeText() }
         return InnerTube.json.parseToJsonElement(body).items
     }
 
@@ -242,7 +242,7 @@ class LyricsClient(
         val req = Request.Builder().url(url).header("Referer", NETEASE).header("User-Agent", "Mozilla/5.0").build()
         http.newCall(req).await(4_000).use { resp ->
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
-            return InnerTube.json.parseToJsonElement(resp.body.string())
+            return InnerTube.json.parseToJsonElement(resp.body.wholeText())
         }
     }
 

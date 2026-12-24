@@ -146,7 +146,7 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
             .post(InnerTube.json.encodeToString(JsonObject.serializer(), body).toRequestBody("application/json".toMediaType()))
             .build()
         val resp = http.newCall(req).await(8_000).use { r ->
-            val text = r.body.string()
+            val text = r.body.wholeText()
             if (!r.isSuccessful) throw ApiError(r.code, "")
             InnerTube.json.parseToJsonElement(text).jsonObject
         }
@@ -193,7 +193,7 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
         val req = Request.Builder().url(url).header("User-Agent", PlayerClient.VISIONOS_UA).build()
         return http.newCall(req).await(8_000).use { r ->
             if (!r.isSuccessful) throw ApiError(r.code, "")
-            r.body.string()
+            r.body.wholeText()
         }
     }
 

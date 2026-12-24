@@ -6,6 +6,7 @@ import okhttp3.Callback
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import okhttp3.ResponseBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -48,6 +49,15 @@ suspend fun Call.await(timeoutMs: Long? = null): Response {
             }
         })
     }
+}
+
+/** The most text an answer may hold: several times the largest there is, as the player's script and pages of long playlists take a few MB. */
+const val LARGEST_ANSWER = 16L * 1024 * 1024
+
+/** The whole answer as text. One larger than [LARGEST_ANSWER], unpacked, throws an [IOException] before it fills the memory. */
+fun ResponseBody.wholeText(): String {
+    if (source().request(LARGEST_ANSWER + 1)) throw IOException("the answer is too large")
+    return string()
 }
 
 /** Text between the first [start] and the next [end] after it. */

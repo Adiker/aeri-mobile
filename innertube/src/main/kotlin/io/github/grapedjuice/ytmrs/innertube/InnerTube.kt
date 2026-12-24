@@ -118,7 +118,7 @@ class InnerTube(
             val cookie = resp.headers("Set-Cookie").firstNotNullOfOrNull { c ->
                 c.takeIf { it.startsWith("__Secure-YEC=") }?.removePrefix("__Secure-YEC=")?.substringBefore(';')?.takeIf { it.isNotEmpty() }
             }
-            val html = resp.body.string()
+            val html = resp.body.wholeText()
             // The full page carries its region; the "not available" one is a short stub.
             if (!html.contains("\"INNERTUBE_CONTEXT_GL\"") && html.length < 100_000) throw Unavailable()
             val visitor = cookie ?: between(html, "\"VISITOR_DATA\":\"", "\"") ?: throw IOException("no visitor data on the page")
@@ -216,7 +216,7 @@ class InnerTube(
             .build()
         http.newCall(req).await(15_000).use { resp ->
             if (session != null) keep(resp.headers("Set-Cookie"))
-            val text = resp.body.string()
+            val text = resp.body.wholeText()
             if (!resp.isSuccessful) {
                 val msg = runCatching { json.parseToJsonElement(text)["error"]["message"].str }.getOrNull()
                 throw ApiError(resp.code, msg.orEmpty())
@@ -257,7 +257,7 @@ class InnerTube(
             .build()
         http.newCall(req).await(15_000).use { resp ->
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
-            return Session.fromPage(cookie, resp.body.string()) ?: throw NotSignedIn()
+            return Session.fromPage(cookie, resp.body.wholeText()) ?: throw NotSignedIn()
         }
     }
 
@@ -361,7 +361,7 @@ class InnerTube(
             .build()
         http.newCall(req).await(15_000).use { resp ->
             keep(resp.headers("Set-Cookie"))
-            val text = resp.body.string()
+            val text = resp.body.wholeText()
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
             val logo = json.parseToJsonElement(text)["topbar"]["desktopTopbarRenderer"]["logo"]["topbarLogoRenderer"]
             return logo["iconImage"]["iconType"].str == "YOUTUBE_PREMIUM_LOGO" ||

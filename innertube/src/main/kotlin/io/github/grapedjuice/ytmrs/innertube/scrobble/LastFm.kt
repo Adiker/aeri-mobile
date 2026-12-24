@@ -4,6 +4,7 @@ import io.github.grapedjuice.ytmrs.innertube.await
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.innertube.wholeText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -244,7 +245,7 @@ class LastFm(
             val url = root.toHttpUrl().newBuilder().apply { for ((k, v) in all) addQueryParameter(k, v) }.build()
             Request.Builder().url(url).build()
         }
-        val text = http.newCall(request).await(TIMEOUT_MS).use { it.body.string() }
+        val text = http.newCall(request).await(TIMEOUT_MS).use { it.body.wholeText() }
         val v = try {
             Json.parseToJsonElement(text)
         } catch (_: Exception) {

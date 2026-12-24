@@ -118,7 +118,7 @@ class Translator(
             .build()
         http.newCall(req).await(15_000).use { resp ->
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
-            return InnerTube.json.parseToJsonElement(resp.body.string())
+            return InnerTube.json.parseToJsonElement(resp.body.wholeText())
         }
     }
 
@@ -138,7 +138,7 @@ class Translator(
             try {
                 http.newCall(req).await(15_000).use { resp ->
                     if (!resp.isSuccessful) throw ApiError(resp.code, "")
-                    return InnerTube.json.parseToJsonElement(resp.body.string())
+                    return InnerTube.json.parseToJsonElement(resp.body.wholeText())
                 }
             } catch (e: IOException) {
                 last = e

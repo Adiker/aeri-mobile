@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.player
 
+import io.github.grapedjuice.ytmrs.innertube.wholeText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -46,7 +47,7 @@ class HeadphoneCurves(private val http: OkHttpClient, private val dir: () -> Fil
     }
 
     private fun fetch(url: String): String? = try {
-        http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
+        http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.wholeText() else null }
     } catch (_: IOException) {
         null
     }

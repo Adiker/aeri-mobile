@@ -5,6 +5,7 @@ import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.innertube.wholeText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -126,7 +127,7 @@ class ListenBrainz(
         if (t.isEmpty()) throw ScrobbleError.TokenMissing()
         val root = apiRoot(server)
         val request = Request.Builder().url((root ?: ROOT) + "validate-token").header("Authorization", "Token $t").build()
-        val (code, text) = http.newCall(request).await(TIMEOUT_MS).use { it.code to it.body.string() }
+        val (code, text) = http.newCall(request).await(TIMEOUT_MS).use { it.code to it.body.wholeText() }
         val v = runCatching { Json.parseToJsonElement(text) }.getOrNull()
         // ListenBrainz answers this with JSON, whatever the token.
         if (code == 404 || v !is JsonObject) throw ScrobbleError.NotAServer()
@@ -228,7 +229,7 @@ class ListenBrainz(
             .build()
         http.newCall(request).await(TIMEOUT_MS).use { r ->
             if (r.isSuccessful) return
-            val text = r.body.string()
+            val text = r.body.wholeText()
             val detail = runCatching { Json.parseToJsonElement(text)["error"].str }.getOrNull() ?: text.take(200)
             throw ScrobbleApiError(SERVICE, r.code, detail)
         }
