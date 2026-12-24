@@ -19,86 +19,71 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
-import io.github.grapedjuice.ytmrs.ui.Axis
+import io.github.grapedjuice.ytmrs.ui.CoverSwipe
 import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LyricsScreen
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
-import io.github.grapedjuice.ytmrs.ui.axisDrags
 import io.github.grapedjuice.ytmrs.ui.blockPointers
+import io.github.grapedjuice.ytmrs.ui.coverSwipe
 import io.github.grapedjuice.ytmrs.ui.rememberSongLyrics
 
 /**
  * Now Playing: the backdrop tinted from the cover, the top bar, a slot for the cover (the
  * cover itself is drawn by [CoverStage], so it can fly in from the mini player), the title,
- * the seek bar, the transport and the row of Lyrics, Up next, Sleep and Output. It slides
- * up with [Ui.np] and fades its parts in over the first half of the way.
- * [travel] is how far it sits below the screen when closed.
+ * the seek bar, the transport and the row of Lyrics, Up next, Sleep and Output.
+ *
+ * It is laid out once, as big as the screen, and is a part of the [PlayerSheet], which cuts it to its
+ * shape: on the way it only goes down with that shape's top edge and fades. While it is closed
+ * ([awake] false) it may be kept ready, and then nothing in it goes on. [swipe] is the cover's.
  */
 @Composable
-fun NowPlayingLayer(
-    ui: Ui,
-    state: PlayerState,
-    queue: QueueView,
-    travel: () -> Float,
-    onCoverSlot: (Rect) -> Unit,
-) {
+internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: PlayerGeometry, swipe: CoverSwipe, awake: Boolean) {
     val p = ui.np
-    val visible by remember { derivedStateOf { p.value > 0.002f } }
     val theme = Ytm.theme
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val player = ui.player
     val empty = state.mediaId == null
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
 
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer {
-                val v = p.value.coerceIn(0f, 1f)
-                translationY = (1f - v) * travel()
-                alpha = if (p.value > 0.002f) ui.npFade.value else 0f
-            }
-            // Inside the slide, so the cover's slot is measured where it is when open.
-            .onPlaced { root = it }
-            .then(if (visible) Modifier.blockPointers() else Modifier),
+            .graphicsLayer { alpha = ui.npFade.value }
+            .then(if (awake) Modifier else Modifier.clearAndSetSemantics {}),
     ) {
-        if (!visible) return@Box
-        // The backdrop fades in fast; the controls once it is a fifth of the way up.
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         val shown by lifecycle.currentStateAsState()
-        // The lights drift only while a song plays, as the pages' tint does: paused, nothing redraws.
-        NowPlayingBackdrop(theme, moving = state.isPlaying && shown.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED), modifier = Modifier.graphicsLayer { alpha = (p.value * 2.2f).coerceIn(0f, 1f) })
-        val song = rememberSongLyrics(ui, queue)
+        // What moves in it does only while a song plays: paused, nothing redraws.
+        NowPlayingBackdrop(
+            theme, moving = awake && state.isPlaying && shown.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+            modifier = Modifier.graphicsLayer {
+                translationY = geo.top
+                alpha = backdropAlpha(p.value)
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            },
+        )
+        val song = rememberSongLyrics(ui, queue, up = awake)
         val lyr = ui.lyr
         Column(
             Modifier.fillMaxSize()
-                .graphicsLayer { alpha = ((p.value - 0.2f) / 0.5f).coerceIn(0f, 1f) * (1f - lyr.value).coerceIn(0f, 1f) }
-                // Dragging anywhere down closes it, following the finger.
-                .pointerInput(Unit) {
-                    axisDrags(
-                        accept = { it == Axis.Y && p.value > 0.97f },
-                        onDrag = { _, d -> ui.dragNowPlaying((1f - d.y.coerceAtLeast(0f) / travel()).coerceIn(0f, 1f)) },
-                        onEnd = { _, v ->
-                            val vy = v.y
-                            val pv = -vy / travel()
-                            if (p.value < 0.72f || vy > with(density) { 450.dp.toPx() }) ui.closeNowPlaying(pv) else ui.openNowPlaying(pv)
-                        },
-                    )
-                },
+                .graphicsLayer {
+                    translationY = geo.top
+                    alpha = partsAlpha(p.value) * (1f - lyr.value).coerceIn(0f, 1f)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                // Inside what moves, so the cover's slot is measured where it is when open.
+                .onPlaced { root = it },
         ) {
             val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
             TopBar(state, ui, queue)
@@ -107,7 +92,8 @@ fun NowPlayingLayer(
                 val side = minOf(maxWidth, maxHeight - 40.dp).coerceAtLeast(0.dp) * LocalSpec.current.nowPlaying.size
                 Box(
                     Modifier.align(Alignment.Center).offset(y = 4.dp).size(side)
-                        .onPlaced { slot -> root?.let { r -> if (slot.isAttached && r.isAttached) onCoverSlot(r.localBoundingBoxOf(slot, clipBounds = false)) } },
+                        .onGloballyPositioned { slot -> root?.let { r -> if (r.isAttached) geo.bigCover = r.localBoundingBoxOf(slot, clipBounds = false) } }
+                        .coverSwipe(ui, queue, geo, swipe),
                 )
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
@@ -116,7 +102,7 @@ fun NowPlayingLayer(
                     Meta(state, queue, ui, empty, song)
                     Spacer(Modifier.height(16.dp))
                     val jump = rememberSongJump(player, state)
-                    SeekBar(state, ui, visible, jump = jump)
+                    SeekBar(state, ui, visible = awake, jump = jump)
                     Spacer(Modifier.height(10.dp))
                     Transport(state, ui, empty, jump)
                 }
@@ -128,11 +114,16 @@ fun NowPlayingLayer(
         // The Lyrics screen crossfades over the player; the cover flies to its corner (CoverStage).
         val lyricsShown by remember { derivedStateOf { lyr.value > 0.01f } }
         if (lyricsShown) {
+            val up by remember { derivedStateOf { p.value > 0.97f } }
             Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = lyr.value.coerceIn(0f, 1f) }
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        translationY = geo.top
+                        alpha = partsAlpha(p.value) * lyr.value.coerceIn(0f, 1f)
+                    }
                     .then(if (ui.lyricsOpen) Modifier.blockPointers() else Modifier),
             ) {
-                LyricsScreen(ui, state, queue, song, shown = ui.lyricsOpen && p.value > 0.97f)
+                LyricsScreen(ui, state, queue, song, shown = ui.lyricsOpen && up)
             }
         }
     }

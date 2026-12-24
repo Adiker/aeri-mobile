@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import io.github.grapedjuice.ytmrs.player.PlayerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.sqrt
 
 /** A song's cover flying from its row ([from], in the root) into the queue badge. */
 class Fly(val id: Long, val url: String?, val from: Rect)
@@ -119,7 +121,13 @@ class Ui(
     val editor: PlaylistEditor,
     internal val motion: () -> Motion,
 ) {
-    val np = Animatable(0f)
+    val np = OpenAmount(scope)
+
+    /** Any of Now Playing shows: what it keeps going (its clocks, the lyrics) runs only then. */
+    internal val npAwake: Boolean by derivedStateOf { np.value > 0f }
+
+    /** On its way, and far enough from both ends that a touch is meant to catch it, not to press what is under the finger. */
+    internal val playerCaught: Boolean get() = np.isRunning && np.value in 0.05f..0.95f
 
     /** The Lyrics screen inside Now Playing: 0 the player, 1 the lyrics. */
     val lyr = Animatable(0f)
@@ -198,14 +206,14 @@ class Ui(
     var queueBump by mutableLongStateOf(0L)
         internal set
 
-    // On their way out: closed from the moment they are told to, though [np] and [lyr] say so only
-    // once their animation starts (or, with Reduce motion, once Now Playing has faded out). A Back
-    // pressed right after the last one then closes the next thing.
+    // On their way out: closed from the moment they are told to, though [np] says so with Reduce
+    // motion only once Now Playing has faded out, and [lyr] once its animation starts. A Back pressed
+    // right after the last one then closes the next thing.
     private var npLeaving by mutableStateOf(false)
     private var lyrLeaving by mutableStateOf(false)
 
     val nowPlayingOpen: Boolean get() = np.targetValue > 0.5f && !npLeaving
-    val lyricsOpen: Boolean get() = lyr.targetValue > 0.5f && !lyrLeaving
+    val lyricsOpen: Boolean get() = nowPlayingOpen && lyr.targetValue > 0.5f && !lyrLeaving
 
     /**
      * With Reduce motion, Now Playing fades in and out in place instead of sliding: 0 hidden,
@@ -213,7 +221,7 @@ class Ui(
      */
     val npFade = Animatable(1f)
 
-    fun openNowPlaying(velocity: Float = 0f) {
+    fun openNowPlaying() {
         val m = motion()
         npLeaving = false
         if (m.still) {
@@ -224,14 +232,13 @@ class Ui(
             }
             return
         }
-        scope.launch { npFade.snapTo(1f) }
-        scope.launch { np.animateTo(1f, m.spring(420f, 0.92f, 0.0008f), velocity) }
+        glide(open = true, speed = 0f)
     }
 
-    fun closeNowPlaying(velocity: Float = 0f) {
+    fun closeNowPlaying() {
         val m = motion()
-        npLeaving = true
         if (m.still) {
+            npLeaving = true
             scope.launch {
                 try {
                     npFade.animateTo(0f, m.fadeTween(220, ColorEase))
@@ -244,14 +251,22 @@ class Ui(
             }
             return
         }
-        scope.launch { lyr.snapTo(0f) }
-        scope.launch {
-            try {
-                np.animateTo(0f, m.spring(420f, 0.92f, 0.0008f), velocity)
-            } finally {
-                npLeaving = false
-            }
-        }
+        glide(open = false, speed = 0f)
+    }
+
+    /**
+     * A finger that dragged Now Playing lets go of it: it goes on to open or closed from there, at
+     * the finger's [speed] (ways from closed to open a second, up being more than 0). With Reduce
+     * motion too: fading would have it vanish from under the finger first.
+     */
+    internal fun letGoNowPlaying(open: Boolean, speed: Float) = glide(open, speed)
+
+    private fun glide(open: Boolean, speed: Float) {
+        npLeaving = false
+        scope.launch { npFade.snapTo(1f) }
+        val slower = motion().dm.takeIf { it > 0f } ?: 1f
+        // Closed from the Lyrics screen, that goes with the rest of it. The next time it opens on the player.
+        np.settle(if (open) 1f else 0f, speed, sqrt(NP_STIFFNESS) / slower) { if (!open) lyr.snapTo(0f) }
     }
 
     /** Opens the Lyrics screen (and Now Playing under it). With Reduce motion it crossfades. */
@@ -304,11 +319,6 @@ class Ui(
         if (fly?.id != id) return
         fly = null
         queueBump++
-    }
-
-    /** Follows a finger: [value] is the open amount. */
-    fun dragNowPlaying(value: Float) {
-        scope.launch { np.snapTo(value) }
     }
 
     /** The signed-in account's name: the name others in a jam see when none is typed. */

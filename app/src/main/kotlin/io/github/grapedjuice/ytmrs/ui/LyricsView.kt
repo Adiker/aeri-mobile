@@ -120,16 +120,17 @@ class SongLyrics(
     val offsetMs: Int get() = prefs.offsetFor(lyrics?.provider) + options.globalOffsetMs
 }
 
-/** The current song's lyrics, fetched (off the main thread) once Now Playing is up. */
+/** The current song's lyrics, fetched (off the main thread) once Now Playing is up: not while it is only kept ready ([up] false). */
 @Composable
-fun rememberSongLyrics(ui: Ui, queue: QueueView): SongLyrics? {
+fun rememberSongLyrics(ui: Ui, queue: QueueView, up: Boolean = true): SongLyrics? {
     val item = queue.current?.item
     val track = remember(item?.mediaId) { item?.toTrack() } ?: return null
     var attempt by remember { mutableIntStateOf(0) }
     val again by ui.lyrics.again.collectAsState()
     val flow = remember(track.id, again) { ui.lyrics.forSong(track) }
     val open = ui.lyricsOpen
-    LaunchedEffect(flow, open, attempt, again) {
+    LaunchedEffect(flow, open, attempt, again, up) {
+        if (!up) return@LaunchedEffect
         ui.lyrics.look(
             track,
             settled = { delay(LyricsTiming.askAfter(open, ui.player.positionMs())) },

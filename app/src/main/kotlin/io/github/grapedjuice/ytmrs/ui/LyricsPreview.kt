@@ -50,13 +50,14 @@ fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
     val offset = song?.offsetMs ?: 0
     var line by remember(lyrics) { mutableStateOf(lyrics?.let { previewLine(it, ui.player.positionMs(), offset) }) }
     val off = song?.options?.nowPlayingLine == false
-    LaunchedEffect(lyrics, state.isPlaying, state.mediaId, state.jumps, offset, off) {
+    val run = state.isPlaying && ui.npAwake
+    LaunchedEffect(lyrics, run, state.mediaId, state.jumps, offset, off) {
         if (lyrics == null || off) {
             line = null
             return@LaunchedEffect
         }
         line = previewLine(lyrics, ui.player.positionMs(), offset)
-        while (state.isPlaying) {
+        while (run) {
             delay(250)
             line = previewLine(lyrics, ui.player.positionMs(), offset)
         }

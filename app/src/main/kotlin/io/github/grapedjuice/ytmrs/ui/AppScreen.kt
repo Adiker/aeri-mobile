@@ -8,13 +8,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -36,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -70,7 +68,10 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import io.github.grapedjuice.ytmrs.ui.np.NowPlayingLayer
+import io.github.grapedjuice.ytmrs.ui.np.PlacedWhile
+import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
+import io.github.grapedjuice.ytmrs.ui.np.PlayerSheet
+import io.github.grapedjuice.ytmrs.ui.np.wordsAlpha
 import io.github.grapedjuice.ytmrs.ui.steps.FirstStepsLayer
 import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.LocalStepsPage
@@ -87,6 +88,9 @@ val DOCK_DROP = 64.dp
 
 /** How far the nav goes down when it hides, off the bottom of the screen. */
 private val NAV_DROP = 110.dp
+
+/** How far Now Playing gives way to a back gesture before it is let go: enough to be seen as one shape that will shrink. */
+private const val BACK_GIVES = 0.12f
 
 /** How far above the dock the page starts fading out behind it. */
 internal val DOCK_FADE = 28.dp
@@ -210,9 +214,6 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val motion = rememberUpdatedState(LocalMotion.current)
     val ui = rememberUi(model, player)
     var dockHeight by remember { mutableStateOf(0.dp) }
-    var rootSize by remember { mutableStateOf(IntSize.Zero) }
-    var miniCover by remember { mutableStateOf(Rect.Zero) }
-    var bigCover by remember { mutableStateOf(Rect.Zero) }
     val theme = Ytm.theme
     SystemBarIcons(Ytm.light)
 
@@ -223,7 +224,8 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val noSheet = ui.sheet == Sheet.None
     // Lyrics sit over Now Playing: Back closes them first, back to the player.
     // The back gesture scrubs their close (they fade and the cover starts home), up to 40%; let
-    // go, they close the rest of the way, or come back if it is called off.
+    // go, they close the rest of the way, or come back if it is called off. Over the player it gives
+    // way a little, down toward the bar it will be.
     val lyrSwipe = remember { BackSwipe() }
     val screenWidth = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(1f)
     BackHandling(
@@ -232,7 +234,10 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             override fun started(e: BackEventCompat) = lyrSwipe.begin(e.touchX, e.swipeEdge)
 
             override fun moved(e: BackEventCompat) {
-                if (!ui.lyricsOpen) return
+                if (!ui.lyricsOpen) {
+                    if (e.progress.isFinite() && !ui.np.isRunning && !motion.value.still) ui.np.follow(1f - BACK_GIVES * e.progress.coerceIn(0f, 1f))
+                    return
+                }
                 val finger = lyrSwipe.move(
                     e.touchX, e.progress, e.swipeEdge, System.nanoTime(), screenWidth, page = 0f, fling = 0f, busy = false, coasts = false,
                 )
@@ -244,6 +249,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
 
             override fun cancelled() {
                 if (ui.lyricsOpen && ui.lyr.value < 1f) scope.launch { ui.lyr.animateTo(1f, motion.value.spring(300f, 0.92f, 0.001f)) }
+                if (ui.nowPlayingOpen && ui.np.value < 1f && !ui.np.isRunning) ui.letGoNowPlaying(open = true, speed = 0f)
             }
         },
     )
@@ -286,17 +292,10 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
         }
     }
 
-    val travel = { rootSize.height.toFloat().coerceAtLeast(1f) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     CompositionLocalProvider(LocalUi provides ui, LocalFirstSteps provides model.firstSteps) {
-        Box(Modifier.fillMaxSize().onSizeChanged { rootSize = it }) {
-            // What is behind every page. Where the look has something that moves there, it does only while
-            // something plays, the app is in view and Now Playing does not cover it.
-            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-            val visible by lifecycle.currentStateAsState()
-            val npCovers by remember { derivedStateOf { ui.np.value > 0.98f } }
-            val drifting = state.playWhenReady && !npCovers && visible.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-            PagesBackdrop(theme, drifting)
+        Box(Modifier.fillMaxSize()) {
+            Behind(ui, theme, state.playWhenReady)
             // While Now Playing covers them, the pages and the dock are hidden from screen readers too.
             val covered = Modifier.then(if (ui.nowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier)
             CompositionLocalProvider(LocalDockHeight provides dockHeight) {
@@ -332,54 +331,69 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                     }
                     .dockFade(theme),
             )
-            // The dock: the mini player and the nav. Shown, all of it takes touches, the gap between
+            // Where the mini player and Now Playing are, and all between: the player is one shape over the dock.
+            val geo = remember(ui) {
+                PlayerGeometry({ ui.np.value }, dropped = { if (motion.value.still) 0f else ui.dockHide.value }, away = { away.value })
+            }
+            SideEffect {
+                with(density) {
+                    geo.dropBy = DOCK_DROP.toPx()
+                    geo.awayBy = (DOCK_DROP + navInset + 24.dp).toPx()
+                }
+            }
+            val barHeight by remember(geo) { derivedStateOf { geo.bar.height } }
+            // The dock: the mini player's bar and the nav. Shown, all of it takes touches, the gap between
             // them too. Hidden, only the mini player (dropped into the nav's place) does: the band
-            // it left and the nav's old place pass taps to the page.
+            // it left and the nav's old place pass taps to the page. Now Playing covers it and uncovers
+            // it again, and changes nothing about it.
             val navGone by remember { derivedStateOf { ui.dockHide.value > 0.999f } }
-            var navPx by remember { mutableIntStateOf(0) }
             Column(
                 // Never wider than 480 (it stays a pill in landscape and on tablets).
                 Modifier.align(Alignment.BottomCenter).widthIn(max = 504.dp).fillMaxWidth()
                     .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
                     .navigationBarsPadding().padding(bottom = 8.dp, start = 12.dp, end = 12.dp)
-                    .graphicsLayer {
-                        alpha = (1f - ui.np.value * 2.5f).coerceIn(0f, 1f)
-                        translationY = away.value * (size.height + (navInset + 24.dp).toPx())
-                    }
+                    .graphicsLayer { translationY = away.value * (size.height + (navInset + 24.dp).toPx()) }
                     .then(if (hideDock) Modifier else Modifier.blockPointers())
                     .then(if (ui.picking) Modifier.clearAndSetSemantics {} else covered),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Its touches go where it is drawn: blocked after the layer that drops it.
-                Box(Modifier.graphicsLayer { if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }.blockPointers().stepSpot(Spot.MiniPlayer)) {
-                    MiniPlayer(state, queue, ui, travel, onCoverPlaced = { miniCover = it })
+                // The bar only: what is on it is the player's, which lies over it.
+                Box(Modifier.graphicsLayer { if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }.stepSpot(Spot.MiniPlayer)) {
+                    MiniBar(if (barHeight > 0f) with(density) { barHeight.toDp() } else 60.dp)
                 }
                 Spacer(Modifier.height(8.dp))
-                // Once faded out, the nav is not there to tap (or for a screen reader); its place is kept.
-                if (navGone) Spacer(Modifier.height(with(density) { navPx.toDp() })) else NavPill(
-                    tab,
-                    Modifier.onSizeChanged { navPx = it.height }.graphicsLayer {
-                        val h = ui.dockHide.value
-                        alpha = 1f - h
-                        if (!motion.value.still) translationY = h * NAV_DROP.toPx()
-                    },
-                ) { t ->
-                    // The shown tab picked again at its first page: back to the top.
-                    if (nav.select(t)) {
-                        scope.launch {
-                            when (t) {
-                                Tab.Home -> homeList.animateScrollToItem(0)
-                                Tab.Search -> searchList.animateScrollToItem(0)
-                                Tab.Library -> libraryList.animateScrollToItem(0)
+                // Once faded out, the nav is not there to tap (or for a screen reader); its place is kept,
+                // and it is ready for when it comes back.
+                PlacedWhile({ !navGone }) {
+                    NavPill(
+                        tab,
+                        Modifier.graphicsLayer {
+                            val h = ui.dockHide.value
+                            alpha = 1f - h
+                            if (!motion.value.still) translationY = h * NAV_DROP.toPx()
+                        },
+                    ) { t ->
+                        // The shown tab picked again at its first page: back to the top.
+                        if (nav.select(t)) {
+                            scope.launch {
+                                when (t) {
+                                    Tab.Home -> homeList.animateScrollToItem(0)
+                                    Tab.Search -> searchList.animateScrollToItem(0)
+                                    Tab.Library -> libraryList.animateScrollToItem(0)
+                                }
                             }
                         }
                     }
                 }
             }
-            FlyLayer(ui, miniCover)
-            NowPlayingLayer(ui, state, queue, travel, onCoverSlot = { bigCover = it })
-            val flying by remember { derivedStateOf { ui.np.value > 0.002f } }
-            if (flying) CoverStage(ui, state, queue, miniCover, bigCover, rootSize.width.toFloat(), travel)
+            PlayerSheet(
+                ui, state, queue, geo, if (ui.picking) Modifier.clearAndSetSemantics {} else covered,
+                idle = { !homeList.isScrollInProgress && !searchList.isScrollInProgress && !libraryList.isScrollInProgress },
+            )
+            // Over the mini player it lands on, and gone with it as that opens.
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = wordsAlpha(ui.np.value) }) {
+                FlyLayer(ui, geo.miniCover.translate(geo.bar.left, geo.bar.top))
+            }
             FirstStepsLayer(model.firstSteps, ui, state, queue, dockHeight)
             Sheets(ui, state, queue)
             val toastBottom = when {
@@ -392,6 +406,18 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             LookVeil(theme)
         }
     }
+}
+
+/**
+ * What is behind every page. Where the look has something that moves there, it does only while
+ * something plays, the app is in view and Now Playing does not cover it. It asks for that by itself,
+ * so that opening Now Playing composes no more than this.
+ */
+@Composable
+private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
+    val stage by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val npCovers by remember { derivedStateOf { ui.np.value > 0.98f } }
+    PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
 /** The page fading out behind the dock, or what stands in its place. */

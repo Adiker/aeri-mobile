@@ -4,20 +4,20 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
@@ -29,7 +29,6 @@ import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,19 +80,36 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
 import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.Step
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+
+/** The mini player's bar with nothing on it: its shadow and its color. [height] is the mini player's. */
+@Composable
+internal fun MiniBar(height: Dp) {
+    val shape = Ytm.corners.bar(24)
+    Box(
+        Modifier.fillMaxWidth().height(height)
+            .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
+            .clip(shape)
+            .tokenBackground(Ytm.theme) { it.miniBg },
+    )
+}
 
 /**
  * The mini player: always there, above the nav. With nothing loaded it says so and its
  * buttons, like and play, are off. Tap it or drag it up to open Now Playing; long-press it for
  * Up next; swipe it sideways to skip (the song rides a shallow arc, the next one comes in behind
  * it), which a screen reader has as actions of its own.
+ *
+ * This is what is on it. The bar itself ([MiniBar]) lies under it with the tabs; the fine line around
+ * it and the drag up are the whole player's ([io.github.grapedjuice.ytmrs.ui.np.PlayerSheet]), which
+ * this is a part of.
  */
 @Composable
-internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: () -> Float, onCoverPlaced: (Rect) -> Unit) {
+internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: PlayerGeometry) {
     val theme = Ytm.theme
     val player = ui.player
     val motion = LocalMotion.current
@@ -122,11 +138,9 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
         }
     }
     val duration = state.durationMs
-    val shape = Ytm.corners.bar(24)
 
     // The sideways swipe.
     val sx = remember { Animatable(0f) }
-    var width by remember { mutableFloatStateOf(1f) }
     // The cover and words' own width: the next song waits just past its right edge.
     var infoWidth by remember { mutableFloatStateOf(1f) }
     var peek by remember { mutableStateOf<QueueItem?>(null) }
@@ -134,7 +148,14 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     var shownOverride by remember { mutableStateOf<QueueItem?>(null) }
     LaunchedEffect(state.mediaId) { if (shownOverride?.id == state.mediaId) shownOverride = null }
     LaunchedEffect(shownOverride) { if (shownOverride != null) { delay(1500); shownOverride = null } }
-    val coverHidden by remember { derivedStateOf { ui.np.value > 0.003f } }
+    // The big cover flies out of the small one's place, once it knows where to ([CoverStage]).
+    val coverGone = { ui.np.value > 0f && !geo.bigCover.isEmpty && ui.npFade.value == 1f }
+    // Where the small one is on the bar. Not in the middle of a swipe, when it isn't at its place.
+    val bar = remember { CoverSpot() }
+    val onCoverAt: (LayoutCoordinates) -> Unit = { cover ->
+        val b = bar.at
+        if (b != null && b.isAttached && sx.value == 0f) geo.miniCover = b.localBoundingBoxOf(cover, clipBounds = false)
+    }
     val openLabel = stringResource(R.string.open_now_playing)
     val placesLabel = stringResource(R.string.play_on)
     val nextLabel = stringResource(R.string.next)
@@ -146,36 +167,30 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     // 60 tall, taller only when large text needs it (its lines are never cut).
     Box(
         Modifier.fillMaxWidth().heightIn(min = 60.dp)
-            .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
-            .blockPointers()
-            .clip(shape)
-            .tokenBackground(theme) { it.miniBg }
-            .border(1.dp, Ytm.line, shape)
-            .onSizeChanged { width = it.width.toFloat() }
+            .onPlaced { bar.at = it }
             .pointerInput(empty, places) {
                 axisDrags(
                     // With nothing loaded there is no Now Playing to open.
                     onTap = if (places) ({ ui.openPlayOn() }) else if (empty) null else ({ ui.openNowPlaying() }),
-                    onLongPress = if (empty) null else ({ ui.show(Sheet.Queue) }),
-                    accept = { !empty },
-                    onStart = { axis -> if (axis == Axis.X) peek = null },
-                    onDrag = { axis, d ->
-                        if (axis == Axis.Y) {
-                            ui.dragNowPlaying((-d.y / travel()).coerceIn(0f, 1f))
-                        } else {
-                            val sg = sign(d.x)
-                            val want = if (sg < 0) queueNow.next else if (sg > 0) queueNow.previous else null
-                            if (want?.id != peek?.id || want?.index != peek?.index) peek = want
-                            val shown = if (peek == null) d.x * 0.3f else d.x
-                            scope.launch { sx.snapTo(shown) }
+                    // A finger that holds the player on its way up or down is not here for Up next.
+                    onLongPress = if (empty) null else ({ if (!ui.playerCaught && ui.np.value < 0.02f) ui.show(Sheet.Queue) }),
+                    // Up is the whole player's.
+                    accept = { it == Axis.X && !empty && ui.np.value < 0.02f },
+                    onStart = { peek = null },
+                    onDrag = { _, d ->
+                        val sg = sign(d.x)
+                        val want = if (sg < 0) queueNow.next else if (sg > 0) queueNow.previous else null
+                        if (want?.id != peek?.id || want?.index != peek?.index) peek = want
+                        val shown = if (peek == null) d.x * 0.3f else d.x
+                        scope.launch { sx.snapTo(shown) }
+                    },
+                    onCancel = {
+                        scope.launch {
+                            sx.animateTo(0f, motion.spring(380f, 0.6f, 0.5f))
+                            peek = null
                         }
                     },
-                    onEnd = { axis, v ->
-                        if (axis == Axis.Y) {
-                            val pv = -v.y / travel()
-                            if (ui.np.value > 0.3f || v.y < -450.dp.toPx()) ui.openNowPlaying(pv) else ui.closeNowPlaying(pv)
-                            return@axisDrags
-                        }
+                    onEnd = { _, v ->
                         val x = sx.value
                         val sg = sign(x)
                         val target = peek
@@ -237,9 +252,9 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                 }
                 val p = peek
                 if (p != null) {
-                    MiniInfoRow(MiniInfo(p.title, p.artist, p.artwork), null, false, Modifier.miniArc { sx.value - sign(sx.value) * infoWidth }, null)
+                    MiniInfoRow(MiniInfo(p.title, p.artist, p.artwork), null, null, Modifier.miniArc { sx.value - sign(sx.value) * infoWidth }, null)
                 }
-                MiniInfoRow(main, nothing.takeIf { empty && o == null }, coverHidden, Modifier.miniArc { sx.value }, onCoverPlaced)
+                MiniInfoRow(main, nothing.takeIf { empty && o == null }, coverGone, Modifier.miniArc { sx.value }, onCoverAt)
                 QueueBadge(if (computer != null) 0 else queue.user.size, ui.queueBump)
             }
             // Drawn 44 as in the mockup, each in a 48 wide cell so its touch area is 48 by 48.
@@ -316,15 +331,18 @@ private fun Modifier.miniArc(offset: () -> Float): Modifier = graphicsLayer {
     scaleY = s
 }
 
-/** [nothing] is what it says in the place of a song when there is none. */
+/**
+ * [nothing] is what it says in the place of a song when there is none. [coverGone] tells, as it is
+ * drawn, whether the cover's place is empty right now; [onCoverAt] is told where that is.
+ */
 @Composable
-private fun MiniInfoRow(info: MiniInfo, nothing: String?, coverHidden: Boolean, modifier: Modifier, onCoverPlaced: ((Rect) -> Unit)?) {
+private fun MiniInfoRow(info: MiniInfo, nothing: String?, coverGone: (() -> Boolean)?, modifier: Modifier, onCoverAt: ((LayoutCoordinates) -> Unit)?) {
     val empty = nothing != null
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(44.dp)
-                .then(if (onCoverPlaced != null) Modifier.onPlaced { onCoverPlaced(it.boundsInRoot()) } else Modifier)
-                .graphicsLayer { alpha = if (coverHidden) 0f else 1f },
+                .then(if (onCoverAt != null) Modifier.onGloballyPositioned(onCoverAt) else Modifier)
+                .then(if (coverGone != null) Modifier.graphicsLayer { alpha = if (coverGone()) 0f else 1f } else Modifier),
         ) {
             if (LocalHideCovers.current && !empty) {
                 HiddenCover(Modifier.fillMaxSize(), Ytm.corners.thumb(12))

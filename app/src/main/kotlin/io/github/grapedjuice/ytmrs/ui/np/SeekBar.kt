@@ -174,11 +174,10 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
             delay(1000)
         }
     }
-    // The elapsed time goes on once a second (on the Lyrics screen only while it is up).
-    val ticking = !compact || visible
-    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, ticking, hold.on, hold.count) {
+    // The elapsed time goes on once a second, while it can be seen.
+    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, visible, hold.on, hold.count) {
         pos = position()
-        while (ticking && state.isPlaying && !touching) {
+        while (visible && state.isPlaying && !touching) {
             delay(1000 - pos % 1000)
             pos = position()
         }
@@ -262,7 +261,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                 }
             }
         }
-        if (ticking) {
+        if (!compact || visible) {
             // Waiting for the network: a short line between the times, in the dim color (Now Playing only).
             val waiting by ui.player.waitingForNetwork.collectAsState()
             val timeLeft by services.playingPrefs.timeLeft.collectAsState()
