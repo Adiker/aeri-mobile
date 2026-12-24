@@ -103,6 +103,21 @@ class LinkConnectionTest {
     }
 
     @Test
+    fun aPairingTheComputerDoesNotConfirmIsNone() = test { d ->
+        for (said in listOf("""{"t":"pair"}""", """{"t":"pair","ok":false}""", """{"t":"pair","ok":"true"}""", """{"t":"pair","ok":1}""", """{"t":"pair","ok":null}""", """{"t":"open","ok":true}""")) {
+            d.saved = said
+            assertEquals(LinkFail.NotProven, failure { d.pairUp() }, said)
+        }
+        d.saved = """{"t":"no","code":"busy"}"""
+        assertEquals(LinkFail.Busy, failure { d.pairUp() })
+        d.saved = null
+        assertEquals(LinkFail.Lost, failure { d.pairUp() })
+        // More than the phone knows of is fine, as anywhere.
+        d.saved = """{"t":"pair","ok":true,"later":[1]}"""
+        assertContentEquals(d.pairUp().key, d.phones[phone])
+    }
+
+    @Test
     fun withoutACodeItSaysSo() = test { d ->
         assertEquals(LinkFail.NoCode, failure { LinkPairing.pair(sockets, d.address, phone, "Pixel 9", "123456") })
     }

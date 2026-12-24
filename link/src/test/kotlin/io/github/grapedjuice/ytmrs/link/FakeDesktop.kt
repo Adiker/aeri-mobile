@@ -43,6 +43,9 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
     @Volatile var wrongKey = false
     @Volatile var sayHello = true
 
+    /** What it says once the phone is saved; null hangs up. */
+    @Volatile var saved: String? = """{"t":"pair","ok":true}"""
+
     /** Sessions that came up, oldest first. */
     val sessions = LinkedBlockingQueue<Session>()
     val problems = LinkedBlockingQueue<String>()
@@ -132,7 +135,7 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
         tries--
         val phone = m.text("id")!!
         phones[phone] = LinkCrypto.hkdf(key, (phone + id).toByteArray(), "aeri-link pair".toByteArray())
-        write(out, """{"t":"pair","ok":true}""")
+        saved?.let { write(out, it) }
     }
 
     private fun open(m: JsonObject, s: Socket, input: DataInputStream, out: DataOutputStream) {

@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.link
 
+import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.coroutines.CancellationException
@@ -205,8 +206,8 @@ object LinkPairing {
                     put("M2", LinkCrypto.b64(proven.answer))
                 },
             )
-            // Only once the computer has saved the phone is it a pairing.
-            wire.read("pair")
+            // Only once the computer says it has saved the phone is it a pairing.
+            if (wire.read("pair")["ok"].bool != true) throw LinkException(LinkFail.NotProven)
             Paired(id, LinkWire.name(answer["name"].str, "Computer"), LinkCrypto.pairKey(proven.key, phoneId, id)).also { proven.key.fill(0) }
         }
     }
