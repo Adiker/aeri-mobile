@@ -134,6 +134,10 @@ internal class SourceProvider(
         else -> lookUp(request.track)?.await()?.audio
     }
 
+    /** Whether a source is on, may be used on this network, answers, and wasn't passed over for the song. */
+    override fun mayHave(track: Track): Boolean =
+        allowedHere() && track.asSourceSong() != null && finder.left(sources()) { (track.id to it) in passedOver } > 0
+
     /** The song's file for a speaker, held to the song's length here: no player on the phone opens it. */
     private suspend fun toCast(track: Track): Resolved.External? {
         val o = lookUp(track)?.await() ?: return null

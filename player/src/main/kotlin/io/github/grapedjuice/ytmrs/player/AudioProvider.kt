@@ -60,6 +60,12 @@ internal interface AudioProvider {
     suspend fun find(request: AudioRequest): Resolved.External?
 
     /**
+     * Whether it may have [track] to play just now, by what it knows without asking anyone: not when it is
+     * switched off, may not be used on this network or doesn't answer. Quick: it runs on the main thread.
+     */
+    fun mayHave(track: Track): Boolean = true
+
+    /**
      * [audio] at a fresh address, its old one having expired or stopped working: the same file,
      * byte for byte (the same [Resolved.External.key] and size), or null when it can't be had.
      */
@@ -194,6 +200,9 @@ internal class AudioProviders(
     }
 
     private fun fresh(f: Failures): Boolean = clock() - f.at < LEFT_ALONE_MS
+
+    /** Whether one of the providers may have [track] to play just now ([AudioProvider.mayHave]). That there are any ([none]) says little: one stays once it was in use. */
+    fun mayHave(track: Track): Boolean = asked(track) && providers.any { it.mayHave(track) }
 
     private fun asked(track: Track): Boolean =
         providers.isNotEmpty() && !track.uploaded && failures[track.id].let { it == null || it.count < MAX_FAILURES || !fresh(it) }

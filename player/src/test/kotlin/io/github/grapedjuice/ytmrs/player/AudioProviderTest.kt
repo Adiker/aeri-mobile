@@ -66,6 +66,22 @@ class AudioProviderTest {
     }
 
     @Test
+    fun oneThatIsThereMayStillHaveNothing() {
+        assertFalse(providers().mayHave(song))
+        assertTrue(providers(Fake { null }).mayHave(song))
+        // The account's own uploads are asked of none.
+        assertFalse(providers(Fake { null }).mayHave(song.copy(uploadEntity = "e")))
+        val off = object : AudioProvider {
+            override val id = "off"
+            override suspend fun find(request: AudioRequest): Resolved.External? = null
+            override fun mayHave(track: Track) = false
+        }
+        assertFalse(providers(off).none)
+        assertFalse(providers(off).mayHave(song))
+        assertTrue(providers(off, Fake { null }).mayHave(song))
+    }
+
+    @Test
     fun aProvidersAudioIsUsed() {
         val p = Fake { audio() }
         val all = providers(p)

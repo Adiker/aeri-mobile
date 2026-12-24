@@ -229,6 +229,31 @@ class SourceProviderTest {
         assertTrue(good.asked.isEmpty() && other.asked.isEmpty())
     }
 
+    /** What tells whether the next song is worth a try while YouTube turns every song down. */
+    @Test fun itSaysWhetherASourceMayHaveASong() {
+        assertTrue(provider.mayHave(song))
+        assertFalse(provider.mayHave(song.copy(video = true)))
+        allowed = false
+        assertFalse(provider.mayHave(song), "on mobile data")
+        allowed = true
+        val on = list
+        list = on.map { it.copy(enabled = false) }
+        assertFalse(provider.mayHave(song), "all switched off")
+        list = on.take(1)
+        assertTrue(provider.mayHave(song))
+        // Passed over for that song, and still there for another.
+        provider.failed(song, assertNotNull(play()), ParserException.createForMalformedContainer("not audio", null))
+        assertFalse(provider.mayHave(song))
+        assertTrue(provider.mayHave(song.copy(id = "a2")))
+        // Out of reach: for no song, for a minute.
+        good.close()
+        assertNull(play(song.copy(id = "a3", title = "True Faith")))
+        assertFalse(provider.mayHave(song.copy(id = "a2")))
+        ahead += 61_000
+        assertTrue(provider.mayHave(song.copy(id = "a2")))
+        assertTrue(good.asked.isNotEmpty() && other.asked.isEmpty())
+    }
+
     @Test fun aLookupGoesOnWithoutThePlayThatAskedForIt() = runBlocking<Unit> {
         good.slow = 500
         // The next song's is begun early, and shared with its play.

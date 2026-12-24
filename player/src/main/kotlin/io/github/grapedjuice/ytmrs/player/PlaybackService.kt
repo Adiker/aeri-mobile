@@ -620,12 +620,17 @@ class PlaybackService : MediaLibraryService() {
             services.stops.stopped(StopReason.of(online(), refusal, signedIn = services.api.account != null, uploaded))
         }
 
-        /** Whether the song at [index] may play with YouTube turning everything down: it is on the phone, or a source of the listener's own can have it. */
-        private fun withoutYouTube(index: Int): Boolean {
+        /** Whether the song at [index] is worth a try with YouTube taking the phone for a bot ([BotCheck]). */
+        private fun goesOnTo(index: Int): Boolean {
             if (index >= player.mediaItemCount) return false
-            val id = player.getMediaItemAt(index).mediaId
-            if (services.offline.states.value[id]?.status == DownloadStatus.Done || id in services.songCache.playable.value) return true
-            return !services.audio.none && !services.jam.active
+            val next = player.getMediaItemAt(index)
+            val id = next.mediaId
+            return BotCheck.goesOn(
+                signedIn = services.api.account != null,
+                onPhone = services.offline.states.value[id]?.status == DownloadStatus.Done || id in services.songCache.playable.value,
+                source = services.audio.mayHave(next.toTrack()),
+                jam = services.jam.active,
+            )
         }
 
         /** An audio provider's file that opened well and then couldn't be read or decoded, if that is what [error] is about. */
@@ -696,7 +701,7 @@ class PlaybackService : MediaLibraryService() {
             // YouTube takes the phone for a bot, and would turn down every song after this one as
             // well: it stays here, and Play tries it again. An account is asked for each song by
             // itself, so with one the next may play.
-            if (refusal?.botCheck == true && services.api.account == null && !withoutYouTube(index + 1)) {
+            if (refusal?.botCheck == true && services.api.account == null && !goesOnTo(index + 1)) {
                 Log.w(TAG, "playback stopped: YouTube wants a sign-in")
                 skipped = 0
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
