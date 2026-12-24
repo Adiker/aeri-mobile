@@ -70,6 +70,22 @@ class ThemeSiteTest {
     }
 
     @Test
+    fun aNameCantTurnTheTextAroundIt() {
+        val got = assertNotNull(
+            ThemeSite.cards(
+                """{ "items": [
+                    { "slug": "midnight-drive", "name": "\u202eMidnight \u2066 Drive\u2069", "blurb": "Quiet\n\u202eand dark", "owner": { "login": "someone", "name": "\u202e" } },
+                    { "slug": "from-right", "name": "\u200f\u05d3\u05e0\u05d4", "owner": { "login": "someone", "name": "\u2067Some One" } } ] }""",
+            ),
+        ).cards
+        assertEquals(listOf("Midnight Drive", "\u05d3\u05e0\u05d4"), got.map { it.name })
+        assertEquals(listOf("someone", "Some One"), got.map { it.owner })
+        assertEquals("Quiet and dark", got[0].blurb)
+        val versions = assertNotNull(ThemeSite.versionsIn("""{ "items": [{ "slug": "midnight-drive", "version": 3, "by": "someone", "changelog": "\u202eSofter glow" }] }"""))
+        assertEquals("Softer glow", versions.single().changelog)
+    }
+
+    @Test
     fun aLongListIsCutToSize() {
         val items = (0 until 50).joinToString(",") { """{ "slug": "theme-$it", "name": "${"n".repeat(500)}", "owner": { "login": "${"o".repeat(500)}" }, "body": { "font": "${"x".repeat(15_000)}" } }""" }
         val got = assertNotNull(ThemeSite.cards("""{ "items": [$items] }""")).cards

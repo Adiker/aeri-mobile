@@ -136,6 +136,16 @@ class ThemeFileTest {
     }
 
     @Test
+    fun aNameCantTurnTheTextAroundIt() {
+        val t = ThemeFile.parse("""{"id": "test-hostile", "name": "\u202eDusk\u2069 ", "creators": ["\u2067me", "\u200f\u05d3\u05e0\u05d4"], "blurb": "Quiet \u202eand dark"}""")
+        assertEquals("Dusk", t.name)
+        // A name that reads from right to left stays as it is.
+        assertEquals(listOf("me", "\u05d3\u05e0\u05d4"), t.creators)
+        assertEquals("Quiet and dark", t.blurb)
+        assertEquals("test-hostile", ThemeFile.parse("""{"id": "test-hostile", "name": "\u202e \u202c"}""").name)
+    }
+
+    @Test
     fun idsThatAreNotFileNamesAreRefused() {
         for (id in listOf("", "ab", "../x", "..", "a/b", "a\\b", "a.b", "CON", "con", "nul", "com1", "lpt9", "Abc", "-abc", "abc-", "a b c", "abc\u00E9", "abc\u0000", "a".repeat(41))) {
             assertEquals(ThemeProblem.Invalid, problem("""{"id": ${JsonPrimitive(id)}}"""), id)

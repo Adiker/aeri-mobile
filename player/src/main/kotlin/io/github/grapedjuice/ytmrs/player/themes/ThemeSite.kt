@@ -5,6 +5,7 @@ import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.long
+import io.github.grapedjuice.ytmrs.innertube.shown as plain
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -216,9 +217,9 @@ class ThemeSite(http: OkHttpClient, private val agent: String, private val base:
             null
         }
 
-        /** Text from the site as it is shown: one line, no longer than [max] letters. */
+        /** Text from the site as it is shown: one line, no longer than [max] letters, with nothing in it that turns the text around it. */
         fun shown(text: String, max: Int): String {
-            val line = text.map { if (it.isISOControl()) ' ' else it }.joinToString("").split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+            val line = plain(text.map { if (it.isISOControl()) ' ' else it }.joinToString(""), Int.MAX_VALUE).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
             if (line.codePointCount(0, line.length) <= max) return line
             return line.substring(0, line.offsetByCodePoints(0, max - 1)) + "…"
         }

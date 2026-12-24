@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.player.themes
 
+import io.github.grapedjuice.ytmrs.innertube.shown
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -196,9 +197,9 @@ data class ThemeFile(
             val bar = top.part("chrome")
             return ThemeFile(
                 id = id,
-                name = top.text("name", 200)?.trim()?.ifEmpty { null } ?: id,
-                creators = top.texts("creators", 200),
-                blurb = top.text("blurb", 600).orEmpty(),
+                name = top.said("name", 200)?.ifEmpty { null } ?: id,
+                creators = top.saidAll("creators", 200),
+                blurb = top.said("blurb", 600).orEmpty(),
                 source = top.text("source", 200).orEmpty(),
                 accent = when (val a = top.text("accent", 40)) {
                     "cover" -> ThemeAccent.Cover
@@ -369,8 +370,11 @@ data class ThemeFile(
         /** One line of text, at most [max] letters. */
         fun text(key: String, max: Int): String? = word(key)?.let { line(it, max) }
 
-        fun texts(key: String, max: Int): List<String> =
-            value(key, orNull = false)?.let { v -> (v as? JsonArray)?.map { line(it.str ?: wrong(key), max) } ?: wrong(key) }.orEmpty()
+        /** [text] its maker wrote to be read: with nothing in it that turns the text around it. */
+        fun said(key: String, max: Int): String? = word(key)?.let { shown(it, max) }
+
+        fun saidAll(key: String, max: Int): List<String> =
+            value(key, orNull = false)?.let { v -> (v as? JsonArray)?.map { shown(it.str ?: wrong(key), max) } ?: wrong(key) }.orEmpty()
 
         /** One of [all]; a choice this version doesn't know reads as left out. */
         fun <T> choice(key: String, all: List<T>, name: (T) -> String, orNull: Boolean = false): T? {
