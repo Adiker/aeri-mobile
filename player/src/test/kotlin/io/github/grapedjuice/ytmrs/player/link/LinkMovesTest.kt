@@ -216,6 +216,55 @@ class LinkMovesTest {
     }
 
     @Test
+    fun `a computer that was gone before it was told to stop is told when it is back`() = linked { pc, moves ->
+        val phone = Phone(null, playing = false)
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
+        phone.onLoad = {
+            pc.remote.gone()
+            phone.sounding = true
+        }
+        assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
+        assertEquals(listOf("take"), pc.sent)
+        assertTrue(moves.waitsFor(""))
+        val back = Computer(pc.scope)
+        repeat(2) { moves.heard(back.remote, LinkState(track = songs[1], playing = true)) }
+        assertEquals(listOf("pause"), back.sent, "once: from then on it is what someone wants")
+        assertFalse(moves.waitsFor(""))
+    }
+
+    @Test
+    fun `a computer that began as the connection went does not play along`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 0), playing = true)
+        pc.answer = { what, _ ->
+            if (what == "give") pc.remote.gone()
+            null
+        }
+        assertEquals(MoveEnd.Failed, moves.toComputer(phone, pc.remote))
+        assertTrue(phone.playing)
+        val back = Computer(pc.scope)
+        moves.heard(back.remote, LinkState(track = songs[0], loading = true))
+        assertEquals(listOf("pause"), back.sent)
+    }
+
+    @Test
+    fun `a computer that plays something else, or stopped, is left alone`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 0), playing = true)
+        moves.toComputer(phone, pc.remote)
+        assertEquals(listOf("give", "pause"), pc.sent)
+        val other = Computer(pc.scope)
+        moves.heard(other.remote, LinkState(track = Track("ccccccccccc", "Three"), playing = true))
+        moves.heard(other.remote, LinkState(track = songs[0], playing = true))
+        assertTrue(other.sent.isEmpty())
+
+        // It said that it heard: nothing is left to tell it.
+        moves.toComputer(phone, pc.remote)
+        moves.heard(pc.remote, LinkState(track = songs[0], cmd = 100))
+        val back = Computer(pc.scope)
+        moves.heard(back.remote, LinkState(track = songs[0], playing = true))
+        assertTrue(back.sent.isEmpty())
+    }
+
+    @Test
     fun `an answer to something else is not the answer`() = linked { pc, moves ->
         pc.remote.ask(LinkCmd.Pause)
         pc.answer = { _, n -> LinkIn.No(n - 1, "bad") }

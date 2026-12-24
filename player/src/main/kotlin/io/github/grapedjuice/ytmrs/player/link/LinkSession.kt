@@ -311,7 +311,7 @@ class LinkSession internal constructor(
     /** Forgets the computer [id]: its key goes, and its connection. */
     fun forget(id: String) {
         scope.launch {
-            keep(kept.filter { it.computer.id != id })
+            if (!keep(kept.filter { it.computer.id != id })) Log.w(TAG, "link: forgetting $id was not saved")
             follow()
             if (kept.isEmpty()) syncing.forget()
         }
@@ -557,7 +557,7 @@ class LinkSession internal constructor(
                 val was = once(on, look)
                 if (was && SystemClock.elapsedRealtime() - since > STEADY_MS) tries = 0
                 // One that says it does not know this phone will say so again.
-                val used = _now.value.picked == id
+                val used = _now.value.picked == id || moves.waitsFor(id)
                 val wait = if (state?.trouble == LinkFail.Unpaired) null else LinkRetries.after(tries, used)
                 val asked = woken(wait)
                 look = asked || LinkRetries.looks(tries)
@@ -636,7 +636,7 @@ class LinkSession internal constructor(
             show { it.copy(on = true, trouble = null, caps = both) }
             followPicked()
             edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name)) }
-            val r = LinkRemote(this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }) { v -> show { it.copy(remote = v) } }
+            val r = LinkRemote(this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }, computer = id) { v -> show { it.copy(remote = v) } }
             remote = r
             r.wantsQueue = _now.value.picked == id
             val inbox = Channel<LinkIn>(INBOX)
@@ -652,6 +652,7 @@ class LinkSession internal constructor(
                 for (m in inbox) {
                     if (m is LinkIn.No && m.code == LinkMoves.JAM) _news.tryEmit(LinkNews.InJam(state?.computer?.name ?: k.computer.name))
                     if (m is LinkIn.Items || m is LinkIn.Get || m is LinkIn.Put) synced.send(m) else r.hear(m)
+                    if (m is LinkIn.State) moves.heard(r, m.state)
                 }
             } finally {
                 // The connection's thread may be waiting for room in it.

@@ -4,6 +4,7 @@ import io.github.grapedjuice.ytmrs.link.LinkCmd
 import io.github.grapedjuice.ytmrs.link.LinkHandover
 import io.github.grapedjuice.ytmrs.link.LinkIn
 import io.github.grapedjuice.ytmrs.link.LinkQueue
+import io.github.grapedjuice.ytmrs.link.LinkState
 import io.github.grapedjuice.ytmrs.link.LinkWire
 import io.github.grapedjuice.ytmrs.player.SavedQueue
 import kotlinx.coroutines.delay
@@ -48,19 +49,56 @@ internal enum class MoveEnd {
 
 /**
  * Moving the music between the phone and a computer. One side only stops once the song runs on
- * the other, so whatever goes wrong, it is never gone from both.
+ * the other, so whatever goes wrong, it is never gone from both. Nor does it stay on both: a
+ * computer that may not have heard that it should stop is told so again when it is back ([heard]).
  */
 internal class LinkMoves(
     private val now: () -> Long,
     private val waitMs: Long = LinkHandover.WAIT_MS,
     private val startMs: Long = START_MS,
 ) {
+    /** A computer that was to stop playing [songs] with the command [n], sent through [remote], and has not said yet that it did. */
+    private class Owed(val remote: LinkRemote, val n: Long, val songs: Set<String>, val until: Long)
+
+    private var owed: Owed? = null
+
+    /** The music is to play here: the computer stops, now or when it is back. */
+    private fun stop(remote: LinkRemote, queue: LinkQueue) {
+        val n = remote.ask(LinkCmd.Pause)
+        owed = Owed(remote, n, queue.items.mapTo(HashSet()) { it.id }, now() + OWED_MS)
+    }
+
+    /**
+     * A computer said through [remote] what it plays: [state]. The connection may have gone
+     * before it heard that it should stop, and it then plays on along with the phone. On the
+     * first word of the next connection it is told once more, if it still plays that music.
+     */
+    fun heard(remote: LinkRemote, state: LinkState) {
+        val o = owed ?: return
+        if (o.remote.computer != remote.computer) return
+        if (o.remote === remote) {
+            if (state.cmd >= o.n) owed = null
+            return
+        }
+        owed = null
+        if (now() < o.until && (state.playing || state.loading) && state.track?.id in o.songs) remote.ask(LinkCmd.Pause)
+    }
+
+    /** Whether [computer] is wanted back, to be told to stop. */
+    fun waitsFor(computer: String): Boolean = owed?.let { it.remote.computer == computer && now() < it.until } ?: false
+
+    /** Nothing is owed by a computer the music moves to or from anew. */
+    private fun anew(remote: LinkRemote) {
+        if (owed?.remote?.computer == remote.computer) owed = null
+    }
+
     /** Plays what [host] has on the computer, from where it is. */
     suspend fun toComputer(host: LinkHost, remote: LinkRemote): MoveEnd {
+        anew(remote)
         val mine = LinkQueues.toComputer(host.queue() ?: return MoveEnd.Failed, host.playing)
         val end = give(mine, remote)
-        // It may still start later, with the phone playing on.
-        if (end == null && mine.playing) remote.ask(LinkCmd.Pause)
+        // It may still start later, or have started when the connection went, with the phone playing on.
+        if (mine.playing && (end == null || (end == MoveEnd.Failed && remote.over))) stop(remote, mine)
         if (end != MoveEnd.Done) return end ?: MoveEnd.Failed
         if (!mine.playing) return end.also { host.pause() }
         val here = host.positionMs
@@ -93,6 +131,7 @@ internal class LinkMoves(
      * as it was on the computer, and says whether it could.
      */
     suspend fun toPhone(host: LinkHost, remote: LinkRemote, hideExplicit: Boolean, speaker: (suspend (play: Boolean) -> Boolean)? = null): MoveEnd {
+        anew(remote)
         val n = remote.next()
         val answer = remote.answer<Any>(waitMs, LinkWire.take(n)) { m ->
             when {
@@ -117,7 +156,7 @@ internal class LinkMoves(
             if (before != null) host.load(before, false) else host.pause()
             return if (speaker != null) MoveEnd.NoSpeaker else MoveEnd.Failed
         }
-        if (theirs.playing) remote.ask(LinkCmd.Pause)
+        if (theirs.playing) stop(remote, theirs)
         return MoveEnd.Done
     }
 
@@ -136,5 +175,8 @@ internal class LinkMoves(
         /** How long a song may take to start on the phone. */
         private const val START_MS = 15_000L
         private const val POLL_MS = 50L
+
+        /** How long a computer that is gone may be before what it plays counts as begun there anew. */
+        private const val OWED_MS = 5 * 60_000L
     }
 }

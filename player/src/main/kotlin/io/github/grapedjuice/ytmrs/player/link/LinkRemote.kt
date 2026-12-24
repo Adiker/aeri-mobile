@@ -42,13 +42,19 @@ internal class LinkRemote(
     /** Where [RemoteView.jumps] starts: past what was last shown, since the place may have moved. */
     jumps: Int = 0,
     private val out: (JsonObject) -> Unit,
+    /** The computer's id. */
+    val computer: String = "",
     private val changed: (RemoteView) -> Unit,
 ) {
     private var n = 0L
 
+    /** The connection is gone. Whoever still holds on to this asks for nothing any more, and what is shown is the next one's to say. */
+    var over = false
+        private set
+
     var view = RemoteView(jumps = jumps)
         private set(v) {
-            if (field == v) return
+            if (over || field == v) return
             field = v
             changed(v)
         }
@@ -79,6 +85,7 @@ internal class LinkRemote(
     /** Asks for [cmd], and shows what it will come to. */
     fun ask(cmd: LinkCmd): Long {
         val n = next()
+        if (over) return n
         out(LinkWire.cmd(n, cmd))
         val v = view.playing
         if (v != null) {
@@ -96,6 +103,7 @@ internal class LinkRemote(
 
     /** Sets the volume; a slider asks for many a second, and only some of them are sent. */
     fun volume(value: Float) {
+        if (over) return
         if (volumeJob?.isActive == true) {
             volume = value
             view = view.copy(playing = view.playing?.let { it.copy(state = it.state.copy(volume = value)) })
@@ -145,6 +153,7 @@ internal class LinkRemote(
 
     /** The connection is gone: nobody waits for an answer any longer. */
     fun gone() {
+        over = true
         heard.tryEmit(GONE)
     }
 
@@ -163,8 +172,11 @@ internal class LinkRemote(
      * Sends [message] and waits for the one that [read] makes something of: null when none came
      * in [ms]. [GONE] comes when the connection ends first.
      */
-    suspend fun <T : Any> answer(ms: Long, message: JsonObject, read: (LinkIn) -> T?): T? = withTimeoutOrNull(ms) {
-        heard.onSubscription { out(message) }.mapNotNull { read(it) }.first()
+    suspend fun <T : Any> answer(ms: Long, message: JsonObject, read: (LinkIn) -> T?): T? {
+        if (over) return read(GONE)
+        return withTimeoutOrNull(ms) {
+            heard.onSubscription { out(message) }.mapNotNull { read(it) }.first()
+        }
     }
 
     companion object {

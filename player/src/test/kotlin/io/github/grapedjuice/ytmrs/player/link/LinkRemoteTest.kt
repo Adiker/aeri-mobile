@@ -93,6 +93,19 @@ class LinkRemoteTest {
     }
 
     @Test
+    fun `once the connection is gone nothing is asked or shown`() = remote { r ->
+        r.hear(state(1))
+        val before = r.view
+        r.gone()
+        r.ask(LinkCmd.Pause)
+        r.volume(0.2f)
+        r.hear(state(2))
+        assertTrue(sent.isEmpty())
+        assertEquals(before, r.view)
+        assertEquals("gone", r.answer(10_000, JsonObject(emptyMap())) { (it as? LinkIn.No)?.code })
+    }
+
+    @Test
     fun `a computer that is gone stands still`() = remote { r ->
         r.hear(state(1, pos = 10_000))
         val held = checkNotNull(r.view.held(4_000).playing)
