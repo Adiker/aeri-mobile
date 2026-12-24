@@ -93,6 +93,17 @@ class SleepFadeTest {
         assertEquals(listOf("at end true", "at end false"), said)
     }
 
+    /** The crossfade is planned anew when the state changes, a message later: the player has to have been told by then. */
+    @Test
+    fun endOfSongTellsThePlayerAsItIsSwitched() {
+        timer.endOfSong()
+        assertEquals(Sleep.EndOfSong, timer.state.value)
+        assertEquals(listOf("at end true"), said)
+        timer.off()
+        assertEquals(Sleep.Off, timer.state.value)
+        assertEquals(listOf("at end true", "at end false"), said)
+    }
+
     /** Else the next song played, hours later, would be stopped at its end. */
     @Test
     fun withNothingPlayingThereIsNoSongToFinish() {

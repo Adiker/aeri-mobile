@@ -77,6 +77,7 @@ internal class SongFade(private val services: YtmServices, private val main: Han
         scope.launch {
             combine(prefs.between, prefs.fadeSecs, prefs.fadeStyle, services.queueSettings.autoplay, services.jam.state) { _, _, _, _, _ -> }
                 .combine(services.abRepeat.state) { _, _ -> }
+                .combine(services.sleepTimer.state) { _, _ -> }
                 .collect { main.post { update() } }
         }
     }

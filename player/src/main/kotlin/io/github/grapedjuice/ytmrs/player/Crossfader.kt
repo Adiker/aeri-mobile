@@ -144,6 +144,7 @@ internal class Crossfader(
                 .combine(services.abRepeat.state) { _, _ -> }
                 .combine(services.hidden.state) { _, _ -> }
                 .combine(services.casting.state) { _, _ -> }
+                .combine(services.sleepTimer.state) { _, _ -> }
                 .collect { main.post { settingsChanged() } }
         }
     }
