@@ -233,15 +233,16 @@ private fun Modifier.wrapLine(): Modifier = this.then(Modifier.padding(vertical 
 
 /**
  * The floating Play: once the page's own Play has scrolled under the header, a 48 circle in
- * the page's accent docks 10 above the mini player, at its right.
+ * the page's accent docks 10 above the mini player, at its right. [beside]: something else
+ * floats next to it, so toasts sit higher for that too.
  */
 @Composable
-fun BoxScope.FloatingPlay(shown: Boolean, description: String, onClick: () -> Unit) {
+fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean = false, onClick: () -> Unit) {
     val ui = LocalUi.current
     val motion = LocalMotion.current
     val a by animateFloatAsState(if (shown) 1f else 0f, motion.fadeTween(200, ColorEase), label = "fplayA")
     val m by animateFloatAsState(if (shown) 1f else 0f, motion.moveTween(260), label = "fplayM")
-    LaunchedEffect(shown) { ui.floatingPlay = shown }
+    LaunchedEffect(shown || beside) { ui.floatingPlay = shown || beside }
     DisposableEffect(Unit) { onDispose { ui.floatingPlay = false } }
     if (a == 0f && !shown) return
     Box(

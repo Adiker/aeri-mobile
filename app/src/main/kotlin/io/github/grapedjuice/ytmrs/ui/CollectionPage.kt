@@ -299,6 +299,9 @@ fun CollectionScreen(
         // The list as it is looked at: sorted, searched, and picked from.
         val find = rememberTextFieldState()
         val picks = remember { SongPicks() }
+        val glow = remember { RowGlow() }
+        // "Go to the playing song" is up.
+        var pointed by remember { mutableStateOf(false) }
         val sorts by ui.library.sorts.sorts.collectAsState()
         val sort = SongSort.of(ListSorts.of(sorts, c?.sortId))
         val query = find.text.toString()
@@ -356,13 +359,14 @@ fun CollectionScreen(
                         if (tools) item(key = TOOLS) { Spacer(Modifier.height(with(LocalDensity.current) { toolsPx.toDp() })) }
                         val pick = { i: Int -> if (picks.on) Pick(rowKeys[i] in picks.keys) { picks.toggle(rowKeys[i]) } else null }
                         if (ed != null) {
-                            editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick) { i -> picks.start(rowKeys[i]) }
+                            editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick, glow) { i -> picks.start(rowKeys[i]) }
                         } else {
                             items(shown.rows.size, key = { "t${shown.rows[it]}" }) { at ->
                                 val i = shown.rows[at]
                                 val t = shown.tracks[i]
                                 val isNow = i == playingAt
                                 Box(Modifier.arrive(arrival, at + 1)) {
+                                    Glow(glow, i)
                                     SongRow(
                                         t, isNow,
                                         onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },
@@ -404,8 +408,10 @@ fun CollectionScreen(
             }
             LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)
             val firstRow = if (tools) TOOLS_AT + 1 else TOOLS_AT
+            // What the header and the tools under it cover.
+            val under = with(density) { (barPx + if (tools) toolsPx.toFloat() else 0f).toDp() }
             FlyHandle(
-                list, top = with(density) { (barPx + if (tools) toolsPx.toFloat() else 0f).toDp() } + 8.dp, bottom = dockHeight() + 66.dp,
+                list, top = under + 8.dp, bottom = dockHeight() + 66.dp,
                 letter = if (sort.byName && shown.rows.isNotEmpty()) ({ i ->
                     Flight.letter(sort.nameOf(shown.tracks[shown.rows[(i - firstRow).coerceIn(shown.rows.indices)]]))
                 }) else null,
@@ -430,7 +436,9 @@ fun CollectionScreen(
                     )
                 }
             }
-            FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), onClick = { play(false) })
+            val playingRow = remember(shown, playingAt) { if (playingAt < 0) -1 else shown.rows.indexOf(playingAt) }
+            GoToPlaying(list, firstRow until firstRow + shown.rows.size, playingRow, playingAt, glow, under, show = !picks.on, onShown = { pointed = it })
+            FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), beside = pointed, onClick = { play(false) })
             // In the order they are shown in.
             val picked = remember(shown, picks.keys) { shown.order.filter { rowKeys[it] in picks.keys }.map { shown.tracks[it] } }
             PickBar(picks, here = ui.nav.top.key == entry.key, picked, remember(shown) { shown.rows.map { rowKeys[it] } }, c?.source, remove = c?.editing?.removeAll)
@@ -719,6 +727,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
     filter: ContentFilter,
     arrival: Cascade,
     pick: (Int) -> Pick?,
+    glow: RowGlow,
     select: (Int) -> Unit,
 ) {
     val keys = stableTrackKeys(shown.tracks)
@@ -748,6 +757,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
                     scaleY = s
                 },
         ) {
+            Glow(glow, i)
             SongRow(
                 t, t.id == playing,
                 onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },

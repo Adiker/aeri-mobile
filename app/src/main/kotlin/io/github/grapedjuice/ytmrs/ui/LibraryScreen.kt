@@ -187,6 +187,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     val sort = ListSorts.of(sorts, chip.sortId)?.let { name -> LibSort.entries.firstOrNull { it.name == name } } ?: LibSort.Recent
     // Songs being picked in a list of them; another chip ends it.
     val picks = remember(chip) { SongPicks() }
+    val glow = remember { RowGlow() }
     var grid by rememberSaveable { mutableStateOf(false) }
     val find = rememberTextFieldState()
     val q = find.text.toString().trim()
@@ -380,7 +381,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             LibChip.Songs -> {
                 items(songs.size, key = { "s-" + songs[it].id }) { i ->
                     val t = songs[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
+                    Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
                 if (songs.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_yet), stringResource(R.string.no_liked_songs)) else notFound() }
                 loadState(likedLoad, songs = true) { lib.loadRemote() }
@@ -394,7 +395,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 }
                 items(songs.size, key = { "d-" + songs[it].id }) { i ->
                     val t = songs[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
+                    Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
                 if (songs.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads_yet), stringResource(R.string.no_downloads)) else notFound() }
             }
@@ -402,7 +403,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 val load = uploads ?: Load.Loading
                 items(songs.size, key = { "u-" + songs[it].id }) { i ->
                     val t = songs[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
+                    Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
                 if (songs.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads_yet), stringResource(R.string.no_uploads), action = stringResource(R.string.check_again)) { lib.loadUploads(again = true) } else notFound() }
                 loadState(load, songs = true) { lib.loadUploads(again = true) }
@@ -436,6 +437,13 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     FlyHandle(
         list, top = statusTop() + 12.dp, bottom = dockHeight() + (if (picks.on) 66.dp else 8.dp),
         letter = if (sort == LibSort.Name) ({ i -> names.at(i)?.let { Flight.letter(it) } }) else null,
+    )
+    // In a chip of songs, whose rows start after the title (and Downloaded's own head).
+    val firstSong = if (chip == LibChip.Downloaded && downloaded.isNotEmpty()) 2 else 1
+    val playingRow = remember(songs, state.mediaId) { songs.indexOfFirst { it.id == state.mediaId } }
+    GoToPlaying(
+        list, firstSong until firstSong + songs.size, if (chip.songs) playingRow else -1, playingRow, glow, statusTop(),
+        show = !picks.on, onShown = { ui.floatingPlay = it },
     )
     val picked = remember(chipSongs, picks.keys) { chipSongs.filter { it.id in picks.keys } }
     PickBar(

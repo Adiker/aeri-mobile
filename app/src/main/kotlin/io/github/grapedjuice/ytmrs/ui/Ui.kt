@@ -167,7 +167,7 @@ class Ui(
     var infoTrack by mutableStateOf<Track?>(null)
         private set
 
-    /** A page's floating Play is up above the mini player (toasts sit higher then). */
+    /** A page's floating Play, or a bar or button like it, is up above the mini player (toasts sit higher then). */
     var floatingPlay by mutableStateOf(false)
 
     /** Songs are being picked on the page shown: its own bar is up in the dock's place. */
