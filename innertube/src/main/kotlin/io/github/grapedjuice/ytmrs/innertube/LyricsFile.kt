@@ -82,11 +82,13 @@ object LyricsFile {
     /**
      * An LRC [text] in the one form [LyricsParse.lrc] reads, or null when no line has a time: a
      * fraction on every time, a line each for a line sung several times (`[00:10][01:10]Chorus`),
-     * in the order they are sung, and the offset, which files give in ms, in seconds.
+     * in the order they are sung, and the offset, which files give in ms, in seconds. Null too for
+     * a file made up to become many times its size that way.
      */
     private fun plainStamps(text: String): String? {
         val head = ArrayList<String>()
         val timed = ArrayList<Pair<Int, String>>()
+        var room = 4L * MAX_BYTES
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             OFFSET.matchEntire(line)?.let { m ->
@@ -106,6 +108,8 @@ object LyricsFile {
                 continue
             }
             val rest = STAMP.replace(line.substring(at)) { stamp(it) }
+            room -= stamps.size.toLong() * rest.length
+            if (room < 0) return null
             for (m in stamps) timed += LyricsParse.lrcTime(stamp(m).trim('[', ']')) to stamp(m) + rest
         }
         if (timed.isEmpty()) return null

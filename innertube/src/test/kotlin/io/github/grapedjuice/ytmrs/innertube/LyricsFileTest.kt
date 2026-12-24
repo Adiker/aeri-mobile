@@ -91,6 +91,12 @@ class LyricsFileTest {
     }
 
     @Test
+    fun aLineRepeatedToFillTheMemoryIsNotTimed() {
+        val got = LyricsFile.parse("[00:01.00]".repeat(50_000) + "a".repeat(500_000), 0)
+        assertEquals(LyricsProvider.LocalPlain, got?.provider)
+    }
+
+    @Test
     fun lengthsAsTyped() {
         assertEquals(225, LyricsLength.parse(" 3:45 "))
         assertEquals(225, LyricsLength.parse("225"))
