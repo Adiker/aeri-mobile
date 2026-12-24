@@ -5,6 +5,12 @@
     <string name="sources_none">Add an audio source of your own, and songs play from it when it has them. Aeri doesn\'t provide any sources.</string>
     <string name="sources_row_none">Play songs from audio sources of your own</string>
     <string name="sources_row_off">All switched off</string>
+    <!-- Sources a backup brought back without their address. In the first, %1$s is their names. -->
+    <string name="sources_row_waiting">Address needed: %1$s</string>
+    <string name="sources_waiting">Address needed</string>
+    <string name="sources_waiting_note">Your backup left these addresses out, as they can hold a private key. Type one again and that source is back with its settings.</string>
+    <string name="sources_address_of">Address of %1$s</string>
+    <string name="sources_remove_name">Remove %1$s</string>
     <string name="sources_order">Asked in this order, before YouTube Music. Changes apply from the next song.</string>
     <string name="sources_use">Downloads and mobile data</string>
     <string name="sources_download">Download from sources</string>

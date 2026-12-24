@@ -10,13 +10,15 @@ import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.player.sources.SourcePrivacy
+import io.github.grapedjuice.ytmrs.player.sources.WaitingSource
+import io.github.grapedjuice.ytmrs.player.sources.takeOut
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.IOException
 import java.util.Base64
@@ -30,47 +32,58 @@ internal interface SettingsFiles {
     fun write(name: String, values: Map<String, Any>)
 }
 
-/** The audio sources in a backup without their private addresses. */
+/** The audio sources in a backup without their private addresses ([SourcePrivacy]). */
 internal object BackupSources {
-    /** Whether [url] names a server and nothing more: no path, question or name in it that could be a secret. */
-    fun plain(url: String): Boolean {
-        val u = url.toHttpUrlOrNull() ?: return false
-        return u.encodedPath == "/" && u.encodedQuery == null && u.encodedFragment == null && u.username.isEmpty() && u.password.isEmpty()
+    /** The sources of [list] in their order, with those that wait for their address where they were. */
+    fun encode(list: List<UserSource>, waiting: List<WaitingSource> = emptyList()): JsonArray {
+        val all = list.mapTo(ArrayList()) { entry(SourcePrivacy.name(it), SourcePrivacy.host(it), it.enabled, it.allowDownloads, it.url.takeIf(SourcePrivacy::plain)) }
+        for (w in waiting.sortedBy { it.place }) all.add(w.place.coerceIn(0, all.size), entry(w.name, w.host, w.enabled, w.allowDownloads, null))
+        return JsonArray(all)
     }
 
-    fun encode(list: List<UserSource>): JsonArray = JsonArray(
-        list.map { s ->
-            buildJsonObject {
-                put("name", s.name)
-                put("id", s.id)
-                put("host", s.host)
-                put("enabled", s.enabled)
-                put("allow_downloads", s.allowDownloads)
-                if (plain(s.url)) put("url", s.url)
-            }
-        },
+    private fun entry(name: String, host: String, enabled: Boolean, allowDownloads: Boolean, url: String?): JsonObject = buildJsonObject {
+        put("name", name)
+        put("host", host)
+        put("enabled", enabled)
+        put("allow_downloads", allowDownloads)
+        if (url != null) put("url", url)
+    }
+
+    /** What the sources are after a restore. */
+    class Joined(
+        val list: List<UserSource>,
+        /** The backup's that have no address to be had. */
+        val missing: List<WaitingSource>,
+        /** All that wait for theirs: [missing], and those that did here before. */
+        val waiting: List<WaitingSource>,
     )
 
     /**
      * The sources [saved] in a backup joined with the ones [here]: the backup's first, each with
-     * its address or the one this phone knows it by, then what only this phone has. The names of
-     * those with no address to be had go to [missing].
+     * its settings and its address, or the one it is known by here, then what only this phone has.
+     * With the sign-ins come [whole] addresses. [waitingHere] had none before.
      */
-    fun join(saved: JsonElement?, here: List<UserSource>, missing: (String) -> Unit = {}): List<UserSource> {
-        val from = saved.items.mapNotNull { v ->
-            val name = v["name"].str ?: return@mapNotNull null
-            val id = v["id"].str ?: return@mapNotNull null
-            val url = v["url"].str ?: here.firstOrNull { it.id == id && it.host == v["host"].str }?.url
-            if (url == null) {
-                missing(name)
-                return@mapNotNull null
+    fun join(saved: JsonElement?, whole: List<UserSource>?, here: List<UserSource>, waitingHere: List<WaitingSource>): Joined {
+        val known = (whole.orEmpty() + here).distinctBy { it.url }.toMutableList()
+        val missing = ArrayList<WaitingSource>()
+        val from = saved.items.mapIndexedNotNull { i, v ->
+            val w = WaitingSource(v["name"].str ?: return@mapIndexedNotNull null, v["host"].str.orEmpty(), v["enabled"].bool ?: false, v["allow_downloads"].bool ?: false, i)
+            val url = v["url"].str
+            if (url != null) {
+                known.takeOut { it.url == url }
+                return@mapIndexedNotNull UserSource(url, w.name, w.host, w.enabled, w.allowDownloads)
             }
-            UserSource(url, name, id, v["enabled"].bool ?: false, v["allow_downloads"].bool ?: false)
+            val s = known.takeOut(w::fits)
+            if (s == null) missing += w
+            s?.copy(enabled = w.enabled, allowDownloads = w.allowDownloads)
         }
-        return join(from, here)
+        val list = ((whole ?: from) + here).distinctBy { it.url }
+        // One here may be the same source as one of the backup's, or as one whose address came with it.
+        val still = waitingHere.toMutableList()
+        for (w in missing) still.takeOut { it == w } ?: still.takeOut { it.name == w.name && it.host == w.host }
+        for (s in list) if (here.none { it.url == s.url }) still.takeOut { it.fits(s) }
+        return Joined(list, missing, missing + still)
     }
-
-    fun join(from: List<UserSource>, here: List<UserSource>): List<UserSource> = (from + here).distinctBy { it.url }
 }
 
 /**
@@ -107,13 +120,14 @@ internal class BackupStore(
         val kept = BackupParts.FILES + filed()
         for (name in kept) {
             val f = File(home, name)
-            if (!f.isFile) continue
+            if (!f.isFile || (name == BackupParts.WAITING && !whole)) continue
             // It makes the folder a file goes in.
             f.copyTo(File(into, name), overwrite = true)
             parts += name
         }
         val sources = secret(SOURCES)?.let { UserSource.read(it) }.orEmpty()
-        if (sources.isNotEmpty()) json(BackupParts.SOURCES, BackupSources.encode(sources))
+        val waiting = waitingHere()
+        if (sources.isNotEmpty() || waiting.isNotEmpty()) json(BackupParts.SOURCES, BackupSources.encode(sources, waiting))
         val given = if (signIns) encode(SECRETS.mapNotNull { n -> secret(n)?.let { n to it } }.toMap()) else null
         if (!given.isNullOrEmpty()) parts += BackupParts.SIGN_INS
         json(
@@ -165,20 +179,18 @@ internal class BackupStore(
             if (name == BackupParts.PLAYLISTS) playlists = v.items.size
         }
         if (signIns != null && decode(signIns).size != signIns.keys.count { it in SECRETS }) throw BackupError(BackupProblem.Damaged)
-        val missing = ArrayList<String>()
         val here = sourcesHere()
-        val adds = sourcesAfter(from, decode(signIns), here) { missing += it }.filter { s -> here.none { it.url == s.url } }
+        val sources = sourcesAfter(from, decode(signIns), here)
+        val adds = sources.list.filter { s -> here.none { it.url == s.url } }
         return BackupInfo(
-            info["made"].long ?: 0, info["version"].str.orEmpty(), signIns != null, plays, liked, playlists, missing,
+            info["made"].long ?: 0, info["version"].str.orEmpty(), signIns != null, plays, liked, playlists, sources.missing.map { it.name },
             addsSources = adds.map { it.host }.filter { it.isNotEmpty() }.distinct(),
         )
     }
 
     /** The sources this phone will have after the backup unpacked in [from], whose sign-ins are [given]: with whole addresses when they are among those. */
-    private fun sourcesAfter(from: File, given: Map<String, ByteArray>, here: List<UserSource>, missing: (String) -> Unit = {}): List<UserSource> {
-        val whole = given[SOURCES]?.let { UserSource.read(it) }
-        return if (whole != null) BackupSources.join(whole, here) else BackupSources.join(json(from, BackupParts.SOURCES), here, missing)
-    }
+    private fun sourcesAfter(from: File, given: Map<String, ByteArray>, here: List<UserSource>): BackupSources.Joined =
+        BackupSources.join(json(from, BackupParts.SOURCES), given[SOURCES]?.let { UserSource.read(it) }, here, waitingHere())
 
     /**
      * Makes the backup unpacked in [from] into what the phone will have after it. Its settings,
@@ -187,7 +199,8 @@ internal class BackupStore(
      * the secrets to set.
      */
     fun prepare(from: File, signIns: JsonObject?): Map<String, ByteArray> {
-        val parts = BackupParts.named(json(from, BackupParts.INFO))
+        val info = json(from, BackupParts.INFO)
+        val parts = BackupParts.named(info)
         for (name in parts.filter { it.startsWith(BackupParts.SETTINGS) }) {
             val file = name.removePrefix(BackupParts.SETTINGS).removeSuffix(".json")
             val here = settings.read(file)
@@ -207,8 +220,16 @@ internal class BackupStore(
             write(from, BackupParts.COUNTS, JsonObject(counts.mapValues { JsonPrimitive(it.value) }))
         }
         val given = decode(signIns).toMutableMap()
-        val sources = sourcesAfter(from, given, sourcesHere())
-        if (sources.isEmpty() || sources == sourcesHere()) given -= SOURCES else given[SOURCES] = UserSource.write(sources).toByteArray()
+        val here = sourcesHere()
+        val sources = sourcesAfter(from, given, here)
+        if (sources.list.isEmpty() || sources.list == here) given -= SOURCES else given[SOURCES] = UserSource.write(sources.list).toByteArray()
+        // Always this one's own, whatever file by that name was in the backup.
+        if (sources.waiting.isNotEmpty() || BackupParts.WAITING in parts || File(home, BackupParts.WAITING).isFile) {
+            write(from, BackupParts.WAITING, WaitingSource.write(sources.waiting))
+            if (BackupParts.WAITING !in parts) {
+                write(from, BackupParts.INFO, JsonObject((info as JsonObject) + ("parts" to JsonArray((parts + BackupParts.WAITING).map(::JsonPrimitive)))))
+            }
+        }
         return given
     }
 
@@ -248,6 +269,9 @@ internal class BackupStore(
     fun secretsNow(names: Set<String>): Map<String, ByteArray> = names.associateWith { secret(it) ?: ByteArray(0) }
 
     private fun sourcesHere(): List<UserSource> = (secrets.get(SOURCES) as? Stored.Found)?.value?.let { UserSource.read(it) }.orEmpty()
+
+    /** The sources that wait for their address here. */
+    private fun waitingHere(): List<WaitingSource> = WaitingSource.read(json(home, BackupParts.WAITING))
 
     private fun json(dir: File, name: String): JsonElement? = File(dir, name).takeIf { it.isFile }?.let { TrackJson.read(it.readText()) }
 

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,12 +66,14 @@ import io.github.grapedjuice.ytmrs.innertube.sources.SourceNotAdded
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.innertube.sources.onHomeNetwork
 import io.github.grapedjuice.ytmrs.player.sources.Sources
+import io.github.grapedjuice.ytmrs.player.sources.WaitingSource
 import io.github.grapedjuice.ytmrs.player.sources.edited
 import io.github.grapedjuice.ytmrs.player.sources.moved
 import io.github.grapedjuice.ytmrs.player.sources.with
 import io.github.grapedjuice.ytmrs.player.sources.without
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.ConfirmAsk
+import io.github.grapedjuice.ytmrs.ui.IconButton
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.LocalNetwork
@@ -103,8 +106,10 @@ internal val sourcesSection = SettingsSection(
 internal fun SourcesRow(model: AppModel) {
     val ui = LocalUi.current
     val list by model.services.sources.list.list.collectAsState()
+    val waiting by model.services.sources.list.waiting.collectAsState()
     val on = list.filter { it.enabled }
     val detail = when {
+        waiting.isNotEmpty() -> stringResource(R.string.sources_row_waiting, waiting.joinToString { it.name })
         list.isEmpty() -> stringResource(R.string.sources_row_none)
         on.isEmpty() -> stringResource(R.string.sources_row_off)
         else -> on.joinToString { it.name }
@@ -133,12 +138,14 @@ private fun Ui.changeSources(sources: Sources, saved: () -> Unit = {}, edit: (Li
 private fun SourcesPage(model: AppModel) {
     val sources = model.services.sources
     val list by sources.list.list.collectAsState()
+    val waiting by sources.list.waiting.collectAsState()
     val downloads by sources.prefs.downloads.collectAsState()
     val mobile by sources.prefs.mobileData.collectAsState()
     val network = rememberLocalNetwork()
     Column {
+        if (waiting.isNotEmpty()) WaitingSources(sources, network, waiting)
         if (list.isEmpty()) {
-            Note(stringResource(R.string.sources_none))
+            if (waiting.isEmpty()) Note(stringResource(R.string.sources_none))
         } else {
             Group(stringResource(R.string.sources)) {
                 SourceRows(sources, list)
@@ -156,6 +163,40 @@ private fun SourcesPage(model: AppModel) {
         }
         AddSource(sources, network)
     }
+}
+
+/** The sources a backup brought back without their address, and a field to type one in: under the first of them, or the one tapped. */
+@Composable
+private fun WaitingSources(sources: Sources, network: LocalNetwork, waiting: List<WaitingSource>) {
+    val ui = LocalUi.current
+    var picked by remember { mutableStateOf<WaitingSource?>(null) }
+    val open = picked?.takeIf { it in waiting } ?: waiting.first()
+    Group(stringResource(R.string.sources_waiting)) {
+        waiting.forEachIndexed { i, w ->
+            key(w) {
+                if (i > 0) Divider()
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 56.dp)
+                            .then(if (w == open) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.sources_address_of, w.name), role = Role.Button) { picked = w })
+                            .padding(start = 18.dp, end = 8.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(w.name, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (w.host.isNotEmpty() && w.host != w.name) Text(w.host, color = Ytm.dim, style = tight(12.5.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(Icons.Close, stringResource(R.string.sources_remove_name, w.name), {
+                        ui.scope.launch {
+                            sources.list.changeWaiting { it - w }
+                            ui.toast(ui.string(R.string.sources_removed, w.name)) { ui.scope.launch { sources.list.changeWaiting { it + w } } }
+                        }
+                    }, iconSize = 20.dp)
+                }
+                if (w == open) AddressField(sources, network, stringResource(R.string.sources_address_of, w.name), w, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
+            }
+        }
+    }
+    Note(stringResource(R.string.sources_waiting_note))
 }
 
 /** The list: drag a source by its grip to move it, switch it off to leave it out, tap it for the rest. */
@@ -337,13 +378,22 @@ private fun SourceSheet(ui: Ui, sources: Sources, url: String) {
     }
 }
 
-/**
- * The field for a source's address. Add asks the address whether a source is there, then asks the
- * person before it joins the list. What is typed can hold a token, so it is kept nowhere: it is
- * gone with the page.
- */
+/** The field to add a source that isn't here yet. */
 @Composable
 private fun AddSource(sources: Sources, network: LocalNetwork) {
+    Group(stringResource(R.string.sources_add)) {
+        AddressField(sources, network, stringResource(R.string.sources_address), null, Modifier.padding(14.dp))
+    }
+    Note(stringResource(R.string.sources_add_note))
+}
+
+/**
+ * The field for a source's address, the one of [back] when that waits for it. Add asks the address
+ * whether a source is there, then asks the person before it joins the list. What is typed can hold
+ * a token, so it is kept nowhere: it is gone with the page.
+ */
+@Composable
+private fun AddressField(sources: Sources, network: LocalNetwork, label: String, back: WaitingSource?, modifier: Modifier) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -373,10 +423,14 @@ private fun AddSource(sources: Sources, network: LocalNetwork) {
                 val found = sources.check(typed)
                 ui.ask(
                     ConfirmAsk(ui.string(R.string.sources_confirm), ui.string(R.string.sources_confirm_body, found.name, found.host), ui.string(R.string.sources_confirm_do)) {
-                        ui.changeSources(sources, saved = {
-                            address.clearText()
-                            ui.toast(ui.string(R.string.sources_added, found.name, found.host))
-                        }) { it.with(found) }
+                        ui.scope.launch {
+                            if (sources.list.add(found, back)) {
+                                address.clearText()
+                                ui.toast(ui.string(R.string.sources_added, found.name, found.host))
+                            } else {
+                                ui.toast(ui.string(R.string.sources_not_saved))
+                            }
+                        }
                     },
                 )
             } catch (e: SourceNotAdded) {
@@ -389,36 +443,33 @@ private fun AddSource(sources: Sources, network: LocalNetwork) {
     }
     LaunchedEffect(network.allowed) { if (network.allowed && waiting != null && waiting == address.text.toString()) add() }
 
-    Group(stringResource(R.string.sources_add)) {
-        val label = stringResource(R.string.sources_address)
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (address.text.isEmpty()) Text("https://", color = Ytm.faint, fontSize = 14.sp, maxLines = 1)
-                    BasicTextField(
-                        state = address,
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 14.5.sp),
-                        cursorBrush = SolidColor(Ytm.accent),
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                        onKeyboardAction = { add() },
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                SheetButton(stringResource(if (busy) R.string.sources_checking else R.string.sources_add_button), filled = true, enabled = address.text.isNotBlank() && !busy) { add() }
-            }
-            trouble?.let {
-                Text(
-                    stringResource(it), color = Ytm.error, fontSize = 13.sp, lineHeight = 1.35.em,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    Column(modifier.fillMaxWidth()) {
+        // Under the name of the source it is for, that says enough.
+        if (back == null) Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (address.text.isEmpty()) Text("https://", color = Ytm.faint, fontSize = 14.sp, maxLines = 1)
+                BasicTextField(
+                    state = address,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 14.5.sp),
+                    cursorBrush = SolidColor(Ytm.accent),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    onKeyboardAction = { add() },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
                 )
             }
+            Spacer(Modifier.width(10.dp))
+            SheetButton(stringResource(if (busy) R.string.sources_checking else R.string.sources_add_button), filled = true, enabled = address.text.isNotBlank() && !busy) { add() }
+        }
+        trouble?.let {
+            Text(
+                stringResource(it), color = Ytm.error, fontSize = 13.sp, lineHeight = 1.35.em,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
-    Note(stringResource(R.string.sources_add_note))
 }

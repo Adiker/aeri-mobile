@@ -1,11 +1,16 @@
 package io.github.grapedjuice.ytmrs.player.sources
 
+import io.github.grapedjuice.ytmrs.innertube.TrackJson
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
+import io.github.grapedjuice.ytmrs.player.JsonFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,6 +18,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SourceListTest {
+    @get:Rule val tmp = TemporaryFolder()
+
     /** Secrets in memory. [unreadable] reads fail before one works, and nothing is saved while [full]. */
     private class Vault(@Volatile var unreadable: Int = 0, @Volatile var full: Boolean = false) : Credentials {
         val kept = ConcurrentHashMap<String, ByteArray>()
@@ -66,6 +73,48 @@ class SourceListTest {
         // One that's damaged counts as empty.
         vault.kept["sources"] = "not a list".toByteArray()
         assertTrue(SourceList(vault).ready().list.value.isEmpty())
+    }
+
+    @Test fun aSourceThatWaitedForItsAddressIsBackAsItWas() = runBlocking<Unit> {
+        val at = File(tmp.root, "sources_waiting.json")
+        val box = WaitingSource("Box", "box.example", enabled = false, allowDownloads = true, place = 1)
+        val other = WaitingSource("Other", "other.example", enabled = true, allowDownloads = false, place = 9)
+        at.writeText(TrackJson.write(WaitingSource.write(listOf(box, other))))
+        val vault = Vault()
+        SourceList(vault).ready().change { listOf(source(1), source(2)) }
+        val list = SourceList(vault, file = JsonFile { at }).ready()
+        assertEquals(listOf(box, other), list.waiting.value)
+
+        // Typed in as a new one: it is known by its name and host.
+        val typed = UserSource("https://box.example/k1", "Box", "box", enabled = true)
+        assertTrue(list.add(typed))
+        assertEquals(listOf(source(1), typed.copy(enabled = false, allowDownloads = true), source(2)), list.list.value)
+        assertEquals(listOf(other), list.waiting.value)
+
+        // Typed in for the one that waits: it may have moved and changed its name.
+        val moved = UserSource("https://moved.example/k2", "New name", "other", enabled = false, allowDownloads = true)
+        assertTrue(list.add(moved, other))
+        assertEquals(moved.copy(enabled = true, allowDownloads = false), list.list.value.last())
+        assertTrue(list.waiting.value.isEmpty())
+        assertFalse(at.exists())
+        // Any other is as it says itself.
+        assertTrue(list.add(source(3)))
+        assertEquals(source(3), list.list.value.last())
+    }
+
+    @Test fun oneThatIsNoLongerWaitedForStaysAwayUntilPutBack() = runBlocking<Unit> {
+        val at = File(tmp.root, "sources_waiting.json")
+        val box = WaitingSource("Box", "box.example", enabled = true, allowDownloads = true, place = 0)
+        at.writeText(TrackJson.write(WaitingSource.write(listOf(box))))
+        val vault = Vault(full = true)
+        val list = SourceList(vault, file = JsonFile { at }).ready()
+        // Not saved: it goes on waiting.
+        assertFalse(list.add(UserSource("https://box.example/k1", "Box", "box")))
+        assertEquals(listOf(box), list.waiting.value)
+        list.changeWaiting { it - box }
+        assertTrue(SourceList(vault, file = JsonFile { at }).ready().waiting.value.isEmpty())
+        list.changeWaiting { it + box }
+        assertEquals(listOf(box), SourceList(vault, file = JsonFile { at }).ready().waiting.value)
     }
 
     @Test fun oneAddressIsInTheListOnce() = runBlocking<Unit> {

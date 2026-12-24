@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
+import io.github.grapedjuice.ytmrs.player.JsonFile
 import io.github.grapedjuice.ytmrs.player.READ_AGAIN_MS
 import io.github.grapedjuice.ytmrs.player.readUntilKnown
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +26,12 @@ import kotlinx.coroutines.sync.withLock
  * saves it too. A source's address can hold a token, so the list is only ever written encrypted
  * ([vault]) and nothing outside may show, log or export [UserSource.url].
  */
-class SourceList internal constructor(private val vault: Credentials, private val waits: List<Long> = READ_AGAIN_MS) {
+class SourceList internal constructor(
+    private val vault: Credentials,
+    private val waits: List<Long> = READ_AGAIN_MS,
+    /** Where [waiting] is kept: a restore writes it. */
+    private val file: JsonFile? = null,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
 
@@ -39,8 +45,18 @@ class SourceList internal constructor(private val vault: Credentials, private va
     /** Whether [list] is what was saved, rather than not read yet. */
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
+    private val _waiting = MutableStateFlow<List<WaitingSource>>(emptyList())
+
+    /** The sources a backup brought back without their address: not in [list] until it is typed in again. */
+    val waiting: StateFlow<List<WaitingSource>> = _waiting.asStateFlow()
+
     init {
-        scope.launch { lock.withLock { read() } }
+        scope.launch {
+            lock.withLock {
+                _waiting.value = WaitingSource.read(file?.read())
+                read()
+            }
+        }
     }
 
     /** Reads the saved list, a few times when the Keystore fails. What can't be read by then counts as empty. */
@@ -63,7 +79,28 @@ class SourceList internal constructor(private val vault: Credentials, private va
      * Changes the list to what [edit] makes of it, and saves it. False when it couldn't be saved:
      * the list is then as it was. It is seen through even if what asked for it goes away.
      */
-    suspend fun change(edit: (List<UserSource>) -> List<UserSource>): Boolean = scope.async {
+    suspend fun change(edit: (List<UserSource>) -> List<UserSource>): Boolean = change(null, edit)
+
+    /**
+     * Adds [source]. The one it was in a backup ([back], else one that is waited for and fits it)
+     * waits no longer: its settings and its place are this one's.
+     */
+    suspend fun add(source: UserSource, back: WaitingSource? = null): Boolean {
+        val was = back ?: _waiting.value.firstOrNull { it.fits(source) } ?: return change { it.with(source) }
+        return change(was) { it.with(source.copy(enabled = was.enabled, allowDownloads = was.allowDownloads), was.place) }
+    }
+
+    /** Changes which sources are waited for, as [edit] says. */
+    suspend fun changeWaiting(edit: (List<WaitingSource>) -> List<WaitingSource>): Unit = scope.async { lock.withLock { keep(edit(_waiting.value)) } }.await()
+
+    private fun keep(waiting: List<WaitingSource>) {
+        if (waiting == _waiting.value) return
+        _waiting.value = waiting
+        if (waiting.isEmpty()) file?.delete() else file?.write(WaitingSource.write(waiting))
+    }
+
+    /** [change], after which [back] is waited for no longer, or else those that fit what is new in the list. */
+    private suspend fun change(back: WaitingSource?, edit: (List<UserSource>) -> List<UserSource>): Boolean = scope.async {
         lock.withLock {
             // Not read at the start: once more, before anything is written over it.
             read()
@@ -73,6 +110,11 @@ class SourceList internal constructor(private val vault: Credentials, private va
             _list.value = new
             val saved = vault.set(NAME, UserSource.write(new).toByteArray())
             if (saved) _ready.value = true else _list.value = old
+            if (saved) {
+                val still = _waiting.value.toMutableList()
+                if (back != null) still.remove(back) else for (s in new) if (old.none { it.url == s.url }) still.takeOut { it.fits(s) }
+                keep(still)
+            }
             saved
         }
     }.await()

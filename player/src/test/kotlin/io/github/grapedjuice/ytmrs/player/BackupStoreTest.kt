@@ -3,9 +3,14 @@ package io.github.grapedjuice.ytmrs.player
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.TrackJson
+import io.github.grapedjuice.ytmrs.innertube.get
+import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
+import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.player.sources.SourcePrivacy
+import io.github.grapedjuice.ytmrs.player.sources.WaitingSource
 import kotlinx.serialization.json.JsonObject
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -67,6 +72,9 @@ class BackupStoreTest {
     private fun json(vararg ids: String) = TrackJson.write(TrackJson.encodeList(ids.map(::song)))
 
     private val open = UserSource("https://music.example", "Open", "a.open", enabled = true)
+
+    /** [open] as a backup brings it: with no id of its own making. */
+    private val openBack = open.copy(id = "music.example")
     private val secret = UserSource("https://box.example/s3cr3t-t0ken", "Box", "b.box", enabled = true, allowDownloads = true)
 
     private fun full(): Phone = Phone(
@@ -153,7 +161,7 @@ class BackupStoreTest {
         val without = empty()
         restore(plain, without)
         assertNull(without.secrets.text("session"))
-        assertEquals(listOf(open), UserSource.read(without.secrets.all["sources"]!!))
+        assertEquals(listOf(openBack), UserSource.read(without.secrets.all["sources"]!!))
 
         val with = empty()
         val info = restore(zip(full(), signIns = true), with)
@@ -166,6 +174,79 @@ class BackupStoreTest {
         assertEquals(listOf(open, secret), UserSource.read(with.secrets.all["sources"]!!))
         // A secret that no backup takes along.
         assertNull(with.secrets.text("other"))
+    }
+
+    /** Every entry of a backup as text. */
+    private fun texts(bytes: ByteArray): Map<String, String> = ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+        generateSequence { z.nextEntry }.map { it.name to String(z.readBytes()) }.toMap()
+    }
+
+    private fun waiting(phone: Phone) = WaitingSource.read(phone.file("sources_waiting.json")?.let { TrackJson.read(it) })
+
+    @Test
+    fun aKeyThatASourcePutsInItsNameOrIdStaysOnThePhone() {
+        val key = "k9f3a7c2"
+        val long = "0f8e7d6c5b4a39281706f5e4d3c2b1a0"
+        val sources = listOf(
+            UserSource("https://box.example/$key", "Box of $key", "box-$key"),
+            UserSource("https://two.example/?token=$key", "Two ($key)", "two"),
+            UserSource("https://me:pass@three.example", "Three pass", "three"),
+            // Its address has nothing to hide, but what the source made of itself does.
+            UserSource("https://four.example", "Four $long", "four.$long"),
+            UserSource("https://$long.five.example", "Five", "five"),
+            UserSource("https://six.example/123e4567-e89b-12d3-a456-426614174000/v1", "Six 123E4567-E89B-12D3-A456-426614174000", "six"),
+        )
+        val phone = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets("sources" to UserSource.write(sources)))
+        val copy = tmp.newFolder()
+        phone.store.collect(copy, signIns = false, whole = true)
+        // The copy that a restore can be undone from isn't locked either.
+        val all = texts(zip(phone)) + copy.walk().filter { it.isFile }.associate { "copy/${it.name}" to it.readText() }
+        assertTrue("sources.json" in all && "copy/sources.json" in all)
+        for ((name, text) in all) for (s in listOf(key, long, "pass", "123e4567", "\"id\"")) assertFalse(text.contains(s, ignoreCase = true), "$name has $s")
+
+        // Each of them is known by the rest of what it is.
+        val new = empty()
+        assertEquals(listOf("box.example", "two.example", "three.example", "Five", "six.example"), restore(zip(phone), new).withoutAddress)
+        assertEquals(listOf("box.example", "two.example", "three.example", "five.example", "six.example"), waiting(new).map { it.host })
+        assertEquals(listOf("https://four.example" to "four.example"), UserSource.read(new.secrets.all["sources"]!!).map { it.url to it.name })
+        for (w in waiting(new)) assertEquals(1, sources.count(w::fits), w.name)
+    }
+
+    @Test
+    fun aSourceWithoutItsAddressWaitsForItWithItsSettings() {
+        val off = UserSource("https://off.example/t0ken-1", "Off", "off", enabled = false)
+        val old = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets("sources" to UserSource.write(listOf(off, open, secret))))
+        val box = WaitingSource("Box", "box.example", enabled = true, allowDownloads = true, place = 2)
+        val new = empty()
+        restore(zip(old), new)
+        assertEquals(listOf(WaitingSource("Off", "off.example", enabled = false, allowDownloads = false, place = 0), box), waiting(new))
+        assertEquals(listOf(openBack), UserSource.read(new.secrets.all["sources"]!!))
+
+        // Once more: each still waits once. A backup of this phone has them where they were.
+        restore(zip(old), new)
+        assertEquals(listOf("Off", "Box"), waiting(new).map { it.name })
+        assertEquals(listOf("Off", "Open", "Box"), TrackJson.read(texts(zip(new)).getValue("sources.json")).items.map { it["name"].str })
+        assertFalse("sources_waiting.json" in names(zip(new)))
+
+        // Their addresses come with the sign-ins of another backup.
+        restore(zip(old, signIns = true), new)
+        assertEquals(emptyList(), waiting(new))
+        assertEquals(listOf(off, open, secret), UserSource.read(new.secrets.all["sources"]!!))
+    }
+
+    @Test
+    fun twoSourcesOfOneNameKeepTheirOwnSettings() {
+        val one = UserSource("https://box.example/first-k1", "Box", "box", enabled = true)
+        val two = UserSource("https://box.example/second-k2", "Box", "box", enabled = false)
+        val here = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets("sources" to UserSource.write(listOf(one, two))))
+        val bytes = zip(here)
+        restore(bytes, here)
+        assertEquals(listOf(one, two), UserSource.read(here.secrets.all["sources"]!!))
+        // Only one of them is left: the other has to wait.
+        here.secrets.set("sources", UserSource.write(listOf(one)).toByteArray())
+        restore(bytes, here)
+        assertEquals(listOf(one), UserSource.read(here.secrets.all["sources"]!!))
+        assertEquals(listOf(false to 1), waiting(here).map { it.enabled to it.place })
     }
 
     @Test
@@ -184,7 +265,8 @@ class BackupStoreTest {
         assertEquals("""{"p1":4,"p2":7,"p3":1}""", TrackJson.write(JsonObject((TrackJson.read(here.file("play_counts.json")!!) as JsonObject).toSortedMap())))
         // The sign-in here stays, and a source known here gets its address from here.
         assertEquals("me", here.secrets.text("session"))
-        assertEquals(listOf(open, secret), UserSource.read(here.secrets.all["sources"]!!))
+        assertEquals(listOf(openBack, secret), UserSource.read(here.secrets.all["sources"]!!))
+        assertNull(here.file("sources_waiting.json"))
         // A setting that is another kind of thing here is left out, but for one the app knows the kind of; what the backup knows nothing of stays.
         assertFalse("preset" in here.settings.files["playback"]!!)
         assertEquals(mapOf<String, Any>("size" to 3, "token" to "mine"), here.settings.files["lyrics"])
@@ -212,10 +294,27 @@ class BackupStoreTest {
         assertNull(here.file("playlists.json"))
         assertNull(here.file("lyrics/abc_-1.json.gz"))
         assertNull(here.file("themes/minimal.json"))
+        assertNull(here.file("sources_waiting.json"))
         assertEquals(json("h1"), here.file("likes.json"))
         assertEquals(listOf("h1"), here.log.read().plays.map { it.song.id })
         assertEquals("here", here.secrets.text("lastfm"))
         assertNull(here.secrets.text("session"))
+        assertNull(here.secrets.text("sources"))
+    }
+
+    @Test
+    fun anUndoneRestoreLeavesNoSourceWaiting() {
+        val here = empty()
+        val dir = tmp.newFolder()
+        val signIns = BackupZip.read(ByteArrayInputStream(zip(full())), dir)
+        val given = here.store.prepare(dir, signIns)
+        val copy = tmp.newFolder()
+        here.store.collect(copy, signIns = false, whole = true)
+        val before = here.store.secretsNow(given.keys)
+        here.store.apply(dir, given)
+        assertEquals(listOf("Box"), waiting(here).map { it.name })
+        here.store.apply(copy, before)
+        assertNull(here.file("sources_waiting.json"))
         assertNull(here.secrets.text("sources"))
     }
 
@@ -344,8 +443,8 @@ class BackupStoreTest {
 
     @Test
     fun onlyAServersBareAddressIsPlain() {
-        for (u in listOf("https://a.example", "https://a.example/", "http://192.168.1.4:8080")) assertTrue(BackupSources.plain(u), u)
-        for (u in listOf("https://a.example/key", "https://a.example?k=1", "https://me:pw@a.example", "https://a.example/#x", "nonsense")) assertFalse(BackupSources.plain(u), u)
+        for (u in listOf("https://a.example", "https://a.example/", "http://192.168.1.4:8080", "https://my-music-server-2024.example", "https://xn--80aaxitdbjk4b1d.example")) assertTrue(SourcePrivacy.plain(u), u)
+        for (u in listOf("https://a.example/key", "https://a.example?k=1", "https://me:pw@a.example", "https://a.example/#x", "https://0f8e7d6c5b4a39281706.a.example", "nonsense")) assertFalse(SourcePrivacy.plain(u), u)
     }
 
     private fun made(vararg entries: Pair<String, String>): ByteArray = ByteArrayOutputStream().also { out ->

@@ -93,11 +93,14 @@ internal object BackupParts {
     /** The audio sources, without the addresses that may hold a secret. */
     const val SOURCES = "sources.json"
 
+    /** The sources that wait for their address since a restore. In a backup they are among the [SOURCES]; only a copy to go back to has the file. */
+    const val WAITING = "sources_waiting.json"
+
     /** The sign-ins and the sources with their whole addresses: only when asked for. */
     const val SIGN_INS = "sign-ins.json"
 
     /** The files taken from the app's folder as they are. */
-    val FILES = listOf(LIKES, PLAYLISTS, RECENT, COUNTS, PLAYS, SOUNDS, RESUME, RECOGNIZED)
+    val FILES = listOf(LIKES, PLAYLISTS, RECENT, COUNTS, PLAYS, SOUNDS, RESUME, RECOGNIZED, WAITING)
 
     /** The settings files that stay with the phone: what it has downloaded, where its own backups go, which phone it is to a computer, and the speakers around it. */
     private val STAY = setOf("updates", "backup", "link", "casting")

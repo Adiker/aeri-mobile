@@ -14,11 +14,14 @@ import io.github.grapedjuice.ytmrs.innertube.sources.SourceClient
 import io.github.grapedjuice.ytmrs.innertube.sources.SourceFinder
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.player.AudioProviders
+import io.github.grapedjuice.ytmrs.player.BackupParts
+import io.github.grapedjuice.ytmrs.player.JsonFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
 
 /**
  * The user's own audio sources: small web services at addresses they gave, asked for a song's
@@ -33,7 +36,7 @@ class Sources internal constructor(
     /** Whether the network in use is metered. */
     metered: () -> Boolean,
 ) {
-    val list = SourceList(vault)
+    val list = SourceList(vault, file = JsonFile { File(context.applicationContext.filesDir, BackupParts.WAITING) })
     val prefs = SourcePrefs(context)
     private val finder = SourceFinder(SourceClient(http, version, now = SystemClock::elapsedRealtime)) { Log.w(TAG, it) }
     private val provider = SourceProvider(
