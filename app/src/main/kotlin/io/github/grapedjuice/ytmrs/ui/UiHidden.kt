@@ -29,10 +29,10 @@ fun Ui.hideArtist(ids: List<String>, name: String, hide: Boolean) {
 }
 
 /** Hide song in a song's menu; on a hidden one, Unhide song. */
-internal val hideSongItem = SongMenuItem(92) { ui, track, _ -> HideSongRow(ui, track) }
+internal val hideSongItem = SongMenuItem(92, MenuPart.Away) { ui, track, _ -> HideSongRow(ui, track) }
 
 /** Hide artist: the song's artist, or a pick of them when it has several. */
-internal val hideArtistItem = SongMenuItem(94, show = { _, track, _ -> hideable(track).isNotEmpty() }) { ui, track, _ -> HideArtistRow(ui, track) }
+internal val hideArtistItem = SongMenuItem(94, MenuPart.Away, show = { _, track, _ -> hideable(track).isNotEmpty() }) { ui, track, _ -> HideArtistRow(ui, track) }
 
 /** The artists of [t] with a channel, which is what they are hidden by. */
 private fun hideable(t: Track): List<Link> = t.artists.filter { it.id?.startsWith("UC") == true }.distinctBy { it.id }
@@ -73,5 +73,5 @@ internal fun hideArtistAction(ui: Ui, p: ArtistPage): Action? {
     val ids = ContentFilter.idsOf(p).filter { it.startsWith("UC") }.ifEmpty { return null }
     val hidden = ui.player.hidden.state.value
     val on = ids.any(hidden::artist)
-    return Action(if (on) HideIcons.Eye else HideIcons.EyeOff, ui.string(if (on) R.string.unhide_artist else R.string.hide_artist)) { ui.hideArtist(ids, p.name, !on) }
+    return Action(if (on) HideIcons.Eye else HideIcons.EyeOff, ui.string(if (on) R.string.unhide_artist else R.string.hide_artist), part = MenuPart.Away) { ui.hideArtist(ids, p.name, !on) }
 }

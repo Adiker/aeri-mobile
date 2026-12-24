@@ -92,8 +92,8 @@ private fun Ui.queueCard(card: Card, next: Boolean) {
 
 /**
  * The menu a long press on a card opens: a song's own menu, or for an album, playlist or
- * artist the actions its page has (Play, Shuffle, Start radio), with Play next, Add to queue
- * and Download for albums and playlists, the page itself, and Share.
+ * artist the actions its page has. An album or playlist has Play, Shuffle, Play next and Add to
+ * queue on top, an artist Play, Shuffle, Start radio and Share; the page itself, Download and the rest follow.
  */
 fun Ui.openCardMenu(card: Card) {
     val t = card.target
@@ -124,17 +124,17 @@ fun Ui.openCardMenu(card: Card) {
         ActionMenu(
             card.title, card.detail, card.thumbs, card.round,
             listOfNotNull(
-                Action(Icons.Play, string(R.string.play)) { playCard(card, shuffle = false) },
-                Action(Icons.Shuffle, string(R.string.shuffle)) { playCard(card, shuffle = true) },
-                if (t is Target.Playlist && Podcasts.listsEpisodes(t.id)) null else Action(Icons.Radio, string(R.string.start_radio)) { cardRadio(card) },
-                if (collection) Action(Icons.ListStart, string(R.string.play_next)) { queueCard(card, next = true) } else null,
-                if (collection) Action(Icons.ListPlus, string(R.string.add_to_queue)) { queueCard(card, next = false) } else null,
+                Action(Icons.Play, string(R.string.play), part = MenuPart.Top) { playCard(card, shuffle = false) },
+                Action(Icons.Shuffle, string(R.string.shuffle), part = MenuPart.Top) { playCard(card, shuffle = true) },
+                if (collection) Action(Icons.ListStart, string(R.string.play_next), part = MenuPart.Top) { queueCard(card, next = true) } else null,
+                if (collection) Action(Icons.ListPlus, string(R.string.add_to_queue), part = MenuPart.Top) { queueCard(card, next = false) } else null,
+                routeFor(card)?.let { r -> Action(when (t) { is Target.Artist -> Icons.User; is Target.Album -> Icons.Disc; else -> Icons.ListMusic }, string(pageLabel), part = MenuPart.Go) { go(r) } },
+                if (t is Target.Playlist && Podcasts.listsEpisodes(t.id)) null else Action(Icons.Radio, string(R.string.start_radio), part = if (collection) MenuPart.Go else MenuPart.Top) { cardRadio(card) },
                 if (collection && !mix) Action(Icons.Download, string(R.string.download)) { downloadCard(card) } else null,
                 pinAction(card),
                 albumSaveAction(card),
                 if (t is Target.Playlist && !mix) exportAction(card.title) { allTracksOf(t.id) } else null,
-                routeFor(card)?.let { r -> Action(when (t) { is Target.Artist -> Icons.User; is Target.Album -> Icons.Disc; else -> Icons.ListMusic }, string(pageLabel)) { go(r) } },
-                shareUrl?.let { url -> Action(Icons.Share, string(R.string.share)) { shareLink(card.title, url) } },
+                shareUrl?.let { url -> Action(Icons.Share, string(R.string.share), part = if (collection) MenuPart.Own else MenuPart.Top) { shareLink(card.title, url) } },
             ),
         ),
     )

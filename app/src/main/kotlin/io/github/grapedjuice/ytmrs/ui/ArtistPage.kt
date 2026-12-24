@@ -138,11 +138,11 @@ private fun artistMenu(ui: Ui, p: ArtistPage): ActionMenu = ActionMenu(
     thumbs = p.banner,
     round = true,
     actions = listOfNotNull(
-        Action(Icons.Play, ui.string(R.string.play)) { play(ui, p, shuffle = false) },
-        Action(Icons.Shuffle, ui.string(R.string.shuffle)) { play(ui, p, shuffle = true) },
-        Action(Icons.Radio, ui.string(R.string.start_radio)) { radio(ui, p) },
+        Action(Icons.Play, ui.string(R.string.play), part = MenuPart.Top) { play(ui, p, shuffle = false) },
+        Action(Icons.Shuffle, ui.string(R.string.shuffle), part = MenuPart.Top) { play(ui, p, shuffle = true) },
+        Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Top) { radio(ui, p) },
         // An uploaded artist's page is the account's own: no link to share.
-        if (io.github.grapedjuice.ytmrs.innertube.Uploads.isArtist(p.id)) null else Action(Icons.Share, ui.string(R.string.share)) { ui.shareLink(p.name, "https://music.youtube.com/channel/${p.channelId ?: p.id}") },
+        if (io.github.grapedjuice.ytmrs.innertube.Uploads.isArtist(p.id)) null else Action(Icons.Share, ui.string(R.string.share), part = MenuPart.Top) { ui.shareLink(p.name, "https://music.youtube.com/channel/${p.channelId ?: p.id}") },
         ui.pinAction(Card(p.name, "", p.banner, Target.Artist(p.id), round = true, kind = ItemKind.Artist)),
         hideArtistAction(ui, p),
     ),

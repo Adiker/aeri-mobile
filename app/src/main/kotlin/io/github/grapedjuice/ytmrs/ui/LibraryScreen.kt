@@ -656,10 +656,10 @@ private fun songsMenu(ui: Ui, name: String, songs: List<Track>, source: PlaySour
     return ActionMenu(
         name, ui.plural(R.plurals.songs_count, songs.size, songs.size), emptyList(), false,
         listOf(
-            Action(Icons.Play, ui.string(R.string.play), enabled = any) { ui.player.playAll(songs, source) },
-            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { ui.player.playAll(songs.shuffled(), source) },
-            Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(songs, source, name, next = true) },
-            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(songs, source, name, next = false) },
+            Action(Icons.Play, ui.string(R.string.play), any, MenuPart.Top) { ui.player.playAll(songs, source) },
+            Action(Icons.Shuffle, ui.string(R.string.shuffle), any, MenuPart.Top) { ui.player.playAll(songs.shuffled(), source) },
+            Action(Icons.ListStart, ui.string(R.string.play_next), any, MenuPart.Top) { ui.queueTracks(songs, source, name, next = true) },
+            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), any, MenuPart.Top) { ui.queueTracks(songs, source, name, next = false) },
         ),
     )
 }
@@ -674,10 +674,10 @@ private fun localPlaylistMenu(ui: Ui, lib: LibraryModel, p: LocalPlaylist): Acti
         thumbs = p.tracks.firstOrNull()?.thumbs.orEmpty(),
         round = false,
         actions = listOf(
-            Action(Icons.Play, ui.string(R.string.play), enabled = any) { ui.player.playAll(p.tracks, source) },
-            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { ui.player.playAll(p.tracks.shuffled(), source) },
-            Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(p.tracks, source, p.name, next = true) },
-            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(p.tracks, source, p.name, next = false) },
+            Action(Icons.Play, ui.string(R.string.play), any, MenuPart.Top) { ui.player.playAll(p.tracks, source) },
+            Action(Icons.Shuffle, ui.string(R.string.shuffle), any, MenuPart.Top) { ui.player.playAll(p.tracks.shuffled(), source) },
+            Action(Icons.ListStart, ui.string(R.string.play_next), any, MenuPart.Top) { ui.queueTracks(p.tracks, source, p.name, next = true) },
+            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), any, MenuPart.Top) { ui.queueTracks(p.tracks, source, p.name, next = false) },
             Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.download(p.tracks) },
             ui.exportAction(p.name, any) { p.tracks },
         ) + editActions(ui, lib, p),
@@ -689,7 +689,7 @@ private fun editActions(ui: Ui, lib: LibraryModel, p: LocalPlaylist): List<Actio
     Action(Icons.Pencil, ui.string(R.string.rename)) {
         ui.askName(NameAsk(ui.string(R.string.rename_playlist), p.name, ui.string(R.string.save)) { lib.playlists.rename(p.id, it) })
     },
-    Action(Icons.Trash, ui.string(R.string.delete_playlist)) {
+    Action(Icons.Trash, ui.string(R.string.delete_playlist), part = MenuPart.Away) {
         if (ui.nav.top.route == Route.LocalPlaylist(p.id)) ui.nav.pop()
         lib.playlists.delete(p.id)
         ui.toast(ui.string(R.string.toast_playlist_deleted, p.name), { lib.playlists.restore(p) })

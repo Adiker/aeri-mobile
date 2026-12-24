@@ -50,8 +50,29 @@ class NotesPage(val title: String, val text: String)
 /** What the Edit playlist sheet starts with, and what it hands back: [privacy] is null when it is left as it is. */
 class EditAsk(val title: String, val description: String, val done: (title: String, description: String, privacy: io.github.grapedjuice.ytmrs.innertube.Privacy?) -> Unit)
 
-/** One row of an [ActionMenu]. */
-class Action(val icon: ImageVector, val label: String, val enabled: Boolean = true, val run: () -> Unit)
+/** Where something stands in a menu: a round button on top (four at most), or a row in one of the groups under them. */
+enum class MenuPart {
+    Top,
+
+    /** Leads on: its album or artist, its radio. */
+    Go,
+
+    /** What is done with it: downloading, sharing, its details. */
+    Own,
+
+    /** Gets it out of the way: hiding, deleting. */
+    Away;
+
+    companion object {
+        /** The groups, in the order they show. */
+        val groups = listOf(Go, Own, Away)
+    }
+}
+
+/** One row of an [ActionMenu], or one of its round buttons. */
+class Action(val icon: ImageVector, val label: String, val enabled: Boolean = true, val part: MenuPart, val run: () -> Unit) {
+    constructor(icon: ImageVector, label: String, enabled: Boolean = true, run: () -> Unit) : this(icon, label, enabled, MenuPart.Own, run)
+}
 
 /** A menu for something that is not a song (an album, a playlist, an artist): its header and rows. */
 class ActionMenu(val title: String, val subtitle: String, val thumbs: List<Thumb>, val round: Boolean, val actions: List<Action>)

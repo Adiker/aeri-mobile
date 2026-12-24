@@ -225,7 +225,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             extra = if (own) {
                 listOf(
                     Action(Icons.Pencil, ui.string(R.string.edit_playlist)) { ui.editPlaylist(route.id, h.title, h.description.orEmpty()) },
-                    Action(Icons.Trash, ui.string(R.string.delete_playlist)) { ui.deletePlaylist(route.id, h.title) },
+                    Action(Icons.Trash, ui.string(R.string.delete_playlist), part = MenuPart.Away) { ui.deletePlaylist(route.id, h.title) },
                 )
             } else {
                 emptyList()
@@ -412,8 +412,8 @@ private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {
 }
 
 /**
- * The page's ⋮ menu: the same rows as a card's long press (Play, Shuffle, Start radio, Play
- * next, Add to queue, Download, Select songs, Export, Go to artist, Share), then the page's own ([Collection.extra]).
+ * The page's ⋮ menu: the same as a card's long press (Play, Shuffle, Play next and Add to queue on
+ * top, then Go to artist, Start radio, Download, Select songs, Export, Share), with the page's own ([Collection.extra]).
  */
 private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio: () -> Unit, select: () -> Unit): ActionMenu {
     val any = c.tracks.isNotEmpty()
@@ -423,20 +423,20 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
         thumbs = c.thumbs,
         round = false,
         actions = listOfNotNull(
-            Action(Icons.Play, ui.string(R.string.play), enabled = any) { play(false) },
-            Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = any) { play(true) },
-            if (c.hasRadio) Action(Icons.Radio, ui.string(R.string.start_radio)) { radio() } else null,
-            Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = true) },
-            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), enabled = any) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
+            Action(Icons.Play, ui.string(R.string.play), any, MenuPart.Top) { play(false) },
+            Action(Icons.Shuffle, ui.string(R.string.shuffle), any, MenuPart.Top) { play(true) },
+            Action(Icons.ListStart, ui.string(R.string.play_next), any, MenuPart.Top) { ui.queueTracks(c.tracks, c.source, c.title, next = true) },
+            Action(Icons.ListPlus, ui.string(R.string.add_to_queue), any, MenuPart.Top) { ui.queueTracks(c.tracks, c.source, c.title, next = false) },
+            c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
+                Action(Icons.User, ui.string(R.string.go_to_artist), part = MenuPart.Go) { routeFor(a)?.let { ui.go(it) } }
+            },
+            if (c.hasRadio) Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Go) { radio() } else null,
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
             selectAction(ui, any, select),
             c.pin?.let { ui.pinAction(it) },
             // Every song in the list's own order, however it is looked at now.
             c.download?.takeIf { c.source.kind == SourceKind.Playlist }?.let { d -> ui.exportAction(c.title, any, d.all) },
             c.save?.let { sv -> Action(Icons.Library, ui.string(if (sv.saved) R.string.remove_from_library else R.string.save_to_library)) { sv.toggle() } },
-            c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
-                Action(Icons.User, ui.string(R.string.go_to_artist)) { routeFor(a)?.let { ui.go(it) } }
-            },
             c.shareUrl?.let { url -> Action(Icons.Share, ui.string(R.string.share)) { ui.shareLink(c.title, url) } },
         ) + c.extra,
     )

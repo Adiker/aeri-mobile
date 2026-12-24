@@ -10,4 +10,10 @@ class SongMenuTest {
         val orders = songMenuItems.map { it.order }
         assertEquals(orders.distinct().sorted(), orders)
     }
+
+    /** Play next, Add to queue, Playlist, Share: there is room for four round buttons, whatever is added. */
+    @Test
+    fun fourRoundButtonsOnTop() {
+        assertEquals(listOf(10, 20, 30, 140), songMenuItems.filter { it.part == MenuPart.Top }.map { it.order })
+    }
 }

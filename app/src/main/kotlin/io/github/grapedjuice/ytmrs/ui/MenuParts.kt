@@ -6,16 +6,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +31,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,19 +45,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 
 /** The on/off switch: 51 x 31, the accent when on, with a white thumb. Its shadow keeps the thumb apart from a light accent. */
 @Composable
@@ -98,25 +112,99 @@ fun EqBars(playing: Boolean, color: Color) {
     }
 }
 
+/** Whether the rows are in one of a menu's groups ([MenuGroup]), with a line between them. */
+private val LocalMenuGroup = staticCompositionLocalOf { false }
+
 @Composable
 internal fun MenuItem(icon: ImageVector, label: String, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val grouped = LocalMenuGroup.current
+    val spot = rememberMenuSpot(enabled, onClick)
+    val light by spot.light()
+    val line = Ytm.line
+    val soft = Ytm.accentSoft
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).onPlaced { spot.at = it }
+            .drawBehind {
+                // The line is over the row's top edge, so the group's own edge cuts off its first row's.
+                val from = 54.dp.toPx()
+                if (grouped) drawRect(line, Offset(from, -1.dp.toPx()), Size(size.width - from, 1.dp.toPx()))
+                if (light > 0f) drawRect(soft, alpha = light)
+            }
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (grouped) 16.dp else 20.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(18.dp))
+        Icon(icon, contentDescription = null, tint = lerp(Ytm.dim, Ytm.accent, light), modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(if (grouped) 16.dp else 18.dp))
         Text(label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         trailing?.invoke()
+    }
+}
+
+/** Rows that belong together, on a pane of their own. One whose rows all turned out empty takes no room. */
+@Composable
+internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalMenuGroup provides true) {
+        Column(
+            Modifier.fillMaxWidth()
+                .layout { measurable, c ->
+                    val p = measurable.measure(c)
+                    layout(p.width, if (p.height == 0) 0 else p.height + 10.dp.roundToPx()) { p.place(0, 0) }
+                }
+                .padding(horizontal = 16.dp).clip(Ytm.corners.panel(22)).background(Ytm.surface),
+            content = content,
+        )
+    }
+}
+
+/** The round buttons on top of a menu, in equal columns. */
+@Composable
+internal fun MenuTop(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp), content = content)
+}
+
+/**
+ * One of a menu's round buttons: a 46 circle with its word under it. All of its column takes the
+ * touch. [description] is what a screen reader says, when the word alone says too little.
+ */
+@Composable
+internal fun MenuRound(icon: ImageVector, label: String, enabled: Boolean = true, description: String = label, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val spot = rememberMenuSpot(enabled, onClick)
+    val light by spot.light()
+    val soft = Ytm.accentSoft
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).onPlaced { spot.at = it }
+            .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).background(Ytm.surface2)
+                .drawBehind { if (light > 0f) drawRect(soft, alpha = light) }
+                .indication(press, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = lerp(Ytm.text, Ytm.accent, light), modifier = Modifier.size(23.dp))
+        }
+        Text(
+            label, color = Ytm.text, fontSize = 12.5.sp, lineHeight = 1.2.em, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp, top = 6.dp, end = 3.dp).clearAndSetSemantics {},
+        )
     }
 }
 
 /** Like and Dislike: two equal buttons; the chosen one turns light. */
 @Composable
 internal fun MenuToggle(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val spot = rememberMenuSpot(true, onClick)
+    val light by spot.light()
+    val soft = Ytm.accentSoft
     Row(
-        modifier.heightIn(min = 48.dp).clip(Ytm.corners.panel(16)).background(if (on) Ytm.chipSelBg else Ytm.surface2).clickable(onClick = onClick)
+        modifier.heightIn(min = 48.dp).onPlaced { spot.at = it }.clip(Ytm.corners.panel(16)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
+            .drawBehind { if (light > 0f) drawRect(soft, alpha = light) }
+            .clickable(onClick = onClick)
             .semantics { stateDescription = if (on) label else "" },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -128,24 +216,48 @@ internal fun MenuToggle(icon: ImageVector, label: String, on: Boolean, modifier:
     }
 }
 
-/** The menu of an album, a playlist or an artist: its header, then its actions. */
+/**
+ * A menu: what it is for on top (its cover, [title] and [subtitle]), then [content]. A finger held
+ * down in it can slide along and let go on its choice ([slideToChoose]) while it is [open].
+ */
 @Composable
-internal fun ActionsMenu(ui: Ui, menu: ActionMenu) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(menu.thumbs, 56.dp, Modifier.size(56.dp), if (menu.round) CircleShape else Ytm.corners.thumb(12))
+internal fun MenuFrame(thumbs: List<Thumb>, round: Boolean, title: String, subtitle: String, open: () -> Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val touch = remember { MenuTouch() }
+    Column(Modifier.slideToChoose(touch, scroll, open).verticalScroll(scroll).padding(bottom = sheetBottom())) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(thumbs, 56.dp, Modifier.size(56.dp), if (round) CircleShape else Ytm.corners.thumb(12))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(menu.title, color = Ytm.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (menu.subtitle.isNotEmpty()) Text(menu.subtitle, color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Ytm.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotEmpty()) Text(subtitle, color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
-        Spacer(Modifier.height(6.dp))
-        for (a in menu.actions) {
-            MenuItem(a.icon, a.label, enabled = a.enabled) {
-                ui.closeSheet()
-                a.run()
+        CompositionLocalProvider(LocalMenuTouch provides touch) { content() }
+    }
+}
+
+/** The menu of an album, a playlist or an artist: its header, its round buttons, then its other actions in groups. */
+@Composable
+internal fun ActionsMenu(ui: Ui, menu: ActionMenu) {
+    MenuFrame(menu.thumbs, menu.round, menu.title, menu.subtitle, open = { ui.sheet == Sheet.Actions }) {
+        val parts = menu.actions.groupBy { it.part }
+        fun choose(a: Action) {
+            ui.closeSheet()
+            a.run()
+        }
+        val top = parts[MenuPart.Top].orEmpty()
+        if (top.isNotEmpty()) {
+            MenuTop {
+                for (a in top) Box(Modifier.weight(1f)) { MenuRound(a.icon, a.label, enabled = a.enabled) { choose(a) } }
+            }
+        }
+        for (part in MenuPart.groups) {
+            val rows = parts[part].orEmpty()
+            if (rows.isNotEmpty()) {
+                MenuGroup {
+                    for (a in rows) MenuItem(a.icon, a.label, enabled = a.enabled) { choose(a) }
+                }
             }
         }
     }

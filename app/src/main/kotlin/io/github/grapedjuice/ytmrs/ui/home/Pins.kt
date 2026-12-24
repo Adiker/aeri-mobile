@@ -32,7 +32,7 @@ internal fun Ui.pinAction(card: Card): Action {
 }
 
 /** The same in a song's menu. */
-internal val pinSongItem = SongMenuItem(35) { ui, track, _ ->
+internal val pinSongItem = SongMenuItem(105) { ui, track, _ ->
     val setup by ui.library.home.setup.collectAsState()
     // Without its place in the list it was picked from.
     val card = track.copy(setVideoId = null).asCard()
