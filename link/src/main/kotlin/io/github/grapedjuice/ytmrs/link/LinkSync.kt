@@ -158,7 +158,7 @@ class LinkSync(
     private fun shared(peer: Peer, kind: String): LinkKind? = kinds[kind]?.takeIf { kind in peer.shares }
 
     private suspend fun take(peer: Peer, k: LinkKind, items: List<SyncItem>) {
-        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now()) }
+        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now(), gone = it.data == null) }
         if (due.isEmpty()) return
         k.prepare(due)
         // It may be gone by now, or no longer share this.
@@ -174,9 +174,11 @@ class LinkSync(
         val unusable = HashSet<String>()
         val deleted = HashSet<String>()
         val came = LinkedHashMap<String, Long>()
+        // Those the ledger does not know yet, which count for its limit.
+        val new = HashSet<String>()
         var taken = 0
         for (item in items) {
-            if (!ledger.takes(k.name, item.id, item.at, now())) continue
+            if (!ledger.takes(k.name, item.id, item.at, now(), gone = item.data == null, coming = new.size)) continue
             // Both had it from before they synced: settled here, with the time it is settled at.
             val first = item.data != null && ledger.unsettled(k.name, item.id, item.at)
             val what = k.take(item.id, item.data, first)
@@ -186,6 +188,7 @@ class LinkSync(
             // One that can't be used is known about, so it is not asked for again, but nothing is settled.
             if (what == Taken.Unusable) unusable += item.id else if (first) settled += item.id
             came[item.id] = if (first && what != Taken.Unusable) now() else item.at
+            if (!ledger.knows(k.name, item.id)) new += item.id
         }
         if (taken > 0 && !k.done()) {
             // Not saved, and not noted either: it is asked for again the next time.

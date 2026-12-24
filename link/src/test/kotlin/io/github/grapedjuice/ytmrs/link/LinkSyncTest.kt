@@ -390,6 +390,52 @@ class LinkSyncTest {
     }
 
     @Test
+    fun aDeletionOfWhatWasNeverHereIsLeftAlone() = runBlocking {
+        val p = Values("hidden", deletions = true, settles = false, refuses = "broken").apply { map["s:1"] = "One" }
+        val phone = side(p)
+        phone.sync.join(phone.peer)
+        phone.sync.hear(phone.peer, LinkIn.Put("hidden", listOf(SyncItem("s:2", 3, JsonPrimitive("broken")))))
+        phone.sent.clear()
+        p.took = 0
+        // Neither asked for, nor taken and noted when it comes all the same.
+        phone.sync.hear(phone.peer, LinkIn.Items("hidden", mapOf("s:9" to -5L, "s:2" to -5L)))
+        phone.sync.hear(phone.peer, LinkIn.Put("hidden", listOf(SyncItem("s:9", 5, null), SyncItem("s:2", 5, null))))
+        assertTrue(phone.sent.isEmpty())
+        assertEquals(0, p.took)
+        assertFalse(phone.ledger.knows("hidden", "s:9"))
+        assertEquals(setOf("s:1"), phone.ledger.times("hidden", true).keys)
+        // What is here is still deleted.
+        phone.sync.hear(phone.peer, LinkIn.Put("hidden", listOf(SyncItem("s:1", 5, null))))
+        assertTrue(p.map.isEmpty())
+        assertEquals(mapOf("s:1" to -5L), phone.ledger.times("hidden", true))
+    }
+
+    @Test
+    fun aComputerCantFillTheLedgerWithoutEnd() {
+        val l = LinkLedger()
+        l.look("hidden", mapOf("s:a" to "A"), clock, true)
+        val ids = l.wanted("hidden", (0 until LinkLedger.MAX_ITEMS + 500).associate { "s:$it" to 1L }, clock, deletions = true, settle = false)
+        assertEquals(LinkLedger.MAX_ITEMS - 1, ids.size)
+        for (id in ids) l.put("hidden", id, id, 1, clock)
+        assertFalse(l.takes("hidden", "s:more", 1, clock, gone = false))
+        // What is here already still changes.
+        assertTrue(l.takes("hidden", "s:a", 1, clock, gone = false))
+        assertEquals(listOf("s:a"), l.wanted("hidden", mapOf("s:more" to 1L, "s:a" to 1L), clock, deletions = true, settle = false))
+    }
+
+    @Test
+    fun norCanOneMessage() = runBlocking {
+        val p = hidden().apply { map["s:a"] = "A" }
+        val phone = side(p)
+        phone.sync.join(phone.peer)
+        val many = List(LinkLedger.MAX_ITEMS + 5) { SyncItem("s:$it", 1, JsonPrimitive("x")) }
+        phone.sync.hear(phone.peer, LinkIn.Put("hidden", many + SyncItem("s:a", 1, JsonPrimitive("B"))))
+        assertEquals(LinkLedger.MAX_ITEMS, p.map.size)
+        assertEquals(LinkLedger.MAX_ITEMS, phone.ledger.times("hidden", true).size)
+        assertEquals("B", p.map["s:a"])
+    }
+
+    @Test
     fun theLedgerIsKeptAndForgetsOldDeletions() {
         val l = LinkLedger()
         assertEquals(setOf("s:1", "s:2"), l.look("hidden", mapOf("s:1" to "One", "s:2" to "Two"), clock, true))

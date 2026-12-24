@@ -40,6 +40,9 @@ class LinkLedger(saved: JsonElement? = null) {
     /** Whether there has been a look at [kind]. */
     operator fun contains(kind: String): Boolean = kind in kinds
 
+    /** Whether anything is known of item [id]. */
+    fun knows(kind: String, id: String): Boolean = kinds[kind]?.containsKey(id) == true
+
     /**
      * Looks at [values] (each item of [kind] with a text that differs when its value does): a new
      * or changed one gets the time [now], and so does one that is gone, but never one before what
@@ -83,18 +86,20 @@ class LinkLedger(saved: JsonElement? = null) {
         kinds[kind].orEmpty().filter { (id, m) -> (ids == null || id in ids) && !m.bad && (deletions || !m.gone) }.mapValues { (_, m) -> if (m.gone) -m.at else m.at }
 
     /**
-     * Which of the other side's [times] to ask for: what is newer there, or not here at all.
-     * With [settle], also what is from before on both sides, for the kind's own rule.
+     * Which of the other side's [times] to ask for: what is newer there, or not here at all as
+     * long as there is room ([MAX_ITEMS]). With [settle], also what is from before on both sides,
+     * for the kind's own rule.
      */
     fun wanted(kind: String, times: Map<String, Long>, now: Long, deletions: Boolean, settle: Boolean): List<String> {
         val marks = kinds[kind].orEmpty()
+        var room = MAX_ITEMS - marks.size
         return times.filter { (id, signed) ->
             val gone = signed < 0
             val at = sane(if (gone) -signed else signed, now)
             val mine = marks[id]
             when {
                 gone && !deletions -> false
-                mine == null -> !gone
+                mine == null -> !gone && room-- > 0
                 mine.bad -> !gone && at > mine.at
                 at == 0L && mine.at == 0L -> settle
                 else -> at > mine.at
@@ -102,9 +107,15 @@ class LinkLedger(saved: JsonElement? = null) {
         }.keys.toList()
     }
 
-    /** Whether an item from the other side with the time [at] is (still) to be taken. */
-    fun takes(kind: String, id: String, at: Long, now: Long): Boolean {
-        val mine = kinds[kind]?.get(id) ?: return true
+    /**
+     * Whether an item from the other side with the time [at] is (still) to be taken: one that is
+     * [gone] there only if it ever was here, a new one only if there is room for it beside the
+     * [coming] ones that are taken with it.
+     */
+    fun takes(kind: String, id: String, at: Long, now: Long, gone: Boolean, coming: Int = 0): Boolean {
+        val marks = kinds[kind].orEmpty()
+        val mine = marks[id] ?: return !gone && marks.size + coming < MAX_ITEMS
+        if (gone && mine.bad) return false
         val theirs = sane(at, now)
         return theirs > mine.at || (theirs == 0L && mine.at == 0L && !mine.bad)
     }
@@ -141,6 +152,9 @@ class LinkLedger(saved: JsonElement? = null) {
     companion object {
         /** A deletion is remembered for 180 days. */
         const val FORGET_MS = 180L * 24 * 60 * 60 * 1000
+
+        /** No more items of one kind are taken from a computer than make this many. The computer has the same limit. */
+        const val MAX_ITEMS = 20_000
 
         /** A clock may be this far ahead; a later time counts as now. */
         const val AHEAD_MS = 10L * 60 * 1000
