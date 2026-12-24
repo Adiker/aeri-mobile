@@ -36,11 +36,13 @@ internal object SettingsKinds {
 
     private val KNOWN: Map<String, Map<String, Kind>> = mapOf(
         "content" to keys(Kind.Text to "language country", Kind.Switch to "restricted podcasts"),
+        "first_steps" to keys(Kind.Text to "left"),
         "hidden" to keys(Kind.Text to "hidden_tracks hidden_song_titles hidden_artists"),
         "history" to keys(Kind.Switch to "keep"),
         "home" to keys(Kind.Text to "hidden order pins"),
         "jam" to keys(Kind.Text to "jam_name"),
         "library" to keys(Kind.Texts to "liked disliked"),
+        "library_view" to keys(Kind.Text to "chip", Kind.Switch to "grid"),
         "lists" to keys(Kind.Switch to "hide_videos hide_shorts dim_disliked play_songs"),
         "look" to keys(
             Kind.Text to "mode theme accent rounding text background",
@@ -68,6 +70,7 @@ internal object SettingsKinds {
         "queue" to keys(Kind.Switch to "autoplay", Kind.Texts to "banned"),
         "releases" to keys(Kind.Switch to "on"),
         "search" to keys(Kind.Text to "recent opened mood_covers", Kind.Texts to "artists_left_out"),
+        "settings_tips" to keys(Kind.Texts to "closed"),
         "sorts" to keys(Kind.Text to "sorts"),
         "sound" to keys(
             Kind.Text to "reverb_room crossfeed headphones eq_presets eq_outputs",
