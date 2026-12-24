@@ -36,13 +36,15 @@ import io.github.grapedjuice.ytmrs.player.SourceKind
 @Composable
 internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.() -> Unit) {
     val ui = LocalUi.current
+    // In a look with the blurred cover behind the pages, it is behind these too; not in a mood's own color.
+    val art = if (tokens == null) LocalCoverArt.current.pages else null
     YtmTheme(tokens ?: Ytm.theme.to) {
         val list = rememberLazyListState()
         val anchor = remember { Anchor() }
         val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (anchor.bottom() ?: Float.MAX_VALUE) - barPx } }
-        Box(Modifier.fillMaxSize().backdrop(Ytm.theme)) {
+        Box(Modifier.fillMaxSize().backdrop(Ytm.theme, art)) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "title") {
                     Column(Modifier.fillMaxWidth().padding(top = statusTop() + 52.dp).onPlaced { anchor.item = it }) {
@@ -101,10 +103,14 @@ private fun ShelvesPage(title: String, tokens: Tokens?, src: PagedSource<io.gith
 fun ReleasesPage(route: Route.Releases, model: AppModel) {
     val src = remember(route.ref) { model.pages.releases(route.ref, route.artist) }
     val load by src.state.collectAsState()
+    val filter = LocalContentFilter.current
+    val items = (load as? Load.Ready)?.value?.items
+    // An artist's own releases stay on their page even while the artist is hidden.
+    val cards = remember(items, filter) { if (route.artist != null) filter.cards(items.orEmpty()) else items.orEmpty().filter(filter::offers) }
     TitledPage(route.title, null) {
         when (val l = load) {
             is Load.Ready -> {
-                cardGrid(l.value.items, "r")
+                cardGrid(cards, "r")
                 if (l.value.token != null && !l.value.failed) item(key = "more") {
                     androidx.compose.runtime.LaunchedEffect(l.value.items.size) { src.more() }
                     if (l.value.busy) Loading(rows = 2) else Spacer(Modifier.height(1.dp))
@@ -119,7 +125,9 @@ fun ReleasesPage(route: Route.Releases, model: AppModel) {
 /** Cards already loaded, as a grid (New releases' "More"). */
 @Composable
 fun CardsPage(route: Route.Cards) {
-    TitledPage(route.title, null) { cardGrid(route.cards, "c") }
+    val filter = LocalContentFilter.current
+    val cards = remember(route.cards, filter) { route.cards.filter(filter::offers) }
+    TitledPage(route.title, null) { cardGrid(cards, "c") }
 }
 
 /** The charts: the top songs, then the chart playlists, artists and albums. */
