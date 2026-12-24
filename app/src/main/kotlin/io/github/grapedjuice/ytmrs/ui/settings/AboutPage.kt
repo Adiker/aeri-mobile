@@ -57,4 +57,5 @@ private fun AboutPage(model: AppModel) {
     }
 }
 
-private const val REPO = "https://github.com/grapedjuice/ytm-rs"
+/** This app's own code. */
+private const val REPO = "https://github.com/grapedjuice/aeri-mobile"
