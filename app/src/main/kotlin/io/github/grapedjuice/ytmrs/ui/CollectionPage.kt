@@ -34,8 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -275,7 +273,7 @@ fun CollectionScreen(
     val arrival = rememberArrival(c != null)
     // The card's own cover first (already loaded), so the page's color is known at once.
     val tintFrom = coverUrl(knownThumbs.ifEmpty { thumbs }.ifEmpty { if (c?.tintFromSongs == true) c.tracks.firstOrNull { it.thumbs.isNotEmpty() }?.thumbs.orEmpty() else emptyList() }, 256)
-    YtmTheme(rememberCoverTokens(tintFrom, whileLoading = Ytm.theme.to)) {
+    YtmTheme(rememberCoverTokens(tintFrom, app = Ytm.theme.to)) {
         val list = rememberLazyListState()
         val state by ui.player.state.collectAsState()
         // The song playing, to mark its row: by its id, or the same song under another id.
@@ -293,7 +291,6 @@ fun CollectionScreen(
         val scrolled by remember { derivedStateOf { list.headerScroll() > roomPx - barPx } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (titleAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
-        val theme = Ytm.theme
         val reorder = remember { Reorder() }
         val playable = c != null && c.tracks.isNotEmpty()
         // The list as it is looked at: sorted, searched, and picked from.
@@ -336,12 +333,7 @@ fun CollectionScreen(
             val cc = c
             if (cc != null) startRadio(ui, cc.radio, cc.tracks.firstOrNull(), cc.title)
         }
-        Box(
-            Modifier.fillMaxSize().backdrop(theme).drawBehind {
-                val y = list.headerScroll().coerceAtMost(size.height)
-                translate(top = -y) { ownTint(theme, 620.dp.toPx()) }
-            },
-        ) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "header") {
                     Box(Modifier.fillMaxWidth().onPlaced {

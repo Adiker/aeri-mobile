@@ -70,12 +70,21 @@ class LookTest {
     @Test
     fun aPickedBackgroundWinsOverTheThemes() {
         val solid = theme(""", "background": { "mode": "solid" }""")
-        val lights = specOf(Look(theme = solid, background = LookBackground.Lights), true)
+        val lights = specOf(Look(theme = solid, background = LookBackground.Drifting), true)
         assertEquals(BackdropKind.Lights, lights.pages)
         assertEquals(BackdropKind.Lights, lights.player)
         val plain = specOf(Look(background = LookBackground.Plain), true)
         assertEquals(BackdropKind.Plain, plain.pages)
         assertEquals(BackdropKind.Plain, plain.player)
+    }
+
+    /** What is saved by its name still means what it did, but for the lights: those were the design's own background, which is the fade now. */
+    @Test
+    fun aSavedBackgroundIsFoundAgain() {
+        for (b in LookBackground.entries) assertEquals(b, LookBackground.saved(b.name))
+        assertEquals(LookBackground.Fade, LookBackground.saved("Lights"))
+        assertEquals(LookBackground.Theme, LookBackground.saved(null))
+        assertEquals(LookBackground.Theme, LookBackground.saved("Something else"))
     }
 
     @Test
@@ -91,9 +100,9 @@ class LookTest {
         assertEquals(0.9f, warped.pagesCover.warp, 0.001f)
         assertEquals(1.17f, warped.pagesCover.zoom, 0.001f)
         assertEquals(0.4f, warped.pagesCover.level, 0f)
-        // Still behind the pages, or not said: the design's lights there.
+        // Still behind the pages, or not said: the design's fade there.
         assertEquals(0f, spec(""""mode": "kawarp"""", """"page_bg": "static"""").pagesCover.warp, 0f)
-        assertEquals(BackdropKind.Lights, spec(""""mode": "kawarp"""", "").pages)
+        assertEquals(BackdropKind.Fade, spec(""""mode": "kawarp"""", "").pages)
         assertEquals(0f, spec(""""mode": "cover_static"""", """"page_bg": "same"""").playerCover.warp, 0f)
         // One color, and the accent over one.
         assertEquals(BackdropKind.Plain, spec(""""mode": "kawarp"""", """"page_bg": "solid"""").pages)

@@ -311,10 +311,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
         val band by animateFloatAsState(if (stuck) 1f else 0f, LocalMotion.current.fadeTween(220, ColorEase), label = "band")
         if (band > 0f) {
             val theme = Ytm.theme
-            Box(
-                Modifier.fillMaxWidth().height(statusTop + 4.dp + 24.dp).graphicsLayer { alpha = band }
-                    .tokenBackground(theme) { it.bg },
-            )
+            Box(Modifier.fillMaxWidth().height(statusTop + 4.dp + 24.dp).graphicsLayer { alpha = band }.drawBehind { drawPageVeil(theme, 0f to 1f, 1f to 1f) })
         }
         SearchField(
             state = field,

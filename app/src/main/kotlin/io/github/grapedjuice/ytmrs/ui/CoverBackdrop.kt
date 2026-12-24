@@ -50,7 +50,15 @@ import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
 /** A cover blurred for one place, on dark or [light] pages: its [colors] for the shader, and [still], the same with the shader's first moment drawn already. */
-internal class BlurredCover(val colors: ImageBitmap, val still: ImageBitmap, val look: CoverLook, val light: Boolean) {
+internal class BlurredCover(
+    val colors: ImageBitmap,
+    val still: ImageBitmap,
+    val look: CoverLook,
+    val light: Boolean,
+    /** What [still] comes to along its top and along its bottom. */
+    val top: Color,
+    val bottom: Color,
+) {
     /** How much darker the corners are; a light page has none of that under its dark text. */
     val edges: Float get() = edges(light)
 }
@@ -113,7 +121,8 @@ internal fun coverArt(bitmap: Bitmap, spec: ThemeSpec): CoverArt {
         val blurred = soft.getOrPut(look.moreBlur) { CoverBlur.soften(px, colors.accent, look.moreBlur) }
         val dimmed = if (spec.dimBright) look.copy(level = look.level * (1f - Palette.dimFor(colors.brightness))) else look
         val graded = CoverBlur.grade(blurred, dimmed, colors.brightness, if (light) CoverBlur.LIGHT_LEAST else most, light)
-        return BlurredCover(picture(graded), picture(CoverBlur.warp(graded, look, edges(light))), look, light)
+        val still = CoverBlur.warp(graded, look, edges(light))
+        return BlurredCover(picture(graded), picture(still), look, light, top = CoverBlur.rowOf(still, 0), bottom = CoverBlur.rowOf(still, CoverBlur.SIDE - 1))
     }
     return CoverArt(
         // Pure black pages stay black.
@@ -135,31 +144,14 @@ internal fun rememberPageBlur(art: ImageBitmap?, spec: ThemeSpec): BlurredCover?
 
 private fun picture(px: IntArray): ImageBitmap = Bitmap.createBitmap(px, CoverBlur.SIDE, CoverBlur.SIDE, Bitmap.Config.ARGB_8888).asImageBitmap()
 
-/**
- * What the look in use has behind every page: the design's drifting lights, the accent coming in
- * from the top, or the blurred cover. One flat color is the page's own, with nothing over it.
- * It moves only while [moving].
- */
-@Composable
-internal fun PagesBackdrop(theme: Theme, moving: Boolean) {
-    AmbientTint(theme, moving)
-    Box(Modifier.fillMaxSize().drawBehind { drawWash(theme.color { it.wash }) })
-    CoverBackdrop(LocalCoverArt.current.pages, moving, over = if (theme.to.light) null else PageShade)
-}
-
 /** Black over the blurred cover behind the dark pages, more of it toward the bottom. */
-private val PageShade = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.12f), 1f to Color.Black.copy(alpha = 0.55f))
+internal val PageShade = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.12f), 1f to Color.Black.copy(alpha = 0.55f))
 
-/** [color] at the top, fading out toward the bottom; nothing when it is clear. */
-internal fun DrawScope.drawWash(color: Color) {
-    if (color.alpha > 0f) drawRect(Brush.verticalGradient(0f to color, 0.8f to color.copy(alpha = 0f)))
-}
-
-/** The blurred cover as it stands, over all of the node, for what moves over the page. */
+/** The blurred cover as it stands, over all of the node. */
 internal fun DrawScope.drawStill(art: BlurredCover, alpha: Float = 1f) =
     drawImage(art.still, dstSize = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), alpha = alpha)
 
-/** What a page has behind it while it slides, when the look has the blurred cover there. */
+/** The blurred cover as the pages have it, in a small picture of them. */
 internal fun DrawScope.drawPageStill(art: BlurredCover) {
     drawStill(art)
     if (!art.light) drawRect(PageShade)

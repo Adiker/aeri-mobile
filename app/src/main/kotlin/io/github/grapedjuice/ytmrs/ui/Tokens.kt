@@ -38,6 +38,8 @@ import kotlin.math.pow
 @Immutable
 data class Tokens(
     val bg: Color,
+    /** The top of the background behind the pages, which fades down into [bg] ([PageFade]); [bg] itself where there is no fade. */
+    val bgTop: Color,
     val surface: Color,
     val surface2: Color,
     val menu: Color,
@@ -63,14 +65,11 @@ data class Tokens(
     val chipSelBg: Color,
     val chipSelFg: Color,
     val placeholder: Color,
-    /** The backdrop's two soft lights, top left and right middle, already at their strength. */
-    val glow1: Color,
-    val glow2: Color,
     /** Now Playing's backdrop: a vertical gradient from [npTop] through [npMid] to [npLow]. */
     val npTop: Color,
     val npMid: Color,
     val npLow: Color,
-    /** Now Playing's soft lights, at their strength. */
+    /** Now Playing's soft lights, at their strength; clear when there are none. */
     val npLight1: Color,
     val npLight2: Color,
     val npLight3: Color,
@@ -78,12 +77,6 @@ data class Tokens(
     val tint1: Color,
     val tint2: Color,
     val tint3: Color,
-    /** The accent at the top of every page, at its strength; clear unless the look has it there. */
-    val wash: Color,
-    /** An album, playlist or artist page's own tint from the top, at its strength. */
-    val own1: Color,
-    val own2: Color,
-    val own3: Color,
     /** Over Now Playing's backdrop so its text reads: the edges, then top, middle and bottom. */
     val npEdge: Color,
     val npShade1: Color,
@@ -122,7 +115,13 @@ data class CoverColors(val seed: Color, val accent: Color, val neutral: Boolean 
 object Palette {
     val base = Color(0xFF0C0A0E)
     val fallbackAccent = Color(0xFFFF3048)
-    private val fallbackGlow = listOf(Color(0xFFFF3048), Color(0xFF8A2433))
+
+    /**
+     * How light (relative luminance) the cover's color is at the top of dark pages and of Now Playing.
+     * It is the same for every cover, so none of them tints the background more than another does.
+     */
+    private const val PAGE_TOP = 0.022
+    private const val PLAYER_TOP = 0.05
 
     /** The tokens for one color (a mood's), used as both seed and accent. */
     fun tokensFor(color: Color, spec: ThemeSpec = ThemeSpec()): Tokens = tokens(CoverColors(color, color), spec)
@@ -135,7 +134,6 @@ object Palette {
         val own = spec.colors
         var t: Base
         val rawAccent: Color
-        val glows: List<Color>
         val seed: Color
         if (cover == null) {
             t = Base(
@@ -144,12 +142,10 @@ object Palette {
                 text = Color(0xFFF2F0F5), dim = Color(0xFFB2ACBA), faint = Color(0xFF827C8C),
             )
             rawAccent = spec.accent ?: fallbackAccent
-            glows = if (spec.accent == null) fallbackGlow else listOf(spec.accent, dimmed(spec.accent))
-            seed = glows[1]
+            seed = if (spec.accent == null) Color(0xFF8A2433) else dimmed(spec.accent)
         } else {
             t = if (cover.neutral) gray(cover.seed) else tint(cover.seed)
             rawAccent = cover.accent
-            glows = listOf(cover.seed, cover.accent)
             seed = cover.seed
         }
         when {
@@ -159,32 +155,40 @@ object Palette {
         if (spec.tone != Tone.Black) t = t.with(own)
         val pageKind = backdrop(spec.pages, cover)
         val playerKind = backdrop(spec.player, cover)
+        // "Dim bright covers": less of the cover's light, and more shade over Now Playing's.
+        val less = if (spec.dimBright && cover != null) dimFor(cover.brightness) else 0f
         var a = liftLuma(spec.accent ?: rawAccent, 90.0)
-        val wash = if (pageKind == BackdropKind.Accent && spec.tone != Tone.Black) washed(a, t.bg, spec.wash) else Color.Transparent
-        // Over the blurred cover or the accent, text has a lighter ground than the page color: that, with a raised box on it.
+        // Pure black stays black from top to bottom.
+        val top = when {
+            spec.tone == Tone.Black -> t.bg
+            pageKind == BackdropKind.Fade -> topOf(cover, t.bg, PAGE_TOP, less)
+            pageKind == BackdropKind.Accent -> washed(a, t.bg, spec.wash)
+            else -> t.bg
+        }
+        // Over the blurred cover or a fade, text has a lighter ground than the page color: that, with a raised box on it.
         if (pageKind == BackdropKind.Cover && spec.tone != Tone.Black) {
             val on = t.surface.compositeOver(CoverBlur.gray(CoverBlur.PAGE_MOST))
             t = t.readOn(on)
             a = lighten(a, on, 4.5)
-        } else if (wash.alpha > 0f) {
-            t = t.readOn(t.surface.compositeOver(wash.compositeOver(t.bg)))
+        } else if (top != t.bg) {
+            t = t.readOn(t.surface.compositeOver(top))
         }
         val navBase = mix(t.menu, t.bg, 0.3f)
-        // Pure black stays black: no lights behind the pages, and a page's own tint only at its top.
+        // Pure black has no lights behind the pages.
         val lit = pageKind == BackdropKind.Lights && spec.tone != Tone.Black
         val third = if (cover?.neutral == true) hslColor(0f, 0f, 0.3f) else hslColor(hsl(seed).first + 26f, 0.58f, 0.44f)
-        // "Dim bright covers": less of the cover's light, and more shade over Now Playing's.
-        val less = if (spec.dimBright && cover != null) dimFor(cover.brightness) else 0f
         fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength * (1f - less) else 0f)
         fun shade(alpha: Float) = Color.Black.copy(alpha = if (less == 0f) alpha else 1f - (1f - alpha) * (1f - less))
-        // One flat color behind Now Playing: no lights, and nothing to shade.
+        // Behind Now Playing: the cover's color going evenly down into the page's, or one flat color. Only the lights need a shade.
         val flat = own.player?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: t.bg
-        val plain = when (playerKind) {
-            BackdropKind.Lights -> null
+        val npTop = when (playerKind) {
+            BackdropKind.Fade -> topOf(cover, t.bg, PLAYER_TOP, less)
+            BackdropKind.Lights -> mix(seed, Color(0xFF1A0F0C), 0.45f)
             BackdropKind.Accent -> deep(mix(flat, a, 0.25f))
             BackdropKind.Plain, BackdropKind.Cover -> flat
         }
-        fun player(c: Color, strength: Float) = c.copy(alpha = if (plain == null) strength else 0f)
+        val npLow = if (playerKind == BackdropKind.Fade || playerKind == BackdropKind.Lights) t.bg else npTop
+        fun player(c: Color, strength: Float) = c.copy(alpha = if (playerKind == BackdropKind.Lights) strength else 0f)
         val sung = own.sung?.let { lighten(it, CoverBlur.gray(CoverBlur.PLAYER_MOST), 4.5) } ?: Color.White
         // How dark Now Playing is over its lights, or over the blurred cover: [design]'s own, or as the look has it [down] the screen.
         fun over(design: Float, down: Float) = when (playerKind) {
@@ -193,7 +197,7 @@ object Palette {
             else -> Color.Transparent
         }
         return Tokens(
-            bg = t.bg, surface = t.surface, surface2 = t.surface2, menu = t.menu, search = t.search,
+            bg = t.bg, bgTop = top, surface = t.surface, surface2 = t.surface2, menu = t.menu, search = t.search,
             text = t.text, dim = t.dim, faint = t.faint,
             accent = a, accentText = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.2f),
             // Solid: nothing here blurs what is behind it, so rows would read through.
@@ -203,14 +207,9 @@ object Palette {
             fade = t.bg.copy(alpha = 0.97f),
             chipBg = t.surface, chipSelBg = t.text, chipSelFg = t.bg,
             placeholder = t.surface2.compositeOver(t.bg),
-            glow1 = page(glows[0], 0.4f), glow2 = page(glows[1], 0.3f),
-            npTop = plain ?: mix(seed, Color(0xFF1A0F0C), 0.45f), npMid = plain ?: mix(seed, t.bg, 0.8f), npLow = plain ?: t.bg,
+            npTop = npTop, npMid = if (playerKind == BackdropKind.Lights) mix(seed, t.bg, 0.8f) else mix(npTop, npLow, 0.5f), npLow = npLow,
             npLight1 = player(seed, 0.7f), npLight2 = player(rawAccent, 0.7f), npLight3 = player(third, 0.7f),
             tint1 = page(seed, 0.5f), tint2 = page(rawAccent, 0.5f * 0.85f), tint3 = page(third, 0.5f * 0.6f),
-            wash = wash,
-            own1 = seed.copy(alpha = (if (spec.tone == Tone.Black) 0.34f else 0.7f) * (1f - less)),
-            own2 = rawAccent.copy(alpha = if (spec.tone == Tone.Black) 0f else 0.32f * (1f - less)),
-            own3 = third.copy(alpha = if (spec.tone == Tone.Black) 0f else 0.18f * (1f - less)),
             npEdge = player(Color.Black, 0.42f),
             npShade1 = over(0.24f, 0f), npShade2 = over(0.2f, 0.4f), npShade3 = over(0.56f, 1f),
             npText = Color.White, npDim = Color.White.copy(alpha = 0.78f), npTrack = Color.White.copy(alpha = 0.2f),
@@ -227,13 +226,32 @@ object Palette {
     }
 
     /**
-     * What small text can have behind it with [t]: the page where each of its lights is strongest (or
-     * its [blurred] cover), a sheet or the mini player, with a box on it; or the soft accent of a row
-     * that is picked. An album's or an artist's own tint is over before its small text begins.
+     * [own], the colors of a page with a cover (or a color) of its own, on the background every page has:
+     * [app]'s, in the look [spec]. The page keeps its accent and its text, which is made to read there where it doesn't.
+     */
+    fun onPage(own: Tokens, app: Tokens, spec: ThemeSpec): Tokens {
+        val t = own.copy(
+            bg = app.bg, bgTop = app.bgTop, fade = app.fade, placeholder = own.surface2.compositeOver(app.bg),
+            tint1 = app.tint1, tint2 = app.tint2, tint3 = app.tint3,
+        )
+        fun read(c: Color, on: Color, min: Double) = if (t.light) darken(c, on, min) else lighten(c, on, min)
+        val blurred = CoverBlur.gray(if (t.light) CoverBlur.LIGHT_LEAST else CoverBlur.PAGE_MOST).takeIf { spec.pages == BackdropKind.Cover && spec.tone != Tone.Black }
+        val on = (if (t.light) t.surface2 else t.surface).compositeOver(blurred ?: t.bgTop)
+        val behind = behindText(t, blurred)
+        return t.copy(
+            text = read(t.text, on, 7.0), dim = read(t.dim, on, 5.5), faint = read(t.faint, on, 4.5),
+            accentText = read(t.accentText, if (t.light) behind.minBy { lum(it) } else behind.maxBy { lum(it) }, 4.5),
+        )
+    }
+
+    /**
+     * What small text can have behind it with [t]: the page at its top or where each of its lights is
+     * strongest (or its [blurred] cover), a sheet or the mini player, with a box on it; or the soft
+     * accent of a row that is picked.
      */
     private fun behindText(t: Tokens, blurred: Color?): List<Color> {
-        val page = blurred ?: t.wash.compositeOver(t.bg)
-        val lit = listOf(t.tint1, t.tint2, t.tint3, t.glow1, t.glow2).map { it.compositeOver(page) }
+        val page = blurred ?: t.bgTop
+        val lit = listOf(t.tint1, t.tint2, t.tint3).map { it.compositeOver(page) }
         // The box that is further from the page's own shade.
         val box = if (t.light) t.surface2 else t.surface
         return (lit + page + t.menu + t.miniBg).map { box.compositeOver(it) } + listOf(page, t.menu).map { t.accentSoft.compositeOver(it) }
@@ -260,21 +278,24 @@ object Palette {
         val lit = pageKind == BackdropKind.Lights
         fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength else 0f)
         val surface2 = text.copy(alpha = 0.08f)
-        val own1 = lights[0].copy(alpha = 0.6f)
-        val wash = raw.copy(alpha = if (pageKind == BackdropKind.Accent) minOf(spec.wash, 0.18f) else 0f)
+        val top = when (pageKind) {
+            BackdropKind.Fade -> if (cover == null) Color(0xFFE8E4ED) else shade(s, 0.88f)
+            BackdropKind.Accent -> raw.copy(alpha = minOf(spec.wash, 0.18f)).compositeOver(bg)
+            else -> bg
+        }
         val blurred = CoverBlur.gray(CoverBlur.LIGHT_LEAST)
-        // The darkest a page gets under text: its own tint, a drifting light and a raised box, one over the other.
-        val dark = surface2.compositeOver(
-            if (pageKind == BackdropKind.Cover) blurred else wash.compositeOver(page(lights[0], 0.6f).compositeOver(own1.compositeOver(bg))),
-        )
-        // One flat color behind Now Playing: no lights, and nothing to pale.
-        val plain = when (playerKind) {
-            BackdropKind.Lights -> null
+        // The darkest a page gets under text: its top or a drifting light, and a raised box on it.
+        val dark = surface2.compositeOver(if (pageKind == BackdropKind.Cover) blurred else page(lights[0], 0.6f).compositeOver(top))
+        // Behind Now Playing: a pastel of the cover's color going evenly up into the page's, or one flat color. Only the lights need paling.
+        val pastel = mix(seed, Color.White, 0.55f)
+        val npTop = when (playerKind) {
+            BackdropKind.Fade -> mix(pastel, Color.White, 0.45f)
+            BackdropKind.Lights -> pastel
             BackdropKind.Accent -> mix(bg, raw, 0.12f)
             BackdropKind.Plain, BackdropKind.Cover -> bg
         }
-        fun player(c: Color, strength: Float) = c.copy(alpha = if (plain == null) strength else 0f)
-        val npTop = plain ?: mix(seed, Color.White, 0.55f)
+        val npLow = if (playerKind == BackdropKind.Accent) npTop else bg
+        fun player(c: Color, strength: Float) = c.copy(alpha = if (playerKind == BackdropKind.Lights) strength else 0f)
         val npShade = player(Color.White, 0.45f)
         val npDark = if (playerKind == BackdropKind.Cover) blurred else npShade.compositeOver(player(lights[0], 0.7f).compositeOver(npTop))
         val a = darken(darken(raw, dark, 4.5), npDark, 4.5)
@@ -286,7 +307,7 @@ object Palette {
         val faint = read(if (cover == null) Color(0xFF6E6876) else shade(0.12f, 0.4f), 4.5)
         val ink = Color(0xFF16141A)
         return Tokens(
-            bg = bg, surface = Color.White.copy(alpha = 0.6f), surface2 = surface2, menu = menu, search = menu,
+            bg = bg, bgTop = top, surface = Color.White.copy(alpha = 0.6f), surface2 = surface2, menu = menu, search = menu,
             text = text, dim = dim, faint = faint,
             accent = a, accentText = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.16f),
             navBg = Color.White, navSel = a, navSelFg = onColor(a), navFgDim = dim,
@@ -295,12 +316,9 @@ object Palette {
             fade = bg.copy(alpha = 0.97f),
             chipBg = Color.White.copy(alpha = 0.6f), chipSelBg = text, chipSelFg = bg,
             placeholder = surface2.compositeOver(bg),
-            glow1 = page(lights[0], 0.55f), glow2 = page(lights[1], 0.45f),
-            npTop = npTop, npMid = mix(npTop, bg, 0.72f), npLow = bg,
+            npTop = npTop, npMid = mix(npTop, npLow, if (playerKind == BackdropKind.Lights) 0.72f else 0.5f), npLow = npLow,
             npLight1 = player(lights[0], 0.7f), npLight2 = player(lights[1], 0.7f), npLight3 = player(lights[2], 0.7f),
             tint1 = page(lights[0], 0.6f), tint2 = page(lights[1], 0.6f * 0.85f), tint3 = page(lights[2], 0.6f * 0.6f),
-            wash = wash,
-            own1 = own1, own2 = lights[1].copy(alpha = 0.4f), own3 = lights[2].copy(alpha = 0.35f),
             npEdge = Color.Transparent,
             npShade1 = npShade, npShade2 = player(Color.White, 0.55f), npShade3 = player(Color.White, 0.75f),
             npText = ink, npDim = ink.copy(alpha = 0.76f), npTrack = ink.copy(alpha = 0.16f), npChip = ink.copy(alpha = 0.08f),
@@ -313,9 +331,29 @@ object Palette {
         ).let { all -> all.copy(accentText = darken(a, behindText(all, blurred.takeIf { pageKind == BackdropKind.Cover }).minBy { lum(it) }, 4.5)) }
     }
 
-    /** What is drawn for [kind]: with no cover to blur, the design's lights. */
+    /** What is drawn for [kind]: with no cover to blur, the design's fade. */
     private fun backdrop(kind: BackdropKind, cover: CoverColors?): BackdropKind =
-        if (kind == BackdropKind.Cover && cover == null) BackdropKind.Lights else kind
+        if (kind == BackdropKind.Cover && cover == null) BackdropKind.Fade else kind
+
+    /**
+     * The top of a dark background that fades down into [bg]: the cover's hue, as light as [light] says
+     * whatever the cover is, or [less] of that. With no cover it is [bg]'s own hue, and where [bg] is as
+     * light already there is no fade.
+     */
+    private fun topOf(cover: CoverColors?, bg: Color, light: Double, less: Float): Color {
+        val from = lum(bg)
+        if (from >= light) return bg
+        val (h, s0) = hsl(cover?.seed ?: bg)
+        val s = if (cover == null) s0 else if (cover.neutral) 0f else s0.coerceIn(0.22f, 0.62f) * 0.85f
+        val want = from + (light - from) * (1f - less)
+        var low = 0f
+        var high = 1f
+        repeat(16) {
+            val l = (low + high) / 2
+            if (lum(hslColor(h, s, l)) < want) low = l else high = l
+        }
+        return hslColor(h, s, low)
+    }
 
     private class Base(
         val bg: Color, val surface: Color, val surface2: Color, val menu: Color, val search: Color,
@@ -348,11 +386,11 @@ object Palette {
     /** How much darker "Dim bright covers" makes a cover this [bright]: a dark one not at all, a white one by 60%. */
     internal fun dimFor(bright: Float): Float = 0.6f * ((bright - 0.4f) / 0.6f).coerceIn(0f, 1f)
 
-    /** The accent [a] at the top of a dark page, [strength] strong, or less where that would be too light for the text there. */
+    /** The top of a dark page the accent [a] comes in from: [strength] strong, or less where that would be too light for the text there. */
     private fun washed(a: Color, bg: Color, strength: Float): Color {
         var s = strength
         while (s > 0f && lum(a.copy(alpha = s).compositeOver(bg)) > 0.06) s = max(0f, s - 0.02f)
-        return a.copy(alpha = s)
+        return a.copy(alpha = s).compositeOver(bg)
     }
 
     /** Surfaces on one color a theme gives the pages. */
@@ -545,17 +583,16 @@ fun lerpTokens(a: Tokens, b: Tokens, t: Float): Tokens {
     if (t >= 1f) return b
     fun c(x: Color, y: Color) = lerp(x, y, t)
     return Tokens(
-        bg = c(a.bg, b.bg), surface = c(a.surface, b.surface), surface2 = c(a.surface2, b.surface2), menu = c(a.menu, b.menu),
+        bg = c(a.bg, b.bg), bgTop = c(a.bgTop, b.bgTop), surface = c(a.surface, b.surface), surface2 = c(a.surface2, b.surface2), menu = c(a.menu, b.menu),
         search = c(a.search, b.search), text = c(a.text, b.text), dim = c(a.dim, b.dim), faint = c(a.faint, b.faint),
         accent = c(a.accent, b.accent), accentText = c(a.accentText, b.accentText), onAccent = c(a.onAccent, b.onAccent), accentSoft = c(a.accentSoft, b.accentSoft),
         navBg = c(a.navBg, b.navBg), navSel = c(a.navSel, b.navSel), navSelFg = c(a.navSelFg, b.navSelFg), navFgDim = c(a.navFgDim, b.navFgDim),
         miniBg = c(a.miniBg, b.miniBg), line = c(a.line, b.line), line2 = c(a.line2, b.line2), ov2 = c(a.ov2, b.ov2), fade = c(a.fade, b.fade),
         chipBg = c(a.chipBg, b.chipBg), chipSelBg = c(a.chipSelBg, b.chipSelBg), chipSelFg = c(a.chipSelFg, b.chipSelFg),
-        placeholder = c(a.placeholder, b.placeholder), glow1 = c(a.glow1, b.glow1), glow2 = c(a.glow2, b.glow2),
+        placeholder = c(a.placeholder, b.placeholder),
         npTop = c(a.npTop, b.npTop), npMid = c(a.npMid, b.npMid), npLow = c(a.npLow, b.npLow),
         npLight1 = c(a.npLight1, b.npLight1), npLight2 = c(a.npLight2, b.npLight2), npLight3 = c(a.npLight3, b.npLight3),
-        tint1 = c(a.tint1, b.tint1), tint2 = c(a.tint2, b.tint2), tint3 = c(a.tint3, b.tint3), wash = c(a.wash, b.wash),
-        own1 = c(a.own1, b.own1), own2 = c(a.own2, b.own2), own3 = c(a.own3, b.own3),
+        tint1 = c(a.tint1, b.tint1), tint2 = c(a.tint2, b.tint2), tint3 = c(a.tint3, b.tint3),
         npEdge = c(a.npEdge, b.npEdge), npShade1 = c(a.npShade1, b.npShade1), npShade2 = c(a.npShade2, b.npShade2), npShade3 = c(a.npShade3, b.npShade3),
         npText = c(a.npText, b.npText), npDim = c(a.npDim, b.npDim), npTrack = c(a.npTrack, b.npTrack), npChip = c(a.npChip, b.npChip),
         onNpText = c(a.onNpText, b.onNpText), lit = c(a.lit, b.lit), litGlow = c(a.litGlow, b.litGlow), press = c(a.press, b.press), error = c(a.error, b.error),

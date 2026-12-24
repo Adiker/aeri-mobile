@@ -48,9 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -175,13 +172,9 @@ internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (In
                 // It takes over from the header's own wash, which fades out behind it.
                 val over = 8.dp.toPx()
                 val whole = size.height + over + 12.dp.toPx()
-                val bg = theme.color { it.bg }
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to bg.copy(alpha = 0.97f), (size.height + over - 4.dp.toPx()) / whole to bg.copy(alpha = 0.97f), 1f to bg.copy(alpha = 0f),
-                        startY = -over, endY = whole - over,
-                    ),
-                    topLeft = Offset(0f, -over), size = Size(size.width, whole), alpha = wash.value,
+                drawPageVeil(
+                    theme, 0f to 0.97f, (size.height + over - 4.dp.toPx()) / whole to 0.97f, 1f to 0f,
+                    y = list.toolsTop(bar) - over, from = -over, height = whole, alpha = wash.value,
                 )
             }
             // A drag that starts on it scrolls the page, as one on a row does.

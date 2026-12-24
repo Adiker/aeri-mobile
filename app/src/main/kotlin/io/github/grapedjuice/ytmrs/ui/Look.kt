@@ -34,7 +34,14 @@ enum class Rounding(val times: Float) { Square(0f), Small(0.5f), Standard(1f), R
 enum class TextSize(val times: Float) { Small(0.9f), Standard(1f), Large(1.15f) }
 
 /** What is behind the pages and Now Playing: the theme's own ([kind] is null), or one picked in its place. */
-enum class LookBackground(val kind: BackdropKind?) { Theme(null), Lights(BackdropKind.Lights), Cover(BackdropKind.Cover), Plain(BackdropKind.Plain) }
+enum class LookBackground(val kind: BackdropKind?) {
+    Theme(null), Fade(BackdropKind.Fade), Cover(BackdropKind.Cover), Plain(BackdropKind.Plain), Drifting(BackdropKind.Lights);
+
+    companion object {
+        /** The one saved as [name]. "Lights" was the design's own background until the fade was, so who picked that has the fade now. */
+        fun saved(name: String?): LookBackground = if (name == "Lights") Fade else entries.firstOrNull { it.name == name } ?: Theme
+    }
+}
 
 /** Where the accent comes from, when it isn't the theme's own. */
 sealed interface AccentChoice {
@@ -95,7 +102,7 @@ class LookPrefs(context: Context, private val themes: Themes) {
             },
             rounding = pick(ROUNDING, Rounding.entries) ?: Rounding.Standard,
             text = pick(TEXT, TextSize.entries) ?: TextSize.Standard,
-            background = pick(BACKGROUND, LookBackground.entries) ?: LookBackground.Theme,
+            background = LookBackground.saved(prefs.getString(BACKGROUND, null)),
             moves = prefs.getBoolean(MOVES, false),
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),
@@ -214,7 +221,7 @@ private fun themeSpec(t: ThemeFile): ThemeSpec {
     val app = t.app
     // Left out, what is behind the pages stays the design's; the player's is always the file's.
     val pages = when (app.pages) {
-        null -> BackdropKind.Lights
+        null -> BackdropKind.Fade
         ThemePages.Same -> kindOf(bg.mode)
         ThemePages.StillCover -> BackdropKind.Cover
         ThemePages.Accent -> BackdropKind.Accent

@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 /** How dark the page under a sliding one is when the top page covers it. */
 private const val DIM = 0.25f
 
-/** How far the page under a sliding one sits to the left when covered, in widths. */
+/** How far the page under a sliding one is to the left when covered, in widths. */
 private const val UNDER_SHIFT = 0.3f
 
 /** A finger moving at least this fast (dp/s) toward the inside as it lifts throws the page off. */
@@ -73,6 +73,10 @@ private val SHADOW = 14.dp
  * - With Reduce motion every one of them is a 200 ms crossfade, and the gesture only fades
  *   the page a little.
  *
+ * No page has a background of its own: the app's is behind them all ([PagesBackdrop]) and holds still
+ * while they move. So the page under a sliding one is cut off at that page's left edge, or it would
+ * show through it, and with Reduce motion it fades as much as the other one does.
+ *
  * The page under the top one stays composed (hidden) so the gesture's first frames do not
  * wait for it. Every move is drawn by layers, so a frame of it recomposes nothing. Each page
  * keeps its saved state (scroll and the like) while it is on a stack.
@@ -95,8 +99,6 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
     // The crossfades: [enter] for the page coming in, [exit] for the one going.
     val enter = remember { Animatable(1f) }
     val exit = remember { Animatable(1f) }
-    // A back gesture is on, or springing back after one was called off.
-    var gesturing by remember { mutableStateOf(false) }
     // The speed (widths a second) a gesture was let go at, for the slide that finishes it.
     var flung by remember { mutableFloatStateOf(0f) }
     // Where a page still sliding in was when it was sent back.
@@ -164,7 +166,6 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
             }
             leaving = null
             busy = false
-            gesturing = false
             val gone = seen.filter { it != shown.key && !nav.alive(it) }
             for (k in gone) {
                 holder.removeState(k)
@@ -189,8 +190,6 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
             when (move) {
                 BackSwipe.Move.None -> {}
                 is BackSwipe.Move.Follow -> {
-                    // Only once the page really moves: until then nothing changes its look.
-                    if (move.x > 0f) gesturing = true
                     coast = null
                     scope.launch { if (move.eased) x.animateTo(move.x, motion.spring(1500f, 1f, 0.0005f)) else x.snapTo(move.x) }
                 }
@@ -220,7 +219,7 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
             if (!swipe.cancel()) return
             coast?.cancel()
             coast = null
-            scope.launch { settle(x, motion) { gesturing = false } }
+            scope.launch { settle(x, motion) }
         }
     }
     // Every Back with no sheet, Now Playing or Lyrics open is the pages', also while they move.
@@ -232,11 +231,6 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
     LaunchedEffect(ours) { if (!ours) back.cancelled() }
 
     val still = motion.still
-    val theme = Ytm.theme
-    val art = LocalCoverArt.current.pages
-    // Pages are moving: one that shows the tint behind it (Settings, History) gets a backdrop of its own,
-    // so the page under it does not show through.
-    val moving = gesturing || leaving != null
     // Right after a pop, before the change starts, the page under the old one is already the top.
     // Right after a push or a tab switch there is none until the change starts.
     val under = when {
@@ -261,23 +255,36 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
             }
         }
     }
-    // The page under it: 30% to the left and dimmed while covered, in place as the top one goes.
-    // Not drawn at all while the top page covers it.
-    val underLayer = Modifier.graphicsLayer {
-        val v = x.value
-        alpha = if (busy || v > 0f) 1f else 0f
-        if (!still) translationX = -(1f - v) * UNDER_SHIFT * size.width
+    // The page under it, cut off where the top page begins, and [topAlpha] the other way around when that
+    // only fades. Not drawn at all while the top page covers it.
+    val underLayer = { topAlpha: (() -> Float)? ->
+        Modifier.graphicsLayer {
+            val v = x.value
+            alpha = if (!busy && v == 0f) 0f else if (topAlpha != null) 1f - topAlpha() else 1f
+            if (!still) {
+                translationX = -(1f - v) * size.width
+                clip = true
+            }
+        }
     }
+    // Inside that cut it is 30% to the left and dimmed while covered, and in place as the top one goes.
+    val underShift = if (still) Modifier else Modifier.graphicsLayer { translationX = (1f - x.value) * (1f - UNDER_SHIFT) * size.width }
     val underDim: (() -> Float)? = if (still) null else ({ DIM * (1f - x.value) })
 
-    class Layer(val e: Entry, val mod: Modifier, val dim: (() -> Float)?, val onTop: Boolean)
+    class Layer(val e: Entry, val mod: Modifier, val onTop: Boolean, val inner: Modifier = Modifier, val dim: (() -> Float)? = null)
+
+    // A page, the one under it, and with Reduce motion how much of the page there is.
+    fun MutableList<Layer>.addPair(page: Entry, below: Entry?, alpha: (() -> Float)?) {
+        if (below != null) add(Layer(below, underLayer(alpha), false, underShift, underDim))
+        add(Layer(page, topLayer(alpha), true))
+    }
 
     // Every page drawn, bottom first.
-    val layers = buildList {
+    val layers = buildList<Layer> {
         val l = leaving
         when {
             l != null && mode == NavChange.Tab -> {
-                add(Layer(l, Modifier.graphicsLayer { alpha = 1f - exit.value }, null, false))
+                add(Layer(l, Modifier.graphicsLayer { alpha = 1f - exit.value }, false))
                 add(
                     Layer(
                         shown,
@@ -286,29 +293,21 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
                             alpha = v
                             if (!still) translationY = (1f - v) * 12.dp.toPx()
                         },
-                        null,
                         true,
                     ),
                 )
             }
-            l != null && mode == NavChange.Push -> {
-                add(Layer(l, underLayer, underDim, false))
-                add(Layer(shown, topLayer(if (still) ({ enter.value }) else null), null, true))
-            }
-            l != null -> {
-                add(Layer(shown, underLayer, underDim, false))
-                val fade: (() -> Float)? = when {
+            l != null && mode == NavChange.Push -> addPair(shown, l, if (still) ({ enter.value }) else null)
+            l != null -> addPair(
+                l, shown,
+                when {
                     !still -> null
                     mode == NavChange.Gesture -> ({ (1f - 0.25f * x.value) * (1f - exit.value) })
                     else -> ({ 1f - exit.value })
-                }
-                add(Layer(l, topLayer(fade), null, true))
-            }
-            else -> {
-                if (under != null) add(Layer(under, underLayer, underDim, false))
-                // With Reduce motion the gesture only fades the page a little.
-                add(Layer(shown, topLayer(if (still) ({ 1f - 0.25f * x.value }) else null), null, true))
-            }
+                },
+            )
+            // With Reduce motion the gesture only fades the page a little.
+            else -> addPair(shown, under, if (still) ({ 1f - 0.25f * x.value }) else null)
         }
     }
 
@@ -318,14 +317,12 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
         for (layer in layers) key(layer.e.key) {
             val e = layer.e
             seen += e.key
-            val solid = moving && layer.onTop && !e.route.ownBackdrop && e.route !is Route.Root
             Box(
                 Modifier.fillMaxSize().then(layer.mod)
                     // The top page takes every touch on it, so none reaches the page under it.
-                    .then(if (layer.onTop) Modifier.blockPointers() else Modifier.clearAndSetSemantics { })
-                    .then(if (solid) Modifier.backdrop(theme, art) else Modifier),
+                    .then(if (layer.onTop) Modifier.blockPointers() else Modifier.clearAndSetSemantics { }),
             ) {
-                holder.SaveableStateProvider(e.key) { content(e) }
+                Box(Modifier.fillMaxSize().then(layer.inner)) { holder.SaveableStateProvider(e.key) { content(e) } }
                 // The page under a sliding one darkens; a layer of its own, so only its alpha changes.
                 val dim = layer.dim
                 if (dim != null) Box(Modifier.matchParentSize().graphicsLayer { alpha = dim() }.background(Color.Black))
@@ -355,7 +352,6 @@ private fun finishSpec(motion: Motion, from: Float, speed: Float): FiniteAnimati
 }
 
 /** A called-off gesture: the page springs back into place, without overshooting. */
-private suspend fun settle(x: Animatable<Float, AnimationVector1D>, motion: Motion, done: () -> Unit) {
+private suspend fun settle(x: Animatable<Float, AnimationVector1D>, motion: Motion) {
     x.animateTo(0f, if (motion.still) motion.fadeTween(150, ColorEase) else motion.spring(600f, 1f, 0.0005f))
-    done()
 }

@@ -80,9 +80,8 @@ import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.ThemeSpec
 import io.github.grapedjuice.ytmrs.ui.Tokens
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.drawPageFade
 import io.github.grapedjuice.ytmrs.ui.drawPageStill
-import io.github.grapedjuice.ytmrs.ui.drawWash
-import io.github.grapedjuice.ytmrs.ui.glowAt
 import io.github.grapedjuice.ytmrs.ui.icon
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.rememberPageBlur
@@ -243,13 +242,8 @@ internal fun SmallPhone(t: Tokens, spec: ThemeSpec, art: ImageBitmap?, modifier:
         val tile = maxOf(1f, 20f * spec.corners.card / 6f) * k
         val bar = maxOf(1.5f, 24f * spec.corners.bar / 5f) * k
         clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), frame)) }) {
-            drawRect(t.bg)
-            drawWash(t.wash)
+            drawPageFade(t.bgTop, t.bg, height = 0.46f * h)
             if (blur != null) drawPageStill(blur)
-            if (t.glow1.alpha > 0f) {
-                glowAt(Offset.Zero, 0.95f * w, 0.4f * h, t.glow1.copy(alpha = (t.glow1.alpha * 1.5f).coerceAtMost(1f)))
-                glowAt(Offset(w, 0.55f * h), 0.85f * w, 0.35f * h, t.glow2.copy(alpha = (t.glow2.alpha * 1.4f).coerceAtMost(1f)))
-            }
         }
         cover(0.09f * w, 0.1f * h, 0.74f * w, 0.31f * h, card)
         fill(0.87f * w, 0.1f * h, 0.13f * w, 0.31f * h, card, t.placeholder)

@@ -16,13 +16,16 @@ enum class Tone { Dark, Light, Black }
 
 /** What is drawn behind the pages, and behind Now Playing. */
 enum class BackdropKind {
-    /** The design's own: soft lights in the cover's colors that drift while music plays. */
+    /** The design's own: a little of the cover's color at the top, fading straight down into the page's. It stands still. */
+    Fade,
+
+    /** Soft lights in the cover's colors that drift while music plays. */
     Lights,
 
     /** One flat color. */
     Plain,
 
-    /** The playing cover, blurred into its colors. It moves only when [ThemeSpec.moves]. With no cover, the lights. */
+    /** The playing cover, blurred into its colors. It moves only when [ThemeSpec.moves]. With no cover, the fade. */
     Cover,
 
     /** The accent coming in from the top of the pages, and one flat color with some of it behind Now Playing. */
@@ -154,8 +157,8 @@ data class ThemeSpec(
     val corners: Corners = Corners(),
     /** The interface's type, or null for the phone's own. */
     val font: FontFamily? = null,
-    val pages: BackdropKind = BackdropKind.Lights,
-    val player: BackdropKind = BackdropKind.Lights,
+    val pages: BackdropKind = BackdropKind.Fade,
+    val player: BackdropKind = BackdropKind.Fade,
     /** The blurred cover, calmer behind the pages than behind Now Playing. */
     val pagesCover: CoverLook = CoverLook(warp = 0.9f, zoom = 1.12f, saturation = 1.35f, level = 0.5f),
     val playerCover: CoverLook = CoverLook(),

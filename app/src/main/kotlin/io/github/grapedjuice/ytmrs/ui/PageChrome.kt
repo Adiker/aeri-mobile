@@ -50,12 +50,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,23 +119,6 @@ class Anchor {
 @Composable
 fun statusTop(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-/**
- * A collection page's own tint, from its cover: a strong light from the top center and two
- * softer ones from the top right and the left, fading out within [height] px.
- */
-fun DrawScope.ownTint(theme: Theme, height: Float) {
-    val w = size.width
-    fun glow(cx: Float, cy: Float, rx: Float, ry: Float, color: Color, stop: Float) {
-        val c = Offset(cx, cy)
-        scale(1f, ry / rx, pivot = c) {
-            drawCircle(Brush.radialGradient(0f to color, stop to color.copy(alpha = 0f), center = c, radius = rx), radius = rx, center = c)
-        }
-    }
-    glow(0.5f * w, 0.04f * height, 1.2f * w, 0.62f * height, theme.color { it.own1 }, 0.74f)
-    glow(0.92f * w, 0.12f * height, 0.6f * w, 0.4f * height, theme.color { it.own2 }, 0.7f)
-    glow(0.06f * w, 0.3f * height, 0.6f * w, 0.4f * height, theme.color { it.own3 }, 0.7f)
-}
-
 /** A round 44 button with a 40 glass disc under its icon, for the floating page header. */
 @Composable
 fun GlassButton(icon: ImageVector, description: String, onClick: () -> Unit, glassAlpha: () -> Float = { 1f }) {
@@ -177,19 +157,15 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
             .graphicsLayer { alpha = wash }
-            .drawBehind {
-                val bg = theme.color { it.bg }
-                drawRect(Brush.verticalGradient(0f to bg, 0.52f to bg, 0.72f to bg.copy(alpha = 0.7f), 1f to bg.copy(alpha = 0f)))
-            },
+            .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
     )
     if (pillA > 0f) {
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 52.dp + 24.dp)
                 .graphicsLayer { alpha = pillA }
                 .drawBehind {
-                    val bg = theme.color { it.bg }
                     val under = (top + 44.dp).toPx() / size.height
-                    drawRect(Brush.verticalGradient(0f to bg, under to bg.copy(alpha = 0.97f), 1f to bg.copy(alpha = 0f)))
+                    drawPageVeil(theme, 0f to 1f, under to 0.97f, 1f to 0f)
                 },
         )
     }

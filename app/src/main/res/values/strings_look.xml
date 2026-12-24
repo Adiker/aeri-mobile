@@ -96,12 +96,14 @@
     <string name="grp_background">Background</string>
     <string name="background_theme">The theme\'s own</string>
     <string name="background_theme_detail">What %1$s comes with</string>
-    <string name="background_lights">Soft lights</string>
-    <string name="background_lights_detail">The cover\'s colors, drifting while music plays</string>
+    <string name="background_fade">Soft color</string>
+    <string name="background_fade_detail">A little of the cover\'s color at the top</string>
     <string name="background_cover">Blurred cover</string>
     <string name="background_cover_detail">The playing cover, blurred into its colors</string>
     <string name="background_plain">Plain</string>
     <string name="background_plain_detail">One flat color</string>
+    <string name="background_lights">Moving lights</string>
+    <string name="background_lights_detail">The cover\'s colors, drifting while music plays</string>
     <string name="theme_motion">Theme motion</string>
     <string name="theme_motion_detail">While music plays, the blurred cover flows and records spin. Not in battery saver, or with Reduce motion on.</string>
     <string name="theme_motion_none">For themes with a blurred cover that flows, or a record that spins</string>

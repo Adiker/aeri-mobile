@@ -32,20 +32,18 @@ import io.github.grapedjuice.ytmrs.player.SourceKind
 
 /**
  * A page with a plain big title (no cover): the glass header over it, the title pill once the
- * title scrolls away. [tokens] tints it (a mood's color), else it keeps the app's.
+ * title scrolls away. [tokens] gives it an accent of its own (a mood's color), else it keeps the app's.
  */
 @Composable
 internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.() -> Unit) {
     val ui = LocalUi.current
-    // In a look with the blurred cover behind the pages, it is behind these too; not in a mood's own color.
-    val art = if (tokens == null) LocalCoverArt.current.pages else null
     YtmTheme(tokens ?: Ytm.theme.to) {
         val list = rememberLazyListState()
         val anchor = remember { Anchor() }
         val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (anchor.bottom() ?: Float.MAX_VALUE) - barPx } }
-        Box(Modifier.fillMaxSize().backdrop(Ytm.theme, art)) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "title") {
                     Column(Modifier.fillMaxWidth().padding(top = statusTop() + 52.dp).onPlaced { anchor.item = it }) {
@@ -59,13 +57,15 @@ internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.(
     }
 }
 
-/** A mood's or genre's page, in its own color. */
+/** A mood's or genre's page, with its own color for an accent. */
 @Composable
 fun MoodPage(route: Route.Mood, model: AppModel) {
     val src = remember(route.params) { model.pages.mood(route.params) }
     // Its first covers go on its tile in Search.
     LaunchedEffect(src) { model.moodCovers.learn(route.params, src.state) }
-    ShelvesPage(route.title, LocalSpec.current.let { spec -> remember(route.color, spec) { Palette.tokensFor(Color(route.color), spec) } }, src)
+    val spec = LocalSpec.current
+    val app = Ytm.theme.to
+    ShelvesPage(route.title, remember(route.color, spec, app) { Palette.onPage(Palette.tokensFor(Color(route.color), spec), app, spec) }, src)
 }
 
 /** Any page of shelves behind a "More". */

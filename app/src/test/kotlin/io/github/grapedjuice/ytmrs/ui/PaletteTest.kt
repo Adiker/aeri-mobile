@@ -26,13 +26,12 @@ class PaletteTest {
         assertTrue("$what: wanted $want, got $got", off < 0.005f)
     }
 
-    /** What the app drew before there were looks to pick from, written out once more. */
+    /** The design's colors, written out once more. */
     @Test
     fun theDefaultLookIsTheDesign() {
         for (cover in covers) {
             val t = Palette.tokens(cover)
             val seed = cover?.seed ?: Color(0xFF8A2433)
-            val accent = cover?.accent ?: Color(0xFFFF3048)
             val (h, s0) = Palette.hsl(seed)
             val s = s0.coerceIn(0.22f, 0.62f)
             val gray = cover?.neutral == true
@@ -41,7 +40,6 @@ class PaletteTest {
             val text = if (cover == null) Color(0xFFF2F0F5) else if (gray) Palette.hslColor(0f, 0f, 0.965f) else Palette.hslColor(h, 0.4f, 0.965f)
             val dim = if (cover == null) Color(0xFFB2ACBA) else if (gray) Palette.hslColor(0f, 0f, 0.76f) else Palette.hslColor(h, 0.18f, 0.77f)
             val surface = if (cover == null) Color.White.copy(alpha = 0.07f) else (if (gray) Palette.hslColor(0f, 0f, 0.74f) else Palette.hslColor(h, 0.45f, 0.72f)).copy(alpha = 0.085f)
-            val third = if (gray) Palette.hslColor(0f, 0f, 0.3f) else Palette.hslColor(h + 26f, 0.58f, 0.44f)
             same("bg", bg, t.bg)
             same("menu", menu, t.menu)
             same("text", text, t.text)
@@ -49,20 +47,11 @@ class PaletteTest {
             same("surface", surface, t.surface)
             same("navBg", Palette.mix(menu, bg, 0.3f), t.navBg)
             same("miniBg", Palette.mix(menu, t.accent, 0.1f), t.miniBg)
-            same("glow1", (cover?.seed ?: accent).copy(alpha = 0.4f), t.glow1)
-            same("glow2", (cover?.accent ?: seed).copy(alpha = 0.3f), t.glow2)
-            same("npTop", Palette.mix(seed, Color(0xFF1A0F0C), 0.45f), t.npTop)
-            same("npMid", Palette.mix(seed, bg, 0.8f), t.npMid)
-            same("npLight1", seed.copy(alpha = 0.7f), t.npLight1)
-            same("npLight2", accent.copy(alpha = 0.7f), t.npLight2)
-            same("npLight3", third.copy(alpha = 0.7f), t.npLight3)
-            same("tint1", seed.copy(alpha = 0.5f), t.tint1)
-            same("tint2", accent.copy(alpha = 0.425f), t.tint2)
-            same("tint3", third.copy(alpha = 0.3f), t.tint3)
-            assertEquals(0f, t.wash.alpha, 0f)
-            same("own1", seed.copy(alpha = 0.7f), t.own1)
-            same("own2", accent.copy(alpha = 0.32f), t.own2)
-            same("own3", third.copy(alpha = 0.18f), t.own3)
+            // Now Playing goes evenly from the cover's color to the pages' ([PageFadeTest] has the colors at the top).
+            same("npLow", bg, t.npLow)
+            same("npMid", Palette.mix(t.npTop, bg, 0.5f), t.npMid)
+            // No lights anywhere, and so nothing to shade.
+            for (c in listOf(t.tint1, t.tint2, t.tint3, t.npLight1, t.npLight2, t.npLight3, t.npEdge, t.npShade1, t.npShade2, t.npShade3)) assertEquals(0f, c.alpha, 0f)
             same("npText", Color.White, t.npText)
             same("npDim", Color.White.copy(alpha = 0.78f), t.npDim)
             same("press", Color.White.copy(alpha = 0.08f), t.press)
@@ -81,11 +70,11 @@ class PaletteTest {
 
     @Test
     fun lightPagesCanBeRead() {
-        for (cover in covers) for (accent in accents) {
-            val t = Palette.tokens(cover, ThemeSpec(tone = Tone.Light, accent = accent))
+        for (kind in listOf(BackdropKind.Fade, BackdropKind.Lights)) for (cover in covers) for (accent in accents) {
+            val t = Palette.tokens(cover, ThemeSpec(tone = Tone.Light, accent = accent, pages = kind, player = kind))
             assertTrue(t.light)
-            // Under text: the bare page, the page where a light is strongest, the page's own tint with a light on it, a menu.
-            val pages = listOf(t.bg, t.glow1.compositeOver(t.bg), t.tint1.compositeOver(t.bg), t.tint1.compositeOver(t.own1.compositeOver(t.bg)), t.menu, t.miniBg, t.navBg)
+            // Under text: the bare page, its top, the page where a light is strongest, a menu.
+            val pages = listOf(t.bg, t.bgTop, t.tint1.compositeOver(t.bg), t.menu, t.miniBg, t.navBg)
             for (page in pages) for (on in listOf(page, t.surface.compositeOver(page), t.surface2.compositeOver(page))) {
                 reads("text", t.text, on, 7.0)
                 reads("dim", t.dim, on)
@@ -98,7 +87,7 @@ class PaletteTest {
             reads("chosen chip", t.chipSelFg, t.chipSelBg, 7.0)
             reads("undo", t.accentOnDark, t.toastBg)
             // Now Playing, where its lights are strongest, under its pale scrim.
-            for (base in listOf(t.npTop, t.npMid)) for (light in listOf(t.npLight1, t.npLight2, t.npLight3)) {
+            for (base in listOf(t.npTop, t.npMid, t.npLow)) for (light in listOf(t.npLight1, t.npLight2, t.npLight3)) {
                 val on = t.npShade1.compositeOver(light.compositeOver(base))
                 reads("np text", t.npText, on, 7.0)
                 reads("np dim", t.npDim, on)
@@ -112,15 +101,15 @@ class PaletteTest {
     fun everyBackdropCanBeReadOn() {
         for (kind in listOf(BackdropKind.Cover, BackdropKind.Accent)) for (tone in listOf(Tone.Dark, Tone.Light)) for (cover in covers) for (accent in accents) {
             val t = Palette.tokens(cover, ThemeSpec(tone = tone, accent = accent, pages = kind, player = kind))
-            // Without a cover there is nothing to blur, and the lights are back.
+            // Without a cover there is nothing to blur, and the design's fade is back.
             if (kind == BackdropKind.Cover && cover == null) {
                 assertEquals(Palette.tokens(null, ThemeSpec(tone = tone, accent = accent)), t)
                 continue
             }
-            assertEquals(0f, t.tint1.alpha + t.tint2.alpha + t.tint3.alpha + t.glow1.alpha + t.npLight1.alpha + t.npEdge.alpha, 0f)
+            assertEquals(0f, t.tint1.alpha + t.tint2.alpha + t.tint3.alpha + t.npLight1.alpha + t.npEdge.alpha, 0f)
             val light = tone == Tone.Light
             val page = when {
-                kind == BackdropKind.Accent -> t.wash.compositeOver(t.bg)
+                kind == BackdropKind.Accent -> t.bgTop
                 light -> CoverBlur.gray(CoverBlur.LIGHT_LEAST)
                 else -> CoverBlur.gray(CoverBlur.PAGE_MOST)
             }
@@ -164,11 +153,11 @@ class PaletteTest {
         for (tone in Tone.entries) for (kind in BackdropKind.entries) for (cover in covers + measured.map { CoverColors(it.first, it.first) }) for (accent in accents) {
             val t = Palette.tokens(cover, ThemeSpec(tone = tone, accent = accent, pages = kind, player = kind))
             val page = when {
-                kind != BackdropKind.Cover || cover == null || tone == Tone.Black -> t.wash.compositeOver(t.bg)
+                kind != BackdropKind.Cover || cover == null || tone == Tone.Black -> t.bgTop
                 tone == Tone.Light -> CoverBlur.gray(CoverBlur.LIGHT_LEAST)
                 else -> CoverBlur.gray(CoverBlur.PAGE_MOST)
             }
-            val under = listOf(t.tint1, t.tint2, t.tint3, t.glow1, t.glow2).map { it.compositeOver(page) } + page + t.menu + t.miniBg
+            val under = listOf(t.tint1, t.tint2, t.tint3).map { it.compositeOver(page) } + page + t.menu + t.miniBg
             val box = if (t.light) t.surface2 else t.surface
             for (on in under.flatMap { listOf(it, box.compositeOver(it)) } + t.accentSoft.compositeOver(page) + t.accentSoft.compositeOver(t.menu)) {
                 // White is the lightest there is, for the few covers whose own lights are too bright for it.
@@ -184,7 +173,8 @@ class PaletteTest {
         for (cover in covers) for (accent in accents - Color.Black) {
             val t = Palette.tokens(cover, ThemeSpec(tone = Tone.Black, accent = accent))
             assertEquals(Color.Black, t.bg)
-            assertEquals(0f, t.tint1.alpha + t.tint2.alpha + t.tint3.alpha + t.glow1.alpha + t.glow2.alpha, 0f)
+            assertEquals(Color.Black, t.bgTop)
+            assertEquals(0f, t.tint1.alpha + t.tint2.alpha + t.tint3.alpha, 0f)
             for (on in listOf(t.bg, t.menu, t.surface2.compositeOver(t.bg))) {
                 reads("dim", t.dim, on)
                 // The same rule as the default look: a luma of 90 at least, for icons and controls.
@@ -217,7 +207,7 @@ class PaletteTest {
         val own = Palette.tokens(cover)
         assertEquals(Color(0xFF4FA8FF), t.accent)
         assertEquals(own.bg, t.bg)
-        assertEquals(own.tint2, t.tint2)
+        assertEquals(own.bgTop, t.bgTop)
     }
 
     @Test
@@ -249,9 +239,15 @@ class PaletteTest {
         assertEquals(Palette.tokens(cover(0.3f)), Palette.tokens(cover(0.3f), spec))
         val was = Palette.tokens(cover(1f))
         val now = Palette.tokens(cover(1f), spec)
-        assertTrue(now.tint1.alpha < was.tint1.alpha)
-        assertTrue(now.npShade3.alpha > was.npShade3.alpha)
+        fun light(c: Color) = Palette.contrast(c, Color.Black)
+        assertTrue(light(now.bgTop) < light(was.bgTop))
+        assertTrue(light(now.npTop) < light(was.npTop))
+        assertEquals(was.bg, now.bg)
         assertEquals(was.text, now.text)
+        // The same with the drifting lights.
+        val lights = ThemeSpec(pages = BackdropKind.Lights, player = BackdropKind.Lights)
+        assertTrue(Palette.tokens(cover(1f), lights.copy(dimBright = true)).tint1.alpha < Palette.tokens(cover(1f), lights).tint1.alpha)
+        assertTrue(Palette.tokens(cover(1f), lights.copy(dimBright = true)).npShade3.alpha > Palette.tokens(cover(1f), lights).npShade3.alpha)
         assertEquals(Palette.tokens(null), Palette.tokens(null, spec))
     }
 

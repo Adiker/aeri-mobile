@@ -153,10 +153,9 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
         // The page's color over both: under the clock and the round buttons, and under the title.
         Box(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(MIST_HEIGHT).drawBehind {
-                val bg = theme.color { it.bg }
-                val clear = bg.copy(alpha = 0f)
-                drawRect(Brush.verticalGradient(0f to bg.copy(alpha = 0.55f), 1f to clear, endY = shade.toPx()))
-                drawRect(Brush.verticalGradient(0.5f to clear, 0.78f to bg.copy(alpha = 0.7f), 1f to clear))
+                val y = -list.headerScroll().coerceAtMost(3000f)
+                drawPageVeil(theme, 0f to 0.55f, 1f to 0f, y = y, height = shade.toPx())
+                drawPageVeil(theme, 0.5f to 0f, 0.78f to 0.7f, 1f to 0f, y = y)
             },
         )
     }

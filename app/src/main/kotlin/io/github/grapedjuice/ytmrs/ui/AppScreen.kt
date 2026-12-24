@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -118,14 +117,15 @@ fun Modifier.blockPointers(): Modifier = pointerInput(Unit) {
 
 /**
  * The tokens for a cover, worked out from a small copy of it: the untinted ones for a gray
- * cover or none, and [whileLoading] (when given) until the cover's colors are known.
+ * cover or none. For a page with a cover of its own, [app] is what the rest of the app has: the
+ * page looks like that until its cover's colors are known, and keeps its background after.
  */
 @Composable
-fun rememberCoverTokens(artwork: Any?, whileLoading: Tokens? = null): Tokens {
+fun rememberCoverTokens(artwork: Any?, app: Tokens? = null): Tokens {
     val (colors, known) = rememberCoverColors(artwork)
-    if (whileLoading != null && !known) return whileLoading
+    if (app != null && !known) return app
     val spec = LocalSpec.current
-    return remember(colors, spec) { Palette.tokens(colors, spec) }
+    return remember(colors, spec, app) { Palette.tokens(colors, spec).let { if (app == null) it else Palette.onPage(it, app, spec) } }
 }
 
 /** A cover's colors (null for none), and whether they are this cover's yet. With covers hidden none is fetched, and there are none. */
@@ -289,14 +289,13 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val travel = { rootSize.height.toFloat().coerceAtLeast(1f) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     CompositionLocalProvider(LocalUi provides ui, LocalFirstSteps provides model.firstSteps) {
-        Box(Modifier.fillMaxSize().onSizeChanged { rootSize = it }.drawBehind { drawRect(theme.color { it.bg }) }) {
-            // The drifting tint: only while something plays, the app is in view, Now Playing does
-            // not cover it and the page shown lets it through (pages with their own cover tint don't).
+        Box(Modifier.fillMaxSize().onSizeChanged { rootSize = it }) {
+            // What is behind every page. Where the look has something that moves there, it does only while
+            // something plays, the app is in view and Now Playing does not cover it.
             val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
             val visible by lifecycle.currentStateAsState()
             val npCovers by remember { derivedStateOf { ui.np.value > 0.98f } }
-            val drifting = state.playWhenReady && !npCovers && !nav.top.route.ownBackdrop &&
-                visible.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            val drifting = state.playWhenReady && !npCovers && visible.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
             PagesBackdrop(theme, drifting)
             // While Now Playing covers them, the pages and the dock are hidden from screen readers too.
             val covered = Modifier.then(if (ui.nowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier)
@@ -416,10 +415,7 @@ private fun BoxScope.StatusWash(list: LazyListState?, theme: Theme) {
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
             .graphicsLayer { alpha = shown }
-            .drawBehind {
-                val bg = theme.color { it.bg }
-                drawRect(Brush.verticalGradient(0f to bg, 0.52f to bg, 0.72f to bg.copy(alpha = 0.7f), 1f to bg.copy(alpha = 0f)))
-            },
+            .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
     )
 }
 

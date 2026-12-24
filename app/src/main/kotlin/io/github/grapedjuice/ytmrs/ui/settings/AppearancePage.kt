@@ -75,14 +75,16 @@ private fun AppearancePage(model: AppModel) {
 
 private fun LookBackground.title(): Int = when (this) {
     LookBackground.Theme -> R.string.background_theme
-    LookBackground.Lights -> R.string.background_lights
+    LookBackground.Fade -> R.string.background_fade
     LookBackground.Cover -> R.string.background_cover
     LookBackground.Plain -> R.string.background_plain
+    LookBackground.Drifting -> R.string.background_lights
 }
 
 private fun LookBackground.detail(): Int = when (this) {
     LookBackground.Theme -> R.string.background_theme_detail
-    LookBackground.Lights -> R.string.background_lights_detail
+    LookBackground.Fade -> R.string.background_fade_detail
     LookBackground.Cover -> R.string.background_cover_detail
     LookBackground.Plain -> R.string.background_plain_detail
+    LookBackground.Drifting -> R.string.background_lights_detail
 }

@@ -123,6 +123,12 @@ internal object CoverBlur {
         sample(px, (x + dx * push).coerceIn(0f, 1f), (y + dy * push).coerceIn(0f, 1f), times)
     }
 
+    /** What the points of [px] in row [y] come to together. */
+    fun rowOf(px: IntArray, y: Int): Color {
+        fun mean(shift: Int) = (0 until SIDE).sumOf { px[y * SIDE + it] shr shift and 0xFF } / (SIDE * 255f)
+        return Color(mean(16), mean(8), mean(0))
+    }
+
     /** The color of [px] at [x], [y] (0 to 1) between its points, [times] as bright. */
     private fun sample(px: IntArray, x: Float, y: Float, times: Float): Int {
         val sx = (x * SIDE - 0.5f).coerceIn(0f, SIDE - 1f)

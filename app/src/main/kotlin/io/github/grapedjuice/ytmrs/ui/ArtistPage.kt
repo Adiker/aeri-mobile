@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -70,7 +69,7 @@ import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 
 /**
- * An artist: the photo edge to edge under the status bar, fading into the page's own color
+ * An artist: the photo edge to edge under the status bar, fading into the background all pages share
  * from its middle down, the name over it, then Top songs and the shelves.
  */
 @Composable
@@ -90,7 +89,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val ids = ContentFilter.idsOf(page)
         if (!ids.all(filter.hidden::artist)) ui.player.hidden.setArtist(ids, page.name, true)
     }
-    YtmTheme(rememberCoverTokens(page?.banner?.let { coverUrl(it, 120) }, whileLoading = Ytm.theme.to)) {
+    YtmTheme(rememberCoverTokens(page?.banner?.let { coverUrl(it, 120) }, app = Ytm.theme.to)) {
         val list = rememberLazyListState()
         val state by ui.player.state.collectAsState()
         val name = page?.name ?: route.name.orEmpty()
@@ -100,14 +99,8 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (nameAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
-        val theme = Ytm.theme
         val play = { play(ui, page, shuffle = false) }
-        Box(
-            Modifier.fillMaxSize().backdrop(theme).drawBehind {
-                val y = list.headerScroll().coerceAtMost(size.height)
-                translate(top = -y) { ownTint(theme, 560.dp.toPx()) }
-            },
-        ) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "hero") {
                     Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, nameAnchor, playAnchor, onPlay = play)
@@ -156,7 +149,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
         playAnchor.item = it
     }) {
         // The fade into the page belongs to the hero, which stays put: the photo slides under it,
-        // so the hero's bottom is always faded out to the page's own backdrop, at any scroll.
+        // so the hero's bottom is always faded out to the background, at any scroll.
         Box(
             Modifier.fillMaxWidth().height(470.dp).clipToBounds()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -214,10 +207,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
             }
             // The status bar's shade.
             Box(
-                Modifier.fillMaxWidth().height(top + 64.dp).drawBehind {
-                    val bg = theme.color { it.bg }
-                    drawRect(Brush.verticalGradient(0f to bg.copy(alpha = 0.55f), 1f to Color.Transparent))
-                },
+                Modifier.fillMaxWidth().height(top + 64.dp).drawBehind { drawPageVeil(theme, 0f to 0.55f, 1f to 0f, y = -list.headerScroll().coerceAtMost(3000f)) },
             )
         }
         // The name sits 140 up into the hero.

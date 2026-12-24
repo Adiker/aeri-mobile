@@ -63,7 +63,7 @@ private val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 private const val STEP_MS = 66L
 
 /**
- * The app's tint behind every page: three soft shapes in the cover's colors. Each shape is
+ * The lights behind every page, in the look that has them: three soft shapes in the cover's colors. Each shape is
  * drawn once into its own layer; the drift only moves and scales the layers, so a step
  * redraws nothing. A cover change crossfades the shapes over 1100 ms.
  *
