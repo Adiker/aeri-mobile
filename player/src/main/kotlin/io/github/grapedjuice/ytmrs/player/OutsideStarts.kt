@@ -18,6 +18,11 @@ internal interface PlaysInstead {
     /** Goes on with what it has, or else with the phone's queue. False when there is neither. */
     fun goOn(): Boolean
 
+    fun next()
+
+    /** The song before, or the start of this one when it is a while in. */
+    fun previous()
+
     fun play(found: CarFound)
 }
 
@@ -25,7 +30,8 @@ internal interface PlaysInstead {
  * What is started outside the app's own screens (the notification, a headset, a widget, the car,
  * the phone's assistant) while a computer is picked. It plays where the app says it does: on the
  * computer, which may have to be connected to first, or on the phone when the computer can't be
- * reached and the app shows the phone again. Never on the phone with the computer shown.
+ * reached and the app shows the phone again. Never on the phone with the computer shown. Next and
+ * Previous go the same way.
  *
  * Main thread, as is [scope]. [changed] is told when [holds] is another.
  */
@@ -45,22 +51,51 @@ internal class OutsideStarts(
 
     private var holding: Job? = null
 
-    /** Play was pressed, and the computer is being connected to. */
-    private var pressed: Job? = null
+    private enum class Press { Play, Next, Previous }
+
+    /** What was pressed while the computer is being connected to, with what each does on the phone. */
+    private val pressed = LinkedHashMap<Press, () -> Unit>()
+    private var connecting: Job? = null
 
     val picked: Boolean get() = there.picked
 
     /** Play was pressed. True when that is for the computer; [here] then plays on the phone if there is no reaching it. */
-    fun play(here: () -> Unit): Boolean {
+    fun play(here: () -> Unit): Boolean = press(Press.Play, here)
+
+    /** Next was pressed, as [play]. */
+    fun next(here: () -> Unit): Boolean = press(Press.Next, here)
+
+    /** Previous was pressed, as [play]. */
+    fun previous(here: () -> Unit): Boolean = press(Press.Previous, here)
+
+    private fun press(what: Press, here: () -> Unit): Boolean {
         if (!there.picked) return false
-        // Pressed again while it connects, it still starts once.
-        if (pressed?.isActive != true) pressed = scope.launch { if (reach()) there.goOn() else here() }
+        // Pressed again while it connects, as nothing seems to happen, it still counts once.
+        pressed[what] = here
+        if (connecting?.isActive != true) connecting = scope.launch { answer(reach()) }
         return true
+    }
+
+    private fun answer(reached: Boolean) {
+        val all = pressed.toList()
+        pressed.clear()
+        for ((what, here) in all) {
+            if (!reached) {
+                here()
+            } else {
+                when (what) {
+                    Press.Play -> there.goOn()
+                    Press.Next -> there.next()
+                    Press.Previous -> there.previous()
+                }
+            }
+        }
     }
 
     /** Pause was pressed: what has not started yet doesn't. */
     fun pause() {
-        pressed?.cancel()
+        connecting?.cancel()
+        pressed.clear()
     }
 
     /** Whether what is asked for now plays on the computer. False with none picked, or once it can't be reached. */
@@ -72,7 +107,7 @@ internal class OutsideStarts(
 
     /** After [reach]: plays [found] there. */
     fun play(found: CarFound) {
-        pressed?.cancel()
+        pause()
         there.play(found)
     }
 
@@ -109,6 +144,10 @@ internal class PickedComputer(private val services: YtmServices, scope: Coroutin
         if (mine != null) link.give(LinkQueues.toComputer(mine, playing = true)) else if (has) link.ask(LinkCmd.Play)
         return has || mine != null
     }
+
+    override fun next() = link.ask(LinkCmd.Next)
+
+    override fun previous() = link.ask(LinkCmd.Prev)
 
     override fun play(found: CarFound) {
         val song = found.tracks.getOrNull(found.index) ?: return

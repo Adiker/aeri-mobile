@@ -249,9 +249,9 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * What the media session is given to control: the only place that chooses it. A jam guest's
-     * controls (the notification's, a headset's, the app's) become requests to the host, and Play
-     * is for the computer while one is picked. While casting, the speaker's player stands in front
-     * of the phone's in [player], for the session and every part alike.
+     * controls (the notification's, a headset's, the app's) become requests to the host, and Play,
+     * Next and Previous are for the computer while one is picked. While casting, the speaker's
+     * player stands in front of the phone's in [player], for the session and every part alike.
      */
     @OptIn(UnstableApi::class)
     private fun sessionPlayer(player: SwapPlayer): Player {

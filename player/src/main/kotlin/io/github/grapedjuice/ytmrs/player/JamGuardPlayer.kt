@@ -12,8 +12,8 @@ import io.github.grapedjuice.ytmrs.jam.Cmd
  * The player the media session hands out (the app's screens, the notification, the lock
  * screen, headset and Bluetooth buttons, the car). For a jam guest, playback follows the host:
  * Play, Pause, Next, Previous and seeking become requests to the host, and the queue cannot
- * be changed from here. Anyone else gets the player as it is, but for Play while a computer is
- * picked, which is for that ([OutsideStarts]).
+ * be changed from here. Anyone else gets the player as it is, but for Play, Next and Previous
+ * while a computer is picked, which are for that ([OutsideStarts]).
  */
 @UnstableApi
 class JamGuardPlayer internal constructor(
@@ -127,6 +127,7 @@ class JamGuardPlayer internal constructor(
             jam.request(Cmd.Skip)
             return
         }
+        if (!playWhenReady && outside?.next { seekToNext() } == true) return
         super.seekToNext()
     }
 
@@ -135,6 +136,7 @@ class JamGuardPlayer internal constructor(
             jam.request(Cmd.Skip)
             return
         }
+        if (!playWhenReady && outside?.next { seekToNextMediaItem() } == true) return
         super.seekToNextMediaItem()
     }
 
@@ -143,6 +145,7 @@ class JamGuardPlayer internal constructor(
             jam.request(Cmd.Prev)
             return
         }
+        if (!playWhenReady && outside?.previous { seekToPrevious() } == true) return
         super.seekToPrevious()
     }
 
@@ -151,6 +154,7 @@ class JamGuardPlayer internal constructor(
             jam.request(Cmd.Prev)
             return
         }
+        if (!playWhenReady && outside?.previous { seekToPreviousMediaItem() } == true) return
         super.seekToPreviousMediaItem()
     }
 

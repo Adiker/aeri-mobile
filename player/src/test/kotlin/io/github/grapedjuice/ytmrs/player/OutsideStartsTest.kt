@@ -27,6 +27,14 @@ class OutsideStartsTest {
 
         override suspend fun reach(): Boolean = answers.await().also { if (!it) picked = false }
         override fun goOn(): Boolean = played.add("computer")
+        override fun next() {
+            played += "computer next"
+        }
+
+        override fun previous() {
+            played += "computer previous"
+        }
+
         override fun play(found: CarFound) {
             played += "computer ${found.tracks[found.index].id}"
         }
@@ -81,6 +89,41 @@ class OutsideStartsTest {
         settle()
         assertEquals(listOf("phone"), played)
         assertFalse(starts.press(), "from now on Play is the phone's own")
+    }
+
+    @Test
+    fun `Next and Previous are the computer's too, each time once it is there`() = picked { computer, starts ->
+        computer.answers.complete(true)
+        repeat(2) {
+            assertTrue(starts.next { played += "phone next" })
+            settle()
+        }
+        assertTrue(starts.previous { played += "phone previous" })
+        settle()
+        assertEquals(listOf("computer next", "computer next", "computer previous"), played)
+    }
+
+    @Test
+    fun `what was pressed while it connects comes in that order`() = picked { computer, starts ->
+        starts.press()
+        settle()
+        starts.next { played += "phone next" }
+        starts.next { played += "phone next" }
+        settle()
+        assertEquals(emptyList(), played)
+        computer.answers.complete(true)
+        settle()
+        assertEquals(listOf("computer", "computer next"), played)
+    }
+
+    @Test
+    fun `out of reach Next is the phone's, and starts nothing`() = picked { computer, starts ->
+        starts.next { played += "phone next" }
+        settle()
+        computer.answers.complete(false)
+        settle()
+        assertEquals(listOf("phone next"), played)
+        assertFalse(starts.next { played += "phone next" })
     }
 
     @Test
