@@ -14,15 +14,25 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.DpOffset
 import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
+import io.github.grapedjuice.ytmrs.player.toTrack
 import kotlinx.coroutines.launch
 import kotlin.math.sign
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +46,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,8 +86,9 @@ import kotlin.math.abs
 
 /**
  * The mini player: always there, above the nav. With nothing loaded it says so and its
- * buttons are off. Tap it or drag it up to open Now Playing; long-press it for Up next;
- * swipe it sideways to skip (the song rides a shallow arc, the next one comes in behind it).
+ * buttons, like and play, are off. Tap it or drag it up to open Now Playing; long-press it for
+ * Up next; swipe it sideways to skip (the song rides a shallow arc, the next one comes in behind
+ * it), which a screen reader has as actions of its own.
  */
 @Composable
 internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: () -> Float, onCoverPlaced: (Rect) -> Unit) {
@@ -122,6 +135,8 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     val coverHidden by remember { derivedStateOf { ui.np.value > 0.003f } }
     val openLabel = stringResource(R.string.open_now_playing)
     val placesLabel = stringResource(R.string.play_on)
+    val nextLabel = stringResource(R.string.next)
+    val previousLabel = stringResource(R.string.previous)
     val haptics = LocalHapticFeedback.current
     val queueNow by rememberUpdatedState(queue)
 
@@ -183,6 +198,12 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                 contentDescription = miniDescription(state, empty, if (waiting) waitingText else null)
                 if (!empty) onClick(label = openLabel) { ui.openNowPlaying(); true }
                 if (places) onClick(label = placesLabel) { ui.openPlayOn(); true }
+                if (!empty) {
+                    customActions = buildList {
+                        if (state.hasNext) add(CustomAccessibilityAction(nextLabel) { player.next(); true })
+                        add(CustomAccessibilityAction(previousLabel) { player.previousSong(); true })
+                    }
+                }
             }
             // Progress: a 2 dp line along the bottom, inset 16, drawn without relayout as it moves.
             .drawWithContent {
@@ -219,11 +240,57 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
             }
             // Drawn 44 as in the mockup, each in a 48 wide cell so its touch area is 48 by 48.
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                PlayPauseButton(state.playWhenReady, onClick = player::togglePlayPause, enabled = !empty)
+                MiniLike(state, shownOverride ?: queue.current, shownOverride?.id ?: state.mediaId, ui)
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(Icons.Next, stringResource(R.string.next), onClick = player::next, enabled = !empty)
+                PlayPauseButton(state.playWhenReady, onClick = player::togglePlayPause, enabled = !empty)
             }
+        }
+    }
+}
+
+/**
+ * Likes the song [id] that the mini player shows, whose place in the queue is [song]: filled and in
+ * the accent when it is liked. It pulses once when tapped, up to 118% and back over 220 ms.
+ */
+@Composable
+private fun MiniLike(state: PlayerState, song: QueueItem?, id: String?, ui: Ui) {
+    val motion = LocalMotion.current
+    val scope = rememberCoroutineScope()
+    val library by ui.library.liked.collectAsState()
+    // A computer's song is liked there, by whoever is signed in on it.
+    val liked = state.computer?.liked ?: (id != null && id in library)
+    val enabled = id != null
+    val label = stringResource(if (liked) R.string.unlike else R.string.like)
+    val pulse = remember { Animatable(1f) }
+    val press = remember { MutableInteractionSource() }
+    Box(
+        Modifier.size(44.dp).minTouchTarget()
+            .clickable(interactionSource = press, indication = null, enabled = enabled, onClickLabel = label, role = Role.Button) {
+                if (!motion.still) {
+                    scope.launch {
+                        pulse.snapTo(1f)
+                        pulse.animateTo(1f, keyframes { durationMillis = motion.move(220); 1f at 0 using EaseOut; 1.18f at motion.move(75) using EaseOut })
+                    }
+                }
+                if (state.computer != null) {
+                    ui.player.toggleLikeThere()
+                } else {
+                    song?.item?.toTrack()?.let { t -> ui.library.toggleLike(t) { ui.toast(ui.string(it)) } }
+                }
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+            Icon(
+                if (liked) Icons.HeartFilled else Icons.Heart, contentDescription = null,
+                tint = if (!enabled) Ytm.text.copy(alpha = 0.38f) else if (liked) Ytm.accent else Ytm.text,
+                modifier = Modifier.size(24.dp).graphicsLayer {
+                    scaleX = pulse.value
+                    scaleY = pulse.value
+                },
+            )
         }
     }
 }
