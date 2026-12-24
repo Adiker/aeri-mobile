@@ -10,7 +10,7 @@ You need JDK 17 or newer and the Android SDK (platform 37 and NDK 27.3.13750724)
 
     ./gradlew assembleDebug
     ./gradlew assembleRelease
-    ./gradlew :jam:test :link:test :innertube:test testDebugUnitTest
+    ./gradlew :innertube:test :jam:test :link:test :cast:test testDebugUnitTest
 
 The release build is signed with the key named in `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword). Without that file it falls back to the debug key, so it installs for testing but is not meant for publishing.
 
