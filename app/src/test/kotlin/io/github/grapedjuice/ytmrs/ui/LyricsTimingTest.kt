@@ -29,6 +29,21 @@ class LyricsTimingTest {
     }
 
     @Test
+    fun theLineBeingSungIsHeldAtItsPlaceInTheView() {
+        val tops = floatArrayOf(0f, 100f, 260f, 5_000f)
+        fun at(line: Int, anchor: Float = 0.37f, contentH: Float = 6_000f) = LyricsTiming.scrollTo(line, tops, 1000f, 0.17f, anchor, contentH)
+        // Before the first line, and with a line that isn't there, the top.
+        assertEquals(0f, at(-1), 0f)
+        assertEquals(0f, at(4), 0f)
+        // Scrolled by that much, the line begins at 370 of 1000: 170 down, and then its own place.
+        for (i in 0..3) assertEquals(370f, 170f + tops[i] - at(i), 0.01f)
+        // Higher while a sheet covers the lower part.
+        assertEquals(200f, 170f + tops[2] - at(2, anchor = 0.2f), 0.01f)
+        // Never past the end.
+        assertEquals(3_000f, at(3, contentH = 3_000f), 0f)
+    }
+
+    @Test
     fun offsetMovesTheLyricsAgainstThePlayer() {
         fun at(playerMs: Long, offset: Int) = LyricsTiming.lineAt(lines, LyricsTiming.position(playerMs, offset))
         // Line two is at 3 s. Nothing set: it lights there (a moment early, as every line).

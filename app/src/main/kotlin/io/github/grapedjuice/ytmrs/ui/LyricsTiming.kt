@@ -50,6 +50,14 @@ object LyricsTiming {
         return found
     }
 
+    /**
+     * How far the lines are scrolled down, in px, when [line] is the one being sung: it begins at [anchor] of the
+     * view, which is [viewH] tall. Before the first line (-1) they are at their top. The lines begin [above] of
+     * the view down, each at its own of the [tops] from there, and all of it is [contentH] tall.
+     */
+    fun scrollTo(line: Int, tops: FloatArray, viewH: Float, above: Float, anchor: Float, contentH: Float): Float =
+        if (line !in tops.indices) 0f else (viewH * above + tops[line] - viewH * anchor).coerceIn(-viewH, contentH)
+
     /** How much of [word] is sung at [posMs], 0 to 1. */
     fun wordProgress(word: LyricWord, posMs: Long): Float {
         val len = word.endMs - word.startMs

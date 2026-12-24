@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
@@ -399,12 +400,29 @@ private fun LyricsBody(
     val current by remember(lines, timed, offset) { derivedStateOf { if (timed) LyricsTiming.lineAt(lines, pos()) else -1 } }
     val anchor = if (sheetOpen) 0.2f else 0.37f
 
+    // Shown only once they are on the line being sung: not the way there from the top, nor from where they were when the app was last in view.
+    var placed by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) { onStopOrDispose { placed = false } }
+    // How tall it all was when the lines were last put in place.
+    var placedH by remember { mutableFloatStateOf(0f) }
+
     // Follow the sung line, unless the person is reading elsewhere.
-    LaunchedEffect(current, manual, anchor, contentH, picks) {
-        if (manual || picks || !timed || current < 0 || contentH == 0f) return@LaunchedEffect
-        // A line's top is within the padded column, which starts [TOP_PAD] of the view down.
-        val target = (viewH * TOP_PAD + tops[current] - viewH * anchor).coerceIn(-viewH, contentH)
-        if (scroll.value == 0f && scroll.targetValue == 0f && current == 0) scroll.snapTo(target) else {
+    LaunchedEffect(current, manual, anchor, contentH, picks, placed) {
+        if (contentH == 0f) return@LaunchedEffect
+        val follows = timed && !manual && !picks
+        // Lines above it that grew, as with a translation that has come: it stays where it is.
+        val grew = contentH != placedH
+        placedH = contentH
+        if (!placed) {
+            // Asked for anew: the clock may still tell a time from before the lyrics came, or before the app was left.
+            val line = LyricsTiming.lineAt(lines, LyricsTiming.position(ui.player.positionMs(), offset))
+            if (follows) scroll.snapTo(LyricsTiming.scrollTo(line, tops, viewH, TOP_PAD, anchor, contentH))
+            placed = true
+            return@LaunchedEffect
+        }
+        if (!follows || current < 0) return@LaunchedEffect
+        val target = LyricsTiming.scrollTo(current, tops, viewH, TOP_PAD, anchor, contentH)
+        if (grew) scroll.snapTo(target) else {
             scroll.animateTo(target, if (options.motion == LyricsMotion.Spring) motion.spring(70f, 0.78f, 0.5f) else motion.moveTween(800, ScrollEase))
         }
     }
@@ -452,7 +470,10 @@ private fun LyricsBody(
     ) {
         Column(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
-                .graphicsLayer { translationY = -scroll.value }
+                .graphicsLayer {
+                    translationY = -scroll.value
+                    alpha = if (placed) 1f else 0f
+                }
                 .onSizeChanged { contentH = it.height.toFloat() }
                 .padding(horizontal = 24.dp)
                 .padding(top = with(density) { (viewH * TOP_PAD).toDp() }, bottom = with(density) { (viewH * 0.6f).toDp() }),
