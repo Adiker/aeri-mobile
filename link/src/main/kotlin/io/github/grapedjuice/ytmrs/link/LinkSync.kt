@@ -94,7 +94,8 @@ class LinkSync(
     /** [peer]'s session is up: it is told what there is of every kind it shares. */
     suspend fun join(peer: Peer) {
         peers += peer
-        look(peer.shares)
+        // It gets the whole list below: told of the changes too, it would ask for them twice.
+        look(peer.shares, not = peer)
         for (k in kinds.values) {
             if (k.name in peer.shares) LinkWire.list(k.name, ledger.times(k.name, k.deletions)).forEach(peer.send)
         }
@@ -106,7 +107,9 @@ class LinkSync(
     }
 
     /** Looks for changes made here since, in the kinds of these [names], and tells the computers. */
-    suspend fun look(names: Set<String>) {
+    suspend fun look(names: Set<String>) = look(names, not = null)
+
+    private suspend fun look(names: Set<String>, not: Peer?) {
         val touched = HashSet<String>()
         for (k in kinds.values) {
             if (k.name !in names || !k.ready) continue
@@ -115,7 +118,7 @@ class LinkSync(
             val ids = look(k)
             if (ids.isEmpty() && !fresh) continue
             touched += k.name
-            tell(k, ids)
+            tell(k, ids, not)
         }
         if (touched.isNotEmpty()) save(touched)
     }

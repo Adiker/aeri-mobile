@@ -62,7 +62,7 @@ class LinkLedger(saved: JsonElement? = null) {
             if (!m.gone && !m.bad) {
                 marks[id] = Mark(null, now, gone = true)
                 changed += id
-            } else if (deletions && now - m.at > FORGET_MS) {
+            } else if (m.gone && deletions && now - m.at > FORGET_MS) {
                 marks -= id
             }
         }
@@ -97,7 +97,7 @@ class LinkLedger(saved: JsonElement? = null) {
     fun takes(kind: String, id: String, at: Long, now: Long): Boolean {
         val mine = kinds[kind]?.get(id) ?: return true
         val theirs = sane(at, now)
-        return theirs > mine.at || (theirs == 0L && mine.at == 0L)
+        return theirs > mine.at || (theirs == 0L && mine.at == 0L && !mine.bad)
     }
 
     /** Whether both sides have [id] from before the ledgers: the kind's rule decides then. */

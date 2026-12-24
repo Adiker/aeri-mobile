@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.link
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -70,7 +71,8 @@ fun interface SocketMaker {
  */
 private suspend fun <T> guarded(socket: Socket, limitMs: Long, block: () -> T): T = coroutineScope {
     val done = AtomicBoolean()
-    val dog = launch {
+    // At once, before [block] waits: cancelled before it ran, it would leave the socket open for good.
+    val dog = launch(start = CoroutineStart.UNDISPATCHED) {
         try {
             delay(limitMs)
         } finally {
