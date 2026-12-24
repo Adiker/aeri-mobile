@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow as TextShadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -56,11 +60,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -287,10 +294,34 @@ private fun Tag(words: String, mark: (@Composable () -> Unit)? = null) {
     }
 }
 
-/** The design's shade under a big card's words: nearly black from its middle down, so any cover reads. */
-private val HeroShade: Brush = Brush.verticalGradient(
-    0.2f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.56f), 0.58f to Color.Black.copy(alpha = 0.86f), 1f to Color.Black.copy(alpha = 0.9f),
-)
+/**
+ * The shade behind a big card's words: the cover is clear down to 42%, then it eases in to 68% black at the
+ * bottom. The ease (smoothstep, in 12 steps) starts flat, so no edge shows where it begins. Even on a white
+ * cover the title has 3 to 1 and the line under it 4.5 to 1.
+ */
+private val HeroShade: Brush = run {
+    val start = 0.42f
+    val steps = 12
+    val stops = Array(steps + 1) { i ->
+        val t = i / steps.toFloat()
+        (start + (1f - start) * t) to Color.Black.copy(alpha = 0.68f * t * t * (3f - 2f * t))
+    }
+    Brush.verticalGradient(*stops)
+}
+
+/**
+ * Words on a cover, with a soft dark shadow that no edge ends. They are painted here because a Text cuts
+ * everything off at its own edges once its words are cut short, the shadow too.
+ */
+@Composable
+private fun CoverText(words: String, color: Color, style: TextStyle, maxLines: Int, modifier: Modifier) {
+    var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val shadow = with(LocalDensity.current) { TextShadow(Color.Black.copy(alpha = 0.35f), Offset.Zero, 12.dp.toPx()) }
+    Text(
+        words, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid = it },
+        modifier = modifier.drawWithContent { laid?.multiParagraph?.paint(drawContext.canvas, color, shadow) },
+    )
+}
 
 @Composable
 private fun HeroCard(
@@ -309,13 +340,9 @@ private fun HeroCard(
         Box(Modifier.fillMaxSize().background(HeroShade))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
             tag()
-            Text(
-                title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.02.em,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
-            )
-            if (line.isNotEmpty()) {
-                Text(line, color = Color.White.copy(alpha = 0.86f), style = tight(14.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
-            }
+            val big = LocalTextStyle.current.merge(fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.02.em)
+            CoverText(title, Color.White, big, maxLines = 2, Modifier.padding(top = 10.dp))
+            if (line.isNotEmpty()) CoverText(line, Color.White.copy(alpha = 0.86f), tight(14.sp, FontWeight.Medium), maxLines = 1, Modifier.padding(top = 5.dp))
         }
         HeroPlay(title, playing, busy, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp), onPlay)
     }
