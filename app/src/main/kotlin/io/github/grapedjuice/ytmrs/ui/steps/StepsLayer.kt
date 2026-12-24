@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -67,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
+import io.github.grapedjuice.ytmrs.ui.dropShadow
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui

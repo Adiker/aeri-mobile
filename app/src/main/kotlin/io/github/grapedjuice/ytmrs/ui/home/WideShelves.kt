@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -36,6 +35,7 @@ import io.github.grapedjuice.ytmrs.ui.CardStrip
 import io.github.grapedjuice.ytmrs.ui.CardTitle
 import io.github.grapedjuice.ytmrs.ui.CoverPx
 import io.github.grapedjuice.ytmrs.ui.CoverSpot
+import io.github.grapedjuice.ytmrs.ui.dropShadow
 import io.github.grapedjuice.ytmrs.ui.Origin
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx

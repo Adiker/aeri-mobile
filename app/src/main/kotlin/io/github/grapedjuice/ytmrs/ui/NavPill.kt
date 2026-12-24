@@ -1,7 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.max

@@ -44,7 +44,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -97,7 +96,7 @@ import io.github.grapedjuice.ytmrs.ui.Tab
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx
-import io.github.grapedjuice.ytmrs.ui.easedShadow
+import io.github.grapedjuice.ytmrs.ui.dropShadow
 import io.github.grapedjuice.ytmrs.ui.np.formatTime
 import io.github.grapedjuice.ytmrs.ui.openCard
 import io.github.grapedjuice.ytmrs.ui.playCard
@@ -329,10 +328,8 @@ private fun HeroCard(
     tag: @Composable () -> Unit, onLongPress: () -> Unit, onPlay: () -> Unit, onOpen: () -> Unit,
 ) {
     val shape = Ytm.corners.card(28)
-    val theme = Ytm.theme
     Box(
         Modifier.size(width, HERO_HEIGHT)
-            .easedShadow(shape, radius = 50.dp, spread = (-26).dp, offset = DpOffset(0.dp, 26.dp)) { theme.color { it.accent }.copy(alpha = 0.4f) }
             .clip(shape)
             .combinedClickable(onLongClickLabel = stringResource(R.string.more_options), onLongClick = onLongPress, onClick = onOpen),
     ) {
