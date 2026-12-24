@@ -66,6 +66,11 @@ class PlayingPrefs(context: Context) {
     /** Play again when headphones are back soon after that stopped the music ([PlugResume]). */
     val resumePlugged: StateFlow<Boolean> = _resumePlugged.asStateFlow()
 
+    private val _timeLeft = MutableStateFlow(false)
+
+    /** The time at the seek bar's right is what is left of the song, in place of its length. */
+    val timeLeft: StateFlow<Boolean> = _timeLeft.asStateFlow()
+
     init {
         scope.launch {
             try {
@@ -78,6 +83,7 @@ class PlayingPrefs(context: Context) {
                 _gapless.value = prefs.getBoolean(GAPLESS, true)
                 _pauseUnplugged.value = prefs.getBoolean(PAUSE_UNPLUGGED, true)
                 _resumePlugged.value = prefs.getBoolean(RESUME_PLUGGED, false)
+                _timeLeft.value = prefs.getBoolean(TIME_LEFT, false)
             } finally {
                 loaded.complete(Unit)
             }
@@ -131,6 +137,11 @@ class PlayingPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(RESUME_PLUGGED, on) } }
     }
 
+    fun setTimeLeft(on: Boolean) {
+        _timeLeft.value = on
+        scope.launch { prefs.edit { putBoolean(TIME_LEFT, on) } }
+    }
+
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"
         const val SKIP_PARTS = "skip_parts"
@@ -141,5 +152,6 @@ class PlayingPrefs(context: Context) {
         const val GAPLESS = "gapless"
         const val PAUSE_UNPLUGGED = "pause_unplugged"
         const val RESUME_PLUGGED = "resume_plugged"
+        const val TIME_LEFT = "time_left"
     }
 }

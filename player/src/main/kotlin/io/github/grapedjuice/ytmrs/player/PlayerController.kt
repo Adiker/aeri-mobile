@@ -821,6 +821,9 @@ class PlayerController(context: Context) {
     /** Current position; read it on a timer and on [PlayerState.jumps], the player does not push it. */
     fun positionMs(): Long = if (away.on) away.positionMs() else controller?.currentPosition ?: 0
 
+    /** How far into the song it has loaded; read it on a timer too. 0 for a computer's, which doesn't say. */
+    fun bufferedMs(): Long = if (away.on) 0 else controller?.bufferedPosition ?: 0
+
     @OptIn(UnstableApi::class)
     private fun publish(player: Player) {
         if (away.on) return

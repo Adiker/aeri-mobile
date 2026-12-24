@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The seek bar: what a tap on the time at its right does -->
+    <string name="show_time_left">Show time left</string>
+    <string name="show_length">Show length</string>
+
     <!-- Up next -->
     <string name="queue_time_left">%1$s left</string>
     <string name="queue_played">Played</string>

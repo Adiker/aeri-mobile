@@ -1,8 +1,10 @@
 package io.github.grapedjuice.ytmrs.ui.np
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -15,7 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,10 +40,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
@@ -60,8 +65,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.player.SoundInfo
+import io.github.grapedjuice.ytmrs.player.SoundOrigin
+import io.github.grapedjuice.ytmrs.player.YtmServices
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.LocalSpec
@@ -77,10 +86,12 @@ fun formatTime(ms: Long): String {
 }
 
 /**
- * The seek bar: the played part is a flat bar, then a 6 x 28 knob, a 5 gap and the unplayed
- * track. Dragging anywhere on it seeks, with a time bubble over the knob. Elapsed and
- * remaining time under it. While playing and shown it redraws only when the knob has moved a
- * pixel; paused, it draws once.
+ * The seek bar: the played part is a flat bar, then a round knob and the unplayed track, with the
+ * part of it that has loaded a little stronger. Dragging anywhere on it seeks, with a time bubble
+ * over the knob, which stays where it was let go until the player is there ([SeekHold]). Under it
+ * the elapsed time, what the sound is ("Opus 124 kbps") and the length; a tap on that one shows
+ * what is left in its place. While playing and shown it redraws only when the knob has moved a
+ * pixel; paused, only as more of the song loads.
  *
  * It is drawn 32 tall but takes touches (and is announced as a slider) over 48. On a song
  * change it keeps the old song's place and times until the title's step of the ladder
@@ -103,7 +114,22 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     val swap = remember { SongSwap(state.mediaId) }
     val held = swap.held(state.mediaId)
     val duration = if (held) swap.heldDurationMs else liveDuration.also { swap.heldDurationMs = it }
-    fun position(): Long = if (held) swap.heldPositionMs else player.positionMs().also { swap.heldPositionMs = it }
+    val hold = remember { SeekHold() }
+    fun position(): Long = if (held) swap.heldPositionMs else hold.shown(player.positionMs()).also { swap.heldPositionMs = it }
+    // The elapsed time, as it is shown.
+    var pos by remember { mutableLongStateOf(position()) }
+    var seeks by remember { mutableIntStateOf(0) }
+    fun seekTo(ms: Long) {
+        // A guest who may not control the jam is told so, and nothing moves.
+        val follows = player.jam.state.value.let { !it.guest || it.control }
+        if (follows) hold.letGo(ms, state.mediaId, SystemClock.elapsedRealtime())
+        seeks++
+        player.seekTo(ms)
+        pos = position()
+    }
+    LaunchedEffect(seeks, state.mediaId) {
+        while (hold.waits(player.positionMs(), state.mediaId, SystemClock.elapsedRealtime())) delay(50)
+    }
     val timesAlpha = remember { Animatable(1f) }
     LaunchedEffect(state.mediaId) {
         if (!swap.held(state.mediaId)) {
@@ -127,10 +153,26 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
             frame = player.positionMs()
         }
     }
-    // The elapsed time, once a second (on the Lyrics screen only while it is up).
+    // What the sound is, for the phone's own player only: a computer or a speaker doesn't say.
+    val services = YtmServices.get(LocalContext.current)
+    val sounds by services.sound.collectAsState()
+    val sound = sounds?.takeIf { state.computer == null && it.videoId == state.mediaId }
+    // How much has loaded, looked at once a second until all of it has, or it is paused and no more comes. Read only as the bar is drawn.
+    val loaded = remember { mutableLongStateOf(0L) }
+    val onPhone = sound?.origin == SoundOrigin.Downloaded
+    LaunchedEffect(visible, playing, state.buffering, state.mediaId, state.jumps, held, duration, onPhone) {
+        var same = 0
+        while (visible && !held && duration > 0) {
+            val to = if (onPhone) duration else player.bufferedMs()
+            same = if (to == loaded.longValue) same + 1 else 0
+            loaded.longValue = to
+            if (to >= duration || (!playing && same >= 6)) break
+            delay(1000)
+        }
+    }
+    // The elapsed time goes on once a second (on the Lyrics screen only while it is up).
     val ticking = !compact || visible
-    var pos by remember { mutableLongStateOf(position()) }
-    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, ticking) {
+    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, ticking, hold.on) {
         pos = position()
         while (ticking && state.isPlaying && !touching) {
             delay(1000 - pos % 1000)
@@ -163,40 +205,44 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                     progressBarRangeInfo = ProgressBarRangeInfo(if (duration > 0) (shownPos.toFloat() / duration).coerceIn(0f, 1f) else 0f, 0f..1f)
                     if (canSeek) {
                         setProgress { f ->
-                            player.seekTo((f.coerceIn(0f, 1f) * liveDuration).toLong())
-                            frame = -1
+                            seekTo((f.coerceIn(0f, 1f) * liveDuration).toLong())
                             true
                         }
                     } else {
                         disabled()
                     }
                 }
-                .pointerInput(liveDuration) {
+                .pointerInput(liveDuration, state.mediaId) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         if (liveDuration <= 0) return@awaitEachGesture
                         down.consume()
-                        touching = true
-                        seekFrac = (down.position.x / size.width).coerceIn(0f, 1f)
-                        while (true) {
-                            val e = awaitPointerEvent()
-                            val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                            c.consume()
-                            if (!c.pressed) break
-                            seekFrac = (c.position.x / size.width).coerceIn(0f, 1f)
+                        try {
+                            seekFrac = (down.position.x / size.width).coerceIn(0f, 1f)
+                            touching = true
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                if (!c.pressed) break
+                                seekFrac = (c.position.x / size.width).coerceIn(0f, 1f)
+                            }
+                            seekTo((seekFrac * liveDuration).toLong())
+                        } finally {
+                            // Another song under the finger ends this without a seek.
+                            touching = false
                         }
-                        player.seekTo((seekFrac * liveDuration).toLong())
-                        frame = -1
-                        touching = false
                     }
                 }
                 .drawWithSeek(
                     fraction = ::fraction,
+                    loaded = { if (duration > 0 && !held) (loaded.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f },
                     frame = { frame },
                     touch = { touchScale },
                     accent = accent,
                     knob = PText,
                     track = look.track?.let { Ytm.npText.copy(alpha = it) } ?: Ytm.npTrack,
+                    more = Ytm.npText.copy(alpha = 0.24f),
                     look = look,
                 ),
         ) {
@@ -215,7 +261,13 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         if (ticking) {
             // Waiting for the network: a short line between the times, in the dim color (Now Playing only).
             val waiting by ui.player.waitingForNetwork.collectAsState()
-            SeekTimes(shownPos, duration, waiting = !compact && waiting && state.mediaId != null && state.computer == null, Modifier.graphicsLayer { alpha = timesAlpha.value })
+            val timeLeft by services.playingPrefs.timeLeft.collectAsState()
+            SeekTimes(
+                shownPos, duration, timeLeft, onFlip = { services.playingPrefs.setTimeLeft(!timeLeft) },
+                quality = if (compact) null else sound?.let { qualityWords(it) },
+                waiting = !compact && waiting && state.mediaId != null && state.computer == null,
+                modifier = Modifier.graphicsLayer { alpha = timesAlpha.value },
+            )
         }
     }
 }
@@ -239,25 +291,89 @@ internal class SongSwap(initialId: String?) {
     }
 }
 
+/**
+ * Where the bar was let go. It stays there until the player is near that place, which takes a moment
+ * on a speaker, a computer or a jam's host; and no longer than [WAIT_MS] when the player doesn't go
+ * there, nor over to another song.
+ */
+internal class SeekHold {
+    private var at by mutableLongStateOf(NONE)
+    private var song: String? = null
+    private var since = 0L
+
+    /** The bar is held at the place let go. */
+    val on: Boolean get() = at != NONE
+
+    /** Let go at [positionMs] of the song [songId], at the time [now]. */
+    fun letGo(positionMs: Long, songId: String?, now: Long) {
+        song = songId
+        since = now
+        at = positionMs.coerceAtLeast(0)
+    }
+
+    /** The place to show for a player at [positionMs]. */
+    fun shown(positionMs: Long): Long = if (on) at else positionMs
+
+    /** Whether it still holds, with the player at [positionMs] of [songId]; done for good once it doesn't. */
+    fun waits(positionMs: Long, songId: String?, now: Long): Boolean {
+        if (!on) return false
+        if (songId == song && now - since < WAIT_MS && abs(positionMs - at) > NEAR_MS) return true
+        at = NONE
+        return false
+    }
+
+    companion object {
+        private const val NONE = -1L
+        const val NEAR_MS = 1_500L
+        const val WAIT_MS = 4_000L
+    }
+}
+
 /** The seek bar on the Lyrics screen: the same bar and times. */
 @Composable
 fun CompactSeek(state: PlayerState, ui: Ui) {
     SeekBar(state, ui, visible = ui.lyricsOpen, compact = true)
 }
 
+/** What the sound is, in a word or two: "Opus 124 kbps", "FLAC 24-bit". Null when its file doesn't say. */
+@Composable
+internal fun qualityWords(sound: SoundInfo): String? {
+    val much = sound.bitDepth?.let { stringResource(R.string.sound_bits, it) }
+        ?: sound.kbps?.let { stringResource(R.string.sound_kbps, it) }
+        ?: sound.khz?.let { stringResource(R.string.sound_khz, it) }
+    return listOfNotNull(sound.codec, much).joinToString(" ").ifEmpty { null }
+}
+
+/** The time at the bar's right: the song's length, or with [left] what is left of it, "-1:04". Nothing while the length isn't known. */
+internal fun endTime(elapsedMs: Long, durationMs: Long, left: Boolean): String = when {
+    durationMs <= 0 -> ""
+    // Whole seconds of both, so that it goes down as the elapsed time goes up.
+    left -> "-" + formatTime((durationMs / 1000 - elapsedMs / 1000).coerceAtLeast(0) * 1000)
+    else -> formatTime(durationMs)
+}
+
 /**
- * Elapsed on the left, the song's length on the right (16 tall, more with large text). While
- * the player [waiting]s for the network, a short line says so between them; it fades in and
- * out over 200 ms, and nothing around it moves.
+ * Elapsed on the left, the song's length on the right or what is [left] of it (a tap flips them), and
+ * the [quality] of the sound between them (16 tall, more with large text). While the player
+ * [waiting]s for the network, a short line says so in the quality's place; they fade over in 200 ms,
+ * and nothing around them moves.
  */
 @Composable
-private fun SeekTimes(elapsedMs: Long, durationMs: Long, waiting: Boolean, modifier: Modifier = Modifier) {
+private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: () -> Unit, quality: String?, waiting: Boolean, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
     val style = TextStyle(fontFamily = uiFont, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
     val notice by animateFloatAsState(if (waiting) 1f else 0f, motion.fadeTween(200, ColorEase), label = "waitingNetwork")
-    Row(modifier.fillMaxWidth().heightIn(min = 16.dp)) {
-        Text(formatTime(elapsedMs), color = PDim, style = style)
-        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.TopCenter) {
+    val said by animateFloatAsState(if (quality != null) 1f else 0f, motion.fadeTween(200, ColorEase), label = "quality")
+    Row(modifier.fillMaxWidth().heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Both times have the same room, so what is between them stays in the middle.
+        Text(formatTime(elapsedMs), color = PDim, style = style, modifier = Modifier.widthIn(min = 48.dp))
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            if (quality != null && notice < 1f) {
+                Text(
+                    quality, color = pText(0.62f), style = style.copy(fontSize = 11.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { alpha = said * (1f - notice) },
+                )
+            }
             if (notice > 0f) {
                 Text(
                     stringResource(R.string.waiting_for_network), color = PDim, style = style.copy(fontFeatureSettings = null),
@@ -266,18 +382,35 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, waiting: Boolean, modif
                 )
             }
         }
-        Text(if (durationMs > 0) formatTime(durationMs) else "", color = PDim, style = style, textAlign = TextAlign.End)
+        val flip = if (durationMs > 0) Modifier.tapLine(stringResource(if (left) R.string.show_length else R.string.show_time_left), onFlip) else Modifier
+        Text(endTime(elapsedMs, durationMs, left), color = PDim, style = style, textAlign = TextAlign.End, maxLines = 1, modifier = flip.widthIn(min = 48.dp))
     }
 }
 
+/**
+ * Makes a line under the seek bar one to tap. It is drawn where it was, at its size, and takes
+ * touches a little above it and down to the buttons below: all the room there is between them.
+ */
+private fun Modifier.tapLine(label: String, onClick: () -> Unit): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val above = 4.dp.roundToPx()
+    layout(p.width, (p.height - above - 10.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, -above) }
+}
+    .clickable(interactionSource = null, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
+    .padding(top = 4.dp, bottom = 10.dp)
+
 private fun Modifier.drawWithSeek(
     fraction: () -> Float,
+    /** How much of the song has loaded, 0 to 1. */
+    loaded: () -> Float,
     /** Read so the bar is drawn again when it changes: the position it was last drawn for. */
     frame: () -> Long,
     touch: () -> Float,
     accent: Color,
     knob: Color,
     track: Color,
+    /** Over the [track], where the song has loaded. */
+    more: Color,
     look: SeekLook,
 ): Modifier = drawBehind {
         frame()
@@ -289,32 +422,32 @@ private fun Modifier.drawWithSeek(
         val s = touch()
         // How far the knob is in: a look without one has it only under a finger.
         val shown = if (look.knob) 1f else ((s - 1f) / 0.4f).coerceIn(0f, 1f)
-        val gap = 5f * dp * shown
-        val x = f * w
-        val e = (x - gap).coerceAtLeast(0f)
+        // The knob is a dot 8 wider than the bar is tall, never smaller than 14; it grows by 8 under a finger.
+        val r = (maxOf(look.height + 8f, 14f) + ((s - 1f) / 0.4f * 8f).coerceAtLeast(0f)) / 2f * dp * shown
+        // All of it stays on the bar, at both ends too.
+        val x = (f * w).coerceIn(minOf(r, w / 2f), maxOf(w - r, w / 2f))
         val barH = look.height * dp * s
         val barTop = cy - barH / 2
-        val round = CornerRadius(look.radius * dp)
-        // Unplayed track, from the knob (plus the gap) to the end.
-        val from = (x + gap).coerceAtMost(w)
-        if (from < w) drawRoundRect(track, Offset(from, barTop), Size(w - from, barH), round)
-        // Played part: a flat bar up to the gap before the knob.
-        if (e > 0f) {
-            clipRect(0f, 0f, e, size.height) {
+        val round = CornerRadius(look.radius * dp * s)
+        // The unplayed track from the knob to the end, and on it the part that has loaded.
+        clipRect(x, 0f, w, size.height) {
+            drawRoundRect(track, Offset(0f, barTop), Size(w, barH), round)
+            val to = loaded() * w
+            if (to > x) drawRoundRect(more, Offset(0f, barTop), Size(to, barH), round)
+        }
+        // Played part: a flat bar up to the knob.
+        if (x > 0f) {
+            clipRect(0f, 0f, x, size.height) {
                 drawRoundRect(accent, Offset(0f, barTop), Size(w, barH), round)
             }
         }
         if (shown == 0f) return@drawBehind
-        // The knob, 16 taller than the bar.
-        val full = (look.height + 16f) * dp
-        val kh = (if (s > 1f) full + (s - 1f) / 0.4f * 8f * dp else full) * shown
         // Its shadow (0 2 8 at .35) keeps its edge on a pale bar.
         drawIntoCanvas { canvas ->
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = knob.toArgb()
                 setShadowLayer(8f * dp / 2f, 0f, 2f * dp, android.graphics.Color.argb(89, 0, 0, 0))
             }
-            canvas.nativeCanvas.drawRoundRect(x - 3f * dp, cy - kh / 2, x + 3f * dp, cy + kh / 2, 3f * dp, 3f * dp, paint)
+            canvas.nativeCanvas.drawCircle(x, cy, r, paint)
         }
-        drawRoundRect(knob, Offset(x - 3f * dp, cy - kh / 2), Size(6f * dp, kh), CornerRadius(3f * dp))
 }
