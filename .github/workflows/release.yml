@@ -8,7 +8,7 @@ name: Release
 # the APK as a workflow artifact: a dry run that creates no release and no attestation.
 #
 # The build needs the four signing secrets (see README.md) and fails without them:
-# it never falls back to the debug key.
+# it never falls back to the debug key. Without the Last.fm secrets it only warns.
 on:
   push:
     tags: ["v*.*.*"]
@@ -112,7 +112,13 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           # Makes app/build.gradle.kts fail instead of falling back to the debug key.
           REQUIRE_RELEASE_KEY: "true"
+          # These two go into the APK, masked. For this step alone, like the signing key.
+          YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          YTM_LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
+          if [ -z "${YTM_LASTFM_API_KEY//[[:space:]]/}" ] || [ -z "${YTM_LASTFM_API_SECRET//[[:space:]]/}" ]; then
+            echo "::warning::The repository secret LASTFM_API_KEY or LASTFM_API_SECRET is not set: Last.fm is off in this build"
+          fi
           for name in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             case "${!name}" in *$'\n'*|*$'\r'*) echo "::error::ANDROID_$name has a line break in it"; exit 1 ;; esac
           done
