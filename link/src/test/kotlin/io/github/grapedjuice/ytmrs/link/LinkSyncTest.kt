@@ -435,10 +435,11 @@ class LinkSyncTest {
         assertEquals(0, p.took)
         assertFalse(phone.ledger.knows("hidden", "s:9"))
         assertEquals(setOf("s:1"), phone.ledger.times("hidden", true).keys)
-        // What is here is still deleted.
-        phone.sync.hear(phone.peer, LinkIn.Put("hidden", listOf(SyncItem("s:1", 5, null))))
+        // What is here is still deleted, and that is remembered.
+        val deleted = clock - MINUTE
+        phone.sync.hear(phone.peer, LinkIn.Put("hidden", listOf(SyncItem("s:1", deleted, null))))
         assertTrue(p.map.isEmpty())
-        assertEquals(mapOf("s:1" to -5L), phone.ledger.times("hidden", true))
+        assertEquals(mapOf("s:1" to -deleted), phone.ledger.times("hidden", true))
     }
 
     @Test
