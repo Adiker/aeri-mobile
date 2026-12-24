@@ -8,8 +8,6 @@ import android.util.Log
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.TrackJson
-import io.github.grapedjuice.ytmrs.innertube.get
-import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +45,9 @@ enum class RestoreOutcome {
 
     /** Something went wrong: everything is as it was before. */
     Failed,
+
+    /** Going back to how things were stopped half way. The copy is still there, to go on with. */
+    HalfBack,
 }
 
 /** A backup unpacked and checked, waiting for a yes. */
@@ -66,7 +67,7 @@ class Backups private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + disk)
     private val prefs by lazy { app.getSharedPreferences("backup", Context.MODE_PRIVATE) }
     private val store by lazy { storeFor(app) }
-    private val places by lazy { Places(app) }
+    private val places by lazy { placesOf(app) }
 
     private val _auto = MutableStateFlow(AutoBackup())
     val auto: StateFlow<AutoBackup> = _auto.asStateFlow()
@@ -80,6 +81,7 @@ class Backups private constructor(context: Context) {
             show()
             val restored = places.undone()
             _undoable.value = restored
+            if (!places.go.exists()) places.release()
             if (restored != null && restored < System.currentTimeMillis() - UNDO_MS) forgetUndo()
             schedule(replace = false)
         }
@@ -146,7 +148,7 @@ class Backups private constructor(context: Context) {
                 vault.delete(name)
                 if (secrets.isNotEmpty() && !vault.set(name, TrackJson.write(BackupStore.encode(secrets)).toByteArray())) throw BackupError(BackupProblem.SignIns)
             }
-            places.go.writeText(RESTORE)
+            places.ready(RESTORE)
         } catch (e: Exception) {
             backup.folder.deleteRecursively()
             places.undo.deleteRecursively()
@@ -156,11 +158,16 @@ class Backups private constructor(context: Context) {
         }
     }
 
-    /** Makes the copy from before the last restore ready to take over again. False when there is none. Then [restart]. */
+    /** Makes the copy from before the last restore ready to take over again. Then [restart]. False, with nothing changed, when there is none or no room for it. */
     suspend fun undo(): Boolean = withContext(disk) {
-        if (places.undone() == null) return@withContext false
-        places.go.writeText(GO_BACK)
-        true
+        try {
+            if (places.undone() == null) return@withContext false
+            places.ready(GO_BACK)
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "a restore can't be undone now: ${e.javaClass.simpleName}")
+            false
+        }
     }
 
     /** Drops the copy to go back to: nothing of what it holds is left. */
@@ -280,26 +287,6 @@ class Backups private constructor(context: Context) {
         )
     }
 
-    /** Where a backup is put together and taken apart: kept out of Android's own backups. */
-    private class Places(app: Context) {
-        val root = File(app.noBackupFilesDir, "restore")
-        val made = File(root, "made")
-        val next = File(root, "next")
-        val undo = File(root, "undo")
-
-        /** There while something is ready to be put in place: what, and how often that was tried. */
-        val go = File(root, "go")
-
-        fun fresh(dir: File): File {
-            dir.deleteRecursively()
-            if (!dir.mkdirs()) throw IOException("no room")
-            return dir
-        }
-
-        /** When the copy to go back to was made, null when there is none. */
-        fun undone(): Long? = File(undo, BackupParts.INFO).takeIf { it.isFile }?.let { TrackJson.read(it.readText())["made"].long }
-    }
-
     companion object {
         private const val TAG = "aeri"
         private const val ON = "auto"
@@ -328,6 +315,9 @@ class Backups private constructor(context: Context) {
             instance ?: Backups(context.applicationContext).also { instance = it }
         }
 
+        /** Kept out of Android's own backups. */
+        private fun placesOf(app: Context) = RestorePlaces(File(app.noBackupFilesDir, "restore"))
+
         private fun storeFor(app: Context) = BackupStore(
             app.filesDir, PrefsFiles(app), AllSecrets(app),
             YtmServices.build.version.ifEmpty { "?" },
@@ -339,8 +329,9 @@ class Backups private constructor(context: Context) {
          * look for a file that is not there.
          */
         fun finishRestore(app: Context) {
-            val places = Places(app)
+            val places = placesOf(app)
             if (!places.go.exists()) return
+            places.release()
             val vault = SecretVault(app)
             var back = false
             outcome.value = try {
@@ -348,26 +339,29 @@ class Backups private constructor(context: Context) {
                 back = words[0] == GO_BACK
                 val tried = words.getOrNull(1)?.toIntOrNull() ?: 0
                 if (tried >= TRIES) throw IOException("tried $tried times")
-                places.go.writeText("${words[0]} ${tried + 1}")
+                places.note("${words[0]} ${tried + 1}")
                 put(app, vault, if (back) places.undo else places.next, if (back) UNDO else NEXT).let { kept ->
                     if (back) RestoreOutcome.Undone else if (kept) RestoreOutcome.Restored else RestoreOutcome.WithoutSignIns
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "a restore failed: $e")
-                // Back to the copy made just before. An undo that fails has nothing behind it: what could be put back is.
-                if (!back) {
+                // Back to the copy made just before. An undo that fails has nothing behind it: the rest of it can be put back later.
+                if (back) {
+                    RestoreOutcome.HalfBack
+                } else {
                     try {
                         put(app, vault, places.undo, UNDO)
+                        RestoreOutcome.Failed
                     } catch (again: Exception) {
                         Log.w(TAG, "and so did going back: $again")
+                        RestoreOutcome.HalfBack
                     }
                 }
-                RestoreOutcome.Failed
             }
             places.go.delete()
             places.next.deleteRecursively()
             vault.delete(NEXT)
-            // The copy stays only after a restore that worked: there is something to undo.
+            // The copy stays after a restore that worked, as there is something to undo, and while some of it is not back yet.
             if (outcome.value == RestoreOutcome.Undone || outcome.value == RestoreOutcome.Failed) {
                 places.undo.deleteRecursively()
                 vault.delete(UNDO)
@@ -393,18 +387,17 @@ private class PrefsFiles(private val app: Context) : SettingsFiles {
     }
 
     override fun write(name: String, values: Map<String, Any>) {
-        // On the disk before the restore counts as done.
-        app.getSharedPreferences(name, Context.MODE_PRIVATE).edit(commit = true) {
-            clear()
-            for ((k, v) in values) when (v) {
-                is Boolean -> putBoolean(k, v)
-                is Int -> putInt(k, v)
-                is Long -> putLong(k, v)
-                is Float -> putFloat(k, v)
-                is String -> putString(k, v)
-                is Set<*> -> putStringSet(k, v.filterIsInstance<String>().toSet())
-            }
+        val edit = app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+        for ((k, v) in values) when (v) {
+            is Boolean -> edit.putBoolean(k, v)
+            is Int -> edit.putInt(k, v)
+            is Long -> edit.putLong(k, v)
+            is Float -> edit.putFloat(k, v)
+            is String -> edit.putString(k, v)
+            is Set<*> -> edit.putStringSet(k, v.filterIsInstance<String>().toSet())
         }
+        // On the disk before the restore counts as done.
+        if (!edit.commit()) throw IOException("the settings $name could not be saved")
     }
 }
 

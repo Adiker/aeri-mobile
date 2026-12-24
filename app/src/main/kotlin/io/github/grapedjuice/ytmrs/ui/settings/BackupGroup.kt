@@ -110,7 +110,7 @@ internal fun BackupGroup() {
             val whenMade = time(context, at)
             NavRow(Icons.Refresh, stringResource(R.string.backup_undo), stringResource(R.string.backup_undo_detail, whenMade), chevron = false) {
                 ui.ask(ConfirmAsk(ui.string(R.string.backup_undo_title), ui.string(R.string.backup_undo_body, whenMade), ui.string(R.string.undo)) {
-                    doing { if (backups.undo()) backups.restart() }
+                    doing { goBack(ui, backups) }
                 })
             }
         }
@@ -235,6 +235,11 @@ private fun contents(ui: Ui, info: BackupInfo): String {
     ).joinToString(" · ")
 }
 
+/** Goes back to before the last restore, which starts the app again, or says that it can't be done now. */
+private suspend fun goBack(ui: Ui, backups: Backups) {
+    if (backups.undo()) backups.restart() else ui.toast(ui.string(R.string.toast_restore_not_undone))
+}
+
 /** Says how the restore went, once the app is up again after it. Also sets the weekly backup up where there is none. */
 @Composable
 internal fun BackupNotices(ui: Ui) {
@@ -243,12 +248,13 @@ internal fun BackupNotices(ui: Ui) {
         val backups = Backups.get(context)
         val outcome = Backups.outcome.value ?: return@LaunchedEffect
         Backups.outcome.value = null
-        val undo = { ui.scope.launch { if (backups.undo()) backups.restart() }; Unit }
+        val undo = { ui.scope.launch { goBack(ui, backups) }; Unit }
         when (outcome) {
             RestoreOutcome.Restored -> ui.toast(ui.string(R.string.toast_restored), undo)
             RestoreOutcome.WithoutSignIns -> ui.toast(ui.string(R.string.toast_restored_no_sign_ins), undo)
             RestoreOutcome.Undone -> ui.toast(ui.string(R.string.toast_restore_undone))
             RestoreOutcome.Failed -> ui.toast(ui.string(R.string.toast_restore_failed))
+            RestoreOutcome.HalfBack -> ui.toast(ui.string(R.string.toast_restore_half_back), undo)
         }
     }
 }

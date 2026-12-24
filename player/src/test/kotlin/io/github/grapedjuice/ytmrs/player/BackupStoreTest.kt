@@ -12,6 +12,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.time.LocalDateTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -27,7 +28,10 @@ private class FakeSettings(vararg files: Pair<String, Map<String, Any>>) : Setti
     val files = files.toMap().toMutableMap()
     override fun names() = files.keys.sorted()
     override fun read(name: String) = files[name].orEmpty()
+    /** The settings file there is no room for. */
+    var full: String? = null
     override fun write(name: String, values: Map<String, Any>) {
+        if (name == full) throw IOException("No space left on device")
         files[name] = values
     }
 }
@@ -210,6 +214,25 @@ class BackupStoreTest {
         assertEquals("here", here.secrets.text("lastfm"))
         assertNull(here.secrets.text("session"))
         assertNull(here.secrets.text("sources"))
+    }
+
+    @Test
+    fun anUndoThatRanOutOfRoomIsFinishedLater() {
+        val here = full()
+        val copy = tmp.newFolder()
+        here.store.collect(copy, signIns = false, whole = true)
+        val before = here.settings.files.toMap()
+        here.settings.files["playback"] = mapOf("quality" to 0)
+        here.settings.files["queue"] = mapOf("autoplay" to false)
+        File(here.home, "likes.json").writeText(json("other"))
+        here.settings.full = "queue"
+        assertFailsWith<IOException> { here.store.apply(copy, emptyMap()) }
+
+        here.settings.full = null
+        assertTrue(here.store.apply(copy, emptyMap()))
+        assertEquals(before["playback"], here.settings.files["playback"])
+        assertEquals(before["queue"], here.settings.files["queue"])
+        assertEquals(json("l1", "l2"), here.file("likes.json"))
     }
 
     @Test
