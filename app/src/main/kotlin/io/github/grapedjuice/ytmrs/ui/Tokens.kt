@@ -260,15 +260,19 @@ object Palette {
         val npShade = player(Color.White, 0.45f)
         val npDark = if (playerKind == BackdropKind.Cover) blurred else npShade.compositeOver(player(lights[0], 0.7f).compositeOver(npTop))
         val a = darken(darken(raw, dark, 4.5), npDark, 4.5)
-        val dim = darken(if (cover == null) Color(0xFF56525E) else shade(0.2f, 0.32f), dark, 5.5)
-        val faint = darken(if (cover == null) Color(0xFF6E6876) else shade(0.12f, 0.4f), dark, 4.5)
+        // The mini player has the accent in it, whose hue can be another than the cover's: with a raised box, it can be darker still.
+        val miniBg = mix(Color.White, a, 0.08f)
+        val mini = surface2.compositeOver(miniBg)
+        fun read(c: Color, min: Double) = darken(darken(c, dark, min), mini, min)
+        val dim = read(if (cover == null) Color(0xFF56525E) else shade(0.2f, 0.32f), 5.5)
+        val faint = read(if (cover == null) Color(0xFF6E6876) else shade(0.12f, 0.4f), 4.5)
         val ink = Color(0xFF16141A)
         return Tokens(
             bg = bg, surface = Color.White.copy(alpha = 0.6f), surface2 = surface2, menu = menu, search = menu,
             text = text, dim = dim, faint = faint,
             accent = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.16f),
             navBg = Color.White, navSel = a, navSelFg = onColor(a), navFgDim = dim,
-            miniBg = mix(Color.White, a, 0.08f),
+            miniBg = miniBg,
             line = Color.Black.copy(alpha = 0.09f), line2 = Color.Black.copy(alpha = 0.16f), ov2 = Color.Black.copy(alpha = 0.16f),
             fade = bg.copy(alpha = 0.97f),
             chipBg = Color.White.copy(alpha = 0.6f), chipSelBg = text, chipSelFg = bg,
@@ -285,7 +289,7 @@ object Palette {
             onNpText = Color.White,
             lit = ink, litGlow = Color.Transparent,
             press = Color.Black.copy(alpha = 0.06f),
-            error = darken(fallbackAccent, dark, 4.5),
+            error = read(fallbackAccent, 4.5),
             toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = lighten(raw, Color(0xFF2B2731), 5.0),
             shadow = 0.45f, light = true,
         )
