@@ -74,10 +74,11 @@ private fun LazyListScope.rootItems(model: AppModel) {
     }
 }
 
-/** The account and the pages, under their headings. */
+/** A tip when there is one, the account, and the pages under their headings. */
 @Composable
 private fun Pages(model: AppModel) {
     val ui = LocalUi.current
+    TipCard(model)
     AccountCard(model) { accountSection.open(ui) }
     for ((group, rows) in sections.groupBy { it.group }) {
         if (group == null) continue
