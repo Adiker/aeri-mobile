@@ -164,9 +164,10 @@ fun GlassButton(icon: ImageVector, description: String, onClick: () -> Unit, gla
  * small glass pill once the page's own big title has scrolled away ([collapsed]); the wash
  * then reaches under the pill, so no row reads beside it. Over a cover
  * or a photo ([float]) the buttons keep their glass from the start; else it comes with the wash.
+ * With a [cover] the pill is taller and led by it, small.
  */
 @Composable
-fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, onBack: () -> Unit, onMore: (() -> Unit)?, float: Boolean = true) {
+fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, onBack: () -> Unit, onMore: (() -> Unit)?, float: Boolean = true, cover: (@Composable (Modifier) -> Unit)? = null) {
     val motion = LocalMotion.current
     val theme = Ytm.theme
     val wash by animateFloatAsState(if (scrolled) 1f else 0f, motion.fadeTween(220, ColorEase), label = "wash")
@@ -201,17 +202,26 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
         GlassButton(Icons.ArrowLeft, stringResource(R.string.back), onBack, glassAlpha)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (pillA > 0f) {
-                Text(
-                    title, color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .graphicsLayer {
-                            alpha = pillA
-                            translationY = pillY * 6.dp.toPx()
-                        }
-                        .heightIn(min = 32.dp).clip(Ytm.corners.button(16)).background(Ytm.glass)
-                        .border(0.5.dp, Ytm.line2, Ytm.corners.button(16))
-                        .padding(horizontal = 14.dp).wrapLine(),
-                )
+                val shape = Ytm.corners.button(if (cover != null) 17 else 16)
+                val pill = Modifier
+                    .graphicsLayer {
+                        alpha = pillA
+                        translationY = pillY * 6.dp.toPx()
+                    }
+                    .heightIn(min = if (cover != null) 47.dp else 32.dp).clip(shape).background(Ytm.glass)
+                    .border(0.5.dp, Ytm.line2, shape)
+                if (cover != null) {
+                    Row(pill.padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        cover(Modifier.size(37.dp).clip(Ytm.corners.thumb(12)))
+                        Spacer(Modifier.width(9.dp))
+                        Text(title, color = Ytm.text, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    Text(
+                        title, color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = pill.padding(horizontal = 14.dp).wrapLine(),
+                    )
+                }
             }
         }
         if (onMore != null) GlassButton(Icons.MoreV, stringResource(R.string.more_options), onMore, glassAlpha) else Spacer(Modifier.width(44.dp))

@@ -82,7 +82,8 @@ internal fun WithCoverArt(artwork: Any?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalCoverArt provides art, content = content)
 }
 
-private suspend fun smallCover(context: Context, url: Any?): Bitmap? {
+/** A small copy of the cover at [url]; offline, it comes once the network is back. */
+internal suspend fun smallCover(context: Context, url: Any?): Bitmap? {
     val request = ImageRequest.Builder(context).data(url).size(CoverBlur.SIDE * 2).allowHardware(false).build()
     suspend fun load() = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
     load()?.let { return it }
@@ -92,13 +93,19 @@ private suspend fun smallCover(context: Context, url: Any?): Bitmap? {
     return load()
 }
 
-/** [bitmap]'s middle square, blurred as [spec] wants it for each place that shows it. */
-internal fun coverArt(bitmap: Bitmap, spec: ThemeSpec): CoverArt {
+/** [bitmap]'s middle square, [CoverBlur.SIDE] points across. */
+internal fun middlePixels(bitmap: Bitmap): IntArray {
     val side = minOf(bitmap.width, bitmap.height)
     val square = Bitmap.createBitmap(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side)
     val small = Bitmap.createScaledBitmap(square, CoverBlur.SIDE, CoverBlur.SIDE, true)
     val px = IntArray(CoverBlur.SIDE * CoverBlur.SIDE)
     small.getPixels(px, 0, CoverBlur.SIDE, 0, 0, CoverBlur.SIDE, CoverBlur.SIDE)
+    return px
+}
+
+/** [bitmap]'s middle square, blurred as [spec] wants it for each place that shows it. */
+internal fun coverArt(bitmap: Bitmap, spec: ThemeSpec): CoverArt {
+    val px = middlePixels(bitmap)
     val colors = Palette.fromPixels(px) ?: return CoverArt()
     val light = spec.tone == Tone.Light
     val soft = HashMap<Int, FloatArray>()

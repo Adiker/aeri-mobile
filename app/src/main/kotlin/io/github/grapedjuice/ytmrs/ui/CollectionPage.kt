@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.clearText
@@ -287,7 +286,9 @@ fun CollectionScreen(
         val titleAnchor = remember { Anchor() }
         val density = LocalDensity.current
         val barPx = with(density) { (statusTop() + 52.dp).toPx() }
-        val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
+        val roomPx = with(density) { COVER_ROOM.toPx() }
+        // The cover needs no wash over it: that comes as the title gets to the header.
+        val scrolled by remember { derivedStateOf { list.headerScroll() > roomPx - barPx } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (titleAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
         val theme = Ytm.theme
@@ -320,7 +321,14 @@ fun CollectionScreen(
         ) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "header") {
-                    Header(entry, title, thumbs, c, load is Load.Loading, arrival, list, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
+                    Box(Modifier.fillMaxWidth().onPlaced {
+                        playAnchor.item = it
+                        titleAnchor.item = it
+                    }) {
+                        // A cover the app draws itself has none to blur.
+                        CoverHead(thumbs, c?.art, tintFrom.takeIf { c?.art == null }, list, Modifier.matchParentSize())
+                        Header(title, c, load is Load.Loading, arrival, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
+                    }
                 }
                 when {
                     c != null -> {
@@ -376,7 +384,14 @@ fun CollectionScreen(
                 }
             }
             LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)
-            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } })
+            GlassHeader(
+                title, scrolled, collapsed, onBack = { ui.nav.pop() },
+                onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },
+                cover = { m ->
+                    val art = c?.art
+                    if (art != null) art(m) else CoverPx(thumbs, 256, m)
+                },
+            )
             FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), onClick = { play(false) })
             // In the order they are shown in.
             val picked = remember(shown, picks.keys) { shown.order.filter { rowKeys[it] in picks.keys }.map { shown.tracks[it] } }
@@ -427,15 +442,13 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
     )
 }
 
+/** The page's title under its cover ([CoverHead]), whose it is, and what can be done with it. */
 @Composable
 private fun Header(
-    entry: Entry,
     title: String,
-    thumbs: List<Thumb>,
     c: Collection?,
     loading: Boolean,
     arrival: Cascade,
-    list: LazyListState,
     playAnchor: Anchor,
     titleAnchor: Anchor,
     /** There are songs to play (none when Hide explicit hides them all). */
@@ -445,42 +458,7 @@ private fun Header(
     onRadio: () -> Unit,
 ) {
     val ui = LocalUi.current
-    val top = statusTop()
-    Column(
-        Modifier.fillMaxWidth().padding(top = top + 52.dp).onPlaced {
-            playAnchor.item = it
-            titleAnchor.item = it
-        },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val shape = Ytm.corners.cover(24)
-        Box(
-            Modifier.size(248.dp)
-                .graphicsLayer {
-                    // Pushed up and shrunk as the page scrolls, fading out as the title passes.
-                    val y = list.headerScroll().coerceAtMost(2000f)
-                    val t = (y / 320.dp.toPx()).coerceIn(0f, 1f)
-                    translationY = y * 0.32f
-                    val s = 1f - 0.22f * t
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                    alpha = 1f - ((y - 30.dp.toPx()) / 170.dp.toPx()).coerceIn(0f, 1f)
-                }
-                .dropShadow(shape, Shadow(radius = 56.dp, spread = (-24).dp, color = Ytm.shadow(0.7f), offset = DpOffset(0.dp, 30.dp))),
-        ) {
-            val art = c?.art
-            if (art != null) {
-                art(Modifier.fillMaxSize().clip(shape))
-            } else {
-                // The row's and the card's small covers under the large one (already loaded), so it
-                // never shows empty: the upper layers stay clear until their own image is decoded.
-                CoverPx(thumbs, 256, Modifier.fillMaxSize(), shape)
-                CoverPx(thumbs, 544, Modifier.fillMaxSize(), shape, overlay = true)
-                CoverPx(thumbs, 1200, Modifier.fillMaxSize(), shape, overlay = true)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxWidth().padding(top = COVER_ROOM), horizontalAlignment = Alignment.CenterHorizontally) {
         if (title.isEmpty() && loading) {
             // Opened from a link: its name isn't known yet.
             Skeleton { Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) { Bone(Modifier.size(width = 190.dp, height = 22.dp)) } }
