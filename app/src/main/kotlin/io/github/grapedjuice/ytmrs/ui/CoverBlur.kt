@@ -218,9 +218,9 @@ internal object CoverBlur {
 
     private fun smooth(a: Float, b: Float, x: Float): Float = ((x - a) / (b - a)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
 
-    private fun linear(v: Float): Float = if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+    fun linear(v: Float): Float = if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
 
-    private fun encoded(v: Float): Float = v.coerceIn(0f, 1f).let { if (it <= 0.0031308f) 12.92f * it else 1.055f * it.pow(1f / 2.4f) - 0.055f }
+    fun encoded(v: Float): Float = v.coerceIn(0f, 1f).let { if (it <= 0.0031308f) 12.92f * it else 1.055f * it.pow(1f / 2.4f) - 0.055f }
 
     private fun argb(r: Float, g: Float, b: Float): Int {
         fun byte(v: Float) = (v * 255f).roundToInt().coerceIn(0, 255)

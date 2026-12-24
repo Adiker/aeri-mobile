@@ -60,14 +60,14 @@ private class TextSized(private val base: Density, private val times: Float) : D
     override fun Dp.toSp(): TextUnit = with(base) { (this@toSp / times).toSp() }
 }
 
-/** The status and navigation bars' icons, dark while what is under them is [light]. */
+/** The status and navigation bars' icons, dark while what is under them is [light]; [top] is the status bar's alone, where something else is under that one. */
 @Composable
-fun SystemBarIcons(light: Boolean) {
+fun SystemBarIcons(light: Boolean, top: Boolean = light) {
     val view = LocalView.current
     val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window, view, light) {
+    DisposableEffect(window, view, light, top) {
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = light
+            isAppearanceLightStatusBars = top
             isAppearanceLightNavigationBars = light
         }
         onDispose { }

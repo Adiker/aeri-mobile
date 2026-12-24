@@ -186,6 +186,9 @@ class Ui(
     var infoTrack by mutableStateOf<Track?>(null)
         private set
 
+    /** What the pages have under the status bar, for its icons. */
+    internal val bar = BarIcons()
+
     /** A page's floating Play, or a bar or button like it, is up above the mini player (toasts sit higher then). */
     var floatingPlay by mutableStateOf(false)
 

@@ -5,6 +5,7 @@ import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -100,10 +103,23 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val collapsed by remember { derivedStateOf { list.headerScroll() > (nameAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
         val play = { play(ui, page, shuffle = false) }
+        // The clock's and the battery's icons go with the photo under them: the tapped card's until the page's own is there.
+        var photoIn by remember(page?.bannerUrl) { mutableStateOf(false) }
+        val ofCard = rememberCoverTop(coverUrl(route.thumbs, 256)?.let { UnderBar.OneCover(it) })
+        val ofPage = rememberCoverTop(page?.bannerUrl?.takeIf { photoIn }?.let { UnderBar.OneCover(it) })
+        val width = windowWidth().value
+        val barTall = statusTop().value
+        val behind = remember(ofCard, ofPage, width, barTall) {
+            val above = (PHOTO - HERO).value / 2f
+            (ofPage ?: ofCard)?.let { top -> BehindBar { _ -> top.ends(width, PHOTO.value, above, above + barTall, lean = if (ofPage != null) PHOTO_LEAN else 0f) } }
+        }
+        CoverBarIcons(entry.key, list, behind) { scrolled }
+        val own = Ytm.light
+        val shade = remember(behind, own) { behind?.let { BarShade.of(it, own) } }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "hero") {
-                    Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, nameAnchor, playAnchor, onPlay = play)
+                    Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, shade, nameAnchor, playAnchor, onPhoto = { photoIn = true }, onPlay = play)
                 }
                 when {
                     page != null -> artistBody(shown ?: page, latest, history, state.mediaId, ui, filter.forArtist(page), arrival)
@@ -139,8 +155,15 @@ private fun artistMenu(ui: Ui, p: ArtistPage): ActionMenu = ActionMenu(
     ),
 )
 
+/** How tall the hero is, and the photo, which runs past it as far above as below. */
+private val HERO = 470.dp
+private val PHOTO = 510.dp
+
+/** Where the page's own photo is cut off: more at its bottom than at its top. */
+private const val PHOTO_LEAN = -0.4f
+
 @Composable
-private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: String, thumbs: List<Thumb>, list: LazyListState, nameAnchor: Anchor, playAnchor: Anchor, onPlay: () -> Unit) {
+private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: String, thumbs: List<Thumb>, list: LazyListState, shade: BarShade?, nameAnchor: Anchor, playAnchor: Anchor, onPhoto: () -> Unit, onPlay: () -> Unit) {
     val ui = LocalUi.current
     val top = statusTop()
     val theme = Ytm.theme
@@ -151,7 +174,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
         // The fade into the page belongs to the hero, which stays put: the photo slides under it,
         // so the hero's bottom is always faded out to the background, at any scroll.
         Box(
-            Modifier.fillMaxWidth().height(470.dp).clipToBounds()
+            Modifier.fillMaxWidth().height(HERO).clipToBounds()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -165,7 +188,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
         ) {
             // The photo runs 40 past the hero, drifts down slower than the page and grows a
             // little as it scrolls, and fades out from 58% of its height to 94%.
-            val photo = Modifier.fillMaxWidth().requiredHeight(510.dp).align(Alignment.TopCenter)
+            val photo = Modifier.fillMaxWidth().requiredHeight(PHOTO).align(Alignment.TopCenter)
                 .graphicsLayer {
                     val y = list.headerScroll().coerceAtMost(3000f)
                     val t = (y / 420.dp.toPx()).coerceIn(0f, 1f)
@@ -200,16 +223,15 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
                 model = bannerRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = BiasAlignment(0f, -0.4f),
+                alignment = BiasAlignment(0f, PHOTO_LEAN),
+                onSuccess = { onPhoto() },
                 onError = { failed() },
                 modifier = photo,
             )
             }
-            // The status bar's shade.
-            val shade = remember(top) { CoverFade.shade(top.value) }
-            Box(
-                Modifier.fillMaxWidth().height(top + CoverFade.SHADE_BELOW.dp).drawBehind { drawPageVeil(theme, *shade, y = -list.headerScroll().coerceAtMost(3000f)) },
-            )
+            // What the status bar's icons need under them.
+            val shaded by animateFloatAsState(shade?.strength ?: 0f, LocalMotion.current.fadeTween(300, ColorEase), label = "barShade")
+            Box(Modifier.fillMaxWidth().height(top + CoverFade.SHADE_BELOW.dp).drawBehind { drawBarShade(top, shade?.dark == true, shaded) })
         }
         // The name sits 140 up into the hero.
         Column(Modifier.pullUp(140)) {

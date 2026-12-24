@@ -107,6 +107,8 @@ data class Collection(
     val byThumbs: List<Thumb> = emptyList(),
     /** Drawn instead of the cover (Liked songs' heart). */
     val art: (@Composable (Modifier) -> Unit)? = null,
+    /** What [art] has under the status bar. */
+    val artTop: UnderBar? = null,
     val editing: Editing? = null,
     /** More rows for the page's menu (Rename, Delete). */
     val extra: List<Action> = emptyList(),
@@ -291,6 +293,12 @@ fun CollectionScreen(
         val scrolled by remember { derivedStateOf { list.headerScroll() > roomPx - barPx } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (titleAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
+        // The clock's and the battery's icons go with the cover under them.
+        val covered = if (c?.art != null) c.artTop else tintFrom?.takeIf { thumbs.isNotEmpty() }?.let { UnderBar.OneCover(it) }
+        val behind = rememberBehindBar(rememberCoverTop(covered), blurred = c?.art == null)
+        CoverBarIcons(entry.key, list, behind) { scrolled }
+        val own = Ytm.light
+        val shade = remember(behind, own) { behind?.let { BarShade.of(it, own) } }
         val reorder = remember { Reorder() }
         val playable = c != null && c.tracks.isNotEmpty()
         // The list as it is looked at: sorted, searched, and picked from.
@@ -341,7 +349,7 @@ fun CollectionScreen(
                         titleAnchor.item = it
                     }) {
                         // A cover the app draws itself has none to blur.
-                        CoverHead(thumbs, c?.art, tintFrom.takeIf { c?.art == null }, list, Modifier.matchParentSize())
+                        CoverHead(thumbs, c?.art, tintFrom.takeIf { c?.art == null }, list, shade, Modifier.matchParentSize())
                         Header(title, c, load is Load.Loading, arrival, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
                     }
                 }

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.PlaySource
@@ -720,10 +721,16 @@ private val ArrowDown = icon("on_phone", "M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2
 /** Liked songs' art: a white heart on a pink-to-violet gradient. */
 @Composable
 fun LikedArt(modifier: Modifier) {
-    Box(modifier.background(Brush.linearGradient(listOf(Color(0xFFFF5C8A), Color(0xFF9B6BFF)))), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Brush.linearGradient(listOf(LikedPink, LikedViolet))), contentAlignment = Alignment.Center) {
         Icon(Icons.HeartFilled, contentDescription = null, tint = Color.White, modifier = Modifier.fillMaxSize(0.42f))
     }
 }
+
+private val LikedPink = Color(0xFFFF5C8A)
+private val LikedViolet = Color(0xFF9B6BFF)
+
+/** What it has under the status bar: at the right it is half way to its second color. */
+private val LikedTop = UnderBar.Painted(LikedPink, Palette.mix(LikedPink, LikedViolet, 0.5f))
 
 /** Recently played's art: the clock on the accent's soft color. */
 @Composable
@@ -736,7 +743,7 @@ fun HistoryArt(modifier: Modifier) {
 /** A playlist's art: its first four covers in a square, or the first one, or a music note. */
 @Composable
 fun CollageArt(tracks: List<Track>, modifier: Modifier) {
-    val covers = tracks.map { it.thumbs }.filter { it.isNotEmpty() }.distinctBy { it.firstOrNull()?.url }
+    val covers = collageOf(tracks)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val full = maxWidth
     when {
@@ -753,6 +760,17 @@ fun CollageArt(tracks: List<Track>, modifier: Modifier) {
         }
     }
     }
+}
+
+/** The covers of [CollageArt], each once. */
+private fun collageOf(tracks: List<Track>): List<List<Thumb>> = tracks.map { it.thumbs }.filter { it.isNotEmpty() }.distinctBy { it.firstOrNull()?.url }
+
+/** What [CollageArt] has under the status bar at the top of a page. */
+internal fun collageTop(tracks: List<Track>): UnderBar? {
+    val covers = collageOf(tracks)
+    fun url(i: Int) = covers.getOrNull(i)?.let { coverUrl(it, 256) }
+    val first = url(0) ?: return null
+    return if (covers.size >= 4) url(1)?.let { UnderBar.TwoCovers(first, it) } else UnderBar.OneCover(first)
 }
 
 /** An automatic list's menu (Liked songs, Recently played), under its row's [art]: Play, Shuffle, Play next, Add to queue. */
@@ -825,6 +843,7 @@ fun LikedPage(entry: Entry, model: AppModel) {
             radio = null,
             shareUrl = null,
             art = { m -> LikedArt(m) },
+            artTop = LikedTop,
             editing = Editing(remove = { _, t -> ui.toggleLike(t) }, removeAll = { l -> ui.unlikeAll(l) }, move = null),
             empty = stringResource(R.string.no_liked_songs),
             emptyTitle = stringResource(R.string.no_liked_yet),
@@ -851,6 +870,7 @@ fun LocalPlaylistPage(entry: Entry, route: Route.LocalPlaylist, model: AppModel)
             sortId = pl.id,
             radio = null, shareUrl = null,
             art = { m -> CollageArt(pl.tracks, m) },
+            artTop = remember(pl.tracks) { collageTop(pl.tracks) },
             editing = Editing(
                 remove = { _, t ->
                     // By the song, which a playlist holds once: the row swiped is the song removed,

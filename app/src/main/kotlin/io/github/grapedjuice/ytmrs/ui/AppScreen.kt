@@ -215,7 +215,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val ui = rememberUi(model, player)
     var dockHeight by remember { mutableStateOf(0.dp) }
     val theme = Ytm.theme
-    SystemBarIcons(Ytm.light)
+    PageBarIcons(ui)
 
     AppEffects(model, player, ui)
 

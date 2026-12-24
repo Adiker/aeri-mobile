@@ -17,6 +17,7 @@ import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.CardRow
 import io.github.grapedjuice.ytmrs.ui.CollageArt
+import io.github.grapedjuice.ytmrs.ui.collageTop
 import io.github.grapedjuice.ytmrs.ui.Collection
 import io.github.grapedjuice.ytmrs.ui.CollectionScreen
 import io.github.grapedjuice.ytmrs.ui.Downloadable
@@ -69,6 +70,7 @@ internal fun ForgottenPage(entry: Entry, model: AppModel) {
         sortId = HomeParts.FORGOTTEN,
         radio = null, shareUrl = null,
         art = { m -> CollageArt(tracks, m) },
+        artTop = remember(tracks) { collageTop(tracks) },
         empty = stringResource(R.string.forgotten_favorites_none),
         emptyIcon = Icons.History,
         download = Downloadable(null) { tracks },

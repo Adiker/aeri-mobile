@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,8 +28,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.innertube.Thumb
@@ -55,21 +58,45 @@ internal object CoverFade {
     /** How much of the blurred copy shows [down] this far (0 at its top, 1 at its end). */
     fun mist(down: Float): Float = 0.8f * (1f - ((down - 0.6f) / 0.4f).coerceIn(0f, 1f))
 
-    /** How strong the page's color is over the cover under the status bar: enough for the clock and the battery to read on any cover, a white one on a dark page and a black one on a light page too. */
-    private const val SHADE = 0.66f
+    /**
+     * What the status bar, [bar] dp tall, has under it on a page [width] dp wide that is scrolled [scrolled] dp: the part
+     * of its cover ([top]) that is there by then, darkened by [dim], and through it as far as it has faded the gray
+     * [beneath]. With [still] the cover only goes with the page.
+     */
+    fun under(top: CoverTop, width: Float, bar: Float, scrolled: Float, still: Boolean, dim: Float, beneath: Float): BarEnds {
+        val grown = if (still) 1f else 1f + GROWS * travel(scrolled)
+        val from = (if (still) scrolled else scrolled * (1f - STAYS)) / grown
+        val to = from + bar / grown
+        val height = COVER_HEIGHT.value
+        val solid = left(scrolled) * (1f - (((from + to) / 2f / height - MELTS) / (MELTED - MELTS)).coerceIn(0f, 1f))
+        fun seen(gray: Float) = beneath + (gray * (1f - dim) - beneath) * solid
+        return top.ends(width, height, from, to).let { BarEnds(seen(it.left), seen(it.right)) }
+    }
 
-    /** How far below the status bar the last of it is, in dp, and in how many straight pieces it goes. */
+    /** How the blurred copy looks over a [page] that gray, for a cover with that much [light]: about, as a gray's channel. */
+    fun beneath(light: Float, page: Float, lightPage: Boolean): Float {
+        val copy = if (lightPage) maxOf(1f - (1f - light) * 0.4f, CoverBlur.LIGHT_LEAST) else minOf(light, MIST_MOST)
+        return page + (CoverBlur.encoded(copy) - page) * mist(0f)
+    }
+
+    /** How much the cover grows on its way, how much of the page's way it stays behind, and from where to where down it melts away. */
+    const val GROWS = 0.22f
+    const val STAYS = 0.2f
+    const val MELTS = 0.42f
+    const val MELTED = 0.84f
+
+    /** How far below the status bar the last of the shade for its icons is, in dp, and in how many straight pieces it goes. */
     const val SHADE_BELOW = 64f
     private const val SHADE_PIECES = 8
 
     /**
-     * That shade from the top of the screen (0) to its end (1), under a status bar [bar] dp tall: whole
+     * How much there is of that shade from the top of the screen (0) to its end (1), under a status bar [bar] dp tall: whole
      * behind the bar, then gone so slowly that it has no edge.
      */
     fun shade(bar: Float): Array<Pair<Float, Float>> = Array(SHADE_PIECES + 2) { i ->
         val t = (i - 1).coerceAtLeast(0) / SHADE_PIECES.toFloat()
         val from = if (i == 0) 0f else bar / (bar + SHADE_BELOW)
-        Pair(from + (1f - from) * t, SHADE * (1f - t * t * (3f - 2f * t)))
+        Pair(from + (1f - from) * t, 1f - t * t * (3f - 2f * t))
     }
 }
 
@@ -116,14 +143,46 @@ private fun rememberMist(url: String?): CoverMist? {
     return mist
 }
 
+/** What the status bar has under it on a page with a [CoverHead], once the cover is measured ([top]); [blurred] when a blurred copy of it lies behind. */
+@Composable
+internal fun rememberBehindBar(top: CoverTop?, blurred: Boolean): BehindBar? {
+    val light = Ytm.light
+    val page = Ytm.theme.to.bgTop
+    val still = LocalMotion.current.still
+    val width = windowWidth().value
+    val bar = statusTop().value
+    val dim = if (blurred && LocalSpec.current.dimBright && !light) Palette.dimFor(top?.bright ?: 0f) else 0f
+    return remember(top, blurred, light, page, still, width, bar, dim) {
+        if (top == null) return@remember null
+        val gray = CoverBlur.encoded(CoverLight.of(page).all)
+        val beneath = if (blurred) CoverFade.beneath(top.light, gray, light) else gray
+        BehindBar { scrolled -> CoverFade.under(top, width, bar, scrolled, still, dim, beneath) }
+    }
+}
+
+/**
+ * The shade over a cover from the top of the node on, where a status bar [bar] tall is: white under [dark] icons and
+ * black under white ones, [strong] at its strongest.
+ */
+internal fun DrawScope.drawBarShade(bar: Dp, dark: Boolean, strong: Float) {
+    if (strong <= 0f) return
+    val ink = if (dark) Color.White else Color.Black
+    val stops = CoverFade.shade(bar.value)
+    val height = (bar + CoverFade.SHADE_BELOW.dp).toPx()
+    drawRect(
+        Brush.verticalGradient(*Array(stops.size) { i -> stops[i].first to ink.copy(alpha = stops[i].second * strong) }, startY = 0f, endY = height),
+        size = Size(size.width, height),
+    )
+}
+
 /**
  * The cover at the top of an album's or playlist's page: edge to edge from the top of the screen,
  * melting into a blurred copy of itself ([blurFrom]) and with it into the page. It is left behind
  * a little, grows and fades out as [list] scrolls. [art] is drawn in the place of [thumbs], when
- * there is any.
+ * there is any. [shade] is what the status bar's icons need under them.
  */
 @Composable
-internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit)?, blurFrom: String?, list: LazyListState, modifier: Modifier = Modifier) {
+internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit)?, blurFrom: String?, list: LazyListState, shade: BarShade?, modifier: Modifier = Modifier) {
     val theme = Ytm.theme
     val motion = LocalMotion.current
     val mist = rememberMist(blurFrom)
@@ -131,7 +190,7 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
     val dim = if (LocalSpec.current.dimBright && !Ytm.light) Palette.dimFor(mist?.bright ?: 0f) else 0f
     val dimmed by animateFloatAsState(dim, motion.fadeTween(300, ColorEase), label = "coverDim")
     val bar = statusTop()
-    val shade = remember(bar) { CoverFade.shade(bar.value) }
+    val shaded by animateFloatAsState(shade?.strength ?: 0f, motion.fadeTween(300, ColorEase), label = "barShade")
     Box(modifier.clipToBounds()) {
         Box(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(MIST_HEIGHT).drawBehind {
@@ -143,8 +202,8 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
                 .graphicsLayer {
                     val y = list.headerScroll().coerceAtMost(3000f)
                     if (!motion.still) {
-                        val s = 1f + 0.22f * CoverFade.travel(y / density)
-                        translationY = y * 0.2f
+                        val s = 1f + CoverFade.GROWS * CoverFade.travel(y / density)
+                        translationY = y * CoverFade.STAYS
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin(0.5f, 0f)
@@ -155,7 +214,7 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
                 .drawWithContent {
                     drawContent()
                     if (dimmed > 0f) drawRect(Color.Black, alpha = dimmed)
-                    drawRect(Brush.verticalGradient(0.42f to Color.Black, 0.84f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(CoverFade.MELTS to Color.Black, CoverFade.MELTED to Color.Transparent), blendMode = BlendMode.DstIn)
                 },
         ) {
             if (art != null) {
@@ -168,11 +227,11 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
                 CoverPx(thumbs, 1200, Modifier.fillMaxSize(), RectangleShape, overlay = true)
             }
         }
-        // The page's color over both: under the clock and the round buttons, and under the title.
+        // Over both: under the clock what its icons need, and under the title the page's color.
         Box(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(MIST_HEIGHT).drawBehind {
                 val y = -list.headerScroll().coerceAtMost(3000f)
-                drawPageVeil(theme, *shade, y = y, height = (bar + CoverFade.SHADE_BELOW.dp).toPx())
+                drawBarShade(bar, shade?.dark == true, shaded)
                 drawPageVeil(theme, 0.5f to 0f, 0.78f to 0.7f, 1f to 0f, y = y)
             },
         )
