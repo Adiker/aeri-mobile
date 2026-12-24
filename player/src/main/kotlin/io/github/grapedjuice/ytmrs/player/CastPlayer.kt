@@ -143,7 +143,7 @@ internal class CastPlayer(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "the receiver did not do as asked: ${redact(e)}")
+                    Log.w(TAG, "the receiver did not do as asked: ${redact(e, link.device.name)}")
                 }
             }
         }
@@ -446,7 +446,7 @@ internal class CastPlayer(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "could not send $id: ${redact(e)}")
+            Log.w(TAG, "could not send $id: ${redact(e, link.device.name)}")
             // A speaker that refuses the song is also reported as FAILED, before load throws, and
             // onStatus has taken that already, perhaps to try AAC: failing it here too would stop
             // the player while the retry plays. Only this attempt's own report counts.
@@ -574,8 +574,11 @@ internal class CastPlayer(
         /** The links' own clock, which every reported position is timed by. */
         fun clock(): Long = System.nanoTime() / 1_000_000L
 
-        /** What went wrong, with no address in it. */
-        fun redact(e: Exception): String = PlaybackServiceLog.redact(e.toString())
+        /** What went wrong, with no address in it, nor the name of the [speaker], which is often a person's. */
+        fun redact(e: Exception, speaker: String): String {
+            val said = PlaybackServiceLog.redact(e.toString())
+            return if (speaker.isBlank()) said else said.replace(speaker, "<speaker>")
+        }
     }
 }
 

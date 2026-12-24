@@ -98,7 +98,7 @@ internal class SourceProvider(
     private class Saving(val go: Go, val started: Long) {
         val tried = HashSet<Long>()
 
-        /** The sources that weren't available, by name. */
+        /** The hosts of the sources that weren't available. */
         val missed = TreeSet<String>()
 
         /** The file given last, and what went wrong if it couldn't be saved. */
@@ -199,9 +199,9 @@ internal class SourceProvider(
             val others = finder.left(sources()) { skip(it) || it == found.source.mark } > 0
             val within = (until - now()).coerceAtLeast(1).let { if (others) minOf(it, OPEN) else it }
             try {
-                return opened(found, within).also { log("$id: ${it.audio.size} bytes from the source ${found.source.name}") }
+                return opened(found, within).also { log("$id: ${it.audio.size} bytes from the source ${found.source.host}") }
             } catch (e: SourceFail) {
-                log("$id: not played from the source ${found.source.name} (${e.message})")
+                log("$id: not played from the source ${found.source.host} (${e.message})")
                 finder.forget(found)
                 // The next song's file would wait on that server as long.
                 if (e.unreached) finder.coolOff(found)
@@ -286,7 +286,7 @@ internal class SourceProvider(
     override fun accepts(track: Track, audio: Resolved.External, durationMs: Long?, format: Format?): Boolean {
         val found = given(audio)?.found ?: return true
         val why = wrong(found, durationMs, format?.sampleMimeType) ?: return true
-        log("${track.id}: not played from the source ${found.source.name} ($why)")
+        log("${track.id}: not played from the source ${found.source.host} ($why)")
         passOver(track.id, found, mayPass = false)
         return false
     }
@@ -392,7 +392,7 @@ internal class SourceProvider(
             }
         } ?: throw SourceFail(Why.Slow)
         val why = wrong(o.found, seen.durationMs, seen.format.sampleMimeType) ?: return
-        log("$id: not the song at the source ${o.found.source.name} ($why)")
+        log("$id: not the song at the source ${o.found.source.host} ($why)")
         throw SourceFail(Why.Unusable)
     }
 
@@ -401,16 +401,16 @@ internal class SourceProvider(
         finder.forget(found)
         // Not now, though it may be in a moment: asked once more, when its server says.
         if (bad.mayPass && s.go.times(mark) == 0) {
-            log("download $id: the source ${found.source.name} is asked again in a while")
+            log("download $id: the source ${found.source.host} is asked again in a while")
             s.go.add(mark)
             finder.rest(found, bad.after)
             return
         }
-        log("download $id: not saved from the source ${found.source.name}")
+        log("download $id: not saved from the source ${found.source.host}")
         if (bad.unreached) {
             finder.failedTwice(found, s.go)
             finder.coolOff(found)
-            s.missed += found.source.name
+            s.missed += found.source.host
         }
         passOver(id, found, bad.mayPass)
         s.tried += mark

@@ -305,7 +305,7 @@ class LinkSession internal constructor(
         // Nothing is written over a list that could not be read.
         if (!read) throw LinkException(LinkFail.NotSaved)
         val paired: Paired = LinkPairing.pair(sockets(networks.lastOrNull() ?: homeNetwork()), address, phoneId(), phoneName(), code)
-        Log.i(TAG, "link: paired with ${paired.id}")
+        Log.i(TAG, "link: paired with a computer")
         val computer = Computer(paired.id, paired.name, address, System.currentTimeMillis(), kept.firstOrNull { it.computer.id == paired.id }?.computer?.shareSources ?: false)
         // Paired it is, even if whoever asked is gone by now.
         val saved = withContext(NonCancellable) { keep(kept.filter { it.computer.id != paired.id } + Kept(computer, paired.key)) }
@@ -319,7 +319,7 @@ class LinkSession internal constructor(
     /** Forgets the computer [id]: its key goes, and its connection. */
     fun forget(id: String) {
         scope.launch {
-            if (!keep(kept.filter { it.computer.id != id })) Log.w(TAG, "link: forgetting $id was not saved")
+            if (!keep(kept.filter { it.computer.id != id })) Log.w(TAG, "link: forgetting a computer was not saved")
             follow()
             if (kept.isEmpty()) syncing.forget()
         }
@@ -622,7 +622,7 @@ class LinkSession internal constructor(
             val c = try {
                 connect(on, look)
             } catch (e: LinkException) {
-                Log.i(TAG, "link: no connection to $id: ${e.why}")
+                Log.i(TAG, "link: no connection to a computer: ${e.why}")
                 show { it.copy(trying = false, trouble = e.why) }
                 return false
             } finally {
@@ -667,7 +667,7 @@ class LinkSession internal constructor(
         private suspend fun serve(c: LinkConnection) = coroutineScope {
             val k = kept.firstOrNull { it.computer.id == id } ?: return@coroutineScope
             val both = c.hello.caps intersect offered
-            Log.i(TAG, "link: connected to $id, ${both.sorted()}")
+            Log.i(TAG, "link: connected to a computer, ${both.sorted()}")
             show { it.copy(on = true, trouble = null, caps = both) }
             followPicked()
             edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name)) }
@@ -680,7 +680,7 @@ class LinkSession internal constructor(
             launch { syncing.serve(LinkSync.Peer(both - LinkCaps.REMOTE - LinkCaps.PLAY) { c.send(it) }, { state?.computer?.name ?: k.computer.name }, synced) }
             launch {
                 val why = c.run { inbox.trySendBlocking(it) }
-                Log.i(TAG, "link: the connection to $id ended: $why")
+                Log.i(TAG, "link: the connection to a computer ended: $why")
                 inbox.close()
             }
             try {

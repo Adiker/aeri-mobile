@@ -595,7 +595,7 @@ class SourceFinderTest {
         val list = listOf(mock { Reply.Said(404) }.source("broken"))
         repeat(2) { assertNull(finder.play(list)) }
         assertFalse(list[0].url in finder.state.cooling)
-        assertEquals(listOf("source Mock broken: its answer can't be used"), said)
+        assertEquals(listOf("source 127.0.0.1: its answer can't be used"), said)
     }
 
     /** A source that asks for a moment is given it, whichever request it says so to, and the same is asked of it once more. */
@@ -714,7 +714,7 @@ class SourceFinderTest {
         assertNull(state.strikes[url], "not counted against it the first time")
         assertTrue(assertNotNull(state.resting.until(url)) <= now() + 5000 && url !in state.cooling)
         assertTrue(assertNotNull(state.backAt(list, all)) in now()..now() + 5000)
-        assertEquals(listOf("Mock busy"), state.out(list, all))
+        assertEquals(listOf("127.0.0.1"), state.out(list, all))
         val asked = busy.targets().size
         assertNotNull(finder.save(list, go))
         assertEquals(asked, busy.targets().size, "left be")
@@ -750,7 +750,7 @@ class SourceFinderTest {
         state.clear()
         state.declined(first)
         assertNull(state.backAt(list, all))
-        assertEquals(listOf("Mock busy"), state.out(list, all))
+        assertEquals(listOf("127.0.0.1"), state.out(list, all))
         // Nor one that doesn't let its files be downloaded.
         state.clear()
         state.coolOff(first)

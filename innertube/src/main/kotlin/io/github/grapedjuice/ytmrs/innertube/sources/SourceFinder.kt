@@ -65,7 +65,7 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
     }
 
     fun coolOff(s: UserSource) {
-        log("source ${s.name}: can't be reached, left out for a minute")
+        log("source ${s.host}: can't be reached, left out for a minute")
         cooling.keep(s.url, COOL_OFF, Unit)
     }
 
@@ -80,7 +80,7 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
             if (last != null && (last.last == song || started <= last.at)) return
             ((last?.songs ?: 0) + 1).also { slow[s.url] = Slow(it, song, now()) }
         }
-        log("source ${s.name}: didn't answer in time" + if (songs >= 2) " for two songs running, left out for a minute" else "")
+        log("source ${s.host}: didn't answer in time" + if (songs >= 2) " for two songs running, left out for a minute" else "")
         if (songs >= 2) cooling.keep(s.url, COOL_OFF, Unit)
     }
 
@@ -90,7 +90,7 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
 
     /** A source that turns the app away isn't asked again for every song. */
     fun declined(s: UserSource) {
-        log("source ${s.name}: declined the request, left out for ten minutes")
+        log("source ${s.host}: declined the request, left out for ten minutes")
         cooling.keep(s.url, DECLINED_FOR, Unit)
         turnedAway.keep(s.url, DECLINED_FOR, Unit)
     }
@@ -98,7 +98,7 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
     /** A source said it's asked too much: playing leaves it out for as long as it [asked] for, within reason. Told twice, the longer stands. */
     fun leaveAlone(s: UserSource, asked: Long?) {
         val wait = (asked?.takeIf { it > 0 } ?: COOL_OFF).coerceAtMost(LEFT_ALONE)
-        log("source ${s.name}: asked too much, left out of playing for ${wait / 1000} s")
+        log("source ${s.host}: asked too much, left out of playing for ${wait / 1000} s")
         val already = (leftAlone.until(s.url) ?: 0) - now()
         leftAlone.keep(s.url, maxOf(wait, already), Unit)
     }
@@ -126,7 +126,7 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
             ((last?.songs ?: 0) + 1).also { strikes[s.url] = Strikes(it, now()) }
         }
         if (songs >= 2) {
-            log("source ${s.name}: unavailable for two downloads running, not waited for for ten minutes")
+            log("source ${s.host}: unavailable for two downloads running, not waited for for ten minutes")
             givenUp.keep(s.url, GIVEN_UP, Unit)
         }
     }
@@ -146,9 +146,9 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
         .mapNotNull { s -> listOfNotNull(cooling.until(s.url).takeIf { s.url !in turnedAway }, resting.until(s.url)).maxOrNull() }
         .maxOrNull()?.coerceAtMost(now() + WAITED)
 
-    /** The names of the sources of [list] a download isn't asking just now, though it would. */
+    /** The sources of [list] a download isn't asking just now, though it would: the host of each, for the log. */
     fun out(list: List<UserSource>, skip: (Long) -> Boolean): List<String> =
-        list.filter { it.enabled && it.allowDownloads && !skip(it.mark) && (it.url in cooling || it.url in resting) }.map { it.name }
+        list.filter { it.enabled && it.allowDownloads && !skip(it.mark) && (it.url in cooling || it.url in resting) }.map { it.host }
 
     /** Whether this is the first time lately that [s] is said to have failed at a song: said once, not for its prefetch and its play each. */
     fun firstSaid(s: UserSource, title: String): Boolean {
@@ -200,7 +200,8 @@ class Go(internal val started: Long, private val again: MutableList<Long> = Arra
  * A source answers three GETs with JSON, and nothing it sends is ever run: `{base}/manifest.json` (what
  * it's called and can do), `{base}/search?q=` (the tracks it has for a title and artist) and
  * `{base}/stream/{id}` (where one of them is). It knows nothing of YouTube's ids: what comes back is told
- * by its title, artist and length ([judge]). Logs and errors only ever name a source, never its address.
+ * by its title, artist and length ([judge]). Logs and errors say no more of a source than its host: a key can
+ * be in its address, and in its name.
  */
 class SourceFinder(val client: SourceClient, private val wall: () -> Long = System::currentTimeMillis, private val log: (String) -> Unit = {}) {
     private val now = client.now
@@ -245,7 +246,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
                 sure = false
             }
         }
-        if (hits.isEmpty()) log("source ${source.name}: no match by title and artist ($tally)")
+        if (hits.isEmpty()) log("source ${source.host}: no match by title and artist ($tally)")
         return hits to sure
     }
 
@@ -315,7 +316,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
             if (!ranOut) {
                 if (purpose == Purpose.Play) state.noUse.keep(key, SourceState.COOL_OFF, Unit)
                 unusable?.let { throw it }
-                if (state.firstSaid(s, want.title)) log("source ${s.name}: has the song, but not as a file that can be ${if (unsaved) "saved" else "played"}")
+                if (state.firstSaid(s, want.title)) log("source ${s.host}: has the song, but not as a file that can be ${if (unsaved) "saved" else "played"}")
                 return null
             }
             state.searches.remove(key)
@@ -389,7 +390,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
     }
 
     private fun tell(s: UserSource, want: SourceSong) {
-        if (state.firstSaid(s, want.title)) log("source ${s.name}: its answer can't be used")
+        if (state.firstSaid(s, want.title)) log("source ${s.host}: its answer can't be used")
     }
 
     /** How many sources of [list] a song would still be asked of for playing. */
@@ -421,7 +422,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
     /** Whether [waitOut] would wait. */
     fun dueBack(list: List<UserSource>, skip: (Long) -> Boolean): Boolean = state.backAt(list, skip) != null
 
-    /** The names of the sources a download would ask, but that are left out or left be just now. */
+    /** The sources a download would ask, but that are left out or left be just now: the host of each, for the log. */
     fun unavailable(list: List<UserSource>, skip: (Long) -> Boolean): List<String> = state.out(list, skip)
 
     /** The source [found] is from couldn't give the file just now: downloads leave it be for [wait], then ask again. */

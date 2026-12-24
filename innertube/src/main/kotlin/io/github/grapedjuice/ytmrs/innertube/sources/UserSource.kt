@@ -17,7 +17,7 @@ import java.security.MessageDigest
 data class UserSource(
     /** Its address, without `/manifest.json`. May hold a token: never shown or logged. */
     val url: String,
-    /** What it calls itself. */
+    /** What it calls itself. May hold a key too: shown, but never logged. */
     val name: String,
     /** Its own id, made safe to show and to name things by. */
     val id: String,
@@ -25,7 +25,7 @@ data class UserSource(
     /** Whether songs saved for offline may come from it. */
     val allowDownloads: Boolean = false,
 ) {
-    /** The host it's on, which is as much of the address as is ever shown. */
+    /** The host it's on, which is as much of the address as is ever shown, and all the log has of the source. */
     val host: String get() = addressOf(url)?.host.orEmpty()
 
     /** This source, told from the others by a number that gives nothing of its address away. */
@@ -34,7 +34,7 @@ data class UserSource(
     /** Whether it's on the home network by its address, which Android asks a permission for. */
     val onHomeNetwork: Boolean get() = onHomeNetwork(url)
 
-    override fun toString(): String = "UserSource($name, $host, enabled=$enabled, allowDownloads=$allowDownloads)"
+    override fun toString(): String = "UserSource($host, enabled=$enabled, allowDownloads=$allowDownloads)"
 
     companion object {
         /** The list as it's saved, in the user's order: the same as the desktop app's. */
@@ -112,7 +112,7 @@ class FoundAudio internal constructor(
     fun sameFile(other: FoundAudio): Boolean =
         source.url == other.source.url && track == other.track && audio.dash == other.audio.dash && audio.codec == other.audio.codec && audio.container == other.audio.container
 
-    override fun toString(): String = "FoundAudio(${source.name}, ${audio.codec}, dash=${audio.dash})"
+    override fun toString(): String = "FoundAudio(${source.host}, ${audio.codec}, dash=${audio.dash})"
 }
 
 private fun markOf(s: String): Long = ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())).long

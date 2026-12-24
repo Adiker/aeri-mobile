@@ -151,8 +151,8 @@ class SourceProviderTest {
     @AfterTest fun close() {
         good.close()
         other.close()
-        // Whatever happened, no address was logged.
-        assertTrue(said.none { "127.0.0.1" in it || "t0ken" in it || "s3cret" in it }, said.toString())
+        // Whatever happened, a source's host is all of it that was logged: a key can be in its name as well as in its address.
+        assertTrue(said.none { good.address in it || other.address in it || "t0ken" in it || "s3cret" in it || "Good" in it || "Other" in it }, said.toString())
     }
 
     private fun <T> quickly(block: suspend () -> T): T = runBlocking { withTimeout(20_000) { block() } }
@@ -166,7 +166,7 @@ class SourceProviderTest {
         assertEquals(447_044L, audio.size)
         assertTrue(AudioProviders.usable(audio, System.currentTimeMillis()))
         assertEquals("Good", provider.nameOf(audio))
-        // Its name is kept and logged, and gives nothing away.
+        // Its key is kept and logged, and gives nothing away.
         assertFalse("127.0.0.1" in audio.key || "t0ken" in audio.key || "s3cret" in audio.key)
         // Asked again, as when it's prepared once more, nothing is fetched.
         val before = good.asked.size

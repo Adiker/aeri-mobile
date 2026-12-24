@@ -183,8 +183,8 @@ class SourceProtocolTest {
         val s = UserSource("https://user:hunter2@example.com/t0ken/abc?key=s3cret", "Mine", "mine")
         val found = FoundAudio(s, SourceAudio("https://example.com/audio/t0ken.flac?sig=s3cret", codec = "flac"), false, "1", 447, SourceSong("Blue Monday", listOf("New Order"), 447))
         val printed = listOf(s, listOf(s), found, found.audio, Hit("1", "https://example.com/t0ken", null, null)).joinToString() + Why.entries.joinToString { SourceFail(it, 5).toString() } + AddError.entries.joinToString { SourceNotAdded(it).toString() }
-        assertTrue("Mine" in printed && "example.com" in printed, printed)
-        for (secret in listOf("t0ken", "s3cret", "hunter2", "abc", "sig=", "/audio")) assertFalse(secret in printed, "$secret in $printed")
+        assertTrue("example.com" in printed, printed)
+        for (secret in listOf("Mine", "t0ken", "s3cret", "hunter2", "abc", "sig=", "/audio")) assertFalse(secret in printed, "$secret in $printed")
         assertEquals("example.com", s.host)
     }
 
