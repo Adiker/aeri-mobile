@@ -74,6 +74,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import io.github.grapedjuice.ytmrs.ui.np.NowPlayingLayer
+import io.github.grapedjuice.ytmrs.ui.steps.FirstStepsLayer
+import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
+import io.github.grapedjuice.ytmrs.ui.steps.LocalStepsPage
+import io.github.grapedjuice.ytmrs.ui.steps.Spot
+import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 
 enum class Tab { Home, Search, Library }
 
@@ -285,7 +290,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
 
     val travel = { rootSize.height.toFloat().coerceAtLeast(1f) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    CompositionLocalProvider(LocalUi provides ui) {
+    CompositionLocalProvider(LocalUi provides ui, LocalFirstSteps provides model.firstSteps) {
         Box(Modifier.fillMaxSize().onSizeChanged { rootSize = it }.drawBehind { drawRect(theme.color { it.bg }) }) {
             // The drifting tint: only while something plays, the app is in view, Now Playing does
             // not cover it and the page shown lets it through (pages with their own cover tint don't).
@@ -303,7 +308,9 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                     val rootBack: () -> Unit = {
                         if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
                     }
-                    PageHost(nav, ui, rootBack) { e -> PageContent(e, model, player, state, homeList, searchList, libraryList) }
+                    PageHost(nav, ui, rootBack) { e ->
+                        CompositionLocalProvider(LocalStepsPage provides e.key) { PageContent(e, model, player, state, homeList, searchList, libraryList) }
+                    }
                 }
             }
             // The status bar's wash, once the page scrolls under it.
@@ -347,7 +354,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Its touches go where it is drawn: blocked after the layer that drops it.
-                Box(Modifier.graphicsLayer { if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }.blockPointers()) {
+                Box(Modifier.graphicsLayer { if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }.blockPointers().stepSpot(Spot.MiniPlayer)) {
                     MiniPlayer(state, queue, ui, travel, onCoverPlaced = { miniCover = it })
                 }
                 Spacer(Modifier.height(8.dp))
@@ -376,6 +383,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             NowPlayingLayer(ui, state, queue, travel, onCoverSlot = { bigCover = it })
             val flying by remember { derivedStateOf { ui.np.value > 0.002f } }
             if (flying) CoverStage(ui, state, queue, miniCover, bigCover, rootSize.width.toFloat(), travel)
+            FirstStepsLayer(model.firstSteps, ui, state, queue, dockHeight)
             Sheets(ui, state, queue)
             val toastBottom = when {
                 ui.sheet != Sheet.None -> navInset + 12.dp

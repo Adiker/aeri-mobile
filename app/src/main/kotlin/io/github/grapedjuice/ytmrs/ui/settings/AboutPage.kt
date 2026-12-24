@@ -12,6 +12,7 @@ import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
+import io.github.grapedjuice.ytmrs.ui.Tab
 import io.github.grapedjuice.ytmrs.ui.openInBrowser
 
 /** Settings › About. */
@@ -35,6 +36,7 @@ private fun aboutDetail(model: AppModel): String {
 @Composable
 private fun AboutPage(model: AppModel) {
     val context = LocalContext.current
+    val ui = LocalUi.current
     Column {
         Group(stringResource(R.string.app_name)) {
             NavRow(Icons.Info, stringResource(R.string.version), BuildConfig.VERSION_NAME, chevron = false) {}
@@ -43,6 +45,11 @@ private fun AboutPage(model: AppModel) {
             Divider()
             NavRow(Icons.Code, stringResource(R.string.source_code), REPO.removePrefix("https://"), trailing = Icons.External) {
                 openInBrowser(context, REPO)
+            }
+            Divider()
+            NavRow(Icons.CirclePlay, stringResource(R.string.steps_again), stringResource(R.string.steps_again_detail), chevron = false) {
+                model.firstSteps.start()
+                ui.nav.select(Tab.Home)
             }
         }
         Note(stringResource(R.string.about_note))

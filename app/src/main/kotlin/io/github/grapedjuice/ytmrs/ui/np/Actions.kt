@@ -54,6 +54,8 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.openPlayOn
 import io.github.grapedjuice.ytmrs.ui.playsElsewhere
 import io.github.grapedjuice.ytmrs.ui.rememberOutputName
+import io.github.grapedjuice.ytmrs.ui.steps.Spot
+import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import io.github.grapedjuice.ytmrs.ui.tight
 
 /** What the actions are worked out from. */
@@ -78,6 +80,8 @@ internal class NpButton(
     val badge: Int = 0,
     val enabled: Boolean = true,
     val dot: String? = null,
+    /** What the first steps know it as. */
+    val spot: Spot? = null,
     val onClick: () -> Unit,
 )
 
@@ -87,7 +91,7 @@ internal class NpAction(val button: @Composable (NpScene) -> NpButton?)
 // With nothing playing there are no lyrics and no queue to show: those two are dimmed.
 private val lyricsAction = NpAction { scene ->
     val ui = scene.ui
-    NpButton(Icons.Mic, stringResource(R.string.lyrics), enabled = !scene.empty) { ui.openLyrics() }
+    NpButton(Icons.Mic, stringResource(R.string.lyrics), enabled = !scene.empty, spot = Spot.LyricsButton) { ui.openLyrics() }
 }
 
 private val upNextAction = NpAction { scene ->
@@ -151,7 +155,7 @@ internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = f
     val buttons = npActions.mapNotNull { it.button(scene) }
     val shown = actionsInRow(buttons.size)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (b in buttons.take(shown)) ActionButton(b.icon, b.label, b.on, badge = b.badge, enabled = b.enabled, dot = b.dot, onClick = b.onClick)
+        for (b in buttons.take(shown)) ActionButton(b.icon, b.label, b.on, badge = b.badge, enabled = b.enabled, dot = b.dot, spot = b.spot, onClick = b.onClick)
         val rest = buttons.drop(shown)
         if (rest.isNotEmpty()) ActionButton(Icons.MoreH, stringResource(R.string.more), rest.any { it.on }, dot = rest.firstNotNullOfOrNull { it.dot }) { ui.openActions(moreMenu(ui, queue, rest)) }
     }
@@ -167,7 +171,7 @@ private fun moreMenu(ui: Ui, queue: QueueView, rest: List<NpButton>): ActionMenu
 }
 
 @Composable
-private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean, badge: Int = 0, enabled: Boolean = true, dot: String? = null, onClick: () -> Unit) {
+private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean, badge: Int = 0, enabled: Boolean = true, dot: String? = null, spot: Spot? = null, onClick: () -> Unit) {
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -175,7 +179,7 @@ private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean,
     val bg by animateFloatAsState(if (pressed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "actBg")
     val color = if (on) Ytm.accent else PDim
     Column(
-        Modifier.weight(1f).heightIn(min = 48.dp)
+        Modifier.weight(1f).then(if (spot != null) Modifier.stepSpot(spot) else Modifier).heightIn(min = 48.dp)
             .graphicsLayer { scaleX = press; scaleY = press; if (!enabled) alpha = 0.4f }
             .clip(Ytm.corners.panel(16))
             .background(PChip.copy(alpha = PChip.alpha * bg))

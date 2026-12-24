@@ -90,6 +90,9 @@ import io.github.grapedjuice.ytmrs.ui.np.formatTime
 import io.github.grapedjuice.ytmrs.ui.openCard
 import io.github.grapedjuice.ytmrs.ui.playCard
 import io.github.grapedjuice.ytmrs.ui.rememberTouchExploration
+import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
+import io.github.grapedjuice.ytmrs.ui.steps.Spot
+import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.windowWidth
 import kotlinx.coroutines.delay
@@ -317,7 +320,7 @@ private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: M
     val label = stringResource(if (playing) R.string.pause_name else R.string.play_name, title)
     val press = remember { MutableInteractionSource() }
     Box(
-        modifier.size(48.dp).indication(press, PressScale)
+        modifier.stepSpot(Spot.PlayButton, here = !playing).size(48.dp).indication(press, PressScale)
             .dropShadow(CircleShape, Shadow(radius = 22.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
             .clip(CircleShape).background(Ytm.accent)
             .clickable(press, indication = null, enabled = !busy, onClickLabel = label, role = Role.Button, onClick = onPlay)
@@ -357,14 +360,14 @@ private enum class Turn { Held, Wait, Go }
  * The cards going by on their own, slowly, until they are touched; after the last one comes the
  * first. Only while Home is what is being looked at: not while the page scrolls or the cards are
  * scrolled away, under Now Playing, a sheet or another page, or with the app in the background.
- * Never with Reduce motion or a screen reader on.
+ * Never with Reduce motion or a screen reader on, nor while one of the first steps' hints is up.
  */
 @Composable
 private fun AutoTurn(pager: PagerState, count: Int, touch: HeroTouch, bound: MutableIntState, list: LazyListState, ui: Ui) {
     val motion by rememberUpdatedState(LocalMotion.current)
     val owner = LocalLifecycleOwner.current
     val explore = rememberTouchExploration()
-    val off = LocalMotion.current.still || explore || count < 2
+    val off = LocalMotion.current.still || explore || count < 2 || LocalFirstSteps.current?.pointing == true
     LaunchedEffect(pager, touch, bound, list, ui, owner, off) {
         if (off) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {

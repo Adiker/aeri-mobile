@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
+import io.github.grapedjuice.ytmrs.ui.steps.Step
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -138,6 +140,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
     val nextLabel = stringResource(R.string.next)
     val previousLabel = stringResource(R.string.previous)
     val haptics = LocalHapticFeedback.current
+    val steps = LocalFirstSteps.current
     val queueNow by rememberUpdatedState(queue)
 
     // 60 tall, taller only when large text needs it (its lines are never cut).
@@ -186,6 +189,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, travel: ()
                                 peek = null
                                 sx.snapTo(0f)
                                 if (sg < 0) player.next() else player.previousSong()
+                                steps?.did(Step.SwipePlayer)
                             } else {
                                 sx.animateTo(0f, motion.spring(380f, 0.6f, 0.5f), v.x)
                                 peek = null

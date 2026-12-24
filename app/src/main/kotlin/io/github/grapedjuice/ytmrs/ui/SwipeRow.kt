@@ -40,6 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
+import io.github.grapedjuice.ytmrs.ui.steps.Spot
+import io.github.grapedjuice.ytmrs.ui.steps.Step
+import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -86,6 +90,7 @@ fun SwipeRow(
     val tapLabel = clickLabel ?: stringResource(R.string.play)
     val menuLabel = longClickLabel ?: stringResource(R.string.more_options)
     val hasLong = onLongClick != null
+    val steps = LocalFirstSteps.current
     val a11y = Modifier.semantics(mergeDescendants = true) {
         // `this.`: the row's own onClick and onLongClick parameters share these names.
         this.onClick(label = tapLabel) { tap(); true }
@@ -95,7 +100,7 @@ fun SwipeRow(
             if (onSwipeLeft != null) CustomAccessibilityAction(leftLabel) { left?.invoke(); left != null } else null,
         )
     }
-    Box(modifier.then(a11y).fillMaxWidth().clipToBounds().onSizeChanged { width = it.width.toFloat() }) {
+    Box(modifier.stepSpot(Spot.SongRow, here = onSwipeRight != null).then(a11y).fillMaxWidth().clipToBounds().onSizeChanged { width = it.width.toFloat() }) {
         val v = x.value
         if (v > 0f && onSwipeRight != null) {
             Row(
@@ -142,6 +147,7 @@ fun SwipeRow(
                                 when {
                                     right != null && (dx > w * 0.3f || (dx > 50.dp.toPx() && vel.x > 500.dp.toPx())) -> {
                                         right?.invoke()
+                                        steps?.did(Step.SwipeSong)
                                         x.animateTo(0f, motion.moveTween(260))
                                     }
                                     left != null && (dx < -w * 0.35f || (dx < -50.dp.toPx() && vel.x < -500.dp.toPx())) -> {

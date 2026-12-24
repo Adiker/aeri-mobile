@@ -41,6 +41,8 @@ import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.listKey
 import io.github.grapedjuice.ytmrs.ui.openCard
+import io.github.grapedjuice.ytmrs.ui.steps.Spot
+import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import io.github.grapedjuice.ytmrs.ui.windowWidth
 
 /** What is pinned and the feed's first songs, as the speed dial. Its heading opens the rest of them. */
@@ -129,7 +131,7 @@ private val DialScrim: Brush = run {
 @Composable
 private fun DialTile(c: Card, pinned: Boolean, playing: Boolean, modifier: Modifier, onLongPress: () -> Unit, onClick: () -> Unit) {
     val shape = Ytm.corners.card(20)
-    Box(modifier.clip(shape).combinedClickable(onLongClick = onLongPress, onClick = onClick)) {
+    Box(modifier.stepSpot(Spot.Song, here = c.target is Target.Song).clip(shape).combinedClickable(onLongClick = onLongPress, onClick = onClick)) {
         Cover(c.thumbs, (windowWidth() - 48.dp) / 3, Modifier.fillMaxSize(), shape)
         Box(Modifier.fillMaxSize().background(DialScrim))
         if (pinned) {

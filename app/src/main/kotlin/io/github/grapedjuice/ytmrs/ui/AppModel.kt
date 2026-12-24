@@ -24,6 +24,7 @@ import io.github.grapedjuice.ytmrs.ui.home.TopSongsSource
 import io.github.grapedjuice.ytmrs.ui.home.VideoLengths
 import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
 import io.github.grapedjuice.ytmrs.ui.settings.FoundSetting
+import io.github.grapedjuice.ytmrs.ui.steps.FirstSteps
 import io.github.grapedjuice.ytmrs.ui.transfer.importerFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -149,6 +150,8 @@ class AppModel private constructor(context: Context) {
     val pages = PageData(api, scope)
     /** What Search opens with, next to the recent searches. */
     internal val searchMemory = SearchMemory(context, services, pages, scope).also { nav.opened = it::note }
+    /** The hints a new listener gets. */
+    internal val firstSteps = FirstSteps(context, scope)
     /** The covers on Search's mood tiles. */
     internal val moodCovers by lazy { MoodCovers(context, services.listening.keep, scope) }
     /** Lyrics and their options. */

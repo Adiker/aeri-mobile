@@ -184,6 +184,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.About, R.string.version, "app number build"),
     SettingEntry(SettingsPage.About, R.string.license, "gpl open source legal"),
     SettingEntry(SettingsPage.About, R.string.source_code, "github repository open source"),
+    SettingEntry(SettingsPage.About, R.string.steps_again, "tutorial hints tour help guide learn gestures start show again introduction"),
     SettingEntry(SettingsPage.About, R.string.check_for_updates, "new version upgrade download install what's new skip"),
     SettingEntry(SettingsPage.About, R.string.automatic_updates, "new version upgrade download"),
     SettingEntry(SettingsPage.About, R.string.update_wifi_only, "wifi updates mobile data cellular"),
