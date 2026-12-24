@@ -83,24 +83,24 @@ fun HistoryPage(model: AppModel) {
 
     val find = rememberTextFieldState()
     val query = find.text.toString().trim()
-    val hideExplicit = LocalContentFilter.current.explicit
+    val filter = LocalContentFilter.current.withVideos()
     val changes by listening.changes.collectAsState()
     val recent by model.services.history.tracks.collectAsState()
     val keep by listening.keep.collectAsState()
     var days by remember { mutableStateOf<List<HistoryDay>?>(null) }
-    LaunchedEffect(changes, recent, query, hideExplicit) {
+    LaunchedEffect(changes, recent, query, filter) {
         // A moment for more typing.
         if (days != null) delay(100)
         val plays = listening.plays()
         days = withContext(Dispatchers.Default) {
-            HistoryDays.of(if (hideExplicit) plays.filter { !it.song.explicit } else plays, if (hideExplicit) recent.filter { !it.explicit } else recent, query)
+            HistoryDays.of(if (filter.off) plays else plays.filter { filter.shows(it.song) }, filter.tracks(recent), query)
         }
     }
     val today = rememberToday()
     val locale = LocalConfiguration.current.locales[0]
     val shelves = (remote.history as? Load.Ready)?.value
     val groups: List<HistoryGroup>? = if (onAccount) {
-        remember(shelves, query, hideExplicit) { shelves?.let { accountGroups(it, query, hideExplicit) } }
+        remember(shelves, query, filter) { shelves?.let { accountGroups(it, query, filter) } }
     } else {
         remember(days, today, locale) { days?.map { d -> HistoryGroup("d${d.day}", dayTitle(context, d.day, today, locale), d.rows) } }
     }
@@ -222,10 +222,11 @@ private fun removeRow(model: AppModel, ui: Ui, row: HistoryRow) {
     }
 }
 
-private fun accountGroups(shelves: List<HistoryShelf>, query: String, hideExplicit: Boolean): List<HistoryGroup> {
+private fun accountGroups(shelves: List<HistoryShelf>, query: String, filter: ContentFilter): List<HistoryGroup> {
     val words = HistoryDays.words(query)
     return shelves.mapIndexedNotNull { i, s ->
-        val rows = s.tracks.filter { t: Track -> !(hideExplicit && t.explicit) && HistoryDays.matches(t, words) }.map { HistoryRow(it, emptyList()) }
+        // A song played twice that day may be listed twice: once is enough, and a list may not have a key twice.
+        val rows = s.tracks.filter { t: Track -> filter.shows(t) && HistoryDays.matches(t, words) }.distinctBy { it.id }.map { HistoryRow(it, emptyList()) }
         if (rows.isEmpty()) null else HistoryGroup("a$i", s.title, rows)
     }
 }
