@@ -33,7 +33,7 @@ class PauseFader(
     private var ramp: Ramp? = null
     private var dim: Dim? = null
 
-    private class Ramp(val from: Float, val to: Float, val startedAt: Long, val onDone: () -> Unit)
+    private class Ramp(val from: Float, val to: Float, val startedAt: Long, var onDone: () -> Unit)
     private class Dim(val from: Float, val to: Float, val startedAt: Long, val ms: Long)
 
     private val step = object : Runnable {
@@ -116,8 +116,16 @@ class PauseFader(
             apply()
             return
         }
-        // Already on its way down.
-        if (ramp != null && ramp?.to == 0f) return
+        // Already on its way down: this one comes with it, as it can do more than pause (close the player, take the music elsewhere).
+        val down = ramp?.takeIf { it.to == 0f }
+        if (down != null) {
+            val first = down.onDone
+            down.onDone = {
+                first()
+                pause()
+            }
+            return
+        }
         startRamp(0f) {
             pause()
             // Back to full while paused: the next play starts from silence and turns up.
