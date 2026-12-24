@@ -33,7 +33,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import androidx.compose.ui.Alignment
@@ -201,15 +200,16 @@ internal fun LazyListScope.filteredItems(load: Load<Paged<Unit, *>>?, playing: S
 fun CardListRow(c: Card, onClick: (Origin?) -> Unit) {
     val ui = LocalUi.current
     // Where the cover is, so an album or playlist can fly from it into its page.
-    val placed = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val spot = remember { CoverSpot() }
     val rowPx = coverPx(48.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).combinedClickable(onLongClick = { ui.openCardMenu(c) }) {
-            onClick(if (c.round || placed[0].width <= 0f) null else Origin(placed[0], coverUrl(c.thumbs, rowPx), 12f))
+            val at = spot.box()
+            onClick(if (c.round || at.width <= 0f) null else Origin(at, coverUrl(c.thumbs, rowPx), 12f))
         }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(c.thumbs, 48.dp, Modifier.size(48.dp).onPlaced { placed[0] = it.boundsInRoot() }, if (c.round) CircleShape else Ytm.corners.thumb(12))
+        Cover(c.thumbs, 48.dp, Modifier.size(48.dp).onPlaced { spot.at = it }, if (c.round) CircleShape else Ytm.corners.thumb(12))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(c.title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -52,7 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -563,16 +562,16 @@ private fun libTileWidth(): androidx.compose.ui.unit.Dp = (windowWidth() - 44.dp
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibRow(it: LibItem) {
-    val placed = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val spot = remember { CoverSpot() }
     val px = coverPx(56.dp)
     val corners = Ytm.corners
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, placed[0], 14f * corners.thumb, px)) }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, spot.box(), 14f * corners.thumb, px)) }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val shape = if (it.round) CircleShape else Ytm.corners.thumb(14)
         val art = it.art
-        if (art != null) art(Modifier.size(56.dp).clip(shape)) else Cover(it.thumbs, 56.dp, Modifier.size(56.dp).onPlaced { lc -> placed[0] = lc.boundsInRoot() }, shape)
+        if (art != null) art(Modifier.size(56.dp).clip(shape)) else Cover(it.thumbs, 56.dp, Modifier.size(56.dp).onPlaced { lc -> spot.at = lc }, shape)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(it.title, color = Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em))
@@ -593,14 +592,14 @@ private fun LibRow(it: LibItem) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibTile(it: LibItem, modifier: Modifier) {
-    val placed = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val spot = remember { CoverSpot() }
     val px = coverPx(libTileWidth())
     val corners = Ytm.corners
-    Column(modifier.clip(corners.cardPress(20)).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, placed[0], 20f * corners.card, px)) }), horizontalAlignment = if (it.round) Alignment.CenterHorizontally else Alignment.Start) {
+    Column(modifier.clip(corners.cardPress(20)).combinedClickable(onLongClick = it.onLong, onClick = { it.open(origin(it, spot.box(), 20f * corners.card, px)) }), horizontalAlignment = if (it.round) Alignment.CenterHorizontally else Alignment.Start) {
         val shape = if (it.round) CircleShape else corners.card(20)
         val m = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
         val art = it.art
-        if (art != null) art(m) else Cover(it.thumbs, libTileWidth(), m.onPlaced { lc -> placed[0] = lc.boundsInRoot() }, shape)
+        if (art != null) art(m) else Cover(it.thumbs, libTileWidth(), m.onPlaced { lc -> spot.at = lc }, shape)
         Spacer(Modifier.height(9.dp))
         Text(it.title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (it.round) TextAlign.Center else TextAlign.Start)
         if ((it.sub.isNotEmpty() || it.pinned || it.onPhone) && !it.round) {

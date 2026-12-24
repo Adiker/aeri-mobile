@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -337,14 +336,14 @@ fun SongRow(
     val downloads = ui.offline.states.collectAsState()
     val dl by remember(t.id) { derivedStateOf { downloads.value[t.id] } }
     val dim = rowDimmed(t.id, lit, dimmed)
-    // Where the lead is, for the cover's flight into the queue badge on a swipe right.
-    val at = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
-    val leadPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    // Where the row is, for the cover's flight into the queue badge on a swipe right.
+    val spot = remember { CoverSpot() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     SwipeRow(
         onClick = pick?.toggle ?: onClick,
-        modifier = if (pick != null) Modifier.semantics { selected = pick.on } else Modifier,
+        modifier = Modifier.onPlaced { spot.at = it }.then(if (pick != null) Modifier.semantics { selected = pick.on } else Modifier),
         onLongClick = if (pick != null) null else ({ ui.openMenu(menuTrack, select = onSelect) }),
-        onSwipeRight = if (pick != null) null else ({ ui.playNext(t, at[0]) }),
+        onSwipeRight = if (pick != null) null else ({ ui.playNext(t, with(density) { spot.lead(16.dp.toPx(), 48.dp.toPx()) }) }),
         rightLabel = stringResource(R.string.play_next),
         onSwipeLeft = onRemove.takeIf { pick == null },
         leftLabel = stringResource(R.string.remove),
@@ -352,10 +351,6 @@ fun SongRow(
     ) {
         val picked = if (pick?.on == true) Modifier.background(Ytm.accentSoft) else Modifier
         Row(Modifier.fillMaxSize().then(picked).graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(0.dp).onPlaced { lc ->
-                val o = lc.positionInRoot()
-                at[0] = androidx.compose.ui.geometry.Rect(o.x, o.y - leadPx / 2, o.x + leadPx, o.y + leadPx / 2)
-            })
             when (lead) {
                 is Lead.Number -> Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
                     if (lit) {

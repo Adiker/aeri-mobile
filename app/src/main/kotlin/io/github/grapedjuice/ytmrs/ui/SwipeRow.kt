@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.Spot
 import io.github.grapedjuice.ytmrs.ui.steps.Step
 import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
+import kotlin.math.sign
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -85,8 +87,8 @@ fun SwipeRow(
     val long by rememberUpdatedState(onLongClick)
     val left by rememberUpdatedState(onSwipeLeft)
     val right by rememberUpdatedState(onSwipeRight)
-    val armed = x.value > width * 0.3f
-    val armScale by animateFloatAsState(if (armed) 1.25f else 1f, motion.moveTween(160), label = "arm")
+    // Which way it is swiped: -1, 0 or 1. The row follows the finger as it is drawn; it is composed again only when this changes.
+    val way by remember { derivedStateOf { x.value.sign } }
     val tapLabel = clickLabel ?: stringResource(R.string.play)
     val menuLabel = longClickLabel ?: stringResource(R.string.more_options)
     val hasLong = onLongClick != null
@@ -101,8 +103,9 @@ fun SwipeRow(
         )
     }
     Box(modifier.stepSpot(Spot.SongRow, here = onSwipeRight != null).then(a11y).fillMaxWidth().clipToBounds().onSizeChanged { width = it.width.toFloat() }) {
-        val v = x.value
-        if (v > 0f && onSwipeRight != null) {
+        if (way > 0f && onSwipeRight != null) {
+            val armed by remember { derivedStateOf { x.value > width * 0.3f } }
+            val armScale by animateFloatAsState(if (armed) 1.25f else 1f, motion.moveTween(160), label = "arm")
             Row(
                 Modifier.matchParentSize().background(Ytm.accent).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -112,7 +115,7 @@ fun SwipeRow(
                 Text(rightLabel, color = Ytm.onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (v < 0f && onSwipeLeft != null) {
+        if (way < 0f && onSwipeLeft != null) {
             Row(
                 Modifier.matchParentSize().background(RemoveRed).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -128,7 +131,7 @@ fun SwipeRow(
         Box(
             Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 .graphicsLayer { translationX = x.value }
-                .then(if (v != 0f) Modifier.background(if (background == Color.Transparent) Ytm.menu else background, Ytm.corners.panel(16)) else Modifier)
+                .then(if (way != 0f) Modifier.background(if (background == Color.Transparent) Ytm.menu else background, Ytm.corners.panel(16)) else Modifier)
                 .pointerInput(onSwipeLeft != null, onSwipeRight != null) {
                     axisDrags(
                         onTap = { tap() },

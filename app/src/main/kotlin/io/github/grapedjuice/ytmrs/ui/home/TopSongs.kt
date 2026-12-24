@@ -15,11 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +34,7 @@ import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.ui.ContentFilter
 import io.github.grapedjuice.ytmrs.ui.Cover
+import io.github.grapedjuice.ytmrs.ui.CoverSpot
 import io.github.grapedjuice.ytmrs.ui.EqBars
 import io.github.grapedjuice.ytmrs.ui.ExactLinks
 import io.github.grapedjuice.ytmrs.ui.ExplicitBadge
@@ -133,12 +133,15 @@ internal val topSongsSection = HomeSection { feed ->
 @Composable
 private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> Unit) {
     val dim = rowDimmed(t.id, live, LocalContentFilter.current.dims(t))
-    // Where the cover is, for its flight into the queue badge on a swipe right.
-    val at = remember { arrayOf(Rect.Zero) }
+    // Where the row is, for the cover's flight into the queue badge on a swipe right.
+    val spot = remember { CoverSpot() }
+    val density = LocalDensity.current
     SwipeRow(
         onClick = onClick,
+        modifier = Modifier.onPlaced { spot.at = it },
         onLongClick = { ui.openMenu(t) },
-        onSwipeRight = { ui.playNext(t, at[0]) },
+        // The cover comes after the row's 12, the number's 37 and 4 more.
+        onSwipeRight = { ui.playNext(t, with(density) { spot.lead(53.dp.toPx(), 54.dp.toPx()) }) },
         rightLabel = stringResource(R.string.play_next),
     ) {
         Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +150,7 @@ private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> 
                 textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.width(37.dp),
             )
             Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(54.dp).onPlaced { at[0] = it.boundsInRoot() }) {
+            Box(Modifier.size(54.dp)) {
                 val shape = Ytm.corners.thumb(14)
                 Cover(t.thumbs, 54.dp, Modifier.fillMaxSize(), shape)
                 if (live) {

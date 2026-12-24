@@ -31,8 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import io.github.grapedjuice.ytmrs.innertube.coverBucket
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
@@ -139,9 +137,9 @@ fun RetryImage(content: @Composable (failed: () -> Unit) -> Unit) {
     val returns = remember { io.github.grapedjuice.ytmrs.player.YtmServices.get(context).networkReturns }
     var failedAt by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
     var attempt by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(failedAt) {
-        val f = failedAt ?: return@LaunchedEffect
-        returns.first { it > f }
+    val since = failedAt
+    if (since != null) androidx.compose.runtime.LaunchedEffect(since) {
+        returns.first { it > since }
         failedAt = null
         attempt++
     }
@@ -262,11 +260,10 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
     val ui = LocalUi.current
     val long = onLongClick ?: { ui.openCardMenu(c) }
     // Where the cover is, so an album or playlist can fly from it into its page.
-    val placed = remember { arrayOf(Rect.Zero) }
-    val track = Modifier.onPlaced { placed[0] = it.boundsInRoot() }
+    val spot = remember { CoverSpot() }
     // The card's own cover URL, so the flight starts from the image already in memory.
     val px = coverPx(width)
-    val origin = { r: Float -> Origin(placed[0], coverUrl(c.thumbs, px), r) }
+    val origin = { r: Float -> Origin(spot.box(), coverUrl(c.thumbs, px), r) }
     if (c.round) {
         Column(
             modifier = Modifier.width(112.dp).clip(Ytm.corners.card(16)).combinedClickable(onLongClick = long, onClick = { onClick(null) }),
@@ -285,7 +282,7 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
             // The mockup's card shadow: 0 14 28 -18 at .6.
             CoverPx(
                 c.thumbs, px,
-                Modifier.size(width).then(track).dropShadow(corners.card(20), Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp))),
+                Modifier.size(width).onPlaced { spot.at = it }.dropShadow(corners.card(20), Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp))),
                 corners.card(20),
             )
             Spacer(Modifier.height(9.dp))

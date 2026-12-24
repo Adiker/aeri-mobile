@@ -18,11 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +35,7 @@ import io.github.grapedjuice.ytmrs.ui.CardLine
 import io.github.grapedjuice.ytmrs.ui.CardStrip
 import io.github.grapedjuice.ytmrs.ui.CardTitle
 import io.github.grapedjuice.ytmrs.ui.CoverPx
+import io.github.grapedjuice.ytmrs.ui.CoverSpot
 import io.github.grapedjuice.ytmrs.ui.Origin
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx
@@ -59,13 +58,13 @@ internal fun MixRow(cards: List<Card>, onLongPress: (Card) -> Unit, onOpen: (Car
     val shape = corners.card(20)
     val px = coverPx(MIX_SIZE)
     // Where the picture is, so it can fly from here into the mix's page.
-    val placed = remember { arrayOf(Rect.Zero) }
+    val spot = remember { CoverSpot() }
     Column(
         Modifier.width(MIX_SIZE).clip(corners.cardPress(20))
-            .combinedClickable(onLongClick = { onLongPress(c) }) { onOpen(c, Origin(placed[0], coverUrl(c.thumbs, px), 20f * corners.card)) },
+            .combinedClickable(onLongClick = { onLongPress(c) }) { onOpen(c, Origin(spot.box(), coverUrl(c.thumbs, px), 20f * corners.card)) },
     ) {
         Box(
-            Modifier.size(MIX_SIZE).onPlaced { placed[0] = it.boundsInRoot() }
+            Modifier.size(MIX_SIZE).onPlaced { spot.at = it }
                 .dropShadow(shape, Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp)))
                 .clip(shape),
         ) {
