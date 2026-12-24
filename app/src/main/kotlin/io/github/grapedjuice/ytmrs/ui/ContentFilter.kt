@@ -17,6 +17,7 @@ import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.ListPrefs
+import io.github.grapedjuice.ytmrs.player.ShortsShelf
 
 /**
  * What the lists leave out: explicit songs and music videos while those are hidden, and songs by a hidden artist.
@@ -70,7 +71,7 @@ data class ContentFilter(
         if (off) p else p.copy(topSongs = tracks(p.topSongs), shelves = p.shelves.map { s -> s.copy(cards = cards(s.cards)) })
 
     fun home(page: HomePage): HomePage {
-        val kept = if (shorts) page.shelves.filterNot { it.kind is ShelfKind.Songs && ShortsShelf.named(it.title) } else page.shelves
+        val kept = if (shorts) page.shelves.filterNot(ShortsShelf::matches) else page.shelves
         return if (off && !shorts) page else page.copy(shelves = shelves(kept))
     }
 
@@ -105,28 +106,6 @@ data class ContentFilter(
         /** Every channel id artist [p] goes by. */
         fun idsOf(p: ArtistPage): List<String> = Hidden.artistIds(p.id, p.name, p.channelId, p.topSongs)
     }
-}
-
-/** The row of songs heard in Shorts. YouTube Music gives it no id, so its title is all there is to know it by. */
-internal object ShortsShelf {
-    private const val WORD = "shorts"
-
-    /** The name YouTube uses in other scripts: Japanese, Korean, Hindi. */
-    private val ELSEWHERE = listOf("\u30b7\u30e7\u30fc\u30c8", "\uc1fc\uce20", "\u0936\u0949\u0930\u094d\u091f\u094d\u0938")
-
-    fun named(title: String): Boolean {
-        val t = title.lowercase()
-        var at = t.indexOf(WORD)
-        while (at >= 0) {
-            // The word itself: in languages written without spaces it can touch other letters.
-            val end = at + WORD.length
-            if ((at == 0 || !latin(t[at - 1])) && (end == t.length || !latin(t[end]))) return true
-            at = t.indexOf(WORD, at + 1)
-        }
-        return ELSEWHERE.any { it in title }
-    }
-
-    private fun latin(c: Char): Boolean = c.code < 0x0250 && c.isLetterOrDigit()
 }
 
 /** What the lists leave out now. */

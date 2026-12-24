@@ -143,16 +143,19 @@ internal class CarLibrary(private val context: Context, private val services: Yt
         return onPhone
     }
 
-    private suspend fun shelves(): List<Shelf> = homes.get(CarIds.HOME, KEEP_MS) {
-        var page = api.home()
-        val all = page.shelves.toMutableList()
-        var more = 0
-        while (all.size < SHELVES && more < MORE_HOME) {
-            more++
-            page = api.homeMore(page.continuation ?: break)
-            all += page.shelves
+    private suspend fun shelves(): List<Shelf> {
+        val found = homes.get(CarIds.HOME, KEEP_MS) {
+            var page = api.home()
+            val all = page.shelves.toMutableList()
+            var more = 0
+            while (all.size < SHELVES && more < MORE_HOME) {
+                more++
+                page = api.homeMore(page.continuation ?: break)
+                all += page.shelves
+            }
+            all.take(SHELVES)
         }
-        all.take(SHELVES)
+        return if (services.lists.hideShorts.on.value) found.filterNot(ShortsShelf::matches) else found
     }
 
     private suspend fun artist(node: String): List<MediaItem> {
@@ -166,7 +169,9 @@ internal class CarLibrary(private val context: Context, private val services: Yt
     // ------------------------------------------------------------------ songs
 
     /** The songs of [list], as many as the car lists ([CarPages.MOST]); [everything] has the rest. */
-    suspend fun songs(list: String): CarSongs = lists.get(list, if (CarIds.kind(list) in ON_THE_PHONE) SOON_MS else KEEP_MS) { read(list) }
+    suspend fun songs(list: String): CarSongs =
+        // Home's shelves are kept already, and what is left out of them can change meanwhile.
+        if (list == CarIds.HOME) read(list) else lists.get(list, if (CarIds.kind(list) in ON_THE_PHONE) SOON_MS else KEEP_MS) { read(list) }
 
     private suspend fun read(list: String): CarSongs {
         settled()
@@ -194,7 +199,7 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             CarIds.PLAYLIST -> start(id).let { (tracks, name) -> CarSongs(tracks, PlaySource(SourceKind.Playlist, name, id)) }
             CarIds.ALBUM -> api.album(id).let { CarSongs(it.tracks, PlaySource(SourceKind.Album, it.title, id, it.artists)) }
             CarIds.ARTIST -> artistPage(id).let { CarSongs(it.topSongs, PlaySource(SourceKind.Artist, it.name, it.id, listOf(Link(it.name, it.id)))) }
-            CarIds.HOME -> CarSongs(shelves().flatMap { songsOf(it) }, null)
+            CarIds.HOME -> CarSongs(shelves().flatMap { songsOf(it) }.filter { offers(it) }, null)
             CarIds.SEARCH -> CarSongs(search(id).songs, null)
             else -> CarSongs(emptyList(), null)
         }

@@ -9,6 +9,7 @@ import io.github.grapedjuice.ytmrs.innertube.ShelfKind
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Hidden
+import io.github.grapedjuice.ytmrs.player.ShortsShelf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
