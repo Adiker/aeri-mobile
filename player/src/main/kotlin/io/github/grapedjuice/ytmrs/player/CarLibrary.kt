@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.ArtistShelfKind
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.PlaylistPage
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPaging
 import io.github.grapedjuice.ytmrs.innertube.SearchResults
 import io.github.grapedjuice.ytmrs.innertube.Shelf
@@ -20,8 +21,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The songs of a list, and what the queue says it plays from. */
-internal class CarSongs(val tracks: List<Track>, val source: PlaySource?)
+/** The songs of a list, all of them ([CarFilter] says which the car has), and what the queue says it plays from. [own]: the listener put it together. */
+internal class CarSongs(val tracks: List<Track>, val source: PlaySource?, val own: Boolean = false)
 
 /**
  * What the car browses: Home, the library, the liked songs and the downloads, and the lists in
@@ -39,6 +40,10 @@ internal class CarLibrary(private val context: Context, private val services: Yt
     private val searches = KeptAnswers<SearchResults>(scope, 4, now)
 
     private val signedIn: Boolean get() = api.account != null
+
+    /** What is left out now. Read it once the settings are ([settled]). */
+    val limits: CarFilter
+        get() = CarFilter(services.playbackPrefs.hideExplicit.value, services.hidden.state.value, services.lists.hideVideos.on.value, services.lists.hideShorts.on.value)
 
     /** Asked again next time: the list or folder [node], or everything. */
     fun forget(node: String? = null) {
@@ -66,7 +71,7 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             CarIds.ARTISTS -> saved(CarIds.ARTISTS).map { items.card(it, node) }
             CarIds.ARTIST -> artist(node)
             CarIds.SEARCH -> found(CarIds.key(node))
-            else -> withShuffle(node, shown(songs(node)))
+            else -> withShuffle(node, limits.songs(songs(node)))
         }
     }
 
@@ -131,14 +136,15 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             failed = e
             emptyList()
         }
+        val limits = limits
         val rows = loaded.flatMap { s ->
             when (val k = s.kind) {
-                is ShelfKind.Songs -> k.tracks.filter { offers(it) }.map { items.song(CarIds.HOME, it, s.title) }
-                is ShelfKind.Cards -> k.cards.filter { offers(it) }.map { items.card(it, CarIds.HOME, s.title) }
+                is ShelfKind.Songs -> k.tracks.filter { limits.offers(it) }.map { items.song(CarIds.HOME, it, s.title) }
+                is ShelfKind.Cards -> k.cards.filter { limits.offers(it) }.map { items.card(it, CarIds.HOME, s.title) }
             }
         }
         if (rows.isNotEmpty()) return rows
-        val onPhone = listOf(CarIds.RECENT, CarIds.DOWNLOADS).flatMap { list -> withShuffle(list, shown(songs(list)).take(ON_PHONE), context.getString(title(list))) }
+        val onPhone = listOf(CarIds.RECENT, CarIds.DOWNLOADS).flatMap { list -> withShuffle(list, limits.songs(songs(list)).take(ON_PHONE), context.getString(title(list))) }
         if (onPhone.isEmpty()) failed?.let { throw it }
         return onPhone
     }
@@ -155,13 +161,13 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             }
             all.take(SHELVES)
         }
-        return if (services.lists.hideShorts.on.value) found.filterNot(ShortsShelf::matches) else found
+        return limits.shelves(found)
     }
 
     private suspend fun artist(node: String): List<MediaItem> {
         val page = artistPage(CarIds.key(node))
         val releases = page.shelves.filter { it.kind == ArtistShelfKind.Albums || it.kind == ArtistShelfKind.Singles || it.kind == ArtistShelfKind.Playlists }
-        return withShuffle(node, shown(songs(node)), context.getString(R.string.car_songs)) + releases.flatMap { s -> s.cards.map { items.card(it, node, s.title) } }
+        return withShuffle(node, limits.songs(songs(node)), context.getString(R.string.car_songs)) + releases.flatMap { s -> s.cards.map { items.card(it, node, s.title) } }
     }
 
     private suspend fun artistPage(id: String): ArtistPage = artists.get(id, KEEP_MS) { api.artist(id) }
@@ -180,26 +186,26 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             CarIds.LIKED -> {
                 val name = context.getString(R.string.car_liked)
                 if (signedIn) {
-                    CarSongs(start(ACCOUNT_LIKES).first, PlaySource(SourceKind.Playlist, name, ACCOUNT_LIKES))
+                    CarSongs(start(ACCOUNT_LIKES).first, PlaySource(SourceKind.Playlist, name, ACCOUNT_LIKES), own = true)
                 } else {
                     // Likes from an old version have only an id until the Library fills them in.
-                    CarSongs(services.library?.phoneLikes().orEmpty().filter { it.title.isNotEmpty() }, PlaySource(SourceKind.Playlist, name))
+                    CarSongs(services.library?.phoneLikes().orEmpty().filter { it.title.isNotEmpty() }, PlaySource(SourceKind.Playlist, name), own = true)
                 }
             }
             CarIds.DOWNLOADS -> {
                 // The list is read from disk as the service starts.
                 withTimeoutOrNull(READ_MS) { services.offline.index.entries.first { it.isNotEmpty() } }
-                CarSongs(services.offline.index.entries.value.filter { it.size > 0 }.map { it.track }, PlaySource(SourceKind.Songs, context.getString(R.string.car_downloads)))
+                CarSongs(services.offline.index.entries.value.filter { it.size > 0 }.map { it.track }, PlaySource(SourceKind.Songs, context.getString(R.string.car_downloads)), own = true)
             }
             CarIds.RECENT -> {
                 withTimeoutOrNull(READ_MS) { services.history.tracks.first { it.isNotEmpty() } }
-                CarSongs(services.history.tracks.value.take(CarPages.MOST), PlaySource(SourceKind.Songs, context.getString(R.string.car_recent)))
+                CarSongs(services.history.tracks.value.take(CarPages.MOST), PlaySource(SourceKind.Songs, context.getString(R.string.car_recent)), own = true)
             }
-            CarIds.LOCAL -> phonePlaylists().firstOrNull { it.id == id }.let { CarSongs(it?.tracks.orEmpty(), it?.let { p -> PlaySource(SourceKind.Playlist, p.name) }) }
-            CarIds.PLAYLIST -> start(id).let { (tracks, name) -> CarSongs(tracks, PlaySource(SourceKind.Playlist, name, id)) }
+            CarIds.LOCAL -> phonePlaylists().firstOrNull { it.id == id }.let { CarSongs(it?.tracks.orEmpty(), it?.let { p -> PlaySource(SourceKind.Playlist, p.name) }, own = true) }
+            CarIds.PLAYLIST -> start(id).let { (tracks, page) -> CarSongs(tracks, PlaySource(SourceKind.Playlist, page.title, id), own = page.owned) }
             CarIds.ALBUM -> api.album(id).let { CarSongs(it.tracks, PlaySource(SourceKind.Album, it.title, id, it.artists)) }
             CarIds.ARTIST -> artistPage(id).let { CarSongs(it.topSongs, PlaySource(SourceKind.Artist, it.name, it.id, listOf(Link(it.name, it.id)))) }
-            CarIds.HOME -> CarSongs(shelves().flatMap { songsOf(it) }.filter { offers(it) }, null)
+            CarIds.HOME -> limits.let { l -> CarSongs(shelves().flatMap { songsOf(it) }.filter { l.offers(it) }, null) }
             CarIds.SEARCH -> CarSongs(search(id).songs, null)
             else -> CarSongs(emptyList(), null)
         }
@@ -210,8 +216,8 @@ internal class CarLibrary(private val context: Context, private val services: Yt
         is ShelfKind.Cards -> k.cards.mapNotNull { (it.target as? Target.Song)?.track }
     }
 
-    /** The first pages of the playlist [id], and its name. */
-    private suspend fun start(id: String): Pair<List<Track>, String> {
+    /** The first pages' songs of the playlist [id], and its first page. */
+    private suspend fun start(id: String): Pair<List<Track>, PlaylistPage> {
         val first = api.playlistStart(id)
         val tracks = first.tracks.toMutableList()
         val seen = tracks.mapTo(HashSet()) { PlaylistPaging.key(it) }
@@ -223,7 +229,7 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             tracks += fresh
             token = page.continuation.takeIf { it != token }
         }
-        return tracks to first.title
+        return tracks to first
     }
 
     /** All of [list], to shuffle: a long playlist to its end, and more of an artist than the top songs. */
@@ -243,7 +249,7 @@ internal class CarLibrary(private val context: Context, private val services: Yt
             // What the car shows is there already.
             null
         }
-        return if (all.isNullOrEmpty()) first else CarSongs(all, first.source)
+        return if (all.isNullOrEmpty()) first else CarSongs(all, first.source, first.own)
     }
 
     private suspend fun track(list: String, id: String): Track? =
@@ -254,17 +260,24 @@ internal class CarLibrary(private val context: Context, private val services: Yt
     /** What a press in the car plays, or null when it is not there any more. */
     suspend fun pressed(play: CarPlay): CarFound? {
         settled()
-        if (play.song == null) return everything(play.list).let { CarFound(if (play.shuffle) it.tracks.shuffled() else it.tracks, source = it.source, whole = true) }
-        if (play.radio) return track(play.list, play.song)?.let { CarFound.withRadio(it) }
+        if (play.song == null) {
+            val all = everything(play.list)
+            val tracks = limits.songs(all)
+            return CarFound(if (play.shuffle) tracks.shuffled() else tracks, source = all.source, whole = true)
+        }
+        if (play.radio) return alone(play.list, play.song)
         val all = songs(play.list)
-        val at = all.tracks.indexOfFirst { it.id == play.song }
+        val tracks = limits.songs(all)
+        val at = tracks.indexOfFirst { it.id == play.song }
         // The list is another one by now: the song alone, then.
-        if (at < 0) return track(play.list, play.song)?.let { CarFound.withRadio(it) }
-        return CarFound(all.tracks, at, all.source)
+        if (at < 0) return alone(play.list, play.song)
+        return CarFound(tracks, at, all.source)
     }
 
+    private suspend fun alone(list: String, id: String): CarFound? = track(list, id)?.takeIf { limits.allows(it) }?.let { CarFound.withRadio(it) }
+
     /** All of [list], from its first song. */
-    suspend fun whole(list: String): CarFound = songs(list).let { CarFound(it.tracks, source = it.source, whole = true) }
+    suspend fun whole(list: String): CarFound = songs(list).let { CarFound(limits.songs(it), source = it.source, whole = true) }
 
     // ------------------------------------------------------------------ search
 
@@ -286,8 +299,9 @@ internal class CarLibrary(private val context: Context, private val services: Yt
         settled()
         val r = search(query)
         val list = CarIds.list(CarIds.SEARCH, query.trim())
+        val limits = limits
         fun rows(l: List<Card>, title: Int) = l.take(CARDS_FOUND).map { items.card(it, list, context.getString(title)) }
-        return r.songs.filter { offers(it) }.take(SONGS_FOUND).map { items.song(list, it, context.getString(R.string.car_songs)) } +
+        return r.songs.filter { limits.offers(it) }.take(SONGS_FOUND).map { items.song(list, it, context.getString(R.string.car_songs)) } +
             rows(r.artists, R.string.car_artists) + rows(r.albums, R.string.car_albums) + rows(r.playlists, R.string.car_playlists)
     }
 
@@ -318,34 +332,11 @@ internal class CarLibrary(private val context: Context, private val services: Yt
     // ------------------------------------------------------------------ what is left out
 
     /** Waits for what the lists depend on: the account, the settings and what is hidden. The service may only just have started. */
-    private suspend fun settled() {
+    suspend fun settled() {
         services.accountLoaded.await()
         services.playbackPrefs.loaded.await()
         services.hidden.loaded.await()
         services.lists.loaded.await()
-    }
-
-    private fun clean(t: Track): Boolean = !(services.playbackPrefs.hideExplicit.value && t.explicit)
-
-    private fun keeps(t: Track): Boolean = clean(t) && !services.hidden.state.value.byArtist(t)
-
-    /** A hidden artist's songs are listed on their own page and albums, as in the app. */
-    private fun shown(s: CarSongs): List<Track> {
-        val own = services.hidden.state.value.owns(s.source?.by.orEmpty(), s.tracks)
-        return s.tracks.filter { if (own) clean(it) else keeps(it) }
-    }
-
-    /** For what YouTube Music offers by itself, where videos can be hidden. In the listener's own lists they stay. */
-    private fun offers(t: Track): Boolean = keeps(t) && !services.lists.leavesOut(t)
-
-    private fun offers(c: Card): Boolean {
-        val hidden = services.hidden.state.value
-        return when (val t = c.target) {
-            is Target.Song -> offers(t.track)
-            is Target.Artist -> !hidden.artist(t.id)
-            is Target.Album -> c.links.none { hidden.artist(it.id) }
-            is Target.Playlist -> true
-        }
     }
 
     private companion object {

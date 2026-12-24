@@ -25,6 +25,7 @@ internal class CarFound(
 internal class CarVoice(private val context: Context, private val services: YtmServices, private val library: CarLibrary) {
     /** What [r] plays, or null when there is nothing like it. */
     suspend fun find(r: VoiceRequest): CarFound? {
+        library.settled()
         if (r.anything) return something()
         own(r)?.let { return it }
         if (services.online.value) {
@@ -71,7 +72,7 @@ internal class CarVoice(private val context: Context, private val services: YtmS
     }
 
     private suspend fun online(r: VoiceRequest): CarFound? = when (r.focus) {
-        VoiceFocus.Song -> song(r, services.api.searchSongs(r.query).tracks)
+        VoiceFocus.Song -> song(r, services.api.searchSongs(r.query).tracks.filter { library.limits.allows(it) })
         VoiceFocus.Artist -> card(r, services.api.searchCards(r.query, InnerTube.Filter.Artists), VoiceFocus.Artist)
         VoiceFocus.Album -> card(r, services.api.searchCards(r.query, InnerTube.Filter.Albums), VoiceFocus.Album)
         VoiceFocus.Playlist -> card(r, services.api.searchCards(r.query, InnerTube.Filter.Playlists), VoiceFocus.Playlist)
@@ -80,12 +81,13 @@ internal class CarVoice(private val context: Context, private val services: YtmS
             // An artist's name alone means the artist, so they come first among equals.
             val cards = all.artists.take(3).map { it to choice(it, VoiceFocus.Artist) }
             val more = all.albums.take(5).map { it to choice(it, VoiceFocus.Album) } + all.playlists.take(3).map { it to choice(it, VoiceFocus.Playlist) }
-            val songs = all.songs.map { choice(it) }
+            val tracks = all.songs.filter { library.limits.allows(it) }
+            val songs = tracks.map { choice(it) }
             val best = r.best(cards.map { it.second } + songs + more.map { it.second })
             when {
-                best == null -> all.songs.firstOrNull()?.let { CarFound.withRadio(it) }
+                best == null -> tracks.firstOrNull()?.let { CarFound.withRadio(it) }
                 best < cards.size -> open(cards[best].first)
-                best < cards.size + songs.size -> CarFound.withRadio(all.songs[best - cards.size])
+                best < cards.size + songs.size -> CarFound.withRadio(tracks[best - cards.size])
                 else -> open(more[best - cards.size - songs.size].first)
             }
         }
@@ -110,15 +112,16 @@ internal class CarVoice(private val context: Context, private val services: YtmS
     /** With no connection: among the downloads, the song meant and the rest after it, or all of an artist or album. */
     private suspend fun onPhone(r: VoiceRequest): CarFound? {
         val all = library.songs(CarIds.DOWNLOADS)
-        fun by(name: String) = all.tracks.filter { t -> t.artists.any { SpokenNames.score(name, it.name) >= SpokenNames.STRONG } }
-        fun list(tracks: List<Track>) = tracks.takeIf { it.isNotEmpty() }?.let { CarFound(it, source = all.source, whole = true) }
+        val tracks = all.tracks.filter { library.limits.allows(it) }
+        fun by(name: String) = tracks.filter { t -> t.artists.any { SpokenNames.score(name, it.name) >= SpokenNames.STRONG } }
+        fun list(some: List<Track>) = some.takeIf { it.isNotEmpty() }?.let { CarFound(it, source = all.source, whole = true) }
         return when (r.focus) {
             VoiceFocus.Playlist -> null
             VoiceFocus.Artist -> list(by(r.name))
-            VoiceFocus.Album -> list(all.tracks.filter { SpokenNames.score(r.name, it.album?.name.orEmpty(), brackets = true) >= SpokenNames.STRONG })
+            VoiceFocus.Album -> list(tracks.filter { SpokenNames.score(r.name, it.album?.name.orEmpty(), brackets = true) >= SpokenNames.STRONG })
             VoiceFocus.Song, VoiceFocus.Any -> {
-                val at = r.best(all.tracks.map { choice(it) })
-                if (at != null) CarFound(all.tracks, at, all.source) else if (r.focus == VoiceFocus.Any) list(by(r.name)) else null
+                val at = r.best(tracks.map { choice(it) })
+                if (at != null) CarFound(tracks, at, all.source) else if (r.focus == VoiceFocus.Any) list(by(r.name)) else null
             }
         }
     }
