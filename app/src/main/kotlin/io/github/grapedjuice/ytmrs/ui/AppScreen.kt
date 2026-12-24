@@ -216,7 +216,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     val theme = Ytm.theme
     SystemBarIcons(Ytm.light)
 
-    AppEffects(model, player, state, ui)
+    AppEffects(model, player, ui)
 
     // Back closes the topmost thing first: a sheet (its own handler), Lyrics, Now Playing, then a
     // page or tab (PageHost's). Only one of them is on at a time, so their order never matters.

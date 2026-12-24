@@ -593,12 +593,24 @@ class PlaybackService : MediaLibraryService() {
                 skipped = 0
                 netRetries = 0
                 networkWait.over()
+                services.stops.over()
             }
+        }
+
+        override fun onPlayerErrorChanged(error: PlaybackException?) {
+            if (error == null) services.stops.over()
         }
 
         /** The headphones came out while it waited for the network: it does not start out loud. */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) networkWait.over()
+        }
+
+        /** Playback stands still on the song at [index]: the listener is told why. */
+        private fun stopped(index: Int) {
+            // The music is on a computer: what fails here is for whoever moves it to say.
+            if (services.link.now.value.picked != null) return
+            services.stops.stopped(StopReason.of(online(), uploaded = player.getMediaItemAt(index).toTrack().uploaded))
         }
 
         /** An audio provider's file that opened well and then couldn't be read or decoded, if that is what [error] is about. */
@@ -638,6 +650,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 networkWait.failed(playing = player.playWhenReady)
                 player.pause()
+                stopped(index)
                 return
             }
             val refused = causes.filterIsInstance<StreamRefused>().firstOrNull()
@@ -662,6 +675,7 @@ class PlaybackService : MediaLibraryService() {
             if (services.jam.guest) {
                 Log.w(TAG, "a jam guest's song would not play: waiting for the host")
                 player.pause()
+                stopped(index)
                 return
             }
             // A few songs in a row failing means something else is wrong: stop on this one.
@@ -671,11 +685,14 @@ class PlaybackService : MediaLibraryService() {
                 skipped = 0
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
                 player.pause()
+                stopped(index)
                 return
             }
             if (index + 1 < player.mediaItemCount) {
                 player.seekTo(index + 1, 0)
                 player.prepare()
+            } else {
+                stopped(index)
             }
         }
 

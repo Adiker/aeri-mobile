@@ -113,6 +113,9 @@ class YtmServices private constructor(context: Context) {
     /** The queue something else was just played in place of, for Undo. */
     val lastQueue: LastQueue = LastQueue()
 
+    /** Playback that stopped by itself, to tell the listener why. */
+    val stops: PlaybackStops = PlaybackStops()
+
     /** A part of the playing song on repeat. */
     val abRepeat: AbRepeat = AbRepeat()
 

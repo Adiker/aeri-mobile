@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,11 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.player.PlayerController
-import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.player.StopReason
 import io.github.grapedjuice.ytmrs.ui.recognize.OpenRecognize
 import io.github.grapedjuice.ytmrs.ui.settings.BackupNotices
 import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
@@ -40,6 +42,14 @@ class Notice private constructor(
     fun words(ui: Ui): String = text ?: ui.string(id, *args)
 }
 
+/** What the listener is told when playback stopped by itself. Offline, it starts again by itself. */
+@StringRes
+internal fun stopWords(reason: StopReason): Int = when (reason) {
+    StopReason.Offline -> R.string.playback_offline
+    StopReason.Upload -> R.string.upload_failed
+    StopReason.Songs -> R.string.playback_failed
+}
+
 /** The sheets kept open when the activity is made again: they show nothing but the player's own state. */
 private val KEPT_SHEETS = setOf(Sheet.Queue, Sheet.Sleep, Sheet.LyricsOptions)
 
@@ -49,22 +59,24 @@ private val KEPT_SHEETS = setOf(Sheet.Queue, Sheet.Sleep, Sheet.LyricsOptions)
  * activity is made again.
  */
 @Composable
-internal fun AppEffects(model: AppModel, player: PlayerController, state: PlayerState, ui: Ui) {
-    val context = LocalContext.current
+internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     // A queue brought in from another device says so, and that Play carries on.
     LaunchedEffect(player) {
         player.pickedUp.collect { ui.toast(ui.string(R.string.toast_picked_up, it.title)) }
     }
 
-    // Playback that stopped on an error says why: offline (it starts again by itself once back online), or not.
-    LaunchedEffect(state.failed) {
-        if (!state.failed) return@LaunchedEffect
-        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-        val online = cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        // An upload that failed after every way of asking for it as the account: say which kind of song it was.
-        val upload = player.queue.value.current?.item?.toTrack()?.uploaded == true
-        ui.toast(ui.string(if (upload && online) R.string.upload_failed else if (online) R.string.playback_failed else R.string.playback_offline))
+    // Playback that stopped by itself says why, once: not again when the app is opened again or the
+    // activity is made again. While nobody looks it waits, and is dropped if it plays on by then.
+    LaunchedEffect(Unit) {
+        val stops = model.services.stops
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            stops.untold.filterNotNull().collect {
+                stops.told(it)
+                ui.toast(ui.string(stopWords(it.reason)))
+            }
+        }
     }
 
     // What the account has to say (signed out by Google, a sign-in that did not take).

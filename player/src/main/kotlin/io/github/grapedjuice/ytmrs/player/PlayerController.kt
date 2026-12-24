@@ -45,8 +45,6 @@ data class PlayerState(
      * and the seek bar's moving knob show, so a moment of buffering does not flip them.
      */
     val playWhenReady: Boolean = false,
-    /** Playback stopped on an error (offline, or songs that would not play). */
-    val failed: Boolean = false,
     val title: String? = null,
     val artist: String? = null,
     val artworkUri: String? = null,
@@ -833,7 +831,6 @@ class PlayerController(context: Context) {
             connected = true,
             isPlaying = player.isPlaying,
             playWhenReady = !Util.shouldShowPlayButton(player),
-            failed = player.playerError != null,
             title = meta.title?.toString(),
             artist = meta.artist?.toString(),
             artworkUri = meta.artworkUri?.toString(),
