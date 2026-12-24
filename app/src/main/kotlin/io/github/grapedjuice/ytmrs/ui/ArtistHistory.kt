@@ -61,7 +61,7 @@ internal class ArtistHistory(
          * What [all] the plays kept have of the artist who goes by the channel [ids], or by [name]
          * where a play came without a channel; null when none of their songs was played.
          */
-        fun of(all: List<Play>, ids: Collection<String>, name: String): ArtistHistory? {
+        fun of(all: List<Play>, ids: kotlin.collections.Collection<String>, name: String): ArtistHistory? {
             val own = ids.toSet()
             val named = name.trim()
             val theirs = all.filter { p ->

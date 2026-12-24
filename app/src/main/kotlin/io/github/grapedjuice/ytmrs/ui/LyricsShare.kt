@@ -44,7 +44,7 @@ object LyricsShare {
     }
 
     /** The picked lines in the order the song has them, whatever order they were picked in. */
-    fun pickedLines(lines: List<String>, picked: Collection<Int>): List<String> =
+    fun pickedLines(lines: List<String>, picked: kotlin.collections.Collection<Int>): List<String> =
         picked.distinct().sorted().mapNotNull { lines.getOrNull(it)?.trim()?.takeIf(String::isNotEmpty) }
 
     /** A name for a file about [title], which some apps show beside it: nothing in it a file name could choke on. */

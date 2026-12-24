@@ -95,13 +95,14 @@ private fun RightSpelling(text: String, onClick: () -> Unit) {
 /** Another place to look, as a chip. */
 @Composable
 private fun PlaceChip(label: Int, onClick: () -> Unit) {
+    val theme = Ytm.theme
     val press = remember { MutableInteractionSource() }
     Box(
         Modifier.minTouchTarget().clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.heightIn(min = 36.dp).clip(CircleShape).background(Ytm.chipBg).indication(press, LocalIndication.current).padding(horizontal = 16.dp),
+            Modifier.heightIn(min = 36.dp).clip(CircleShape).tokenBackground(theme) { it.chipBg }.indication(press, LocalIndication.current).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(stringResource(label), color = Ytm.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
