@@ -78,8 +78,10 @@ class LinkLedger(saved: JsonElement? = null) {
      * When something that was as [was] says changed, if that is [now]. What it was can have a later
      * time: from a computer whose clock is ahead (as far as [sane] lets it), or from before this
      * phone's clock was set back. With the plain time, the older value would win and come back.
+     * One further ahead is only known here, from when this phone's clock was wrong: a computer
+     * noted its own now for it. The plain time is after that, and before what changes there next.
      */
-    private fun after(was: Mark?, now: Long): Long = if (was == null) now else maxOf(now, was.at + 1)
+    private fun after(was: Mark?, now: Long): Long = if (was == null || was.at > now + AHEAD_MS) now else maxOf(now, was.at + 1)
 
     /** The times of [ids] (all when null) as they are sent: negative for a deletion. Without [deletions], deleted ones are left out. */
     fun times(kind: String, deletions: Boolean, ids: Set<String>? = null): Map<String, Long> =

@@ -336,7 +336,7 @@ class LinkSyncTest {
         d.map += mapOf("s:1" to "Uno", "s:2" to "Two")
         talk(phone, desk)
         assertEquals(d.map, p.map)
-        phone.ahead = -DAY
+        phone.ahead = -5 * MINUTE
         clock += MINUTE
         p.map["s:1"] = "Eins"
         p.map -= "s:2"
@@ -353,6 +353,34 @@ class LinkSyncTest {
     }
 
     @Test
+    fun aChangeStillCrossesAfterThePhonesClockWasFarAhead() {
+        val p = hidden().apply { map += mapOf("s:1" to "One", "s:2" to "Two") }
+        val d = hidden()
+        val (phone, desk) = side(p) to side(d)
+        talk(phone, desk)
+        phone.ahead = DAY
+        clock += MINUTE
+        p.map += mapOf("s:1" to "Uno", "s:2" to "Dos")
+        talk(phone, desk)
+        assertEquals(p.map, d.map)
+        // The clock is right again, and what changes here has the time it is.
+        phone.ahead = 0
+        clock += MINUTE
+        p.map["s:1"] = "Eins"
+        p.map -= "s:2"
+        talk(phone, desk)
+        assertEquals(mapOf("s:1" to "Eins"), d.map.toMap())
+        assertEquals(mapOf("s:1" to clock, "s:2" to -clock), phone.ledger.times("hidden", true))
+        assertEquals(phone.ledger.times("hidden", true), desk.ledger.times("hidden", true))
+        // So the computer's next change is later, and wins.
+        clock += MINUTE
+        d.map += mapOf("s:1" to "Un", "s:2" to "Deux")
+        talk(phone, desk)
+        assertEquals(mapOf("s:1" to "Un", "s:2" to "Deux"), p.map.toMap())
+        assertEquals(p.map, d.map)
+    }
+
+    @Test
     fun theTimeOfAChangeComesAfterWhatItChangedAndNoFurther() {
         val l = LinkLedger()
         l.look("hidden", mapOf("s:1" to "One", "s:2" to "Two"), clock, true)
@@ -365,12 +393,15 @@ class LinkSyncTest {
         // After a restart it is still so, with a clock that went back too: no change is made up, and a real one comes after.
         val back = LinkLedger(JsonObject(mapOf("hidden" to l.save("hidden"))))
         assertEquals(l.times("hidden", true), back.times("hidden", true))
-        assertEquals(emptySet(), back.look("hidden", mapOf("s:1" to "One"), clock - DAY, true))
-        back.look("hidden", mapOf("s:1" to "Eins", "s:2" to "Zwei"), clock - DAY, true)
+        assertEquals(emptySet(), back.look("hidden", mapOf("s:1" to "One"), clock - 5 * MINUTE, true))
+        back.look("hidden", mapOf("s:1" to "Eins", "s:2" to "Zwei"), clock - 5 * MINUTE, true)
         assertEquals(mapOf("s:1" to theirs + 2, "s:2" to theirs + 2), back.times("hidden", true))
         // Once the clock is past it, it is the plain time again.
-        back.look("hidden", mapOf("s:1" to "Un", "s:2" to "Zwei"), clock + DAY, true)
-        assertEquals(clock + DAY, back.times("hidden", true)["s:1"])
+        back.look("hidden", mapOf("s:1" to "Un", "s:2" to "Deux"), clock + DAY, true)
+        assertEquals(mapOf("s:1" to clock + DAY, "s:2" to clock + DAY), back.times("hidden", true))
+        // And so it is when that clock was a day ahead: no computer has such a time.
+        back.look("hidden", mapOf("s:1" to "Ein"), clock, true)
+        assertEquals(mapOf("s:1" to clock, "s:2" to -clock), back.times("hidden", true))
         // A time from far ahead was taken as now, so what comes after it is no further than that.
         l.put("hidden", "s:9", "Nine", clock + 365 * DAY, clock)
         l.look("hidden", mapOf("s:1" to "One", "s:9" to "Neun"), clock, true)
