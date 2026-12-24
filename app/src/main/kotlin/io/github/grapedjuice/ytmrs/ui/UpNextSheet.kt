@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,7 +110,9 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
     }
     val userCount by rememberUpdatedState(queue.user.size)
     // Where the lifted song would land; read when needed, so the gesture's callbacks see it now.
-    fun targetSlot(): Int = if (lifted >= 0) (lifted + (liftDy / rowPx).roundToInt()).coerceIn(0, userCount - 1) else -1
+    fun targetSlot(): Int = if (lifted >= 0) (lifted + (liftDy / rowPx).roundToInt()).coerceIn(0, (userCount - 1).coerceAtLeast(0)) else -1
+    // The same for the rows, which are composed again when it changes and not as the finger moves.
+    val landing by remember(rowPx, userCount) { derivedStateOf { targetSlot() } }
 
     Column(modifier.padding(start = 20.dp, end = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -185,7 +188,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
         }
         itemsIndexed(queue.user, key = { i, _ -> userKeys[i] }, contentType = { _, _ -> "song" }) { i, item ->
             // The others make room for the lifted one as it passes them.
-            val target = targetSlot()
+            val target = landing
             val shift = when {
                 lifted < 0 || i == lifted -> 0f
                 target > lifted && i in (lifted + 1)..target -> -rowPx

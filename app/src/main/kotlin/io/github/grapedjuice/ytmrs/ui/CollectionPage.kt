@@ -743,7 +743,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
         val t = shown.tracks[i]
         val motion = LocalMotion.current
         val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
-        val target = r.target(rowPx, shown.tracks.size)
+        // Followed by its answer: the row is composed again when another place comes under the finger, not as it moves.
+        val count = shown.tracks.size
+        val target by remember(r, rowPx, count) { derivedStateOf { r.target(rowPx, count) } }
         val shift = when {
             r.lifted < 0 || i == r.lifted -> 0f
             target > r.lifted && i in (r.lifted + 1)..target -> -rowPx

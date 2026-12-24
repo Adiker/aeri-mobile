@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -139,7 +140,8 @@ internal fun ArrangeList(model: AppModel) {
                 color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(16.dp),
             )
         }
-        val target = if (shown.isEmpty()) -1 else drag.target(rowPx, shown.size)
+        val count = shown.size
+        val target by remember(rowPx, count) { derivedStateOf { if (count == 0) -1 else drag.target(rowPx, count) } }
         shown.forEachIndexed { i, p ->
             key(p.key) {
                 val lifted = i == drag.lifted
