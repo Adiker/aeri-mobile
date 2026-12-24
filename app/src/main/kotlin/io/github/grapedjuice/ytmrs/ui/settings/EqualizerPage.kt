@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -162,7 +163,7 @@ private val LABEL_H = 22.dp
 private val BAND_PAD = 10.dp
 
 /**
- * The ten bands, deep bass on the left: each a line with a knob to drag up or down in half-dB
+ * The ten bands, deep bass first: each a line with a knob to drag up or down in half-dB
  * steps, its gain over it and its frequency under it, with the curve they make together drawn
  * behind. A tap puts the knob there; a double tap puts the band back at 0 dB.
  */
@@ -188,7 +189,7 @@ private fun EqBands(gains: List<Float>, enabled: Boolean, onChange: (List<Float>
                 val mid = (top + bottom) / 2f
                 val half = (bottom - top) / 2f
                 for (y in listOf(top, mid, bottom)) drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                // The curve, with each band's frequency over its own column.
+                // The curve, with each band's frequency over its own column (the first of them is at the right in a language read from there).
                 val column = size.width / EqMath.COUNT
                 val path = Path()
                 val points = 96
@@ -196,7 +197,8 @@ private fun EqBands(gains: List<Float>, enabled: Boolean, onChange: (List<Float>
                     val x = size.width * k / points
                     val f = EqMath.BANDS[0] * 2f.pow(x / column - 0.5f)
                     val y = mid - curve(f).coerceIn(-13.5f, 13.5f) / EqMath.MAX_DB * half
-                    if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    val at = if (layoutDirection == LayoutDirection.Rtl) size.width - x else x
+                    if (k == 0) path.moveTo(at, y) else path.lineTo(at, y)
                 }
                 drawPath(path, accent.copy(alpha = 0.45f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }

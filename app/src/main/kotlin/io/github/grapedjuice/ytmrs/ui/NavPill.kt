@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.max
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.border
@@ -87,26 +86,26 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
     // selected label and its icon need the label's width plus 30).
     val density = LocalDensity.current
     val wide = with(density) { (labelWidths.max() * 3).toDp() } + 98.dp
+    // The tabs stand from right to left where the language does, and the pill goes with them.
+    val rtl = rightToLeft()
     Box(
         modifier.width(max(312.dp, wide)).height(56.dp)
             .dropShadow(shape, Shadow(radius = 30.dp, spread = (-12).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
             // Dragging across it moves the pill 1:1 (a little past the ends); letting go settles
             // on the tab it is heading for, carrying the finger's speed.
-            .pointerInput(Unit) {
+            .pointerInput(rtl) {
                 var p0 = 0f
                 val third = (size.width - 8.dp.toPx()) / 3f
                 axisDrags(
                     accept = { it == Axis.X },
                     onStart = { p0 = pos.value },
                     onDrag = { _, d ->
-                        var p = p0 + d.x / third
-                        if (p < 0f) p *= 0.3f
-                        if (p > 2f) p = 2f + (p - 2f) * 0.3f
+                        val p = TabSlide.dragged(p0, d.x, third, rtl)
                         scope.launch { pos.snapTo(p) }
                     },
                     onEnd = { _, v ->
-                        val vt = v.x / third
-                        val target = (pos.value + vt * 0.08f).roundToInt().coerceIn(0, 2)
+                        val vt = Sideways.along(v.x, rtl) / third
+                        val target = TabSlide.landing(pos.value, vt)
                         scope.launch { pos.animateTo(target.toFloat(), spring, vt) }
                         onSelect(navItems[target].tab)
                     },
@@ -119,13 +118,12 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
                 val p = pos.value
                 val pad = 4.dp.toPx()
                 val inner = size.width - 2 * pad
-                val third = inner / 3
                 val i0 = floor(p).toInt().coerceIn(0, 2)
                 val i1 = (i0 + 1).coerceAtMost(2)
                 val f = (p - i0).coerceIn(0f, 1f)
                 val extra = 54.dp.toPx()
                 val w = (extra + labelWidths[i0]) + ((extra + labelWidths[i1]) - (extra + labelWidths[i0])) * f
-                val c = pad + third * (p + 0.5f)
+                val c = TabSlide.middle(p, size.width, pad, rtl)
                 val left = (c - w / 2).coerceAtLeast(pad)
                 val right = (c + w / 2).coerceAtMost(pad + inner)
                 val top = 6.dp.toPx()
@@ -158,6 +156,8 @@ private fun RowScope.NavTab(
     val painter = rememberVectorPainter(item.icon)
     // How selected this third looks right now: 1 under the pill, 0 a tab or more away.
     fun shown() = (1f - abs(pos.value - index)).coerceIn(0f, 1f)
+    // The icon moves toward the start of the line, and the label is on its other side.
+    val rtl = rightToLeft()
     Box(
         Modifier.weight(1f).fillMaxHeight()
             .selectable(selected = on, interactionSource = null, indication = null, role = Role.Tab) { onSelect(item.tab) }
@@ -166,7 +166,7 @@ private fun RowScope.NavTab(
     ) {
         Box(
             Modifier.size(24.dp)
-                .graphicsLayer { translationX = -(6.dp.toPx() + labelWidths[index]) / 2f * shown() }
+                .graphicsLayer { translationX = Sideways.along(-(6.dp.toPx() + labelWidths[index]) / 2f * shown(), rtl) }
                 .drawBehind {
                     val color = lerp(theme.color { it.navFgDim }, theme.color { it.navSelFg }, shown())
                     val inset = 1.dp.toPx()
@@ -187,7 +187,7 @@ private fun RowScope.NavTab(
                     val s = shown()
                     alpha = s
                     // Centered 15 right of the third's center when selected, as the icon moves left.
-                    translationX = (15.dp.toPx() - (1f - s) * 6.dp.toPx())
+                    translationX = Sideways.along(15.dp.toPx() - (1f - s) * 6.dp.toPx(), rtl)
                 }
                 .clearAndSetSemantics {},
         )

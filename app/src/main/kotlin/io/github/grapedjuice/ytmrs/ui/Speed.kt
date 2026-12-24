@@ -61,10 +61,8 @@ internal fun LineSlider(
     val accent = Ytm.accent
     val line = Ytm.ov2
     val steps = ((to - from) / step).roundToInt()
-    fun at(x: Float, width: Float, pad: Float): Float {
-        val t = ((x - pad) / (width - 2f * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
-        return from + (t * steps).roundToInt() * step
-    }
+    val rtl = rightToLeft()
+    fun at(x: Float, width: Float, pad: Float): Float = from + (Sideways.at(x, width, pad, rtl) * steps).roundToInt() * step
     Box(
         modifier.fillMaxWidth().height(40.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .semantics {
@@ -76,11 +74,11 @@ internal fun LineSlider(
                     enabled
                 }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, rtl) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { put(at(it.x, size.width.toFloat(), 12.dp.toPx())) }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, rtl) {
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures { change, _ ->
                     put(at(change.position.x, size.width.toFloat(), 12.dp.toPx()))
@@ -90,7 +88,7 @@ internal fun LineSlider(
             .drawBehind {
                 val pad = 12.dp.toPx()
                 val y = size.height / 2f
-                fun x(v: Float) = pad + (v - from) / (to - from) * (size.width - 2f * pad)
+                fun x(v: Float) = Sideways.x((v - from) / (to - from), size.width, pad, rtl)
                 val h = 6.dp.toPx()
                 drawRoundRect(line, Offset(pad, y - h / 2f), Size(size.width - 2f * pad, h), CornerRadius(h / 2f))
                 if (value != normal) drawLine(accent, Offset(x(normal), y), Offset(x(value), y), h, StrokeCap.Round)
