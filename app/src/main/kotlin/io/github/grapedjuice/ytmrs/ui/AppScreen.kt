@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,6 +69,8 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.min
 import io.github.grapedjuice.ytmrs.ui.np.PlacedWhile
 import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
 import io.github.grapedjuice.ytmrs.ui.np.PlayerSheet
@@ -417,8 +420,11 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
 /** The page fading out behind the dock ([DockFade]), or what stands in its place. */
 internal fun Modifier.dockFade(theme: Theme): Modifier = drawBehind {
     val fade = theme.color { it.fade }
-    val full = ((DOCK_FADE + 30.dp).toPx() / size.height).coerceIn(0f, 1f)
-    drawRect(Brush.verticalGradient(0f to fade.copy(alpha = 0f), full to fade, 1f to fade))
+    val full = min((DOCK_FADE + 30.dp).toPx(), size.height)
+    // One flat color from there on; it begins a pixel early, so that no line is between the two as they move.
+    val flat = ceil(full)
+    drawRect(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 1f to fade, startY = 0f, endY = full), size = Size(size.width, min(flat + 1f, size.height)))
+    if (flat < size.height) drawRect(fade, topLeft = Offset(0f, flat), size = Size(size.width, size.height - flat))
 }
 
 /**

@@ -127,6 +127,36 @@ class PageFadeTest {
         }
     }
 
+    /** What stands behind the pages is a picture of the curve: no pixel is a whole step of a color off it, a row is right as a whole, and it ends in the base. */
+    @Test
+    fun thePictureIsTheCurve() {
+        for (tone in listOf(Tone.Dark, Tone.Light)) for (cover in covers) {
+            val t = Palette.tokens(cover, ThemeSpec(tone = tone))
+            val rows = (PageFade.HEIGHT * 2.625f).toInt() + 1
+            val px = PageFade.picture(t.bgTop, t.bg, rows, 2.625f)
+            assertEquals(PageFade.PICTURE * rows, px.size)
+            for (y in 0 until rows step 8) {
+                val at = PageFade.at((y + 0.5f) / 2.625f)
+                for ((shift, pick) in listOf<Pair<Int, (Color) -> Float>>(16 to { it.red }, 8 to { it.green }, 0 to { it.blue })) {
+                    val wanted = (pick(t.bg) + (pick(t.bgTop) - pick(t.bg)) * at) * 255f
+                    val row = List(PageFade.PICTURE) { px[y * PageFade.PICTURE + it] shr shift and 0xFF }
+                    for (one in row) assertEquals("$cover, row $y", wanted, one.toFloat(), 1f)
+                    // 8 by 8 pixels together are the color itself.
+                    if (y + 8 <= rows) {
+                        var sum = 0
+                        var want = 0f
+                        for (r in y until y + 8) {
+                            want += (pick(t.bg) + (pick(t.bgTop) - pick(t.bg)) * PageFade.at((r + 0.5f) / 2.625f)) * 255f / 8f
+                            for (x in 0 until PageFade.PICTURE) sum += px[r * PageFade.PICTURE + x] shr shift and 0xFF
+                        }
+                        assertEquals("$cover, rows from $y", want, sum / 64f, 0.2f)
+                    }
+                }
+            }
+            for (x in 0 until PageFade.PICTURE) assertEquals(t.bg, Color(px[px.size - 1 - x]))
+        }
+    }
+
     /** The bands that hide what scrolls under the status bar are the background itself, wherever on the screen they are. */
     @Test
     fun aVeilCantBeSeenOnTheBackground() {
@@ -138,8 +168,19 @@ class PageFadeTest {
             assertEquals(0f, stops.last().second.alpha, 0f)
             for (i in 1 until stops.size) {
                 assertTrue(stops[i].first > stops[i - 1].first)
-                assertTrue((stops[i].first - stops[i - 1].first) * tall <= PageFade.HEIGHT / 14 + 0.01f)
+                // Between two stops it is the background too, to within one step of a screen's colors.
+                for (k in listOf(0.25f, 0.5f, 0.75f)) {
+                    val (a, from) = stops[i - 1]
+                    val (b, to) = stops[i]
+                    val wanted = PageFade.at(y + (a + (b - a) * k) * tall)
+                    for (pick in listOf<(Color) -> Float>({ it.red }, { it.green }, { it.blue })) {
+                        assertEquals("$y $a", pick(t.bg) + (pick(t.bgTop) - pick(t.bg)) * wanted, pick(from) + (pick(to) - pick(from)) * k, 1f / 255f)
+                    }
+                }
             }
+            // No more colors than it takes: past its end the background is flat.
+            assertTrue(stops.size <= PageFade.PIECES + 4)
+            assertTrue(stops.none { (at, _) -> y + at * tall > PageFade.HEIGHT + 0.01f && at != 0.52f && at != 0.72f && at != 1f })
             for ((at, color) in stops) {
                 assertTrue("$y $at", off(PageFade.color(t.bgTop, t.bg, y + at * tall), color) < 0.001f)
                 if (at <= 0.52f) assertEquals(1f, color.alpha, 0f)
