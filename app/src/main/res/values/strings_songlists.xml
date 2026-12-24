@@ -3,6 +3,11 @@
     <!-- Over the songs of a playlist, album or Liked songs: finding, sorting, picking several. -->
     <string name="find_in_playlist">Find in this playlist</string>
     <string name="find_in_album">Find in this album</string>
+    <string name="find_in_podcast">Find in this podcast</string>
+    <!-- What was typed there matches none of its songs or episodes. -->
+    <string name="no_match_playlist">Nothing in this playlist matches that.</string>
+    <string name="no_match_album">Nothing in this album matches that.</string>
+    <string name="no_match_podcast">Nothing in this podcast matches that.</string>
     <string name="sort_added">Date added</string>
     <string name="sort_album_order">Album order</string>
     <string name="sort_list_order">List order</string>

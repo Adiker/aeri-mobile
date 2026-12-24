@@ -31,6 +31,8 @@ data class Track(
      * them; null for any other song.
      */
     val uploadEntity: String? = null,
+    /** When an episode came out, in YouTube's words ("Aug 19", "2d ago"). Only from a list of episodes, and not kept: it is said anew each time. */
+    val published: String? = null,
 ) {
     /** One of the account's own uploads. */
     val uploaded: Boolean get() = uploadEntity != null || Uploads.uploaded(album?.id) || artists.any { Uploads.uploaded(it.id) }

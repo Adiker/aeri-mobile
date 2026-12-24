@@ -45,8 +45,19 @@ class PodcastsTest {
         assertEquals(1, t.thumbs.size)
         assertTrue(t.episode)
         assertEquals("MPSPPL1", t.show?.id)
+        // When it came out is not always said.
+        assertNull(t.published)
         // Nothing to play: not an episode.
         assertNull(Podcasts.episode(json("""{"title":{"runs":[{"text":"x"}]}}""")))
+    }
+
+    @Test
+    fun `an episode says when it came out`() {
+        fun out(subtitle: String) = Podcasts.episode(json("""{"subtitle":{"runs":[$subtitle]},${episode.drop(1)}"""))?.published
+        assertEquals("Aug 19", out(run("Aug 19")))
+        assertEquals("2d ago", out("""${run("128K views")},${run(" • ")},${run("2d ago")}"""))
+        assertEquals("Oct 9, 2025", out(run("1.2K views • Oct 9, 2025")))
+        assertNull(out(run(" ")))
     }
 
     @Test

@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.TrackJson
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.player.PlaySource
+import io.github.grapedjuice.ytmrs.player.SourceKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,8 +50,32 @@ enum class SongSort(@param:StringRes val label: Int) {
     }
 
     companion object {
-        /** The order kept as [name]; the list's own when there is none, or none by that name. */
-        fun of(name: String?): SongSort = entries.firstOrNull { it.name == name } ?: Default
+        /** The orders a list of songs offers, as their chips stand. The list's own turned around is a second tap on its chip. */
+        private val ofSongs = listOf(Title, Default, Artist, Album, Length)
+
+        /** Those of a list of episodes, which have no artist and no album. */
+        private val ofEpisodes = listOf(Title, Default, Length)
+
+        fun offered(episodes: Boolean): List<SongSort> = if (episodes) ofEpisodes else ofSongs
+
+        /** The order kept as [name]; the list's own when there is none, none by that name, or none that a list of [episodes] has. */
+        fun of(name: String?, episodes: Boolean = false): SongSort =
+            entries.firstOrNull { it.name == name && (it == Reversed || it in offered(episodes)) } ?: Default
+    }
+}
+
+/** What a page calls itself over its songs: in its find box ([find]), when that finds nothing ([none]), and for its own order ([own]). */
+internal enum class ListWords(@param:StringRes val find: Int, @param:StringRes val none: Int, @param:StringRes val own: Int) {
+    Playlist(R.string.find_in_playlist, R.string.no_match_playlist, R.string.sort_list_order),
+    Album(R.string.find_in_album, R.string.no_match_album, R.string.sort_album_order),
+    Podcast(R.string.find_in_podcast, R.string.no_match_podcast, R.string.sort_list_order);
+
+    companion object {
+        fun of(source: PlaySource): ListWords = when {
+            source.kind == SourceKind.Album -> Album
+            Podcasts.isShow(source.browseId) -> Podcast
+            else -> Playlist
+        }
     }
 }
 

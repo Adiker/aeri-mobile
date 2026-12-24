@@ -44,6 +44,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +61,7 @@ import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import io.github.grapedjuice.ytmrs.innertube.show
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.grapedjuice.ytmrs.player.DownloadState
@@ -122,8 +124,8 @@ data class Collection(
     val tintFromSongs: Boolean = false,
     /** Null where saving does not apply (signed out, your own playlist, a mix). */
     val save: SaveToggle? = null,
-    /** False for a list of episodes: none of them starts a radio. */
-    val hasRadio: Boolean = true,
+    /** A podcast's, or another list of episodes: none of them starts a radio, and their rows say when each came out and how long it is. */
+    val episodes: Boolean = false,
     /** The page as a card, to pin to the speed dial; null for what no card opens. */
     val pin: Card? = null,
 )
@@ -210,7 +212,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             // A mix goes on for as long as it is asked: there is no whole list to put in order.
             sortId = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else route.id,
             radio = if (episodes) null else "RDAMPL${route.id}",
-            hasRadio = !episodes,
+            episodes = episodes,
             shareUrl = "https://music.youtube.com/playlist?list=${Podcasts.listId(route.id)}",
             // A mix has no end: not one to download.
             download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
@@ -303,7 +305,8 @@ fun CollectionScreen(
         // "Go to the playing song" is up.
         var pointed by remember { mutableStateOf(false) }
         val sorts by ui.library.sorts.sorts.collectAsState()
-        val sort = SongSort.of(ListSorts.of(sorts, c?.sortId))
+        val sort = SongSort.of(ListSorts.of(sorts, c?.sortId), c?.episodes == true)
+        val words = c?.let { ListWords.of(it.source) } ?: ListWords.Playlist
         val query = find.text.toString()
         val shown = rememberListShown(c?.tracks.orEmpty(), sort, query)
         val rowKeys = remember(shown.tracks) { SongPicks.rowKeys(shown.tracks) }
@@ -371,7 +374,11 @@ fun CollectionScreen(
                                         t, isNow,
                                         onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },
                                         lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
-                                        sub = if (c.numbered) linkedText(t.artistLine, t.artists) else null,
+                                        sub = when {
+                                            c.numbered -> linkedText(t.artistLine, t.artists)
+                                            c.episodes -> episodeLine(t, c.source.browseId)
+                                            else -> null
+                                        },
                                         menuTrack = if (isNow && now != null) now else t,
                                         dimmed = filter.dims(t),
                                         pick = pick(i),
@@ -381,7 +388,7 @@ fun CollectionScreen(
                             }
                         }
                         if (shown.rows.isEmpty() && c.tracks.isNotEmpty() && !hasMore) {
-                            item(key = "none") { NothingFound(stringResource(R.string.nothing_found)) { find.clearText() } }
+                            item(key = "none") { NothingFound(stringResource(words.none)) { find.clearText() } }
                         }
                         // Not while more is on its way: a page can start with songs that are hidden.
                         if (c.tracks.isEmpty() && !hasMore && !busy) {
@@ -426,11 +433,10 @@ fun CollectionScreen(
             )
             if (tools && c != null && c.sortId != null) {
                 PinnedTools(list, barPx, onHeight = { toolsPx = it }) {
-                    val album = c.source.kind == SourceKind.Album
                     ListTools(
-                        find, if (album) R.string.find_in_album else R.string.find_in_playlist, sort,
+                        find, words.find, SongSort.offered(c.episodes), sort,
                         // Songs are added to a list of one's own at its end, and Liked songs has the last one first.
-                        own = if (c.editing != null) R.string.sort_added else if (album) R.string.sort_album_order else R.string.sort_list_order,
+                        own = if (c.editing != null) R.string.sort_added else words.own,
                         onSort = { ui.library.sorts.set(c.sortId, it.name.takeIf { _ -> it != SongSort.Default }) },
                         onFocus = { finding = it },
                     )
@@ -480,7 +486,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
             c.by.firstOrNull { it.id?.startsWith("UC") == true }?.let { a ->
                 Action(Icons.User, ui.string(R.string.go_to_artist), part = MenuPart.Go) { routeFor(a)?.let { ui.go(it) } }
             },
-            if (c.hasRadio) Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Go) { radio() } else null,
+            if (!c.episodes) Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Go) { radio() } else null,
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.all) } },
             selectAction(ui, any, select),
             c.pin?.let { ui.pinAction(it) },
@@ -571,7 +577,7 @@ private fun Header(
             c?.save?.let { SaveButton(it) }
             c?.download?.let { DownloadButton(c, it) }
             IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = playable)
-            if (c?.hasRadio != false) IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
+            if (c?.episodes != true) IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
         }
     }
 }
@@ -694,6 +700,14 @@ fun Description(text: String) {
             )
         }
     }
+}
+
+/** The line under an episode on [page], a list of them: its show, unless the page is that show's, when it came out and how long it is. */
+@Composable
+private fun episodeLine(t: Track, page: String?): AnnotatedString {
+    val by = t.artistLine.takeIf { it.isNotEmpty() && (page == null || t.show?.id != page) }
+    val line = listOfNotNull(by, t.published, t.duration?.takeIf { it > 0 }?.let { durationWords(it) }).joinToString(" · ")
+    return linkedText(line, if (by != null) t.artists else emptyList())
 }
 
 /** "1 hr 5 min" or "36 min". */

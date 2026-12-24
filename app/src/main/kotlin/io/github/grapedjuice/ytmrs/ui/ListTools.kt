@@ -108,19 +108,16 @@ internal fun FindBox(state: TextFieldState, hint: Int, modifier: Modifier, onFoc
     }
 }
 
-/** The orders a list of songs offers, as their chips stand. The list's own turned around is a second tap on its chip. */
-private val ORDERS = listOf(SongSort.Title, SongSort.Default, SongSort.Artist, SongSort.Album, SongSort.Length)
-
-/** Over a page's songs: a box to find one ([hint] in it), and their order as chips, the list's own by what it is ([own]). */
+/** Over a page's songs: a box to find one ([hint] in it), and the [orders] it offers as chips, the list's own by what it is ([own]). */
 @Composable
-internal fun ListTools(find: TextFieldState, hint: Int, sort: SongSort, own: Int, onSort: (SongSort) -> Unit, onFocus: (Boolean) -> Unit) {
+internal fun ListTools(find: TextFieldState, hint: Int, orders: List<SongSort>, sort: SongSort, own: Int, onSort: (SongSort) -> Unit, onFocus: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         FindBox(find, hint, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), onFocus)
         Row(
             Modifier.padding(top = 10.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (order in ORDERS) {
+            for (order in orders) {
                 val reversed = order == SongSort.Default && sort == SongSort.Reversed
                 val on = order == sort || reversed
                 FilterChip(

@@ -2,6 +2,8 @@ package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.player.PlaySource
+import io.github.grapedjuice.ytmrs.player.SourceKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,6 +61,25 @@ class ListFindTest {
     }
 
     @Test
+    fun episodesHaveNoArtistOrAlbumToGoBy() {
+        assertEquals(listOf(SongSort.Title, SongSort.Default, SongSort.Length), SongSort.offered(episodes = true))
+        assertTrue(SongSort.offered(episodes = false).containsAll(listOf(SongSort.Artist, SongSort.Album)))
+        // An order kept for a podcast before its page left it out.
+        assertEquals(SongSort.Default, SongSort.of("Artist", episodes = true))
+        assertEquals(SongSort.Length, SongSort.of("Length", episodes = true))
+        assertEquals(SongSort.Reversed, SongSort.of("Reversed", episodes = true))
+    }
+
+    @Test
+    fun aPageNamesItselfOverItsSongs() {
+        assertEquals(ListWords.Album, ListWords.of(PlaySource(SourceKind.Album, "A", "MPREb_1")))
+        assertEquals(ListWords.Podcast, ListWords.of(PlaySource(SourceKind.Playlist, "P", "MPSPPL1")))
+        assertEquals(ListWords.Playlist, ListWords.of(PlaySource(SourceKind.Playlist, "P", "PL1")))
+        // On the phone only.
+        assertEquals(ListWords.Playlist, ListWords.of(PlaySource(SourceKind.Playlist, "P")))
+    }
+
+    @Test
     fun aListsOrderIsKeptAndReadBack() {
         var s = ListSorts.with(emptyList(), "PL1", "Title")
         s = ListSorts.with(s, "LM", "Artist")
@@ -68,6 +89,7 @@ class ListFindTest {
         assertEquals(SongSort.Artist, SongSort.of(ListSorts.of(s, "LM")))
         assertEquals(SongSort.Default, SongSort.of(ListSorts.of(s, "other")))
         assertEquals(SongSort.Default, SongSort.of("Mood"))
+        assertEquals(SongSort.Reversed, SongSort.of("Reversed"))
         // Back to the list's own order: nothing to keep.
         assertEquals(listOf("LM" to "Artist"), ListSorts.with(s, "PL1", null))
         assertEquals(emptyList<Any>(), ListSorts.read("not json"))

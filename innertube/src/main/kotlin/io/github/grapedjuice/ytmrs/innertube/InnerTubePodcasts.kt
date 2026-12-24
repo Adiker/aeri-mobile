@@ -50,8 +50,14 @@ object Podcasts {
         val title = Parse.text(r["title"]) ?: return null
         val length = Parse.runs(r["playbackProgress"]["musicPlaybackProgressRenderer"]["durationText"])
             .firstNotNullOfOrNull { run -> run["text"].str?.let(::spokenDuration) }
-        return Track(id, title, artists = shows(r["secondTitle"]), duration = length, thumbs = Parse.thumbs(r["thumbnail"]["musicThumbnailRenderer"]))
+        return Track(
+            id, title, artists = shows(r["secondTitle"]), duration = length, thumbs = Parse.thumbs(r["thumbnail"]["musicThumbnailRenderer"]),
+            published = published(Parse.text(r["subtitle"])),
+        )
     }
+
+    /** The date in an episode's line, "Aug 19" or "128K views • 2d ago": the last of its parts. */
+    internal fun published(line: String?): String? = line?.substringAfterLast('•')?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
      * An episode in search results: "Episode • Dec 28, 2025 • its show" where a song has its
