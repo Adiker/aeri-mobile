@@ -148,7 +148,7 @@ internal fun TopSongs(p: ArtistPage, playing: String?, filter: ContentFilter) {
     }
 }
 
-private val plays = CompactDecimalFormat.getInstance(Locale.US, CompactDecimalFormat.CompactStyle.SHORT).apply { maximumFractionDigits = 1 }
+private val plays by lazy { CompactDecimalFormat.getInstance(Locale.US, CompactDecimalFormat.CompactStyle.SHORT).apply { maximumFractionDigits = 1 } }
 
 /** One of the [TopSongs]: with no swipes of its own, as the columns are swiped sideways. */
 @OptIn(ExperimentalFoundationApi::class)
