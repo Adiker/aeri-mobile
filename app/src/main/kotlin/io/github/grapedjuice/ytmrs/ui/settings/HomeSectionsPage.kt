@@ -32,6 +32,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.home.HomeIcons
 import io.github.grapedjuice.ytmrs.ui.home.HomeLayout
 import io.github.grapedjuice.ytmrs.ui.home.HomeParts
+import io.github.grapedjuice.ytmrs.ui.home.TopSongs
 import io.github.grapedjuice.ytmrs.ui.home.move
 import io.github.grapedjuice.ytmrs.ui.tight
 
@@ -50,15 +51,16 @@ private fun HomeSectionsPage(model: AppModel) {
     val setup by prefs.setup.collectAsState()
     val home by model.home.collectAsState()
     val own by model.ownRows.own.collectAsState()
+    val top by model.topSongs.top.collectAsState()
     val library by model.library.remote.collectAsState()
     val player by ui.player.state.collectAsState()
     val filter = LocalContentFilter.current
     val page = (home as? Load.Ready)?.value
     val loaded = player.mediaId != null
-    val parts = remember(page, own, library.artists, setup, filter, loaded) {
+    val parts = remember(page, own, top, library.artists, setup, filter, loaded) {
         val followed: List<Card> = (library.artists as? Load.Ready)?.value.orEmpty()
         val main = page?.chips?.none { it.selected } ?: true
-        val all = HomeParts.of(page?.let { HomeLayout(filter.home(it)) }, main, setup, own.by(filter), followed, loaded) { ui.string(it) }
+        val all = HomeParts.of(page?.let { HomeLayout(filter.home(it)) }, main, setup, own.by(filter), if (main) top.by(filter) else TopSongs(), followed, loaded) { ui.string(it) }
         HomeParts.arranged(all, setup.order)
     }
     val shown = parts.filterNot { setup.hides(it.name) }

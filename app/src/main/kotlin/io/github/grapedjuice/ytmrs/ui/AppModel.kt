@@ -13,11 +13,14 @@ import io.github.grapedjuice.ytmrs.innertube.SearchResults
 import io.github.grapedjuice.ytmrs.innertube.Suggestion
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.Unavailable
+import io.github.grapedjuice.ytmrs.innertube.songsWithIds
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.player.transfer.Importer
 import io.github.grapedjuice.ytmrs.ui.home.HomeMore
 import io.github.grapedjuice.ytmrs.ui.home.HomePaging
 import io.github.grapedjuice.ytmrs.ui.home.OwnRows
+import io.github.grapedjuice.ytmrs.ui.home.TopSongsSource
+import io.github.grapedjuice.ytmrs.ui.home.VideoLengths
 import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
 import io.github.grapedjuice.ytmrs.ui.transfer.importerFor
 import kotlinx.coroutines.CancellationException
@@ -154,6 +157,12 @@ class AppModel private constructor(context: Context) {
 
     /** The rows Home makes from the listening history. */
     internal val ownRows = OwnRows(services)
+
+    /** The charts' songs on Home. */
+    internal val topSongs = TopSongsSource(pages)
+
+    /** How long the videos on Home are. */
+    internal val videoLengths = VideoLengths { ids -> io { api.songsWithIds(ids) } }
 
     /** Read and written only on [disk], one thing at a time: opening it reads the disk. */
     private val disk = Dispatchers.IO.limitedParallelism(1)

@@ -26,7 +26,7 @@ internal fun LazyListScope.shelf(feed: HomeFeed, shelf: Shelf, key: String) {
     val head = feed.heading(m)
     val look = shelf.look
     item(key = "title/$key", contentType = "title") { SectionTitle(shelf.title, head, trailing = moreOf(shelf, ui)) }
-    item(key = key, contentType = look) { Box(m) { ShelfRow(shelf, look, menu) } }
+    item(key = key, contentType = look) { Box(m) { ShelfRow(shelf, look, feed.model.videoLengths, menu) } }
 }
 
 /** The heading's More, when YouTube Music has a page with the whole shelf. */
@@ -36,13 +36,13 @@ internal fun moreOf(shelf: Shelf, ui: Ui): (@Composable () -> Unit)? {
 }
 
 @Composable
-private fun ShelfRow(shelf: Shelf, look: ShelfLook, onLongPress: (Card) -> Unit) {
+private fun ShelfRow(shelf: Shelf, look: ShelfLook, lengths: VideoLengths, onLongPress: (Card) -> Unit) {
     val ui = LocalUi.current
     val cards = remember(shelf) { shelf.cards() }
     val open: (Card, Origin?) -> Unit = { c, o -> openCard(c, ui, o) }
     when (look) {
         ShelfLook.Mixes -> MixRow(cards, onLongPress, open)
-        ShelfLook.Videos -> VideoRow(cards, onLongPress, open)
+        ShelfLook.Videos -> VideoRow(cards, lengths, onLongPress, open)
         ShelfLook.Covers -> CardRow(cards, onLongPress = onLongPress, onOpen = open)
     }
 }

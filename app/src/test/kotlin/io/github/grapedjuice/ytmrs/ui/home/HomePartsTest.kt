@@ -10,6 +10,7 @@ import io.github.grapedjuice.ytmrs.innertube.ShelfKind
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.ui.ContentFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,8 +31,8 @@ class HomePartsTest {
     private val own = Own(forgotten = (1..4).map { song("f$it") }, artists = (1..4).map { album("o$it") }, ready = true)
     private val word = { id: Int -> if (id == R.string.speed_dial) "Speed dial" else "word" }
 
-    private fun parts(layout: HomeLayout? = this.layout, main: Boolean = true, setup: HomeSetup = HomeSetup(), own: Own = this.own, loaded: Boolean = false) =
-        HomeParts.of(layout, main, setup, own, emptyList(), loaded, word)
+    private fun parts(layout: HomeLayout? = this.layout, main: Boolean = true, setup: HomeSetup = HomeSetup(), own: Own = this.own, top: TopSongs = TopSongs(), loaded: Boolean = false) =
+        HomeParts.of(layout, main, setup, own, top, emptyList(), loaded, word)
 
     @Test
     fun theAppsOwnRowsStandAmongTheFeeds() {
@@ -41,6 +42,32 @@ class HomePartsTest {
         )
         // Too few to make a row of.
         assertTrue(parts(own = Own(forgotten = own.forgotten.take(3))).none { it.kind == PartKind.Forgotten })
+    }
+
+    @Test
+    fun theChartsStandAfterTheFirstShelvesUnderTheirOwnName() {
+        val songs = (1..5).map { song("t$it") }.withIndex().toList()
+        val list = Card("Trending 20", "", art, Target.Playlist("OLAK5uy_1"), round = false, kind = ItemKind.Playlist)
+        val all = parts(own = Own(), top = TopSongs(songs, list))
+        assertEquals(listOf(HomeParts.HERO, HomeParts.DIAL, "New releases", "Live", HomeParts.TOP_SONGS, "Covers"), all.map { it.name })
+        assertEquals("Trending 20", all.single { it.kind == PartKind.TopSongs }.title)
+        // Too few for the row, or no feed to put it in.
+        assertTrue(parts(top = TopSongs(songs.take(2))).none { it.kind == PartKind.TopSongs })
+        assertTrue(parts(layout = null, top = TopSongs(songs)).none { it.kind == PartKind.TopSongs })
+    }
+
+    @Test
+    fun aSongKeepsItsPlaceWhenAnotherIsLeftOut() {
+        val songs = listOf(song("t1"), song("t2").copy(explicit = true), song("t3"))
+        val top = TopSongs(songs.withIndex().toList()).by(ContentFilter(explicit = true))
+        assertEquals(listOf(0 to "t1", 2 to "t3"), top.songs.map { it.index to it.value.id })
+    }
+
+    @Test
+    fun theChartIsTheListOfSongs() {
+        fun list(id: String) = Card(id, "", art, Target.Playlist(id), round = false, kind = ItemKind.Playlist)
+        assertEquals("OLAK5uy_b", TopSongs.listOf(listOf(list("PL4fGSI1pDJn4yCNz"), list("OLAK5uy_b"), list("PLc")))?.title)
+        assertNull(TopSongs.listOf(listOf(list("PLa"), album("OLAK5uy_x"))))
     }
 
     @Test

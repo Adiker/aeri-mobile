@@ -86,6 +86,8 @@ internal class HomeFeed(
     val setup: HomeSetup,
     /** What the app made of the listening history. */
     val own: Own,
+    /** The charts' songs, once they are there. */
+    val top: TopSongs,
     /** The titled parts to show, in the listener's order. */
     val parts: List<HomePart>,
     /** Opens a part's menu. */
@@ -172,10 +174,19 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
         delay(OWN_ROWS_DELAY_MS)
         model.ownRows.refresh()
     }
+    val chart by model.topSongs.top.collectAsState()
+    val top = remember(chart, filter, mood) { if (mood) TopSongs() else chart.by(filter) }
+    // After what is on screen first, and not for a row that is hidden.
+    val charts = home is Load.Ready && !mood && !saved.hides(HomeParts.TOP_SONGS)
+    LaunchedEffect(charts) {
+        if (!charts) return@LaunchedEffect
+        delay(OWN_ROWS_DELAY_MS)
+        model.topSongs.load()
+    }
     val loaded = state.mediaId != null
     // While the feed loads its shape stands for everything; when it can't, what the phone has shows.
-    val parts = remember(home is Load.Loading, layout, setup, own, artists, loaded, mood) {
-        if (home is Load.Loading) emptyList() else HomeParts.of(layout, !mood, setup, own, artists, loaded) { ui.string(it) }
+    val parts = remember(home is Load.Loading, layout, setup, own, top, artists, loaded, mood) {
+        if (home is Load.Loading) emptyList() else HomeParts.of(layout, !mood, setup, own, top, artists, loaded) { ui.string(it) }
     }
     val shown = remember(parts, setup) { HomeParts.shown(parts, setup) }
     val now by rememberUpdatedState(parts to shown)
@@ -203,7 +214,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
         val feed = HomeFeed(
-            model, player, state, ui, home, layout, feedKey, list, artists, setup, own, shown, partMenu, more, online,
+            model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, partMenu, more, online,
             chips, chipsSettled, pick, menu, cardMenu, cascade,
         )
         for (section in homeSections) section.items(this, feed)

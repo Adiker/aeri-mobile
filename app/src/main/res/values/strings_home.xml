@@ -14,6 +14,8 @@
     <string name="forgotten_favorites_detail">Songs you played a lot, but not in the last month.</string>
     <string name="forgotten_favorites_none">Nothing yet. Songs you used to play a lot show up here once you haven\'t for a month.</string>
     <string name="from_your_artists">More from artists you play</string>
+    <!-- The first three songs of the charts. -->
+    <string name="top_songs_week">Top songs this week</string>
     <!-- Pinning to the speed dial. -->
     <string name="pin_dial">Pin to speed dial</string>
     <string name="unpin_dial">Unpin from speed dial</string>

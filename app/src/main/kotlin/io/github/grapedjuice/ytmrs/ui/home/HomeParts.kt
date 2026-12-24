@@ -33,7 +33,7 @@ internal object HomeIcons {
 }
 
 /** What a part of Home is drawn as. */
-internal enum class PartKind { Hero, Dial, Mixes, Followed, Forgotten, Artists, Shelf }
+internal enum class PartKind { Hero, Dial, Mixes, Followed, Forgotten, Artists, TopSongs, Shelf }
 
 /**
  * One titled part of Home, which can be hidden and moved. It goes by [name]: a shelf of the feed
@@ -57,18 +57,19 @@ internal object HomeParts {
     const val FOLLOWED = "artists_you_follow"
     const val FORGOTTEN = "forgotten_favorites"
     const val ARTISTS = "from_your_artists"
+    const val TOP_SONGS = "top_songs"
 
     /** The fewest songs or cards a row of the app's own is shown for. */
     private const val FEWEST = 4
 
-    /** How many of the feed's shelves come before the row of [ARTISTS], which arrives last. */
-    private const val BEFORE_ARTISTS = 2
+    /** How many of the feed's shelves come before the rows of [ARTISTS] and [TOP_SONGS], which arrive last. */
+    private const val BEFORE_LATE = 2
 
     /**
      * Everything there is to show, in the usual order. [main]: the feed is Home itself, not a
      * mood's. [loaded]: a song is, which the big cards begin with. [word] reads a string.
      */
-    fun of(layout: HomeLayout?, main: Boolean, setup: HomeSetup, own: Own, followed: List<Card>, loaded: Boolean, word: (Int) -> String): List<HomePart> {
+    fun of(layout: HomeLayout?, main: Boolean, setup: HomeSetup, own: Own, top: TopSongs, followed: List<Card>, loaded: Boolean, word: (Int) -> String): List<HomePart> {
         val out = ArrayList<HomePart>()
         if (layout != null && (loaded || layout.hero.isNotEmpty())) out += HomePart(PartKind.Hero, HERO, word(R.string.quick_pick))
         if (layout?.dial?.isNotEmpty() == true || setup.pins.isNotEmpty()) {
@@ -79,9 +80,11 @@ internal object HomeParts {
         if (layout != null && followed.isNotEmpty()) out += HomePart(PartKind.Followed, FOLLOWED, word(R.string.artists_you_follow))
         if (own.forgotten.size >= FEWEST) out += HomePart(PartKind.Forgotten, FORGOTTEN, word(R.string.forgotten_favorites))
         val rest = layout?.rest.orEmpty().mapIndexed { i, s -> HomePart(PartKind.Shelf, s.title, s.title, shelf = s, shelfKey = layout!!.restKeys[i]) }
-        out += rest.take(BEFORE_ARTISTS)
+        out += rest.take(BEFORE_LATE)
         if (own.artists.size >= FEWEST) out += HomePart(PartKind.Artists, ARTISTS, word(R.string.from_your_artists))
-        out += rest.drop(BEFORE_ARTISTS)
+        // A chart goes by its own name: only the charts page's songs are the week's.
+        if (layout != null && top.songs.size >= TopSongs.SHOWN) out += HomePart(PartKind.TopSongs, TOP_SONGS, top.list?.title ?: word(R.string.top_songs_week))
+        out += rest.drop(BEFORE_LATE)
         val keys = distinctKeys(out) { it.name }
         return out.mapIndexed { i, p -> p.copy(key = keys[i]) }
     }
@@ -140,6 +143,7 @@ internal val partsSection = HomeSection { feed ->
             PartKind.Followed -> artistsSection.items(this, feed)
             PartKind.Forgotten -> forgottenSection.items(this, feed)
             PartKind.Artists -> fromArtistsSection.items(this, feed)
+            PartKind.TopSongs -> topSongsSection.items(this, feed)
             PartKind.Shelf -> p.shelf?.let { shelf(feed, it, p.shelfKey) }
         }
     }
