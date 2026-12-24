@@ -65,6 +65,7 @@ import io.github.grapedjuice.ytmrs.innertube.Thumb
 fun Switch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
     val motion = LocalMotion.current
     val knob by animateFloatAsState(if (on) 1f else 0f, motion.moveTween(220), label = "switch")
+    val rtl = rightToLeft()
     Box(
         Modifier.size(width = 60.dp, height = 48.dp)
             .clickable(role = Role.Switch, onClickLabel = label) { onChange(!on) }
@@ -77,7 +78,7 @@ fun Switch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
         Box(Modifier.size(width = 51.dp, height = 31.dp).background(if (on) Ytm.accent else Ytm.ov2, RoundedCornerShape(16.dp))) {
             Box(
                 Modifier.padding(start = 2.dp, top = 2.dp).size(27.dp)
-                    .graphicsLayer { translationX = knob * 20.dp.toPx() }
+                    .graphicsLayer { translationX = Sideways.along(knob * 20.dp.toPx(), rtl) }
                     .dropShadow(CircleShape, Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.25f), offset = DpOffset(0.dp, 2.dp)))
                     .background(Color.White, CircleShape),
             )
