@@ -4,6 +4,7 @@ import io.github.grapedjuice.ytmrs.innertube.await
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.innertube.unmaskText
 import io.github.grapedjuice.ytmrs.innertube.wholeText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -295,8 +296,7 @@ class LastFm(
 
         /** The key and secret back from how the build keeps them ([masked] xor [pad], as `key\nsecret`). */
         fun unmask(masked: ByteArray, pad: ByteArray): Pair<String, String>? {
-            if (masked.isEmpty() || masked.size != pad.size) return null
-            val plain = String(ByteArray(masked.size) { (masked[it].toInt() xor pad[it].toInt()).toByte() })
+            val plain = unmaskText(masked, pad) ?: return null
             val i = plain.indexOf('\n')
             if (i <= 0 || i == plain.length - 1) return null
             return plain.substring(0, i) to plain.substring(i + 1)

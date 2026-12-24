@@ -33,6 +33,9 @@ object LyricsStream {
         /** The request itself is bad. */
         Refused,
 
+        /** The proxy does not take this build's key. */
+        KeyRefused,
+
         /** No lyrics from it this time. */
         None,
     }
@@ -47,9 +50,11 @@ object LyricsStream {
         add("alwaysFetchMetadata" to "false")
     }
 
-    fun answer(status: Int): Answer = when (status) {
+    /** [keyed]: the request had this build's key with it, so a 401 (or a 403 from what is in front of the proxy) is about that. */
+    fun answer(status: Int, keyed: Boolean = false): Answer = when (status) {
         200 -> Answer.Use
         400 -> Answer.Refused
+        401, 403 -> if (keyed) Answer.KeyRefused else Answer.None
         else -> Answer.None
     }
 
@@ -143,13 +148,16 @@ object LyricsStream {
 }
 
 /**
- * The lyrics proxy: a cache in front of Better Lyrics, asked with no key or token. One that is
- * down, or says it is asked too often, is left alone for a while, so it costs the next songs nothing.
+ * The lyrics proxy: a cache in front of Better Lyrics. An official build sends its key with each
+ * request ([LyricsAccess]); a build without a key asks without. A proxy that is down, or says it is
+ * asked too often, is left alone for a while, so it costs the next songs nothing.
  */
 class LyricsProxy(
     private val http: OkHttpClient,
     private val url: String = URL,
     private val userAgent: String,
+    /** What this build sends the proxy with a request, if it was given a key. */
+    private val access: LyricsAccess? = null,
     /** A clock in ms that only goes forward. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -158,6 +166,12 @@ class LyricsProxy(
 
     @Volatile private var quietUntil = Long.MIN_VALUE
 
+    /** The key was refused. It would be again, so the proxy is not asked any more. */
+    @Volatile private var keyRefused = false
+
+    /** For requests with the key, which is for the proxy's address alone: OkHttp would send it on to wherever a redirect points. */
+    private val noRedirects by lazy { http.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
     private fun quiet(seconds: Long) {
         quietUntil = clock() + seconds * 1000
     }
@@ -165,19 +179,25 @@ class LyricsProxy(
     /** The song's lyrics; nothing, and not clean, when the proxy cannot answer. Throws when it refuses the request. */
     suspend fun fetch(q: LyricsQuery): Got {
         val none = Got(emptyList(), false)
-        if (clock() < quietUntil) return none
+        if (keyRefused || clock() < quietUntil) return none
         val form = FormBody.Builder().apply { for ((k, v) in LyricsStream.form(q)) add(k, v) }.build()
-        val req = Request.Builder().url(url.toHttpUrl().newBuilder().addPathSegments("v2/lyrics").build())
-            .header("User-Agent", userAgent).post(form).build()
+        val address = url.toHttpUrl().newBuilder().addPathSegments("v2/lyrics").build()
+        val keyed = access?.headers(address).orEmpty()
+        val req = Request.Builder().url(address).header("User-Agent", userAgent)
+            .apply { for ((k, v) in keyed) header(k, v) }.post(form).build()
         val resp = try {
-            http.newCall(req).await(TIMEOUT_MS)
+            (if (keyed.isEmpty()) http else noRedirects).newCall(req).await(TIMEOUT_MS)
         } catch (_: IOException) {
             quiet(RETRY_S)
             return none
         }
         resp.use {
-            when (LyricsStream.answer(it.code)) {
+            when (LyricsStream.answer(it.code, keyed.isNotEmpty())) {
                 LyricsStream.Answer.Refused -> throw ApiError(it.code, "")
+                LyricsStream.Answer.KeyRefused -> {
+                    keyRefused = true
+                    return none
+                }
                 LyricsStream.Answer.None -> {
                     if (it.code == 429) {
                         quiet(LyricsStream.limitedFor(it.header("Retry-After")))

@@ -19,18 +19,38 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// `text` XORed with random bytes made for this build, and those bytes, both in hex. That only keeps
+// it from being a plain string in the APK: both halves are in there, so whoever takes the app
+// apart can put them together. It is no real secrecy.
+fun masked(text: String): Pair<String, String> {
+    val plain = text.toByteArray()
+    val pad = ByteArray(plain.size).also { SecureRandom().nextBytes(it) }
+    fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    return hex(ByteArray(plain.size) { (plain[it].toInt() xor pad[it].toInt()).toByte() }) to hex(pad)
+}
+
 // The Last.fm API key and secret, from YTM_LASTFM_API_KEY and YTM_LASTFM_API_SECRET (the same
-// variables the desktop build reads). They go in XORed with random bytes made for this build,
-// so neither is a plain string in the APK. A build without them has Last.fm off.
+// variables the desktop build reads), masked. A build without them has Last.fm off.
 val lastFm: Pair<String, String> = run {
     val key = providers.environmentVariable("YTM_LASTFM_API_KEY").orNull?.trim().orEmpty()
     val secret = providers.environmentVariable("YTM_LASTFM_API_SECRET").orNull?.trim().orEmpty()
-    if (key.isEmpty() || secret.isEmpty()) return@run "" to ""
-    val plain = "$key\n$secret".toByteArray()
-    val pad = ByteArray(plain.size).also { SecureRandom().nextBytes(it) }
-    fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
-    hex(ByteArray(plain.size) { (plain[it].toInt() xor pad[it].toInt()).toByte() }) to hex(pad)
+    masked(if (key.isEmpty() || secret.isEmpty()) "" else "$key\n$secret")
 }
+
+// The access key for the lyrics proxy, from LYRICS_PROXY_KEY (the same variable the desktop build
+// reads), masked. A build without one sends no key.
+val lyricsKey: Pair<String, String> = run {
+    val key = providers.environmentVariable("LYRICS_PROXY_KEY").orNull?.trim().orEmpty()
+    // The form the proxy takes: a release with any other key would have it refused. The value stays
+    // out of the message, which ends up in the build's log.
+    check(key.isEmpty() || Regex("[A-Za-z0-9_-]{32,128}").matches(key)) {
+        "LYRICS_PROXY_KEY isn't a key: it takes 32 to 128 letters, digits, - and _"
+    }
+    masked(key)
+}
+
+// Only the release workflow sets this (see the signing below): it made this build.
+val releaseWorkflow = !System.getenv("REQUIRE_RELEASE_KEY").isNullOrEmpty()
 
 android {
     namespace = "io.github.grapedjuice.ytmrs"
@@ -48,6 +68,9 @@ android {
         versionName = appVersion
         buildConfigField("String", "LASTFM_MASKED", "\"${lastFm.first}\"")
         buildConfigField("String", "LASTFM_PAD", "\"${lastFm.second}\"")
+        buildConfigField("String", "LYRICS_KEY_MASKED", "\"${lyricsKey.first}\"")
+        buildConfigField("String", "LYRICS_KEY_PAD", "\"${lyricsKey.second}\"")
+        buildConfigField("boolean", "RELEASE_WORKFLOW", "$releaseWorkflow")
     }
 
     signingConfigs {
@@ -70,7 +93,7 @@ android {
             // key, so the build still installs for testing (not for publishing). The release
             // workflow sets REQUIRE_RELEASE_KEY, which turns that fallback into an error.
             signingConfig = signingConfigs.findByName("release") ?: run {
-                check(System.getenv("REQUIRE_RELEASE_KEY").isNullOrEmpty()) {
+                check(!releaseWorkflow) {
                     "REQUIRE_RELEASE_KEY is set but keystore.properties has no storeFile: not signing with the debug key."
                 }
                 signingConfigs.getByName("debug")

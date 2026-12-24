@@ -8,7 +8,8 @@ name: Release
 # the APK as a workflow artifact: a dry run that creates no release and no attestation.
 #
 # The build needs the four signing secrets (see README.md) and fails without them:
-# it never falls back to the debug key. Without the Last.fm secrets it only warns.
+# it never falls back to the debug key. A tag also needs the lyrics proxy's key. Without
+# the Last.fm secrets it only warns.
 on:
   push:
     tags: ["v*.*.*"]
@@ -52,6 +53,21 @@ jobs:
             fi
           done
           exit $missing
+
+      # A release without the key would lose its Better Lyrics once the lyrics proxy asks for one,
+      # so a tag stops here. A dry run only warns, and a fork builds without one.
+      - name: Check the lyrics key is set
+        if: github.repository == 'grapedjuice/aeri-mobile'
+        env:
+          LYRICS_PROXY_KEY: ${{ secrets.LYRICS_PROXY_KEY_ANDROID_STABLE }}
+        run: |
+          if [ -z "${LYRICS_PROXY_KEY//[[:space:]]/}" ]; then
+            if [ "$REF_TYPE" = tag ]; then
+              echo "::error::The repository secret LYRICS_PROXY_KEY_ANDROID_STABLE is not set"
+              exit 1
+            fi
+            echo "::warning::The repository secret LYRICS_PROXY_KEY_ANDROID_STABLE is not set: this build sends the lyrics proxy no key"
+          fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,9 +128,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           # Makes app/build.gradle.kts fail instead of falling back to the debug key.
           REQUIRE_RELEASE_KEY: "true"
-          # These two go into the APK, masked. For this step alone, like the signing key.
+          # These three go into the APK, masked. For this step alone, like the signing key.
           YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           YTM_LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+          LYRICS_PROXY_KEY: ${{ secrets.LYRICS_PROXY_KEY_ANDROID_STABLE }}
         run: |
           if [ -z "${YTM_LASTFM_API_KEY//[[:space:]]/}" ] || [ -z "${YTM_LASTFM_API_SECRET//[[:space:]]/}" ]; then
             echo "::warning::The repository secret LASTFM_API_KEY or LASTFM_API_SECRET is not set: Last.fm is off in this build"

@@ -15,6 +15,7 @@ import io.github.grapedjuice.ytmrs.innertube.LyricsSet
 import io.github.grapedjuice.ytmrs.innertube.LyricsSources
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.Translator
+import io.github.grapedjuice.ytmrs.lyricsAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +126,7 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
 
     /** The sources in the person's own order, some of them off. */
     val sources: StateFlow<LyricsSources> = _sources.asStateFlow()
-    private val client = LyricsClient(api, cache = diskCache, netease = { _sources.value.netease })
+    private val client = LyricsClient(api, cache = diskCache, access = lyricsAccess(), netease = { _sources.value.netease })
     private val translator = Translator(api.http)
 
     /** Machine translations and romanizations kept for the session, by song, lines and language (a failed answer is not kept). */

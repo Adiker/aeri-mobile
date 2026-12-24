@@ -32,6 +32,8 @@ class LyricsClient(
     private val unisonUrl: String = UNISON_API,
     private val lrclibUrl: String = LRCLIB_SEARCH,
     proxyUrl: String = LyricsProxy.URL,
+    /** What this build sends the proxy with a request, if it was given a key. */
+    access: LyricsAccess? = null,
     /** How long the first lyrics wait for better ones before they are shown (ms). */
     private val graceMs: Long = 1500,
     /** How long lrclib.net waits for Better Lyrics, which may bring its lyrics along (ms). */
@@ -40,7 +42,7 @@ class LyricsClient(
     /** Whether NetEase Cloud Music is asked too: only while one of its sources is on. */
     private val netease: () -> Boolean = { false },
 ) {
-    private val proxy = LyricsProxy(http, proxyUrl, userAgent)
+    private val proxy = LyricsProxy(http, proxyUrl, userAgent, access)
 
     /** What the cache has for a song; nothing when NetEase is on and was not asked then. */
     fun cached(videoId: String): LyricsSet? = cache.get(videoId)?.takeIf { it.netease || !netease() }

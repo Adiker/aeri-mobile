@@ -62,7 +62,12 @@ class LyricsStreamTest {
     fun onlyAStreamIsUsedAndABrokenProxyIsLeftAlone() {
         assertEquals(LyricsStream.Answer.Use, LyricsStream.answer(200))
         assertEquals(LyricsStream.Answer.Refused, LyricsStream.answer(400))
-        for (s in listOf(404, 429, 502, 503, 500, 403, 411, 413, 204)) assertEquals(LyricsStream.Answer.None, LyricsStream.answer(s), "$s")
+        for (s in listOf(404, 429, 502, 503, 500, 401, 403, 411, 413, 204, 302, 308)) assertEquals(LyricsStream.Answer.None, LyricsStream.answer(s), "$s")
+        // Only a request with the key can have it refused.
+        for (s in listOf(401, 403)) assertEquals(LyricsStream.Answer.KeyRefused, LyricsStream.answer(s, keyed = true), "$s")
+        for (s in listOf(404, 429, 502, 503, 500, 411, 413, 302, 308)) assertEquals(LyricsStream.Answer.None, LyricsStream.answer(s, keyed = true), "$s")
+        assertEquals(LyricsStream.Answer.Use, LyricsStream.answer(200, keyed = true))
+        assertEquals(LyricsStream.Answer.Refused, LyricsStream.answer(400, keyed = true))
         for (s in listOf(404, 500, 502, 503)) assertTrue(LyricsStream.downFor(s), "$s")
         for (s in listOf(200, 400, 403, 429)) assertFalse(LyricsStream.downFor(s), "$s")
         assertEquals(60, LyricsStream.limitedFor(null))

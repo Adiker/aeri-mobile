@@ -16,6 +16,8 @@ The release build is signed with the key named in `keystore.properties` (storeFi
 
 Last.fm scrobbling needs `YTM_LASTFM_API_KEY` and `YTM_LASTFM_API_SECRET` set in the environment at build time. A build without them leaves Last.fm off.
 
+Official releases have an access key for the lyrics proxy (`lyrics.aerimusic.app`), from `LYRICS_PROXY_KEY` in the environment at build time. They send it to that address only, with the app's version, the phone's processor type and the release channel. The key is the same in every copy of a release. A build without one sends none of this, and loses the lyrics that come through the proxy once it asks for a key. Never commit a key, and don't share `app/build/` after building with one.
+
 ## Releasing
 
 1. Set `appVersion` in `app/build.gradle.kts` to the new version and commit it.
@@ -27,6 +29,7 @@ The app updates itself from this repository's published releases. It reads the t
 The build takes these repository secrets:
 
 - `ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`: it fails without them.
+- `LYRICS_PROXY_KEY_ANDROID_STABLE`: the lyrics proxy's key for Android releases. A tag fails without it, and a dry run warns.
 - `LASTFM_API_KEY` and `LASTFM_API_SECRET`: without both it warns, and Last.fm is off in the APK.
 
 Create a keystore with:
