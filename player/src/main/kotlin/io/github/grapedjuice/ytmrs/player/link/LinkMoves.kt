@@ -15,6 +15,9 @@ internal interface LinkHost {
     /** Play is on, whether or not the song has loaded. */
     val playing: Boolean
 
+    /** The song has loaded: it can start at once. */
+    val ready: Boolean
+
     /** The song can be heard. */
     val sounding: Boolean
 
@@ -28,6 +31,9 @@ internal interface LinkHost {
 
     /** Puts [queue] in the place of what there is, and plays it if [play]. */
     fun load(queue: SavedQueue, play: Boolean)
+
+    /** Plays what is loaded, from [at] in the song when given. */
+    fun start(at: Long?)
 
     /** Pauses, wherever it plays: a speaker it casts to gives the music back, and it stands on the phone. */
     fun pause()
@@ -144,12 +150,12 @@ internal class LinkMoves(
         val theirs = answer as? LinkQueue ?: return MoveEnd.Failed
         val queue = LinkQueues.toPhone(theirs, hideExplicit) ?: return MoveEnd.Failed
         val before = host.queue()
-        host.load(queue, theirs.playing && speaker == null)
+        host.load(queue, false)
         val started = when {
             speaker != null -> speaker(theirs.playing)
             // Paused there, it is paused here: nothing to wait for.
             !theirs.playing -> true
-            else -> sounds(host)
+            else -> starts(host, remote, theirs)
         }
         if (!started) {
             // The computer never stopped. What was here comes back, for later.
@@ -160,8 +166,15 @@ internal class LinkMoves(
         return MoveEnd.Done
     }
 
-    /** Waits for the song to be heard: false when it can't be, or takes too long. */
-    private suspend fun sounds(host: LinkHost): Boolean = withTimeoutOrNull(startMs) {
+    /**
+     * Plays what was loaded once it can, from where the computer has got to with it by then, and
+     * waits for it to be heard: false when it can't be, or takes too long.
+     */
+    private suspend fun starts(host: LinkHost, remote: LinkRemote, theirs: LinkQueue): Boolean = withTimeoutOrNull(startMs) {
+        while (!host.ready && !host.failed) delay(POLL_MS)
+        if (host.failed) return@withTimeoutOrNull false
+        val there = remote.view.playing?.takeIf { it.state.playing && it.state.track?.id == theirs.items[theirs.index].id }
+        host.start(there?.positionAt(now())?.takeIf { it > theirs.pos })
         while (!host.sounding && !host.failed) delay(POLL_MS)
         host.sounding
     } ?: false

@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player.link
 
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import io.github.grapedjuice.ytmrs.player.PlaybackPart
@@ -33,6 +34,7 @@ internal class LinkPart(
     }
 
     override val playing: Boolean get() = !Util.shouldShowPlayButton(player)
+    override val ready: Boolean get() = player.playbackState == Player.STATE_READY
     override val sounding: Boolean get() = player.isPlaying
     override val failed: Boolean get() = player.playerError != null
     override val songId: String? get() = player.currentMediaItem?.toTrack()?.id
@@ -40,5 +42,10 @@ internal class LinkPart(
 
     override fun queue(): SavedQueue? = queueNow()
     override fun load(queue: SavedQueue, play: Boolean) = putBack(queue, play)
+    override fun start(at: Long?) {
+        if (at != null) player.seekTo(at)
+        player.playWhenReady = true
+    }
+
     override fun pause() = stop()
 }
