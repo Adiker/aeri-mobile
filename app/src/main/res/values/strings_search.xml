@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What Search opens with, above Moods and genres. -->
+    <string name="opened_lately">Opened lately</string>
+    <string name="your_artists">Your artists</string>
+    <string name="remove_from_opened">Remove from Opened lately</string>
+    <string name="remove_from_your_artists">Remove from Your artists</string>
+    <string name="toast_removed_name">Removed “%1$s”</string>
+    <string name="toast_recent_cleared">Cleared your recent searches</string>
+</resources>

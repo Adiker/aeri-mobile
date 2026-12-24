@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -111,7 +110,6 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, list: LazyListState) {
     val results by model.results.collectAsState()
     val suggestions by model.suggestions.collectAsState()
-    val recent by model.recent.collectAsState()
     // The field's text lives with the results, so both come back after a page or another tab.
     val field = model.searchField
     val focus = remember { FocusRequester() }
@@ -212,8 +210,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
         }
     }
     val stuck by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset.toFloat() >= titleHeight - stuckPx } }
-    var recentOpen by rememberSaveable { mutableStateOf(false) }
-
+    val landing = rememberLanding(model)
     val browse = rememberBrowse(model)
     // More of a filtered list as its end comes near.
     val paged = (filteredLoad as? Load.Ready)?.value
@@ -227,7 +224,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
 
     // Suggestions for typed text not searched yet (focused or not: after a suggestion's page and
     // Back they still show under it, so the page matches the field); the results once searched;
-    // recent searches otherwise.
+    // the listener's own things and what there is to browse otherwise.
     val typing = field.text.isNotBlank() && field.text.toString() != searched
     // A pasted link shows what opening it does, in place of suggestions.
     val pastedLink = if (typing) AppLinks.parse(field.text.toString()) else null
@@ -296,7 +293,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                     }
                 }
                 else -> {
-                    recentItems(recent, recentOpen, onToggle = { recentOpen = !recentOpen }, onSearch = ::submit, onForget = model::forget, onForgetAll = model::forgetAll)
+                    landingItems(landing, model, ui, onSearch = ::submit)
                     browseItems(browse, ui)
                 }
             }
@@ -480,48 +477,6 @@ private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(t?.title ?: label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (t != null) listOf(label, t.artistLine).filter { it.isNotEmpty() }.joinToString(" · ") else "", color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-private const val RECENT_SHOWN = 4
-
-private fun LazyListScope.recentItems(
-    recent: List<String>,
-    showAll: Boolean,
-    onToggle: () -> Unit,
-    onSearch: (String) -> Unit,
-    onForget: (String) -> Unit,
-    onForgetAll: () -> Unit,
-) {
-    if (recent.isEmpty()) return
-    item {
-        SectionTitle(stringResource(R.string.recent_searches), Modifier.padding(top = 4.dp, bottom = 4.dp), size = 16.sp) {
-            // The mockup's small "more" pill.
-            PillButton(stringResource(R.string.clear_all), onForgetAll, background = Ytm.surface, padding = 12.dp, fontSize = 12.5.sp)
-        }
-    }
-    items(if (showAll) recent else recent.take(RECENT_SHOWN), key = { "recent-$it" }) { q ->
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSearch(q) }.padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.History, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(q, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(Icons.Close, stringResource(R.string.remove_recent), onClick = { onForget(q) }, size = 40.dp, iconSize = 18.dp)
-        }
-    }
-    if (recent.size > RECENT_SHOWN) {
-        item(key = "recent-more") {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 36.dp).minTouchTarget().clickable(onClick = onToggle).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(if (showAll) R.string.show_less else R.string.see_all), color = Ytm.dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(2.dp))
-                Icon(Icons.ChevronDown, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (showAll) 180f else 0f })
-            }
         }
     }
 }

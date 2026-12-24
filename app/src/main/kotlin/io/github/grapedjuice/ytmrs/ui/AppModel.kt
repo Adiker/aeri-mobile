@@ -136,6 +136,8 @@ class AppModel private constructor(context: Context) {
     val nav = Nav()
     /** Album, playlist, artist and browse pages. */
     val pages = PageData(api, scope)
+    /** What Search opens with, next to the recent searches. */
+    internal val searchMemory = SearchMemory(context, services, pages, scope).also { nav.opened = it::note }
     /** Lyrics and their options. */
     val lyrics = LyricsModel(context, api, scope)
     /** Links, credits and Related. */
@@ -330,12 +332,17 @@ class AppModel private constructor(context: Context) {
         filteredCache.clear()
     }
 
+    /** A search joins the recent ones, unless the listening history is off. */
     private fun remember(q: String) {
+        if (!services.listening.keep.value) return
         val list = (listOf(q) + _recent.value.filter { !it.equals(q, ignoreCase = true) }).take(MAX_RECENT)
         saveRecent(list)
     }
 
     fun forget(q: String) = saveRecent(_recent.value - q)
+
+    /** Undoes [forget] and [forgetAll]: [list] is what there was. */
+    fun restoreRecent(list: List<String>) = saveRecent(list)
 
     fun forgetAll() = saveRecent(emptyList())
 

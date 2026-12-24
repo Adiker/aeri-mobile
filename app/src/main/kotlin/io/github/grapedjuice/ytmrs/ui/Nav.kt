@@ -131,6 +131,9 @@ class Nav {
     val under: Entry? get() = version.let { stack.under }
     val canPop: Boolean get() = version.let { stack.canPop }
 
+    /** Told of each page as it opens. */
+    internal var opened: ((Route) -> Unit)? = null
+
     /** Whether [key] is still on some stack (its saved state is kept while it is). */
     fun alive(key: Long): Boolean = stacks.values.any { s -> s.entries.any { it.key == key } }
 
@@ -138,6 +141,7 @@ class Nav {
         stack.push(Entry(keys++, route, origin))
         change = NavChange.Push
         version++
+        opened?.invoke(route)
     }
 
     /** Back one page; [gesture] when a predictive back gesture already showed it going. */

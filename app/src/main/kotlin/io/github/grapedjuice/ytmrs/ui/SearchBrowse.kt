@@ -199,7 +199,7 @@ private const val MOODS_SHOWN = 8
 fun LazyListScope.browseItems(b: Browse, ui: Ui) {
     when (val m = b.moods.value) {
         is Load.Ready -> if (m.value.isNotEmpty()) {
-            item(key = "moods-title") { SectionTitle(stringResource(R.string.moods_genres), Modifier.padding(top = 20.dp, bottom = 10.dp)) }
+            item(key = "moods-title") { SectionTitle(stringResource(R.string.moods_genres), Modifier.padding(top = 16.dp, bottom = 10.dp)) }
             for (g in m.value) moodGroup(g, ui)
         }
         is Load.Failed -> item(key = "moods-failed") { Failed(m.message, onRetry = b.retryMoods) }
