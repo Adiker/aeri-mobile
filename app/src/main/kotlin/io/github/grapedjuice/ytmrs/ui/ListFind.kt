@@ -50,30 +50,44 @@ enum class SongSort(@param:StringRes val label: Int) {
     }
 
     companion object {
-        /** The orders a list of songs offers, as their chips stand. The list's own turned around is a second tap on its chip. */
-        private val ofSongs = listOf(Title, Default, Artist, Album, Length)
-
-        /** Those of a list of episodes, which have no artist and no album. */
-        private val ofEpisodes = listOf(Title, Default, Length)
-
-        fun offered(episodes: Boolean): List<SongSort> = if (episodes) ofEpisodes else ofSongs
-
-        /** The order kept as [name]; the list's own when there is none, none by that name, or none that a list of [episodes] has. */
-        fun of(name: String?, episodes: Boolean = false): SongSort =
-            entries.firstOrNull { it.name == name && (it == Reversed || it in offered(episodes)) } ?: Default
+        /** The order kept as [name]; the list's own when there is none, none by that name, or none that a list of this [kind] has. */
+        internal fun of(name: String?, kind: ListKind = ListKind.Playlist): SongSort =
+            entries.firstOrNull { it.name == name && (it == Reversed || it in kind.orders) } ?: Default
     }
 }
 
-/** What a page calls itself over its songs: in its find box ([find]), when that finds nothing ([none]), and for its own order ([own]). */
-internal enum class ListWords(@param:StringRes val find: Int, @param:StringRes val none: Int, @param:StringRes val own: Int) {
-    Playlist(R.string.find_in_playlist, R.string.no_match_playlist, R.string.sort_list_order),
-    Album(R.string.find_in_album, R.string.no_match_album, R.string.sort_album_order),
-    Podcast(R.string.find_in_podcast, R.string.no_match_podcast, R.string.sort_list_order);
+/** The orders of a list whose songs all have the same artist and album, or none. */
+private val shortOrders = listOf(SongSort.Title, SongSort.Default, SongSort.Length)
+
+/**
+ * What a list of songs is. It says what the page calls itself over them, in its find box ([find]), when that finds
+ * nothing ([none]) and for its own order ([own]), and the [orders] it offers, as their chips stand: none by
+ * what is the same for all of its songs. Its own order turned around is a second tap on that chip.
+ */
+internal enum class ListKind(@param:StringRes val find: Int, @param:StringRes val none: Int, @param:StringRes val own: Int, val orders: List<SongSort>) {
+    Playlist(
+        R.string.find_in_playlist, R.string.no_match_playlist, R.string.sort_list_order,
+        listOf(SongSort.Title, SongSort.Default, SongSort.Artist, SongSort.Album, SongSort.Length),
+    ),
+    Album(R.string.find_in_album, R.string.no_match_album, R.string.sort_album_order, shortOrders),
+
+    /** One artist's songs, as their page lists all of them. */
+    ArtistSongs(
+        R.string.find_in_playlist, R.string.no_match_playlist, R.string.sort_list_order,
+        listOf(SongSort.Title, SongSort.Default, SongSort.Album, SongSort.Length),
+    ),
+    Podcast(R.string.find_in_podcast, R.string.no_match_podcast, R.string.sort_list_order, shortOrders),
+
+    /** Episodes of several shows. */
+    Episodes(R.string.find_in_playlist, R.string.no_match_playlist, R.string.sort_list_order, shortOrders);
 
     companion object {
-        fun of(source: PlaySource): ListWords = when {
+        /** What the list played from [source] is; [oneArtist] when an artist's page opened it as their songs. */
+        fun of(source: PlaySource, oneArtist: Boolean = false): ListKind = when {
             source.kind == SourceKind.Album -> Album
             Podcasts.isShow(source.browseId) -> Podcast
+            source.browseId?.let(Podcasts::listsEpisodes) == true -> Episodes
+            oneArtist -> ArtistSongs
             else -> Playlist
         }
     }

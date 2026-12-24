@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
@@ -61,22 +62,42 @@ class ListFindTest {
     }
 
     @Test
-    fun episodesHaveNoArtistOrAlbumToGoBy() {
-        assertEquals(listOf(SongSort.Title, SongSort.Default, SongSort.Length), SongSort.offered(episodes = true))
-        assertTrue(SongSort.offered(episodes = false).containsAll(listOf(SongSort.Artist, SongSort.Album)))
-        // An order kept for a podcast before its page left it out.
-        assertEquals(SongSort.Default, SongSort.of("Artist", episodes = true))
-        assertEquals(SongSort.Length, SongSort.of("Length", episodes = true))
-        assertEquals(SongSort.Reversed, SongSort.of("Reversed", episodes = true))
+    fun noListIsSortedByWhatAllItsSongsShare() {
+        val short = listOf(SongSort.Title, SongSort.Default, SongSort.Length)
+        assertEquals(short, ListKind.Album.orders)
+        assertEquals(short, ListKind.Podcast.orders)
+        assertEquals(short, ListKind.Episodes.orders)
+        assertEquals(listOf(SongSort.Title, SongSort.Default, SongSort.Album, SongSort.Length), ListKind.ArtistSongs.orders)
+        assertEquals(listOf(SongSort.Title, SongSort.Default, SongSort.Artist, SongSort.Album, SongSort.Length), ListKind.Playlist.orders)
+    }
+
+    /** One kept from before the page left it out gives way to the list's own. */
+    @Test
+    fun aListIsNeverInAnOrderItDoesNotOffer() {
+        for (kind in ListKind.entries) {
+            for (sort in SongSort.entries) {
+                val kept = SongSort.of(sort.name, kind)
+                assertEquals("$kind, $sort", if (sort == SongSort.Reversed || sort in kind.orders) sort else SongSort.Default, kept)
+            }
+            assertEquals(SongSort.Default, SongSort.of(null, kind))
+        }
+        assertEquals(SongSort.Default, SongSort.of("Artist", ListKind.Album))
+        assertEquals(SongSort.Default, SongSort.of("Album", ListKind.Album))
+        assertEquals(SongSort.Reversed, SongSort.of("Reversed", ListKind.Album))
+        assertEquals(SongSort.Default, SongSort.of("Artist", ListKind.ArtistSongs))
     }
 
     @Test
-    fun aPageNamesItselfOverItsSongs() {
-        assertEquals(ListWords.Album, ListWords.of(PlaySource(SourceKind.Album, "A", "MPREb_1")))
-        assertEquals(ListWords.Podcast, ListWords.of(PlaySource(SourceKind.Playlist, "P", "MPSPPL1")))
-        assertEquals(ListWords.Playlist, ListWords.of(PlaySource(SourceKind.Playlist, "P", "PL1")))
+    fun aListIsWhatItWasOpenedAs() {
+        assertEquals(ListKind.Album, ListKind.of(PlaySource(SourceKind.Album, "A", "MPREb_1")))
+        assertEquals(ListKind.Podcast, ListKind.of(PlaySource(SourceKind.Playlist, "P", "MPSPPL1")))
+        assertEquals(ListKind.Episodes, ListKind.of(PlaySource(SourceKind.Playlist, "P", Podcasts.LATER)))
+        assertEquals(ListKind.Playlist, ListKind.of(PlaySource(SourceKind.Playlist, "P", "PL1")))
         // On the phone only.
-        assertEquals(ListWords.Playlist, ListWords.of(PlaySource(SourceKind.Playlist, "P")))
+        assertEquals(ListKind.Playlist, ListKind.of(PlaySource(SourceKind.Playlist, "P")))
+        // All of an artist's songs; their podcast is still one.
+        assertEquals(ListKind.ArtistSongs, ListKind.of(PlaySource(SourceKind.Playlist, "P", "OLAK5uy_1"), oneArtist = true))
+        assertEquals(ListKind.Podcast, ListKind.of(PlaySource(SourceKind.Playlist, "P", "MPSPPL1"), oneArtist = true))
     }
 
     @Test

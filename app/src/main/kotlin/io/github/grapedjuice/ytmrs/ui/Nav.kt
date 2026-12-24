@@ -32,7 +32,8 @@ sealed interface Route {
     data class Root(val tab: Tab) : Route
     /** An album, single or EP; [title] and [thumbs] show at once, before the page loads. */
     data class Album(val id: String, val title: String? = null, val thumbs: List<Thumb> = emptyList()) : Route
-    data class Playlist(val id: String, val title: String? = null, val thumbs: List<Thumb> = emptyList()) : Route
+    /** A playlist, mix or podcast; with an [artist] all of their songs, opened from their page. */
+    data class Playlist(val id: String, val title: String? = null, val thumbs: List<Thumb> = emptyList(), val artist: Link? = null) : Route
     /** An artist; [thumbs] (the tapped card's photo) show while the page's own photo loads. */
     data class Artist(val id: String, val name: String? = null, val thumbs: List<Thumb> = emptyList()) : Route
     /** A mood's or genre's page, tinted with its color (0xAARRGGBB). */
@@ -254,7 +255,7 @@ fun routeForMore(ref: BrowseRef, title: String, artist: Link?): Route = when {
     ref.browseId in GRIDS -> Route.Releases(ref, null, title)
     ref.browseId.startsWith("UC") && ref.params == null -> Route.Artist(ref.browseId, title)
     ref.browseId.startsWith("MPRE") -> Route.Album(ref.browseId, title)
-    ref.browseId.startsWith("VL") || ref.pageType == "MUSIC_PAGE_TYPE_PLAYLIST" -> Route.Playlist(ref.browseId.removePrefix("VL"), title)
+    ref.browseId.startsWith("VL") || ref.pageType == "MUSIC_PAGE_TYPE_PLAYLIST" -> Route.Playlist(ref.browseId.removePrefix("VL"), title, artist = artist)
     ref.browseId.startsWith("MPAD") || ref.pageType == "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY" -> Route.Releases(ref, artist, title)
     else -> Route.Browse(ref, title)
 }
@@ -267,13 +268,13 @@ internal object RouteCodec {
     fun encode(r: Route): JsonObject? = when (r) {
         is Route.Root -> obj("root") { put("tab", r.tab.name) }
         is Route.Album -> obj("album") { put("id", r.id); putOpt("title", r.title); put("thumbs", thumbs(r.thumbs)) }
-        is Route.Playlist -> obj("playlist") { put("id", r.id); putOpt("title", r.title); put("thumbs", thumbs(r.thumbs)) }
+        is Route.Playlist -> obj("playlist") { put("id", r.id); putOpt("title", r.title); put("thumbs", thumbs(r.thumbs)); putArtist(r.artist) }
         is Route.Artist -> obj("artist") { put("id", r.id); putOpt("name", r.name); put("thumbs", thumbs(r.thumbs)) }
         is Route.Mood -> obj("mood") { put("params", r.params); put("title", r.title); put("color", r.color) }
         is Route.Browse -> obj("browse") { put("ref", ref(r.ref)); put("title", r.title) }
         is Route.Releases -> obj("releases") {
             put("ref", ref(r.ref))
-            r.artist?.let { a -> put("artist", buildJsonObject { put("name", a.name); putOpt("id", a.id) }) }
+            putArtist(r.artist)
             put("title", r.title)
         }
         is Route.Cards -> null
@@ -294,13 +295,13 @@ internal object RouteCodec {
         when (o.str("k")) {
             "root" -> Route.Root(Tab.valueOf(o.str("tab")!!))
             "album" -> Route.Album(o.str("id")!!, o.str("title"), thumbs(o["thumbs"]))
-            "playlist" -> Route.Playlist(o.str("id")!!, o.str("title"), thumbs(o["thumbs"]))
+            "playlist" -> Route.Playlist(o.str("id")!!, o.str("title"), thumbs(o["thumbs"]), artist(o["artist"]))
             "artist" -> Route.Artist(o.str("id")!!, o.str("name"), thumbs(o["thumbs"]))
             "mood" -> Route.Mood(o.str("params")!!, o.str("title")!!, o["color"]!!.jsonPrimitive.long)
             "browse" -> Route.Browse(ref(o["ref"]!!.jsonObject), o.str("title")!!)
             "releases" -> Route.Releases(
                 ref(o["ref"]!!.jsonObject),
-                (o["artist"] as? JsonObject)?.let { Link(it.str("name")!!, it.str("id")) },
+                artist(o["artist"]),
                 o.str("title")!!,
             )
             "charts" -> Route.Charts
@@ -323,6 +324,12 @@ internal object RouteCodec {
     private fun kotlinx.serialization.json.JsonObjectBuilder.putOpt(key: String, value: String?) {
         if (value != null) put(key, value)
     }
+
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putArtist(a: Link?) {
+        if (a != null) put("artist", buildJsonObject { put("name", a.name); putOpt("id", a.id) })
+    }
+
+    private fun artist(o: JsonElement?): Link? = (o as? JsonObject)?.let { Link(it.str("name")!!, it.str("id")) }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 

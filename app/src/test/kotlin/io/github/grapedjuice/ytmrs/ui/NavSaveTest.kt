@@ -19,6 +19,7 @@ class NavSaveTest {
         Route.Album("MPREb_2"),
         Route.Playlist("PL1", "Mix \"quoted\" é", thumbs),
         Route.Playlist("RDx", null),
+        Route.Playlist("OLAK5uy_1", "Top songs", artist = Link("Taylor Swift", "UC1")),
         Route.Artist("UC1", "Taylor Swift", thumbs),
         Route.Artist("UC2"),
         Route.Mood("ggMPOg1uX1", "Relax", 0xFF3D5AFEL),

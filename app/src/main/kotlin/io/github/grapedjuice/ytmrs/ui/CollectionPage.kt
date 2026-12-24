@@ -97,6 +97,8 @@ data class Collection(
     val numbered: Boolean,
     val more: List<Shelf>,
     val source: PlaySource,
+    /** One artist's songs, opened from that artist's page. */
+    val oneArtist: Boolean = false,
     /** What the order the list was put in is kept by. */
     val sortId: String?,
     /** A mix to start for Radio, when the page links one. */
@@ -207,6 +209,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             numbered = false,
             more = emptyList(),
             source = PlaySource(SourceKind.Playlist, h.title, route.id),
+            oneArtist = route.artist != null,
             // A mix goes on for as long as it is asked: there is no whole list to put in order.
             sortId = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else route.id,
             radio = if (episodes) null else "RDAMPL${route.id}",
@@ -308,8 +311,8 @@ fun CollectionScreen(
         // "Go to the playing song" is up.
         var pointed by remember { mutableStateOf(false) }
         val sorts by ui.library.sorts.sorts.collectAsState()
-        val sort = SongSort.of(ListSorts.of(sorts, c?.sortId), c?.episodes == true)
-        val words = c?.let { ListWords.of(it.source) } ?: ListWords.Playlist
+        val kind = c?.let { ListKind.of(it.source, it.oneArtist) } ?: ListKind.Playlist
+        val sort = SongSort.of(ListSorts.of(sorts, c?.sortId), kind)
         val query = find.text.toString()
         val shown = rememberListShown(c?.tracks.orEmpty(), sort, query)
         val rowKeys = remember(shown.tracks) { SongPicks.rowKeys(shown.tracks) }
@@ -386,7 +389,7 @@ fun CollectionScreen(
                             }
                         }
                         if (shown.rows.isEmpty() && c.tracks.isNotEmpty() && !hasMore) {
-                            item(key = "none") { NothingFound(stringResource(words.none)) { find.clearText() } }
+                            item(key = "none") { NothingFound(stringResource(kind.none)) { find.clearText() } }
                         }
                         // Not while more is on its way: a page can start with songs that are hidden.
                         if (c.tracks.isEmpty() && !hasMore && !busy) {
@@ -432,9 +435,9 @@ fun CollectionScreen(
             if (tools && c != null && c.sortId != null) {
                 PinnedTools(list, barPx, onHeight = { toolsPx = it }) {
                     ListTools(
-                        find, words.find, SongSort.offered(c.episodes), sort,
+                        find, kind.find, kind.orders, sort,
                         // Songs are added to a list of one's own at its end, and Liked songs has the last one first.
-                        own = if (c.editing != null) R.string.sort_added else words.own,
+                        own = if (c.editing != null) R.string.sort_added else kind.own,
                         onSort = { ui.library.sorts.set(c.sortId, it.name.takeIf { _ -> it != SongSort.Default }) },
                         onFocus = { finding = it },
                     )
