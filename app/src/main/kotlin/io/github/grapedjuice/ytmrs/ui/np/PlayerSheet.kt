@@ -133,9 +133,17 @@ internal class PlayerGeometry(private val open: () -> Float, private val dropped
     fun frame(at: Float = open()): PlayerFrame =
         playerFrame(at, screen.width.toFloat(), screen.height.toFloat(), barNow, barCorner, screenCorner, maxOf(screenCorner, leastRound) * roundness)
 
+    /** The small cover on the screen, where the bar is now. */
+    private val miniNow: Rect get() = miniCover.translate(bar.left, bar.top + shift)
+
     /** The flying cover, with the Lyrics screen's small one at [thumb] as far as [lyrics] says. */
-    fun cover(lyrics: Float, thumb: Rect): Rect =
-        coverRect(open(), lyrics, miniCover.translate(bar.left, bar.top + shift), bigCover, thumb)
+    fun cover(lyrics: Float, thumb: Rect): Rect = coverRect(open(), lyrics, miniNow, bigCover, thumb)
+
+    /** How far the bar's words are moved out of the way of the flying cover, in px. On its way to the Lyrics screen it is narrower than here. */
+    fun wordsAside(rtl: Boolean): Float = miniNow.let { wordsAside(coverRect(open(), 0f, it, bigCover, bigCover), it, rtl) }
+
+    /** How much taller than the bar the shape is: its bottom edge is that far under the bar's own, which goes along with the top one. */
+    val lineDrop: Float get() = if (ready) (frame().height - bar.height).coerceAtLeast(0f) else 0f
 }
 
 /**

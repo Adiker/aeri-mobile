@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
@@ -63,11 +64,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,6 +86,7 @@ import coil3.compose.AsyncImage
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
+import io.github.grapedjuice.ytmrs.ui.np.lineAlpha
 import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.Step
 import kotlinx.coroutines.delay
@@ -140,6 +147,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
         }
     }
     val duration = state.durationMs
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     // The sideways swipe.
     val sx = remember { Animatable(0f) }
@@ -226,17 +234,23 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                     }
                 }
             }
-            // Progress: a 2 dp line along the bottom, inset 16, drawn without relayout as it moves.
+            // Progress: a 2 dp line along the bottom, inset 16, drawn without relayout as it moves. As the
+            // player opens it stays on the shape's bottom edge and is soon gone; faded in place it stays where it is.
             .drawWithContent {
                 drawContent()
+                val moves = ui.npFade.value == 1f
+                val left = if (moves) lineAlpha(ui.np.value) else 1f
+                if (left == 0f) return@drawWithContent
                 val inset = 16.dp.toPx()
                 val h = 2.dp.toPx()
                 val w = size.width - 2 * inset
-                val top = size.height - h
+                val top = size.height - h + if (moves) geo.lineDrop else 0f
                 val r = CornerRadius(1.dp.toPx())
-                drawRoundRect(theme.color { it.ov2 }, Offset(inset, top), Size(w, h), r)
+                drawRoundRect(theme.color { it.ov2 }, Offset(inset, top), Size(w, h), r, alpha = left)
                 val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                if (fraction > 0f) drawRoundRect(theme.color { it.accent }, Offset(inset, top), Size(w * fraction, h), r)
+                // From the side the seek bar starts at.
+                val from = if (rtl) inset + w * (1f - fraction) else inset
+                if (fraction > 0f) drawRoundRect(theme.color { it.accent }, Offset(from, top), Size(w * fraction, h), r, alpha = left)
             },
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -258,7 +272,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                 }
                 MiniInfoRow(
                     main, nothing.takeIf { empty && o == null }, Modifier.miniArc { sx.value },
-                    coverGone, onCoverAt, onCover = { geo.smallCover = it },
+                    coverGone, onCoverAt, onCover = { geo.smallCover = it }, aside = { if (coverGone()) geo.wordsAside(rtl) else 0f },
                 )
                 QueueBadge(if (computer != null) 0 else queue.user.size, ui.queueBump)
             }
@@ -337,14 +351,33 @@ private fun Modifier.miniArc(offset: () -> Float): Modifier = graphicsLayer {
 }
 
 /**
+ * Moved sideways by [by] px, and fading out toward the end it is moved to: its place there is the last
+ * before the buttons, and what goes past that is cut off. At 0 it is as if this weren't there.
+ */
+private fun Modifier.goesAside(by: () -> Float): Modifier = graphicsLayer {
+    val x = by()
+    translationX = x
+    compositingStrategy = if (x == 0f) CompositingStrategy.Auto else CompositingStrategy.Offscreen
+}.drawWithContent {
+    drawContent()
+    val x = by()
+    if (x == 0f) return@drawWithContent
+    // Where that end is on the moved words, and how much before it they begin to fade: at first as little as they have moved.
+    val end = if (x > 0f) size.width - x else -x
+    val fade = minOf(abs(x), 28.dp.toPx())
+    drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = if (x > 0f) end - fade else end + fade, endX = end), blendMode = BlendMode.DstIn)
+}
+
+/**
  * [nothing] is what it says in the place of a song when there is none. [coverGone] tells, as it is
  * drawn, whether the cover's place is empty right now; [onCoverAt] is told where that is, and [onCover]
- * the address of the picture once it is loaded.
+ * the address of the picture once it is loaded. [aside] is how far the words have made way for the big
+ * cover, in px.
  */
 @Composable
 private fun MiniInfoRow(
     info: MiniInfo, nothing: String?, modifier: Modifier,
-    coverGone: (() -> Boolean)? = null, onCoverAt: ((LayoutCoordinates) -> Unit)? = null, onCover: (String) -> Unit = {},
+    coverGone: (() -> Boolean)? = null, onCoverAt: ((LayoutCoordinates) -> Unit)? = null, onCover: (String) -> Unit = {}, aside: () -> Float = { 0f },
 ) {
     val empty = nothing != null
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -374,7 +407,7 @@ private fun MiniInfoRow(
         }
         Spacer(Modifier.width(10.dp))
         // Title and artist: two plain lines at a 1.3 line height, centered on the cover as one block.
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.weight(1f).goesAside(aside), verticalArrangement = Arrangement.Center) {
             Text(
                 nothing ?: info.title,
                 color = if (empty) Ytm.dim else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -47,6 +47,20 @@ private const val PARTS_GONE = 0.35f
 /** How much of the bar's words and buttons shows: they come in over the last part of the way down. */
 internal fun wordsAlpha(open: Float): Float = (1f - open / WORDS_GONE).coerceIn(0f, 1f)
 
+/**
+ * How far the bar's words make way for the [cover], which grows out of its place in the bar ([mini]): as far as
+ * its edge on their side has come, so there is always the same room between the two. To the left, less than 0,
+ * where the words are on that side ([rtl]).
+ */
+internal fun wordsAside(cover: Rect, mini: Rect, rtl: Boolean): Float =
+    if (rtl) (cover.left - mini.left).coerceAtMost(0f) else (cover.right - mini.right).coerceAtLeast(0f)
+
+/** How much of the bar's progress line shows: it is gone as soon as the shape is seen to be more than the bar. */
+internal fun lineAlpha(open: Float): Float = (1f - open / LINE_GONE).coerceIn(0f, 1f)
+
+/** The bar's progress line is gone from here up. */
+private const val LINE_GONE = 0.08f
+
 /** How much of Now Playing's words and controls shows: they go in the first part of the way down. */
 internal fun partsAlpha(open: Float): Float = ((open - PARTS_GONE) / (0.92f - PARTS_GONE)).coerceIn(0f, 1f)
 

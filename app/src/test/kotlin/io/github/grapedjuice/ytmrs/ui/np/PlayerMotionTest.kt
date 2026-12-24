@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui.np
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -115,6 +116,38 @@ class PlayerMotionTest {
             val f = frame(p)
             assertTrue("at $p, $l", c.left >= f.left && c.top >= f.top && c.right <= f.right && c.bottom <= f.bottom)
         }
+    }
+
+    @Test
+    fun `the words of the bar never lie under the cover`() {
+        val room = 26f
+        fun mirrored(r: Rect) = Rect(width - r.right, r.top, width - r.left, r.bottom)
+        for (p in steps) {
+            // They begin a little to the right of the small cover, or to the left of it where the text runs from the right.
+            val cover = coverRect(p, 0f, mini, big, thumb)
+            assertEquals("at $p", cover.right + room, mini.right + room + wordsAside(cover, mini, rtl = false), 0.01f)
+            val other = coverRect(p, 0f, mirrored(mini), mirrored(big), thumb)
+            assertEquals("at $p", other.left - room, mirrored(mini).left - room + wordsAside(other, mirrored(mini), rtl = true), 0.01f)
+        }
+        // On the bar they are where they always were.
+        assertEquals(0f, wordsAside(mini, mini, rtl = false), 0f)
+        assertEquals(0f, wordsAside(mini, mini, rtl = true), 0f)
+    }
+
+    @Test
+    fun `the progress line stays on the bottom edge and is soon gone`() {
+        var open = 0f
+        val geo = PlayerGeometry({ open }, { 0f }, { 0f })
+        geo.screen = IntSize(1080, 2400)
+        geo.bar = bar
+        assertEquals(0f, geo.lineDrop, 0f)
+        for (p in steps) {
+            open = p
+            assertEquals("at $p", geo.frame().bottom, geo.top + bar.height + geo.lineDrop, 0.01f)
+        }
+        assertEquals(1f, lineAlpha(0f), 0f)
+        assertEquals(0f, lineAlpha(0.08f), 0.0001f)
+        assertEquals(0f, lineAlpha(1f), 0f)
     }
 
     @Test
