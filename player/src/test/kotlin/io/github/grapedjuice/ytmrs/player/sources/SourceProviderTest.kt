@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.player.sources
 
+import android.os.Build
 import androidx.media3.common.ParserException
 import androidx.media3.extractor.wav.WavExtractor
 import io.github.grapedjuice.ytmrs.innertube.Link
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import java.io.IOException
+import java.lang.reflect.Field
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -42,6 +44,18 @@ private fun wav(seconds: Int): ByteArray {
         .put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate).putShort(1).putShort(8)
         .put("data".toByteArray()).putInt(data)
         .array()
+}
+
+/**
+ * Media3's file readers look at the build's fingerprint, and Android's stand-in for tests has null
+ * there, which they can't take. It is a constant to Java, so only this way gets at it.
+ */
+private fun nameTheBuild() {
+    val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)!!
+    val field = Build::class.java.getField("FINGERPRINT")
+    val base = unsafe.javaClass.getMethod("staticFieldBase", Field::class.java).invoke(unsafe, field)
+    val at = unsafe.javaClass.getMethod("staticFieldOffset", Field::class.java).invoke(unsafe, field)
+    unsafe.javaClass.getMethod("putObject", Any::class.java, Long::class.javaPrimitiveType, Any::class.java).invoke(unsafe, base, at, "none")
 }
 
 /** A source on this computer that has one song of 447 seconds, as [file], which it serves in parts. */
@@ -114,6 +128,10 @@ private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
 }
 
 class SourceProviderTest {
+    init {
+        nameTheBuild()
+    }
+
     private val song = Track("a1", "Blue Monday", listOf(Link("New Order")), duration = 447)
     private val good = AddOn()
     private val other = AddOn()

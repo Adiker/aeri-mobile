@@ -43,7 +43,8 @@ class ThemeFileTest {
         assertEquals(ThemeMode.Warped, real("dynamic-background").background.mode)
         assertEquals(ThemeMode.FullBleed, real("minimal").background.mode)
         assertEquals(0.08f, real("minimal").cover.radiusShare)
-        assertEquals("Figtree", real("clarity-theme").app.font)
+        // Its Figtree is for the lyrics alone; the pages keep the app's type.
+        assertNull(real("clarity-theme").app.font)
     }
 
     @Test
