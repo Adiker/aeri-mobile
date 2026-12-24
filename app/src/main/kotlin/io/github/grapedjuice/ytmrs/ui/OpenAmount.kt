@@ -96,7 +96,7 @@ private const val LANDED = 0.0005f
 private const val LONGEST_STEP = 0.032f
 
 /** The fastest a finger may send it off, in ways from end to end a second. */
-internal const val FASTEST = 12f
+private const val FASTEST = 12f
 
 /**
  * Where a glide [from] one place [to] another is after [t] seconds: a spring that is damped just
