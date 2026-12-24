@@ -241,6 +241,8 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             LibChip.Uploads -> (uploads as? Load.Ready)?.value.orEmpty()
             else -> emptyList<Track>()
         }
+            // YouTube can list a song twice, and a list may not have a key twice.
+            .distinctBy { it.id }
             .filter { content.shows(it) }
             .let { l -> plays.order(l, sort, { it.title }, { plays.plays(listOf(it.id)) }, { plays.last(listOf(it.id)) }) }
     }
@@ -504,7 +506,8 @@ private class RowNames {
     }
 }
 
-private fun sorted(l: List<Card>, sort: LibSort, plays: Plays): List<Card> = plays.order(l, sort, { it.title }, plays::plays, plays::last)
+/** [l] in its order, each once: a card can be on two of the account's pages, and a list may not have a key twice. */
+private fun sorted(l: List<Card>, sort: LibSort, plays: Plays): List<Card> = plays.order(l.distinctBy { it.target.listKey }, sort, { it.title }, plays::plays, plays::last)
 
 private fun cardItem(c: Card, ui: Ui, onPhone: Boolean = false, late: Boolean = false): LibItem = LibItem(
     key = "c-" + c.target.hashCode() + c.title,
