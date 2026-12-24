@@ -53,6 +53,10 @@ data class SavedQueue(
     fun allowed(hideExplicit: Boolean): Boolean = !(hideExplicit && items.getOrNull(index)?.track?.explicit == true)
 }
 
+/** The song, [lengthMs] long by the player where it doesn't say itself (one from a card on Home); less than nothing is not known. */
+internal fun Track.withLength(lengthMs: Long): Track =
+    if ((duration ?: 0) > 0 || lengthMs < 1000) this else copy(duration = (lengthMs / 1000).toInt())
+
 /** A [SavedQueue] as JSON and back. */
 object QueueJson {
     /** Longer queues keep the songs around the current one (a long radio is cut, not the place in it). */

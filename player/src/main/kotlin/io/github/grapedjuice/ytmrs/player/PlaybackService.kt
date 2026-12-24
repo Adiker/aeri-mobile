@@ -480,7 +480,12 @@ class PlaybackService : MediaLibraryService() {
     /** The queue and the place in it as they are now, or null when it is empty. */
     private fun queueNow(p: Player): SavedQueue? {
         if (p.mediaItemCount == 0) return null
-        val items = (0 until p.mediaItemCount).map { i -> p.getMediaItemAt(i).let { SavedItem(it.toTrack(), it.origin, it.mixed) } }
+        // With the lengths the player has learned: after a restart nothing is loaded to tell them. Learning one changes the timeline, and that saves the queue.
+        val timeline = p.currentTimeline
+        val window = Timeline.Window()
+        val items = (0 until p.mediaItemCount).map { i ->
+            p.getMediaItemAt(i).let { SavedItem(it.toTrack().withLength(timeline.getWindow(i, window).durationMs), it.origin, it.mixed) }
+        }
         return SavedQueue(
             items, p.currentMediaItemIndex.coerceAtLeast(0), p.currentPosition.coerceAtLeast(0),
             p.shuffleModeEnabled, p.repeatMode, services.queueSettings.source.value,

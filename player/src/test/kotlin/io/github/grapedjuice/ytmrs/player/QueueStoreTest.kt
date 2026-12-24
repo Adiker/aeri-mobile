@@ -22,6 +22,28 @@ class QueueStoreTest {
     }
 
     @Test
+    fun aSongWithoutALengthIsSavedWithThePlayers() {
+        val card = t("a").copy(duration = null)
+        assertEquals(213, card.withLength(213_904).duration)
+        // Not known yet: the player says so with the smallest number there is.
+        assertNull(card.withLength(Long.MIN_VALUE + 1).duration)
+        assertNull(card.withLength(0).duration)
+        // The song's own stays.
+        assertEquals(200, t("a").withLength(213_904).duration)
+        val saved = SavedQueue(listOf(SavedItem(card.withLength(213_904), Origin.Context)), index = 0, positionMs = 29_000)
+        val back = QueueJson.decode(TrackJson.read(TrackJson.write(QueueJson.encode(saved))))!!
+        assertEquals(213, back.items.single().track.duration)
+        assertEquals(29_000L, back.positionMs)
+    }
+
+    @Test
+    fun aQueueSavedWithoutLengthsStillComesBack() {
+        val back = QueueJson.decode(TrackJson.read("""{"v":1,"index":0,"position":29000,"items":[{"track":{"id":"a","title":"A"},"origin":"Context"}]}"""))!!
+        assertNull(back.items.single().track.duration)
+        assertEquals(29_000L, back.positionMs)
+    }
+
+    @Test
     fun nothingSavedOrEmptyIsNothingToRestore() {
         assertNull(QueueJson.decode(null))
         assertNull(QueueJson.decode(TrackJson.read("""{"v":1,"index":0,"items":[]}""")))
