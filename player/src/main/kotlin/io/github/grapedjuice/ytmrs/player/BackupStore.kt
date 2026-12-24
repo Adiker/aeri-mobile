@@ -166,8 +166,18 @@ internal class BackupStore(
         }
         if (signIns != null && decode(signIns).size != signIns.keys.count { it in SECRETS }) throw BackupError(BackupProblem.Damaged)
         val missing = ArrayList<String>()
-        if (signIns?.get(SOURCES) == null) BackupSources.join(json(from, BackupParts.SOURCES), sourcesHere(), missing::add)
-        return BackupInfo(info["made"].long ?: 0, info["version"].str.orEmpty(), signIns != null, plays, liked, playlists, missing)
+        val here = sourcesHere()
+        val adds = sourcesAfter(from, decode(signIns), here) { missing += it }.filter { s -> here.none { it.url == s.url } }
+        return BackupInfo(
+            info["made"].long ?: 0, info["version"].str.orEmpty(), signIns != null, plays, liked, playlists, missing,
+            addsSources = adds.map { it.host }.filter { it.isNotEmpty() }.distinct(),
+        )
+    }
+
+    /** The sources this phone will have after the backup unpacked in [from], whose sign-ins are [given]: with whole addresses when they are among those. */
+    private fun sourcesAfter(from: File, given: Map<String, ByteArray>, here: List<UserSource>, missing: (String) -> Unit = {}): List<UserSource> {
+        val whole = given[SOURCES]?.let { UserSource.read(it) }
+        return if (whole != null) BackupSources.join(whole, here) else BackupSources.join(json(from, BackupParts.SOURCES), here, missing)
     }
 
     /**
@@ -197,8 +207,7 @@ internal class BackupStore(
             write(from, BackupParts.COUNTS, JsonObject(counts.mapValues { JsonPrimitive(it.value) }))
         }
         val given = decode(signIns).toMutableMap()
-        val whole = given[SOURCES]?.let { UserSource.read(it) }
-        val sources = if (whole != null) BackupSources.join(whole, sourcesHere()) else BackupSources.join(json(from, BackupParts.SOURCES), sourcesHere())
+        val sources = sourcesAfter(from, given, sourcesHere())
         if (sources.isEmpty() || sources == sourcesHere()) given -= SOURCES else given[SOURCES] = UserSource.write(sources).toByteArray()
         return given
     }

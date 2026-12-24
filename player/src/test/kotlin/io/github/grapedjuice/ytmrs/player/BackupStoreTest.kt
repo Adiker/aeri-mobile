@@ -124,7 +124,7 @@ class BackupStoreTest {
         val old = full()
         val new = empty()
         val info = restore(zip(old), new)
-        assertEquals(BackupInfo(5_000, "1.2.3", signIns = false, plays = 2, liked = 2, playlists = 1, withoutAddress = listOf("Box")), info)
+        assertEquals(BackupInfo(5_000, "1.2.3", signIns = false, plays = 2, liked = 2, playlists = 1, withoutAddress = listOf("Box"), addsSources = listOf("music.example")), info)
         assertEquals(old.settings.files["playback"], new.settings.files["playback"])
         assertEquals(old.settings.files["queue"], new.settings.files["queue"])
         assertEquals(old.log.read().plays, new.log.read().plays)
@@ -159,6 +159,8 @@ class BackupStoreTest {
         val info = restore(zip(full(), signIns = true), with)
         assertTrue(info.signIns)
         assertEquals(emptyList(), info.withoutAddress)
+        // Named before anything is restored, by host alone.
+        assertEquals(listOf("music.example", "box.example"), info.addsSources)
         assertEquals("""{"cookie":"SID=1"}""", with.secrets.text("session"))
         assertEquals("me\nkey", with.secrets.text("lastfm"))
         assertEquals(listOf(open, secret), UserSource.read(with.secrets.all["sources"]!!))
@@ -174,7 +176,8 @@ class BackupStoreTest {
         here.log.finish(play("p3", 9_000))
         File(here.home, "history.json").writeText(json("p3", "p2"))
         File(here.home, "play_counts.json").writeText("""{"p2":7,"p3":1}""")
-        restore(bytes, here)
+        // The source this phone has already isn't added.
+        assertEquals(listOf("music.example"), restore(bytes, here).addsSources)
         // Plays are joined, each once.
         assertEquals(listOf("p1", "p2", "p3"), here.log.read().plays.map { it.song.id })
         assertEquals(listOf("p3", "p2", "p1"), TrackJson.decodeList(TrackJson.read(here.file("history.json")!!)).map { it.id })

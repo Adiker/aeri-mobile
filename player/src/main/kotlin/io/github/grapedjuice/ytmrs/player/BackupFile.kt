@@ -65,6 +65,8 @@ data class BackupInfo(
     val playlists: Int,
     /** The sources whose address was left out of it and is not on this phone either, by name. */
     val withoutAddress: List<String> = emptyList(),
+    /** The hosts of the sources it adds, those this phone doesn't have. */
+    val addsSources: List<String> = emptyList(),
 )
 
 /** The names of a backup's parts, and which of the app's things are in one. */

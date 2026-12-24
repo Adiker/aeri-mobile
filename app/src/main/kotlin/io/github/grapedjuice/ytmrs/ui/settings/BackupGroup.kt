@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -200,12 +202,14 @@ private fun RestoreSheet(ui: Ui, backup: CheckedBackup) {
     var going by remember { mutableStateOf(false) }
     DisposableEffect(backup) { onDispose { if (!going) backups.drop(backup) } }
     val info = backup.info
-    Column(Modifier.padding(bottom = sheetBottom())) {
+    // As many sources as there are, the buttons stay within reach.
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
         SheetTitle(stringResource(R.string.restore_title))
         Words(stringResource(R.string.restore_made, time(context, info.madeMs), info.version))
         Words(contents(ui, info), strong = true)
         Words(stringResource(R.string.restore_body))
         if (info.signIns) Words(stringResource(R.string.restore_signs_in))
+        if (info.addsSources.isNotEmpty()) Words(stringResource(R.string.restore_adds_sources, info.addsSources.joinToString()))
         if (info.withoutAddress.isNotEmpty()) Words(stringResource(R.string.restore_sources, info.withoutAddress.joinToString()))
         Buttons {
             SheetButton(stringResource(R.string.cancel), filled = false, enabled = !going) { ui.closeSheet() }
