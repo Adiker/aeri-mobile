@@ -125,7 +125,8 @@ internal class PlugResume {
 /**
  * Settings › Playback: whether the music pauses when the headphones come out, and whether it
  * starts again when they are back ([PlugResume]). The outputs are only watched while the
- * second is on. Not for a jam's guest, whose playback is the host's.
+ * second is on. Not for a jam's guest, whose playback is the host's, nor while the music plays
+ * on a speaker or a computer.
  */
 internal class PlugPart(private val context: Context, private val services: YtmServices, private val main: Handler) : PlaybackPart, Player.Listener {
     private lateinit var player: SwapPlayer
@@ -175,7 +176,7 @@ internal class PlugPart(private val context: Context, private val services: YtmS
         if (playWhenReady) main.removeCallbacks(start)
     }
 
-    private fun due(): Boolean = !services.jam.guest && player.elsewhere == null &&
+    private fun due(): Boolean = !services.jam.guest && player.elsewhere == null && services.link.now.value.picked == null &&
         resume.shouldResume(SystemClock.elapsedRealtime(), player.playWhenReady, player.playbackState, player.mediaItemCount > 0)
 
     /** The output has had a moment to settle: plays, when that still makes sense. */

@@ -46,6 +46,8 @@ internal class CarBrowser(
     private val main: Handler,
     /** Done once the saved queue is back in the player. */
     private val restored: CompletableDeferred<Unit>,
+    /** Where it plays while a computer is picked. */
+    private val outside: OutsideStarts,
 ) {
     private val library = CarLibrary(context, services, scope)
     private val voice = CarVoice(context, services, library)
@@ -143,7 +145,8 @@ internal class CarBrowser(
     /**
      * What [items] play when they come from the car or a spoken request, or null when they are
      * songs as the app itself sends them. [queue] makes the player's queue of what was found.
-     * The answer fails when there is nothing to put in the player's place, which leaves it as it is.
+     * The answer fails when there is nothing to put in the player's place, which leaves it as it is:
+     * nothing was found, or a computer that is picked plays it.
      */
     fun play(
         player: Player,
@@ -161,17 +164,32 @@ internal class CarBrowser(
             result.setException(UnsupportedOperationException("an address is not played"))
             return result
         }
+        // A computer that is picked is connected to while the songs are looked for.
+        if (outside.picked) scope.launch(Dispatchers.Main.immediate) { outside.reach() }
         scope.launch {
-            val found = try {
-                if (press != null) library.pressed(press) else spoken(player, request)
+            try {
+                val found = try {
+                    if (press != null) library.pressed(press) else spoken(player, request)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "what the car asked for did not load: ${e.javaClass.simpleName}")
+                    null
+                }
+                withContext(Dispatchers.Main) {
+                    val there = found != null && outside.reach()
+                    val wanted = found?.takeIf { number == asked }
+                    if (there && wanted != null) {
+                        outside.play(wanted)
+                        result.setException(UnsupportedOperationException("the computer plays"))
+                    } else {
+                        start(player, wanted, result, queue)
+                    }
+                }
             } catch (e: CancellationException) {
                 result.cancel(false)
                 throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "what the car asked for did not load: ${e.javaClass.simpleName}")
-                null
             }
-            main.post { start(player, found?.takeIf { number == asked }, result, queue) }
         }
         return result
     }
@@ -201,7 +219,7 @@ internal class CarBrowser(
         val r = VoiceRequest.of(request.searchQuery.orEmpty(), request.extras)
         if (r.anything) {
             restored.await()
-            if (withContext(Dispatchers.Main) { goOn(player) }) return null
+            if (withContext(Dispatchers.Main) { if (outside.reach()) outside.goOn() else goOn(player) }) return null
         }
         return voice.find(r)
     }

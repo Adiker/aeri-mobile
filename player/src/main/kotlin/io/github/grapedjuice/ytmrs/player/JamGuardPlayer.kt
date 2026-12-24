@@ -12,10 +12,16 @@ import io.github.grapedjuice.ytmrs.jam.Cmd
  * The player the media session hands out (the app's screens, the notification, the lock
  * screen, headset and Bluetooth buttons, the car). For a jam guest, playback follows the host:
  * Play, Pause, Next, Previous and seeking become requests to the host, and the queue cannot
- * be changed from here. Anyone else gets the player as it is.
+ * be changed from here. Anyone else gets the player as it is, but for Play while a computer is
+ * picked, which is for that ([OutsideStarts]).
  */
 @UnstableApi
-class JamGuardPlayer(player: Player, private val jam: JamSession, private val fader: PauseFader? = null) : ForwardingPlayer(player) {
+class JamGuardPlayer internal constructor(
+    player: Player,
+    private val jam: JamSession,
+    private val fader: PauseFader? = null,
+    private val outside: OutsideStarts? = null,
+) : ForwardingPlayer(player) {
     private val guest: Boolean get() = jam.guest
 
     private fun refuse(what: String): Boolean {
@@ -28,6 +34,7 @@ class JamGuardPlayer(player: Player, private val jam: JamSession, private val fa
             if (!playWhenReady) jam.guestToggle()
             return
         }
+        if (!playWhenReady && outside?.play { play() } == true) return
         // Turned up from silence when Fade when pausing is on.
         if (fader != null) fader.play { super.play() } else super.play()
     }
@@ -37,12 +44,18 @@ class JamGuardPlayer(player: Player, private val jam: JamSession, private val fa
             if (playWhenReady) jam.guestToggle()
             return
         }
+        outside?.pause()
         if (fader != null) fader.pause { super.pause() } else super.pause()
     }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
         if (guest) {
             if (playWhenReady != this.playWhenReady) jam.guestToggle()
+            return
+        }
+        if (!playWhenReady) {
+            outside?.pause()
+        } else if (!this.playWhenReady && outside?.play { setPlayWhenReady(true) } == true) {
             return
         }
         when {

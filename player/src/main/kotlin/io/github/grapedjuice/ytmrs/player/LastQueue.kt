@@ -66,7 +66,8 @@ internal class LastQueuePart(
     override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
         player.addListener(this)
-        services.lastQueue.restore = { queue, play -> if (!services.jam.active) putBack(queue, play) }
+        // With a computer picked by now, it waits here.
+        services.lastQueue.restore = { queue, play -> if (!services.jam.active) putBack(queue, play && services.link.now.value.picked == null) }
     }
 
     override fun detach() {

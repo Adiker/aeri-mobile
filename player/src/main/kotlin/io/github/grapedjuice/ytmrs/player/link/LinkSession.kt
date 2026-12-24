@@ -115,9 +115,11 @@ sealed interface LinkNews {
 /**
  * Aeri Link: the phone's connection to Aeri on the computers it is paired with, straight over
  * the home network and encrypted. It is up while the app is in view, on Wi-Fi or a cable, with a
- * computer paired; it goes a minute after the app does, and at once with the Wi-Fi. Otherwise
- * nothing runs: no search, no socket, no network watch. Lives in the services, outliving the
- * screen; everything here runs on the main thread, and the work of a connection off it.
+ * computer paired; it goes a minute after the app does, and at once with the Wi-Fi. It comes up
+ * for as long when something is started outside the app while a computer is picked ([reach]).
+ * Otherwise nothing runs: no search, no socket, no network watch. Lives in the services,
+ * outliving the screen; everything here runs on the main thread, and the work of a connection
+ * off it.
  */
 class LinkSession internal constructor(
     context: Context,
@@ -179,11 +181,17 @@ class LinkSession internal constructor(
                 lines.values.forEach { it.wake() }
             }
         } else {
-            sleep = scope.launch {
-                delay(LINGER_MS)
-                awake = false
-                follow()
-            }
+            linger()
+        }
+    }
+
+    /** The app is away: the connection goes in a while. */
+    private fun linger() {
+        sleep?.cancel()
+        sleep = scope.launch {
+            delay(LINGER_MS)
+            awake = false
+            follow()
         }
     }
 
@@ -375,7 +383,34 @@ class LinkSession internal constructor(
         playing?.cancel()
         was?.let { lines[it] }?.left()
         id?.let { lines[it] }?.picked()
+        // Silent at the end of its queue or for a call, the phone would still go on by itself later.
+        if (id != null) host?.let { if (!it.playing) it.pause() }
         followPicked()
+    }
+
+    /**
+     * Something is started outside the app while a computer is picked: connects to that, with the
+     * app away too. False when it can't be reached in a few seconds: the phone shows its own
+     * player again, as that is where it then plays.
+     */
+    internal suspend fun reach(): Boolean {
+        if (_now.value.chosen == null) return false
+        if (!front) {
+            awake = true
+            linger()
+        }
+        // Until it says what it plays, there is no telling whether it has anything to go on with.
+        fun heard() = remote?.view?.playing != null
+        if (!heard() && homeNetwork() != null) {
+            follow()
+            lines.values.forEach { it.wake() }
+            withTimeoutOrNull(REACH_MS) { now.first { it.chosen == null || heard() } }
+        }
+        val c = _now.value.chosen ?: return false
+        if (c.on) return true
+        _news.tryEmit(LinkNews.Lost(c.computer.name))
+        pick(null)
+        return false
     }
 
     /** One picked and gone for a minute, with the app in view, is given up on. */
@@ -668,6 +703,9 @@ class LinkSession internal constructor(
 
         /** How long the connection stays after the app has left the screen. */
         const val LINGER_MS = 60_000L
+
+        /** How long something started outside the app waits for the picked computer. */
+        const val REACH_MS = 5_000L
 
         /** How long a computer that is not where it was is looked for. */
         const val LOOK_MS = 10_000L

@@ -47,6 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 
 /**
@@ -70,6 +71,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** What the car browses and asks to play. */
     private lateinit var car: CarBrowser
+
+    /** What is started outside the app's screens, for the computer when one is picked. */
+    private lateinit var outside: OutsideStarts
 
     /** Fade when pausing: turns the music down and up around a pause, and holds the song's normalized volume. */
     private lateinit var fader: PauseFader
@@ -210,7 +214,9 @@ class PlaybackService : MediaLibraryService() {
         val network = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(services.http))
         val direct = DataSourceBitmapLoader.Builder(this).setDataSourceFactory(network).build()
         val artwork = YtmServices.artworkLoader?.invoke(this, direct) ?: direct
-        car = CarBrowser(this, services, scope, main, restored)
+        val onMain = scope + Dispatchers.Main.immediate
+        outside = OutsideStarts(PickedComputer(services, onMain), onMain) { main.post { triggerNotificationUpdate() } }
+        car = CarBrowser(this, services, scope, main, restored, outside)
         val callback = Callback(car)
         val spoken = car.command { found, index -> callback.newQueue(found, index, 0) }
         buttons = SessionButtons(sessionButtons(this, services, Controls(player)) + spoken, main) { isSystemApp(this, it) }
@@ -245,14 +251,14 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * What the media session is given to control: the only place that chooses it. A jam guest's
-     * controls (the notification's, a headset's, the app's) become requests to the host. While
-     * casting, the speaker's player stands in front of the phone's in [player], for the session
-     * and every part alike.
+     * controls (the notification's, a headset's, the app's) become requests to the host, and Play
+     * is for the computer while one is picked. While casting, the speaker's player stands in front
+     * of the phone's in [player], for the session and every part alike.
      */
     @OptIn(UnstableApi::class)
     private fun sessionPlayer(player: SwapPlayer): Player {
         services.casting.attach(player)
-        return JamGuardPlayer(player, services.jam, fader)
+        return JamGuardPlayer(player, services.jam, fader, outside)
     }
 
     /** How far into [item] the player is to start it: 0 unless it is the current song, waiting to load. */
@@ -567,9 +573,12 @@ class PlaybackService : MediaLibraryService() {
         startRadio(seed)
     }
 
-    /** While in a jam or casting the service stays in the foreground, paused too, so the room or the speaker is not dropped. */
+    /**
+     * While in a jam or casting the service stays in the foreground, paused too, so the room or
+     * the speaker is not dropped; and for a moment while something goes to a computer to play.
+     */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        super.onUpdateNotification(session, startInForegroundRequired || services.jam.active || services.casting.active)
+        super.onUpdateNotification(session, startInForegroundRequired || services.jam.active || services.casting.active || outside.holds)
     }
 
     /**
@@ -717,6 +726,8 @@ class PlaybackService : MediaLibraryService() {
                         return@post
                     }
                     waitingForNetwork = false
+                    // A computer was picked meanwhile: the music is there.
+                    if (services.link.now.value.picked != null) return@post
                     player.currentMediaItem?.let { retries.remove(it.mediaId) }
                     player.prepare()
                     player.play()
