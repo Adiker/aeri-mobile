@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -23,7 +24,8 @@ enum class Axis { X, Y }
  * scaled or turned gets its own measure of them: put the gesture on one that isn't.
  *
  * [caught] may name an axis as the touch goes down: the drag starts there and then, without the
- * usual slack, for something that is taken hold of while it still moves.
+ * usual slack, for something that is taken hold of while it still moves. Such a drag gets its touch
+ * before anything that lies inside, or that comes after it on the same node, can use it up.
  *
  * Every drag that got its [onStart] ends once: with [onEnd], or with [onCancel] when the system or
  * another gesture took the touch, or this node went away.
@@ -54,12 +56,14 @@ suspend fun PointerInputScope.axisDrags(
             axis = held
             onStart(held)
         }
+        // First in line, so that a lifted finger that is used up already can only be one the system took away.
+        val pass = if (held != null) PointerEventPass.Initial else PointerEventPass.Main
         try {
             while (true) {
                 val event = if (axis == null && onLongPress != null) {
                     withTimeoutOrNull((deadline - last).coerceAtLeast(1)) { awaitPointerEvent() }
                 } else {
-                    awaitPointerEvent()
+                    awaitPointerEvent(pass)
                 }
                 if (event == null) {
                     onLongPress?.invoke()
@@ -79,7 +83,7 @@ suspend fun PointerInputScope.axisDrags(
                             change.consume()
                             onTap()
                         }
-                    } else if (held != null || !change.isConsumed) {
+                    } else if (!change.isConsumed) {
                         change.consume()
                         axis = null
                         onEnd(a, if (change.uptimeMillis - moved > REST_MS) Velocity.Zero else tracker.calculateVelocity())

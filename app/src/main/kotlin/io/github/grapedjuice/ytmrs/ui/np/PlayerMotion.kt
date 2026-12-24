@@ -39,10 +39,10 @@ internal fun playerFrame(open: Float, width: Float, height: Float, bar: Rect, ba
 internal const val LIFTED = 0.96f
 
 /** The bar's words and buttons are gone from here up. */
-internal const val WORDS_GONE = 0.28f
+internal const val WORDS_GONE = 0.33f
 
-/** Now Playing's parts are gone from here down. */
-private const val PARTS_GONE = 0.45f
+/** Now Playing's parts are gone from here down: just above where the bar's words begin, so a slow finger finds no empty shape. */
+private const val PARTS_GONE = 0.35f
 
 /** How much of the bar's words and buttons shows: they come in over the last part of the way down. */
 internal fun wordsAlpha(open: Float): Float = (1f - open / WORDS_GONE).coerceIn(0f, 1f)
@@ -50,7 +50,7 @@ internal fun wordsAlpha(open: Float): Float = (1f - open / WORDS_GONE).coerceIn(
 /** How much of Now Playing's words and controls shows: they go in the first part of the way down. */
 internal fun partsAlpha(open: Float): Float = ((open - PARTS_GONE) / (0.92f - PARTS_GONE)).coerceIn(0f, 1f)
 
-/** How much of Now Playing's backdrop lies over the bar's color, which is solid all along. */
+/** How much of Now Playing's backdrop lies over the bar's color, which is solid all along: always more than there is of the parts on it. */
 internal fun backdropAlpha(open: Float): Float = ((open - WORDS_GONE) / (0.85f - WORDS_GONE)).coerceIn(0f, 1f)
 
 /** How much of the bar's fine line around it shows: all of it but at the screen's edge. */

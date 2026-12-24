@@ -85,11 +85,23 @@ class PlayerMotionTest {
         assertEquals(1f, wordsAlpha(0f), 0f)
         assertEquals(0f, wordsAlpha(WORDS_GONE), 0f)
         assertEquals(1f, partsAlpha(1f), 0f)
-        assertEquals(0f, partsAlpha(0.4f), 0f)
+        assertEquals(0f, partsAlpha(0.35f), 0f)
         assertEquals(0f, backdropAlpha(0f), 0f)
         assertEquals(1f, backdropAlpha(1f), 0f)
         assertEquals(1f, edgeAlpha(0f), 0f)
         assertEquals(0f, edgeAlpha(1f), 0f)
+    }
+
+    @Test
+    fun `a slow finger finds no empty shape on the way`() {
+        // The parts are there again within a few hundredths of where the words end.
+        for (p in steps) assertTrue("at $p", wordsAlpha(p) > 0f || partsAlpha(p) > 0f || p in 0.33f..0.35f)
+    }
+
+    @Test
+    fun `the parts of Now Playing always have more of its backdrop behind them`() {
+        for (p in steps) assertTrue("at $p", backdropAlpha(p) >= partsAlpha(p))
+        assertTrue(backdropAlpha(0.36f) > 2 * partsAlpha(0.36f))
     }
 
     @Test

@@ -193,8 +193,9 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
                     if (p < 1f) drawEdge(geo.frame(), theme.color { it.line }, edgeAlpha(p)) else if (fade < 1f) drawEdge(geo.frame(0f), theme.color { it.line }, 1f - fade)
                 }
             }
-            .pointerInput(ui) { catchWhole { ui.playerCaught } }
-            .pointerInput(ui, geo) { playerDrags(ui, geo) { loaded } },
+            // The drag before what keeps the touch from the buttons: it has to see it first.
+            .pointerInput(ui, geo) { playerDrags(ui, geo) { loaded } }
+            .pointerInput(ui) { catchWhole { ui.playerCaught } },
     ) {
         val swipe = if (there) remember { CoverSwipe(ui.player, scope, state.artworkUri) } else null
         if (swipe != null) {
