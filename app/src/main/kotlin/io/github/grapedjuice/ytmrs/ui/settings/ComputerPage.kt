@@ -250,7 +250,7 @@ private fun TypedAddress(network: LocalNetwork) {
     LaunchedEffect(network.allowed) { if (network.allowed && waiting) next() }
 
     val label = stringResource(R.string.link_address)
-    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+    Column(Modifier.aboveKeyboard().fillMaxWidth().padding(14.dp)) {
         Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(

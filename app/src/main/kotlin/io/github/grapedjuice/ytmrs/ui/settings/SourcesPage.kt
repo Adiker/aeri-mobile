@@ -443,7 +443,7 @@ private fun AddressField(sources: Sources, network: LocalNetwork, label: String,
     }
     LaunchedEffect(network.allowed) { if (network.allowed && waiting != null && waiting == address.text.toString()) add() }
 
-    Column(modifier.fillMaxWidth()) {
+    Column(Modifier.aboveKeyboard().then(modifier).fillMaxWidth()) {
         // Under the name of the source it is for, that says enough.
         if (back == null) Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

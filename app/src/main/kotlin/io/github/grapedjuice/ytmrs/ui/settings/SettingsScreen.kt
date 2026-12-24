@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -52,7 +53,7 @@ fun SettingsScreen(page: SettingsPage, model: AppModel) {
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalFoundSetting provides found) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding(), contentPadding = pageEndPadding()) {
                 item(key = "title") {
                     Box(Modifier.padding(top = statusTop() + 60.dp)) { PageTitle(title) }
                 }

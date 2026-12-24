@@ -96,13 +96,15 @@ internal fun ConnectionsPage(model: AppModel) {
                 if (user != null) SheetButton(stringResource(R.string.disconnect), filled = false, enabled = true) { c.disconnectListenBrainz() }
             }
             if (user == null) {
-                Field(c.token, stringResource(R.string.user_token), stringResource(R.string.listenbrainz_token_hint), secret = true, last = false) {}
-                Field(c.server, stringResource(R.string.listenbrainz_server), stringResource(R.string.listenbrainz_server_hint), secret = false, last = true) {
-                    if (c.token.text.isNotBlank()) c.connectListenBrainz()
-                }
-                lbError?.let { Trouble(it) }
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End) {
-                    SheetButton(stringResource(R.string.connect), filled = true, enabled = c.token.text.isNotBlank() && !busy) { c.connectListenBrainz() }
+                Column(Modifier.aboveKeyboard()) {
+                    Field(c.token, stringResource(R.string.user_token), stringResource(R.string.listenbrainz_token_hint), secret = true, last = false) {}
+                    Field(c.server, stringResource(R.string.listenbrainz_server), stringResource(R.string.listenbrainz_server_hint), secret = false, last = true) {
+                        if (c.token.text.isNotBlank()) c.connectListenBrainz()
+                    }
+                    lbError?.let { Trouble(it) }
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End) {
+                        SheetButton(stringResource(R.string.connect), filled = true, enabled = c.token.text.isNotBlank() && !busy) { c.connectListenBrainz() }
+                    }
                 }
                 Divider()
                 NavRow(Icons.Link, stringResource(R.string.listenbrainz_token_link), null, trailing = Icons.External) {
