@@ -8,11 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -24,18 +27,21 @@ import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * The one line under a row's title, whose links ([linkedText]) open with a tap on their own
- * words. A finger anywhere else on it is the row's, and so is one that stays for a long press.
+ * words. A finger anywhere else on it is the row's, and so is one that stays for a long press:
+ * a row that can't tell by itself, once a link has the finger, gives [onHold].
  *
  * A text the framework finds links in is laid out twice, and has a box, a clickable and a
  * coroutine for every link: too much for each row that scrolls into view. This one draws plain
  * text and looks where the finger is. A screen reader is told of the links as before.
  */
 @Composable
-internal fun LinkLine(line: AnnotatedString, color: Color, style: TextStyle) {
+internal fun LinkLine(line: AnnotatedString, color: Color, style: TextStyle, onHold: (() -> Unit)? = null) {
     val links = remember(line) { line.getLinkAnnotations(0, line.length) }
     // The link under the finger, or -1.
     var held by remember(line) { mutableIntStateOf(-1) }
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
+    val hold by rememberUpdatedState(onHold)
+    val haptics = LocalHapticFeedback.current
     val words = remember(line, held) {
         buildAnnotatedString {
             append(line.text)
@@ -55,12 +61,22 @@ internal fun LinkLine(line: AnnotatedString, color: Color, style: TextStyle) {
                 var up = withTimeoutOrNull(PRESS_SHOWS_MS) { waitForUpOrCancellation().also { over = true } }
                 if (!over) {
                     held = at
-                    up = withTimeoutOrNull(minOf(LONG_PRESS_MS, viewConfiguration.longPressTimeoutMillis) - PRESS_SHOWS_MS) { waitForUpOrCancellation() }
+                    up = withTimeoutOrNull(minOf(LONG_PRESS_MS, viewConfiguration.longPressTimeoutMillis) - PRESS_SHOWS_MS) { waitForUpOrCancellation().also { over = true } }
                 }
                 if (up != null) {
                     up.consume()
                     val link = links[at].item
                     link.linkInteractionListener?.onClick(link)
+                } else if (!over) {
+                    held = -1
+                    val menu = hold ?: return@awaitEachGesture
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu()
+                    // The rest of this touch belongs to the long press.
+                    do {
+                        val e = awaitPointerEvent()
+                        e.changes.forEach { it.consume() }
+                    } while (e.changes.any { it.pressed })
                 }
             } finally {
                 held = -1
