@@ -380,7 +380,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             LibChip.Songs -> {
                 items(songs.size, key = { "s-" + songs[it].id }) { i ->
                     val t = songs[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t)) }
+                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
                 if (songs.isEmpty() && likedLoad is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Heart, stringResource(R.string.no_liked_yet), stringResource(R.string.no_liked_songs)) else notFound() }
                 loadState(likedLoad, songs = true) { lib.loadRemote() }
@@ -394,7 +394,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 }
                 items(songs.size, key = { "d-" + songs[it].id }) { i ->
                     val t = songs[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t)) }
+                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
                 if (songs.isEmpty()) item(key = "none") { if (q.isEmpty() || downloaded.isEmpty()) NoSongs(Icons.Download, stringResource(R.string.no_downloads_yet), stringResource(R.string.no_downloads)) else notFound() }
             }
@@ -402,7 +402,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 val load = uploads ?: Load.Loading
                 items(songs.size, key = { "u-" + songs[it].id }) { i ->
                     val t = songs[i]
-                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t)) }
+                    Box(Modifier.cascade(cascade, i)) { SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
                 if (songs.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads_yet), stringResource(R.string.no_uploads), action = stringResource(R.string.check_again)) { lib.loadUploads(again = true) } else notFound() }
                 loadState(load, songs = true) { lib.loadUploads(again = true) }
@@ -438,15 +438,15 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
         letter = if (sort == LibSort.Name) ({ i -> names.at(i)?.let { Flight.letter(it) } }) else null,
     )
     val picked = remember(chipSongs, picks.keys) { chipSongs.filter { it.id in picks.keys } }
-    PickBar(picks, here = ui.nav.top.route is Route.Root && ui.nav.tab == Tab.Library, picked, remember(songs) { songs.map { it.id } }, source) { tracks ->
-        when (chip) {
-            LibChip.Songs -> listOf(Action(Icons.Trash, ui.string(R.string.remove)) { ui.unlikeAll(tracks) })
-            LibChip.Downloaded -> listOf(Action(Icons.Trash, ui.string(R.string.remove_downloads)) {
-                ui.removeDownloads(tracks.map { it.id }, ui.plural(R.plurals.remove_n_downloads_body, tracks.size, tracks.size))
-            })
-            else -> emptyList()
-        }
-    }
+    PickBar(
+        picks, here = ui.nav.top.route is Route.Root && ui.nav.tab == Tab.Library, picked, remember(songs) { songs.map { it.id } }, source,
+        download = chip != LibChip.Downloaded,
+        remove = when (chip) {
+            LibChip.Songs -> ({ l -> ui.unlikeAll(l) })
+            LibChip.Downloaded -> ({ l -> ui.removeDownloads(l.map { it.id }, ui.plural(R.plurals.remove_n_downloads_body, l.size, l.size)) })
+            else -> null
+        },
+    )
 }
 
 /** The names of the Library's rows, from the item [first] on: noted as the list is put together, read while its handle is dragged. */

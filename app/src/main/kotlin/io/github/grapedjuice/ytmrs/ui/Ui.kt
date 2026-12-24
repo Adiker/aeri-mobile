@@ -131,6 +131,10 @@ class Ui(
     var menuQueued by mutableStateOf<Int?>(null)
         private set
 
+    /** Starts picking songs with the one [menuTrack]'s menu is for, in the list it was opened from; null where songs can't be picked. */
+    var menuSelect by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
     /** A sheet stacked over [sheet] (a song's menu over Up next), or None. */
     var over by mutableStateOf(Sheet.None)
         private set
@@ -165,6 +169,9 @@ class Ui(
 
     /** A page's floating Play is up above the mini player (toasts sit higher then). */
     var floatingPlay by mutableStateOf(false)
+
+    /** Songs are being picked on the page shown: its own bar is up in the dock's place. */
+    var picking by mutableStateOf(false)
 
     /** What Back does on the page shown before it leaves it (songs are being picked: stop that); null for nothing. */
     var pageBack by mutableStateOf<(() -> Unit)?>(null)
@@ -355,10 +362,14 @@ class Ui(
         sheet = Sheet.None
     }
 
-    /** A song's menu. From a row of Up next ([queued], its list index), Play next and Remove act on that row. */
-    fun openMenu(track: Track, queued: Int? = null) {
+    /**
+     * A song's menu. From a row of Up next ([queued], its list index), Play next and Remove act on that row.
+     * [select] starts picking songs with this one, where that can be done.
+     */
+    fun openMenu(track: Track, queued: Int? = null, select: (() -> Unit)? = null) {
         menuTrack = track
         menuQueued = queued
+        menuSelect = select
         if (sheet == Sheet.Queue) over = Sheet.Menu else sheet = Sheet.Menu
     }
 

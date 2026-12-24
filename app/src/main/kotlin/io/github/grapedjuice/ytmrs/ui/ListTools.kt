@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
@@ -11,10 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,9 +54,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -190,6 +196,12 @@ internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (In
 @Composable
 internal fun SelectButton(onClick: () -> Unit) = IconButton(SelectIcon, stringResource(R.string.select_songs), onClick, iconSize = 20.dp)
 
+/** The "Select" row of a song's menu, on a row of a list whose songs can be picked: picking starts with that song. */
+internal val selectSongItem = SongMenuItem(95, show = { ui, _, _ -> ui.menuSelect != null }) { ui, _, _ ->
+    val start = ui.menuSelect
+    MenuItem(SelectIcon, stringResource(R.string.select)) { ui.closeSheet(); start?.invoke() }
+}
+
 /** The "Select songs" row of a list's menu. */
 internal fun selectAction(ui: Ui, enabled: Boolean, run: () -> Unit) = Action(SelectIcon, ui.string(R.string.select_songs), enabled, run)
 
@@ -214,81 +226,106 @@ internal fun rememberListShown(tracks: List<Track>, sort: SongSort, query: Strin
 internal fun PickMark(on: Boolean) {
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(24.dp).clip(CircleShape).then(if (on) Modifier.background(Ytm.accent) else Modifier.border(2.dp, Ytm.faint, CircleShape)),
+            Modifier.size(24.dp).clip(CircleShape).then(if (on) Modifier.background(Ytm.accent) else Modifier.border(2.dp, Ytm.line2, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
-            if (on) Icon(Icons.Check, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(16.dp))
+            if (on) Icon(Icons.Check, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(15.dp))
         }
     }
 }
 
 /**
- * What to do with the picked songs, in a bar over the dock: add them to playlists or to the
- * queue, and the rest under ⋮ ([extra] is the list's own: Remove). [tracks] are the ones picked,
- * [shown] the keys of every row, for Select all. [here] is false while another page covers this
- * one. Back stops picking.
+ * What to do with the picked songs, in a bar where the mini player and the nav were: stop, how
+ * many there are and All of them, then Play next, Queue, Playlist, Download (when [download]) and
+ * Remove (when the list has a way, [remove]). [tracks] are the ones picked, [shown] the keys of
+ * every row, for All. [here] is false while another page covers this one. Back stops picking.
  */
 @Composable
-internal fun PickBar(picks: SongPicks, here: Boolean, tracks: List<Track>, shown: List<String>, source: PlaySource?, extra: (List<Track>) -> List<Action>) {
+internal fun PickBar(
+    picks: SongPicks, here: Boolean, tracks: List<Track>, shown: List<String>, source: PlaySource?, download: Boolean = true, remove: ((List<Track>) -> Unit)? = null,
+) {
     val ui = LocalUi.current
+    val motion = LocalMotion.current
     val on = picks.on && here
     DisposableEffect(on) {
         val stop: () -> Unit = { picks.stop() }
-        if (on) ui.pageBack = stop
-        onDispose { if (ui.pageBack === stop) ui.pageBack = null }
+        if (on) {
+            ui.pageBack = stop
+            ui.picking = true
+        }
+        onDispose {
+            if (ui.pageBack === stop) {
+                ui.pageBack = null
+                ui.picking = false
+                ui.floatingPlay = false
+            }
+        }
     }
-    if (!on) return
-    // Toasts sit above the bar, as they do above a page's floating Play.
-    LaunchedEffect(Unit) { ui.floatingPlay = true }
-    DisposableEffect(Unit) { onDispose { ui.floatingPlay = false } }
-    val any = tracks.isNotEmpty()
-    val still = LocalMotion.current.still
-    val shape = Ytm.corners.panel(20)
+    // Toasts sit above the bar, as they do above a page's floating Play (which says it is gone as this comes).
+    LaunchedEffect(on) { if (on) ui.floatingPlay = true }
+    val up by animateFloatAsState(if (on) 1f else 0f, motion.moveTween(260), label = "pickBar")
+    val seen by animateFloatAsState(if (on) 1f else 0f, motion.fadeTween(200, ColorEase), label = "pickBarA")
+    // The count stays as it was while the bar goes.
+    val count = remember { arrayOf(0) }
+    if (on) count[0] = tracks.size
+    if (!on && seen == 0f) return
+    val n = count[0]
+    val any = on && tracks.isNotEmpty()
+    val name = pluralString(R.plurals.songs_count, n, n)
+    fun last(act: () -> Unit): () -> Unit = {
+        act()
+        picks.stop()
+    }
+    val theme = Ytm.theme
+    val shape = Ytm.corners.bar(24)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Row(
-            Modifier.padding(start = 12.dp, end = 12.dp, bottom = dockHeight() + 8.dp).widthIn(max = 480.dp).fillMaxWidth()
-                // It rides down with the mini player when the nav hides.
-                .graphicsLayer { if (!still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }
-                .dropShadow(shape, Shadow(radius = 26.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 10.dp)))
-                .clip(shape).background(Ytm.menu).border(0.5.dp, Ytm.line2, shape).blockPointers()
-                .heightIn(min = 54.dp).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // The page fades out behind the bar, as it does behind the dock.
+        Box(Modifier.fillMaxWidth().height(dockHeight() + DOCK_FADE).graphicsLayer { alpha = seen }.dockFade(theme))
+        Column(
+            Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).widthIn(max = 480.dp).fillMaxWidth()
+                .graphicsLayer {
+                    alpha = seen
+                    translationY = (1f - up) * size.height
+                }
+                .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
+                .then(if (on) Modifier.blockPointers() else Modifier)
+                .clip(shape).tokenBackground(theme) { it.miniBg }.border(1.dp, Ytm.line, shape)
+                .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
         ) {
-            IconButton(Icons.Close, stringResource(R.string.stop_selecting), picks::stop, iconSize = 20.dp)
-            Text(
-                pluralString(R.plurals.n_selected, tracks.size, tracks.size), color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            IconButton(Icons.PlaylistAdd, stringResource(R.string.add_to_playlist), { ui.addToPlaylist(tracks, picks::stop) }, iconSize = 22.dp, enabled = any)
-            IconButton(Icons.ListPlus, stringResource(R.string.add_to_queue), {
-                ui.queueTracks(tracks, source, ui.plural(R.plurals.songs_count, tracks.size, tracks.size), next = false)
-                picks.stop()
-            }, iconSize = 22.dp, enabled = any)
-            IconButton(Icons.MoreV, stringResource(R.string.more_options), { ui.openActions(pickedMenu(ui, picks, tracks, shown, source, extra)) }, iconSize = 22.dp)
+            Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(Icons.Close, stringResource(R.string.stop_selecting), picks::stop, iconSize = 22.dp)
+                Text(
+                    pluralString(R.plurals.n_selected, n, n), color = Ytm.text,
+                    style = tight(15.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                val every = shown.isNotEmpty() && picks.keys.containsAll(shown)
+                PillButton(stringResource(if (every) R.string.select_none else R.string.select_all), { picks.all(shown) }, padding = 12.dp, fontSize = 12.5.sp)
+            }
+            Row(Modifier.fillMaxWidth()) {
+                PickAction(Icons.ListStart, R.string.play_next, R.string.play_next, any, last { ui.queueTracks(tracks, source, name, next = true) })
+                PickAction(Icons.ListPlus, R.string.pick_queue, R.string.add_to_queue, any, last { ui.queueTracks(tracks, source, name, next = false) })
+                PickAction(Icons.PlaylistAdd, R.string.kind_playlist, R.string.add_to_playlist, any) { ui.addToPlaylist(tracks, picks::stop) }
+                if (download) PickAction(Icons.Download, R.string.download, R.string.download, any, last { ui.download(tracks) })
+                if (remove != null) PickAction(Icons.Trash, R.string.remove, R.string.remove, any, last { remove(tracks) })
+            }
         }
     }
 }
 
-private fun pickedMenu(ui: Ui, picks: SongPicks, tracks: List<Track>, shown: List<String>, source: PlaySource?, extra: (List<Track>) -> List<Action>): ActionMenu {
-    val any = tracks.isNotEmpty()
-    val name = ui.plural(R.plurals.songs_count, tracks.size, tracks.size)
-    val every = shown.isNotEmpty() && picks.keys.containsAll(shown)
-    fun then(run: () -> Unit): () -> Unit = {
-        run()
-        picks.stop()
+/** One thing to do with the picked songs: its icon over [label], a word, with [description] said in full. */
+@Composable
+private fun RowScope.PickAction(icon: ImageVector, label: Int, description: Int, enabled: Boolean, onClick: () -> Unit) {
+    val said = stringResource(description)
+    Column(
+        Modifier.weight(1f).heightIn(min = 48.dp).clip(Ytm.corners.thumb(14)).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = said }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }.padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(22.dp))
+        // With large text a word may be a little wider than its fifth of the bar: it is not cut.
+        Text(stringResource(label), color = Ytm.dim, style = tight(11.5.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
-    return ActionMenu(
-        title = ui.plural(R.plurals.n_selected, tracks.size, tracks.size),
-        subtitle = source?.name.orEmpty(),
-        thumbs = tracks.firstOrNull()?.thumbs.orEmpty(),
-        round = false,
-        actions = listOf(
-            Action(SelectIcon, ui.string(if (every) R.string.select_none else R.string.select_all), enabled = shown.isNotEmpty()) { picks.all(shown) },
-            Action(Icons.Play, ui.string(R.string.play), enabled = any, run = then { ui.player.playAll(tracks, source) }),
-            Action(Icons.ListStart, ui.string(R.string.play_next), enabled = any, run = then { ui.queueTracks(tracks, source, name, next = true) }),
-            Action(Icons.Heart, ui.string(R.string.like), enabled = any, run = then { ui.likeAll(tracks) }),
-            Action(Icons.Download, ui.string(R.string.download), enabled = any, run = then { ui.download(tracks) }),
-        ) + extra(tracks).map { a -> Action(a.icon, a.label, a.enabled && any, then(a.run)) },
-    )
 }

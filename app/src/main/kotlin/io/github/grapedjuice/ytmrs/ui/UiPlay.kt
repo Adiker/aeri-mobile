@@ -69,15 +69,6 @@ fun Ui.toggleLike(track: Track) {
     toast(context.getString(if (on) R.string.toast_liked else R.string.toast_unliked))
 }
 
-/** Likes those of [tracks] that aren't liked yet; the first of them ends up on top of Liked songs. */
-fun Ui.likeAll(tracks: List<Track>) {
-    val liked = library.liked.value
-    val todo = tracks.distinctBy { it.id }.filter { it.id !in liked }
-    if (todo.isEmpty()) return toast(string(R.string.toast_all_liked))
-    rateAll(todo.asReversed())
-    toast(plural(R.plurals.toast_n_liked, todo.size, todo.size))
-}
-
 /** Takes [tracks] out of Liked songs. */
 fun Ui.unlikeAll(tracks: List<Track>) {
     val liked = library.liked.value

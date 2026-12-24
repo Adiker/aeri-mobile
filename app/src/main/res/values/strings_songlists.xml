@@ -13,18 +13,14 @@
     <string name="sort_length">Length</string>
     <string name="select_songs">Select songs</string>
     <string name="select">Select</string>
-    <string name="select_all">Select all</string>
-    <string name="select_none">Select none</string>
+    <string name="select_all">All</string>
+    <string name="select_none">None</string>
+    <string name="pick_queue">Queue</string>
     <string name="stop_selecting">Stop selecting</string>
     <plurals name="n_selected">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
-    <plurals name="toast_n_liked">
-        <item quantity="one">Added %1$d song to Liked songs</item>
-        <item quantity="other">Added %1$d songs to Liked songs</item>
-    </plurals>
-    <string name="toast_all_liked">Already in Liked songs</string>
     <plurals name="toast_n_removed">
         <item quantity="one">Removed %1$d song from %2$s</item>
         <item quantity="other">Removed %1$d songs from %2$s</item>

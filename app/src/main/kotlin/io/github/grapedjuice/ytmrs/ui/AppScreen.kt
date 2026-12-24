@@ -87,7 +87,7 @@ val DOCK_DROP = 64.dp
 private val NAV_DROP = 110.dp
 
 /** How far above the dock the page starts fading out behind it. */
-private val DOCK_FADE = 28.dp
+internal val DOCK_FADE = 28.dp
 
 /** How far a scroll down goes before the nav hides, and a scroll up before it comes back. */
 private val HIDE_AFTER = 24.dp
@@ -315,17 +315,18 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 else -> null
             }
             StatusWash(list, theme)
+            // While songs are being picked the page has its own bar here ([PickBar]): the dock goes down off the screen.
+            val away = animateFloatAsState(if (ui.picking) 1f else 0f, LocalMotion.current.moveTween(260), label = "dockAway")
             // Fade the content out behind the dock, however tall it measures (large text makes it
             // taller): gone from the mini player's middle down, so no row reads through the gaps
             // around the bars. It drops with the mini player when the nav hides.
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dockHeight + DOCK_FADE)
-                    .graphicsLayer { if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx() }
-                    .drawBehind {
-                        val fade = theme.color { it.fade }
-                        val full = ((DOCK_FADE + 30.dp).toPx() / size.height).coerceIn(0f, 1f)
-                        drawRect(Brush.verticalGradient(0f to fade.copy(alpha = 0f), full to fade, 1f to fade))
-                    },
+                    .graphicsLayer {
+                        alpha = 1f - away.value
+                        if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx()
+                    }
+                    .dockFade(theme),
             )
             // The dock: the mini player and the nav. Shown, all of it takes touches, the gap between
             // them too. Hidden, only the mini player (dropped into the nav's place) does: the band
@@ -337,9 +338,12 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 Modifier.align(Alignment.BottomCenter).widthIn(max = 504.dp).fillMaxWidth()
                     .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
                     .navigationBarsPadding().padding(bottom = 8.dp, start = 12.dp, end = 12.dp)
-                    .graphicsLayer { alpha = (1f - ui.np.value * 2.5f).coerceIn(0f, 1f) }
+                    .graphicsLayer {
+                        alpha = (1f - ui.np.value * 2.5f).coerceIn(0f, 1f)
+                        translationY = away.value * (size.height + (navInset + 24.dp).toPx())
+                    }
                     .then(if (hideDock) Modifier else Modifier.blockPointers())
-                    .then(covered),
+                    .then(if (ui.picking) Modifier.clearAndSetSemantics {} else covered),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Its touches go where it is drawn: blocked after the layer that drops it.
@@ -383,6 +387,13 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             LookVeil(theme)
         }
     }
+}
+
+/** The page fading out behind the dock, or what stands in its place. */
+internal fun Modifier.dockFade(theme: Theme): Modifier = drawBehind {
+    val fade = theme.color { it.fade }
+    val full = ((DOCK_FADE + 30.dp).toPx() / size.height).coerceIn(0f, 1f)
+    drawRect(Brush.verticalGradient(0f to fade.copy(alpha = 0f), full to fade, 1f to fade))
 }
 
 /**

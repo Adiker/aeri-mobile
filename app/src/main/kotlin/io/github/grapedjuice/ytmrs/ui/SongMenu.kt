@@ -70,6 +70,7 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
     },
     hideSongItem,
     hideArtistItem,
+    selectSongItem,
     SongMenuItem(100) { ui, track, _ -> DownloadMenuItem(ui, track) },
     pinSongItem,
     SongMenuItem(110, MenuPart.Away, show = { ui, track, _ -> track.uploadEntity != null && ui.library.signedIn }) { ui, track, _ ->

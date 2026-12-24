@@ -356,7 +356,7 @@ fun CollectionScreen(
                         if (tools) item(key = TOOLS) { Spacer(Modifier.height(with(LocalDensity.current) { toolsPx.toDp() })) }
                         val pick = { i: Int -> if (picks.on) Pick(rowKeys[i] in picks.keys) { picks.toggle(rowKeys[i]) } else null }
                         if (ed != null) {
-                            editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick)
+                            editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick) { i -> picks.start(rowKeys[i]) }
                         } else {
                             items(shown.rows.size, key = { "t${shown.rows[it]}" }) { at ->
                                 val i = shown.rows[at]
@@ -371,6 +371,7 @@ fun CollectionScreen(
                                         menuTrack = if (isNow && now != null) now else t,
                                         dimmed = filter.dims(t),
                                         pick = pick(i),
+                                        onSelect = { picks.start(rowKeys[i]) },
                                     )
                                 }
                             }
@@ -432,9 +433,7 @@ fun CollectionScreen(
             FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), onClick = { play(false) })
             // In the order they are shown in.
             val picked = remember(shown, picks.keys) { shown.order.filter { rowKeys[it] in picks.keys }.map { shown.tracks[it] } }
-            PickBar(picks, here = ui.nav.top.key == entry.key, picked, remember(shown) { shown.rows.map { rowKeys[it] } }, c?.source) { tracks ->
-                listOfNotNull(c?.editing?.let { ed -> Action(Icons.Trash, ui.string(R.string.remove)) { ed.removeAll(tracks) } })
-            }
+            PickBar(picks, here = ui.nav.top.key == entry.key, picked, remember(shown) { shown.rows.map { rowKeys[it] } }, c?.source, remove = c?.editing?.removeAll)
         }
     }
 }
@@ -720,6 +719,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
     filter: ContentFilter,
     arrival: Cascade,
     pick: (Int) -> Pick?,
+    select: (Int) -> Unit,
 ) {
     val keys = stableTrackKeys(shown.tracks)
     items(shown.rows.size, key = { keys[shown.rows[it]] }) { at ->
@@ -754,6 +754,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
                 onRemove = { ed.remove(i, t) },
                 dimmed = filter.dims(t),
                 pick = pick(i),
+                onSelect = { select(i) },
                 grip = ed.move?.takeIf { shown.plain }?.let { move -> Grip(keys[i]) {
                     detectDragGestures(
                         onDragStart = { r.lifted = i; r.dy = 0f },

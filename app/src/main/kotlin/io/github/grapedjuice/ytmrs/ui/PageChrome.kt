@@ -349,6 +349,8 @@ fun SongRow(
     dimmed: Boolean = LocalContentFilter.current.dims(t),
     /** Set while songs of the list are being picked: a tap picks the row, and it does nothing else. */
     pick: Pick? = null,
+    /** Starts picking songs with this one, from its menu. */
+    onSelect: (() -> Unit)? = null,
 ) {
     val ui = LocalUi.current
     // A music video that plays as its song goes by the song's id there.
@@ -366,14 +368,15 @@ fun SongRow(
     SwipeRow(
         onClick = pick?.toggle ?: onClick,
         modifier = if (pick != null) Modifier.semantics { selected = pick.on } else Modifier,
-        onLongClick = if (pick != null) null else ({ ui.openMenu(menuTrack) }),
+        onLongClick = if (pick != null) null else ({ ui.openMenu(menuTrack, select = onSelect) }),
         onSwipeRight = if (pick != null) null else ({ ui.playNext(t, at[0]) }),
         rightLabel = stringResource(R.string.play_next),
         onSwipeLeft = onRemove.takeIf { pick == null },
         leftLabel = stringResource(R.string.remove),
         clickLabel = if (pick != null) stringResource(R.string.select) else null,
     ) {
-        Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val picked = if (pick?.on == true) Modifier.background(Ytm.accentSoft) else Modifier
+        Row(Modifier.fillMaxSize().then(picked).graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(0.dp).onPlaced { lc ->
                 val o = lc.positionInRoot()
                 at[0] = androidx.compose.ui.geometry.Rect(o.x, o.y - leadPx / 2, o.x + leadPx, o.y + leadPx / 2)
@@ -418,7 +421,7 @@ fun SongRow(
                     }
                 }
             }
-            if (pick != null) PickMark(pick.on) else RowMore { ui.openMenu(menuTrack) }
+            if (pick != null) PickMark(pick.on) else RowMore { ui.openMenu(menuTrack, select = onSelect) }
             if (grip != null && pick == null) {
                 val dragLabel = stringResource(R.string.drag_to_reorder)
                 Box(Modifier.pointerInput(grip.key, grip.drag).size(width = 40.dp, height = 56.dp).semantics { contentDescription = dragLabel }, contentAlignment = Alignment.Center) {
