@@ -22,7 +22,7 @@ class HomePartsTest {
     private fun shelf(title: String, vararg ids: String) = Shelf(title, kind = ShelfKind.Cards(ids.map(::album)))
 
     private val quick = Shelf("Quick picks", kind = ShelfKind.Songs((1..12).map { song("s$it") }, 4))
-    private val again = shelf("Listen again", "a1", "a2", "a3")
+    private val again = shelf("Listen again", "a1", "a2", "a3").copy(own = true)
     private val fresh = shelf("New releases", "n1")
     private val live = shelf("Live", "l1")
     private val covers = shelf("Covers", "c1")
@@ -36,7 +36,7 @@ class HomePartsTest {
     @Test
     fun theAppsOwnRowsStandAmongTheFeeds() {
         assertEquals(
-            listOf(HomeParts.HERO, HomeParts.DIAL, "Listen again", HomeParts.FORGOTTEN, "New releases", "Live", HomeParts.ARTISTS, "Covers"),
+            listOf(HomeParts.HERO, HomeParts.DIAL, HomeParts.FORGOTTEN, "New releases", "Live", HomeParts.ARTISTS, "Covers"),
             parts().map { it.name },
         )
         // Too few to make a row of.
@@ -62,7 +62,7 @@ class HomePartsTest {
         val all = parts(twice, own = Own())
         assertEquals(all.size, all.map { it.key }.distinct().size)
         val setup = HomeSetup(hidden = listOf("New releases" to "New releases"))
-        assertEquals(listOf(HomeParts.HERO, HomeParts.DIAL, "Listen again", "Live"), HomeParts.shown(all, setup).map { it.name })
+        assertEquals(listOf(HomeParts.HERO, HomeParts.DIAL, "Live"), HomeParts.shown(all, setup).map { it.name })
     }
 
     @Test

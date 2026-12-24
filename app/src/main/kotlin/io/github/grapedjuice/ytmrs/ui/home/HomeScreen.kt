@@ -40,29 +40,25 @@ import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.rememberCascade
 import kotlinx.coroutines.delay
 
-/** Home's parts, picked from the feed: the big cards, the speed dial, the "Listen again" grid, the mixes and the other shelves. */
+/** Home's parts, picked from the feed: the big cards, the speed dial, the mixes and the other shelves. */
 internal class HomeLayout(page: HomePage) {
     /** The first song shelf (Quick picks): the speed dial. */
     val dialShelf: Shelf? = page.shelves.firstOrNull { it.kind is ShelfKind.Songs && it.look != ShelfLook.Videos }
     val dial: List<Track> = (dialShelf?.kind as? ShelfKind.Songs)?.tracks?.take(HeroPicks.DIALED).orEmpty()
 
-    /** The first shelf of playable square cards ("Listen again"): the compact grid, up to 6 columns of 4. */
-    val listenShelf: Shelf? = page.shelves.firstOrNull { s ->
-        val k = s.kind
-        k is ShelfKind.Cards && s.look == ShelfLook.Covers && k.cards.count { !it.round } >= 3
-    }
-    val listen: List<Card> = (listenShelf?.kind as? ShelfKind.Cards)?.cards?.take(24).orEmpty()
+    /** What the account played last ("Listen again"). It is no row of its own: the big cards begin with it. */
+    val again: Shelf? = page.shelves.firstOrNull { it.kind is ShelfKind.Cards && it.isAgain }
 
     /** The first shelf of mixes ("Mixed for you"): large, up by the speed dial. */
-    val mixes: Shelf? = page.shelves.firstOrNull { it.look == ShelfLook.Mixes }
+    val mixes: Shelf? = page.shelves.firstOrNull { it.look == ShelfLook.Mixes && it !== again }
 
-    val rest: List<Shelf> = page.shelves.filter { it !== dialShelf && it !== listenShelf && it !== mixes }
+    val rest: List<Shelf> = page.shelves.filter { it !== dialShelf && it !== again && it !== mixes }
 
     /** A key for each of [rest], so that a shelf keeps its place in the list as others come in. */
     val restKeys: List<String> = distinctKeys(rest) { "shelf/${it.title}" }
 
     /** The big cards at the top, beside the loaded song's. */
-    val hero: List<HeroPick> = HeroPicks.of(page.shelves, quick = dialShelf, skip = listenShelf)
+    val hero: List<HeroPick> = HeroPicks.of(page.shelves, quick = dialShelf, again = again)
 
     /** The feed has nothing to show, and no more is on its way. */
     val empty: Boolean = page.shelves.isEmpty() && page.continuation == null

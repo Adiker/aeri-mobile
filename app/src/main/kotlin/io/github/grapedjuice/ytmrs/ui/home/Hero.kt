@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,12 +28,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -92,8 +97,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
-/** The big cards at the top: the song that is loaded, then a few picks from the feed ([HeroPicks]). */
+/** The big cards at the top: the song that is loaded, where it was left off, then a few picks from the feed ([HeroPicks]). */
 internal val heroSection = HomeSection { feed ->
     val layout = feed.layout ?: return@HomeSection
     val picks = layout.hero
@@ -129,25 +135,29 @@ private fun HeroTitle(modifier: Modifier) {
     }
 }
 
-/** A finger on the cards: they stay still under it. */
-private class HeroTouch {
+/** A finger on the cards: they stay still under it, and for good once it has [touched] them. */
+private class HeroTouch(touched: MutableState<Boolean>) {
     var held by mutableStateOf(false)
         private set
 
-    /** They have been touched since they came up: the listener is choosing. */
-    var ever = false
+    /** They were swiped, tapped or held: from then on the listener is choosing. Scrolling the page past them doesn't count. */
+    var ever by touched
         private set
 
     /** Sees touches before the cards do, and leaves them to the cards. */
     suspend fun watch(scope: PointerInputScope) = scope.awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        ever = true
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         held = true
+        // Which way the finger went first: along the cards, or down the page.
+        var along: Boolean? = null
         try {
             do {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
+                val way = e.changes.firstOrNull { it.id == down.id }?.let { it.position - down.position }
+                if (along == null && way != null && maxOf(abs(way.x), abs(way.y)) > viewConfiguration.touchSlop) along = abs(way.x) >= abs(way.y)
             } while (e.changes.any { it.pressed })
         } finally {
+            if (along != false) ever = true
             held = false
         }
     }
@@ -166,19 +176,22 @@ private fun Hero(picks: List<HeroPick>, which: Any?, state: PlayerState, ui: Ui,
     val lead = if (live) 1 else 0
     val count = lead + shown.size
     val pager = key(which) { rememberPagerState { count } }
-    val touch = remember { HeroTouch() }
+    // Kept while the cards are scrolled away, so that they don't start over; another feed's do.
+    val touched = key(which) { rememberSaveable { mutableStateOf(false) } }
+    val touch = remember(touched) { HeroTouch(touched) }
+    val bound = remember { mutableIntStateOf(-1) }
     // The loaded song's card comes in before the others (the queue is put back a moment after the
     // app starts): it is the one shown, unless the listener is looking at another.
     var wasLive by remember { mutableStateOf(live) }
     LaunchedEffect(live) {
-        if (live && !wasLive && !touch.ever) pager.scrollToPage(0)
+        if (live && !wasLive && !touch.ever && !touch.held) pager.scrollToPage(0)
         wasLive = live
     }
     val width = heroWidth()
     val window = windowWidth()
     // On a wide screen several cards fit: room after the last one, so that it too can be the first.
     val end = if (window < width * 1.5f) 16.dp else window - width - 16.dp
-    if (CARDS_TURN) AutoTurn(pager, count, touch, list, ui)
+    AutoTurn(pager, count, touch, bound, list, ui)
     Box(Modifier.fillMaxWidth().pointerInput(touch) { touch.watch(this) }) {
         HorizontalPager(
             state = pager,
@@ -204,7 +217,7 @@ private fun Hero(picks: List<HeroPick>, which: Any?, state: PlayerState, ui: Ui,
                 )
             }
         }
-        if (count > 1) Dots(pager, count, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
+        if (count > 1) Dots(pager, bound, count, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
     }
 }
 
@@ -318,23 +331,21 @@ private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: M
     }
 }
 
-/** A dot for each card; the shown one's is long. */
+/** A dot for each card. The long one is for the card shown, or the one the cards are on their way to ([bound] while they slide back). */
 @Composable
-private fun Dots(pager: PagerState, count: Int, modifier: Modifier) {
+private fun Dots(pager: PagerState, bound: MutableIntState, count: Int, modifier: Modifier) {
     val motion = LocalMotion.current
+    val shown = if (bound.intValue >= 0) bound.intValue else pager.targetPage
     Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(count) { i ->
-            val on by animateFloatAsState(if (pager.currentPage == i) 1f else 0f, motion.moveTween(300), label = "dot")
+            val on by animateFloatAsState(if (shown == i) 1f else 0f, motion.moveTween(300), label = "dot")
             Box(Modifier.size(width = 6.dp + 16.dp * on, height = 6.dp).background(lerp(Ytm.ov2, Ytm.accent, on), CircleShape))
         }
     }
 }
 
-/** Whether the big cards go by on their own ([AutoTurn]). Off: they move only when they are swiped. */
-private const val CARDS_TURN = false
-
-/** How long a card stays, and how it slides on to the next. */
-private const val STAY_MS = 5500L
+/** How often the cards slide on to the next, and how. */
+private const val TURN_MS = 5500L
 private const val SLIDE_MS = 1150
 private val SlideEase = CubicBezierEasing(0.32f, 0f, 0.15f, 1f)
 
@@ -345,34 +356,49 @@ private const val LET_GO_MS = 400L
 private enum class Turn { Held, Wait, Go }
 
 /**
- * The cards going by on their own, slowly. Only while Home is what is being looked at: not under a
- * finger, while the page scrolls or the cards are scrolled away, under Now Playing, a sheet or
- * another page, or with the app in the background. Never with Reduce motion or a screen reader on.
+ * The cards going by on their own, slowly, until they are touched; after the last one comes the
+ * first. Only while Home is what is being looked at: not while the page scrolls or the cards are
+ * scrolled away, under Now Playing, a sheet or another page, or with the app in the background.
+ * Never with Reduce motion or a screen reader on.
  */
 @Composable
-private fun AutoTurn(pager: PagerState, count: Int, touch: HeroTouch, list: LazyListState, ui: Ui) {
+private fun AutoTurn(pager: PagerState, count: Int, touch: HeroTouch, bound: MutableIntState, list: LazyListState, ui: Ui) {
     val motion by rememberUpdatedState(LocalMotion.current)
     val owner = LocalLifecycleOwner.current
     val explore = rememberTouchExploration()
     val off = LocalMotion.current.still || explore || count < 2
-    LaunchedEffect(pager, touch, list, ui, owner, off) {
+    LaunchedEffect(pager, touch, bound, list, ui, owner, off) {
         if (off) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow { if (touch.held) Turn.Held else if (looking(list, ui)) Turn.Go else Turn.Wait }.collectLatest { turn ->
+            snapshotFlow { if (touch.held) Turn.Held else if (!touch.ever && looking(list, ui)) Turn.Go else Turn.Wait }.collectLatest { turn ->
                 if (turn == Turn.Held) return@collectLatest
                 delay(LET_GO_MS)
                 snapshotFlow { pager.isScrollInProgress }.first { !it }
                 // A slide cut short, or stopped by a finger that then left: the nearer card settles in.
                 if (pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(pager.currentPage)
                 if (turn != Turn.Go) return@collectLatest
+                var wait = TURN_MS
                 while (true) {
-                    delay(STAY_MS)
-                    val pages = pager.pageCount
-                    if (pages < 2) continue
-                    pager.animateScrollToPage((pager.currentPage + 1) % pages, animationSpec = tween(motion.move(SLIDE_MS), easing = SlideEase))
+                    delay(wait)
+                    val slide = motion.move(SLIDE_MS)
+                    val next = pager.currentPage + 1
+                    if (next < pager.pageCount) pager.animateScrollToPage(next, animationSpec = tween(slide, easing = SlideEase)) else pager.slideBack(slide, bound)
+                    // From one slide's start to the next one's.
+                    wait = (TURN_MS - slide).coerceAtLeast(TURN_MS / 2)
                 }
             }
         }
+    }
+}
+
+/** Back to the first card, past all the others: the pager's own way there leaves some of them out. Its dot, in [bound], is lit from the start. */
+private suspend fun PagerState.slideBack(ms: Int, bound: MutableIntState) {
+    val step = layoutInfo.pageSize + layoutInfo.pageSpacing
+    bound.intValue = 0
+    try {
+        animateScrollBy(-(currentPage + currentPageOffsetFraction) * step, tween(ms, easing = SlideEase))
+    } finally {
+        bound.intValue = -1
     }
 }
 
@@ -381,5 +407,5 @@ private fun looking(list: LazyListState, ui: Ui): Boolean {
     if (ui.np.value > 0.01f || ui.sheet != Sheet.None || list.isScrollInProgress) return false
     if (ui.nav.tab != Tab.Home || ui.nav.top.route !is Route.Root) return false
     val at = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == HERO_KEY } ?: return false
-    return at.offset >= -at.size / 3
+    return at.offset >= -at.size / 3 && at.offset + at.size * 2 / 3 <= list.layoutInfo.viewportEndOffset
 }

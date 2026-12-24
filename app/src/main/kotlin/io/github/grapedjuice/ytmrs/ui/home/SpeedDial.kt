@@ -51,7 +51,7 @@ internal val speedDialSection = HomeSection { feed ->
         val m = feed.next()
         val head = feed.heading(m)
         val more = feed.layout?.dialShelf?.let { moreOf(it, ui) }
-        item(key = "title/dial", contentType = "title") { SectionTitle(stringResource(R.string.speed_dial), head, trailing = more) }
+        item(key = "title/dial", contentType = "title") { SectionTitle(stringResource(R.string.speed_dial), head, size = 22.sp, trailing = more) }
         item(key = "dial") {
             val source = PlaySource(SourceKind.Songs, stringResource(R.string.speed_dial))
             val songs = tiles.mapNotNull { (it.target as? Target.Song)?.track }

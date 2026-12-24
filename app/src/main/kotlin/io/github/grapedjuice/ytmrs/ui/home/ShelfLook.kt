@@ -23,6 +23,12 @@ internal fun Shelf.cards(): List<Card> = when (val k = kind) {
     is ShelfKind.Songs -> k.tracks.map { it.asCard() }
 }
 
+/** The page behind the account's own shelf. */
+private const val AGAIN_PAGE = "FEmusic_listen_again"
+
+/** The account's own shelf ("Listen again"), told by the account's picture on it or the page behind it: its title is in any language. */
+internal val Shelf.isAgain: Boolean get() = own || more?.browseId == AGAIN_PAGE
+
 /** Mixes when most of its cards are endless ones, videos when all of them are. */
 internal val Shelf.look: ShelfLook
     get() = when (val k = kind) {

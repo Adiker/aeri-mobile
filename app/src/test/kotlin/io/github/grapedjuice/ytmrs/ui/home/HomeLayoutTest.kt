@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui.home
 
+import io.github.grapedjuice.ytmrs.innertube.BrowseRef
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.HomePage
 import io.github.grapedjuice.ytmrs.innertube.Shelf
@@ -26,7 +27,7 @@ class HomeLayoutTest {
     private fun cards(title: String, vararg c: Card) = Shelf(title, kind = ShelfKind.Cards(c.toList()))
 
     private val quick = songs("Quick picks", 20)
-    private val again = cards("Listen again", album("a1"), album("a2"), album("a3"))
+    private val again = cards("Listen again", album("a1"), artist("UC9"), album("a2"), album("a3")).copy(own = true)
     private val mixed = cards("Mixed for you", mix(1), mix(2), mix(3))
     private val fresh = cards("New releases", album("n1"), album("n2"), album("n3"))
     private val similar = cards("Similar to someone", artist("UC1"), album("m1"))
@@ -36,7 +37,7 @@ class HomeLayoutTest {
 
     @Test
     fun theBigCardsComeFromTheFeedWithTheirReasons() {
-        val l = layout(quick, again, mixed, fresh, similar)
+        val l = layout(quick, mixed, fresh, similar)
         assertEquals(
             listOf(
                 Target.Song(song("s9")) to HeroReason.QuickPick,
@@ -52,8 +53,23 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun whatWasPlayedLastComesFirstAndHasNoRow() {
+        val l = layout(quick, again, mixed, fresh)
+        assertEquals(listOf(Target.Album("a1"), Target.Album("a2"), Target.Song(song("s9")), Target.Song(song("s10")), Target.Playlist("RDTMAK5uy_1")), ids(l))
+        assertEquals(listOf(HeroReason.From("Listen again")), l.hero.take(2).map { it.reason }.distinct())
+        assertEquals(again, l.again)
+        assertEquals(listOf(fresh), l.rest)
+        // In another language it goes by the page behind it; a shelf of covers that is not the account's own is a row.
+        val byPage = again.copy(title = "Nochmal anh\u00f6ren", own = false, more = BrowseRef("FEmusic_listen_again"))
+        assertEquals(byPage, layout(quick, byPage).again)
+        assertNull(layout(quick, fresh).again)
+        assertEquals(listOf(fresh), layout(quick, fresh).rest)
+    }
+
+    @Test
     fun moreOfTheFeedAddsBigCardsAtTheEndOnly() {
-        val all = listOf(quick, again, fresh, mixed, similar)
+        // The account's own shelf comes with the feed's first page.
+        val all = listOf(again, quick, fresh, mixed, similar)
         var before = emptyList<HeroPick>()
         for (n in 1..all.size) {
             val now = layout(*all.take(n).toTypedArray()).hero
@@ -82,7 +98,7 @@ class HomeLayoutTest {
 
     @Test
     fun theLoadedSongHasItsOwnCardAndNoOther() {
-        val picks = layout(quick, again, mixed, fresh).hero
+        val picks = layout(quick, mixed, fresh).hero
         assertEquals(5, HeroPicks.beside(picks, null, null).size)
         // Four beside the loaded song's, whether or not it was among them.
         assertEquals(picks.take(4), HeroPicks.beside(picks, "other", null))
@@ -98,7 +114,7 @@ class HomeLayoutTest {
         val l = layout(clips, videos, mixed, quick, again, fresh)
         assertEquals(quick, l.dialShelf)
         assertEquals(8, l.dial.size)
-        assertEquals(again, l.listenShelf)
+        assertEquals(again, l.again)
         assertEquals(mixed, l.mixes)
         assertEquals(listOf(clips, videos, fresh), l.rest)
         assertEquals(listOf(ShelfLook.Videos, ShelfLook.Videos, ShelfLook.Covers), l.rest.map { it.look })

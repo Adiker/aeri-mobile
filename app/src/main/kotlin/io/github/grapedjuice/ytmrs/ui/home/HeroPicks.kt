@@ -40,11 +40,13 @@ internal object HeroPicks {
     const val DIALED = 8
 
     /**
-     * The picks from [shelves], going down the feed: two songs of [quick] (the speed dial's shelf),
-     * two of the mixes, and the first of each other shelf of covers, but [skip]'s. As it goes down
-     * and never back, more of the feed adds cards at the end and moves none.
+     * The picks from [shelves]. First what was played last, two of [again] (it comes with the feed's
+     * first page), so that there is something to go on with even when no song is loaded. Then down
+     * the feed: two songs of [quick] (the speed dial's shelf), two of the mixes, and the first of
+     * each other shelf of covers. As it goes down and never back, more of the feed adds cards at
+     * the end and moves none.
      */
-    fun of(shelves: List<Shelf>, quick: Shelf?, skip: Shelf? = null): List<HeroPick> {
+    fun of(shelves: List<Shelf>, quick: Shelf?, again: Shelf? = null): List<HeroPick> {
         val picks = ArrayList<HeroPick>()
         fun add(cards: List<Card>, most: Int, reason: HeroReason) {
             var taken = 0
@@ -56,11 +58,12 @@ internal object HeroPicks {
                 taken++
             }
         }
+        if (again != null) add(again.cards().filter { !it.round }, OF_A_KIND, HeroReason.From(again.title))
         for (s in shelves) {
             val covers = (s.kind as? ShelfKind.Cards)?.cards
             when {
                 s === quick -> add(quickSongs(s), OF_A_KIND, HeroReason.QuickPick)
-                s === skip || covers == null -> Unit
+                s === again || covers == null -> Unit
                 s.look == ShelfLook.Mixes -> add(covers.filter { it.isMix }, OF_A_KIND, HeroReason.ForYou)
                 s.look == ShelfLook.Covers -> add(covers.filter { !it.round && !it.isMix }.take(1), 1, HeroReason.From(s.title))
             }

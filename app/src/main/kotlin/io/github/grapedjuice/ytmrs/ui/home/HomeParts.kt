@@ -33,7 +33,7 @@ internal object HomeIcons {
 }
 
 /** What a part of Home is drawn as. */
-internal enum class PartKind { Hero, Dial, Listen, Mixes, Followed, Forgotten, Artists, Shelf }
+internal enum class PartKind { Hero, Dial, Mixes, Followed, Forgotten, Artists, Shelf }
 
 /**
  * One titled part of Home, which can be hidden and moved. It goes by [name]: a shelf of the feed
@@ -75,7 +75,6 @@ internal object HomeParts {
             // Hiding Home's own speed dial leaves a mood's songs where they are.
             out += HomePart(PartKind.Dial, if (main) DIAL else layout?.dialShelf?.title ?: DIAL, word(R.string.speed_dial))
         }
-        layout?.listenShelf?.let { out += HomePart(PartKind.Listen, it.title, it.title) }
         layout?.mixes?.let { out += HomePart(PartKind.Mixes, it.title, it.title) }
         if (layout != null && followed.isNotEmpty()) out += HomePart(PartKind.Followed, FOLLOWED, word(R.string.artists_you_follow))
         if (own.forgotten.size >= FEWEST) out += HomePart(PartKind.Forgotten, FORGOTTEN, word(R.string.forgotten_favorites))
@@ -137,7 +136,6 @@ internal val partsSection = HomeSection { feed ->
         when (p.kind) {
             PartKind.Hero -> heroSection.items(this, feed)
             PartKind.Dial -> speedDialSection.items(this, feed)
-            PartKind.Listen -> listenAgainSection.items(this, feed)
             PartKind.Mixes -> mixesSection.items(this, feed)
             PartKind.Followed -> artistsSection.items(this, feed)
             PartKind.Forgotten -> forgottenSection.items(this, feed)
