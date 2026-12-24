@@ -1,5 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -8,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.innertube.Card
@@ -30,6 +33,7 @@ import io.github.grapedjuice.ytmrs.ui.Entrance
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
+import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
@@ -107,11 +111,13 @@ internal class HomeFeed(
     val menu: (Track) -> Unit,
     val cardMenu: (Card) -> Unit,
     private val cascade: Cascade,
+    /** What brings in a refresh's rows, over all of them. */
+    private val fade: Modifier,
 ) {
     private var block = 0
 
     /** For a section's next block, heading and content alike: it comes in one step after the one before it. */
-    fun next(): Modifier = Modifier.cascade(cascade, block++)
+    fun next(): Modifier = Modifier.cascade(cascade, block++).then(fade)
 
     /** The room over the next section's heading: less over the first one, which is right under the chips. */
     var gap: Dp = 12.dp
@@ -192,11 +198,19 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     }
     val shown = remember(parts, setup) { HomeParts.shown(parts, setup) }
     val arrange: () -> Unit = remember(ui, model) { { ui.openArrange(model) } }
-    // The blocks (chips, big cards, speed dial, shelves) cascade in when a feed arrives.
-    // Which feed shows (Home or a mood chip's) and how it starts: more shelves arriving under it, or
-    // the same feed sent again, appear in place; another feed cascades in, once.
+    // Which feed shows (Home or a mood chip's) and how it starts: with another one the big cards
+    // begin again and the chips have come in already.
     val feedKey = remember(page) { page?.let { p -> listOf(p.chips.firstOrNull { it.selected }?.params, p.shelves.firstOrNull()?.title) } }
-    val cascade = rememberCascade(feedKey, Entrance.Page)
+    val arrival by model.homeArrival.collectAsState()
+    // The blocks (chips, big cards, speed dial, shelves) cascade in when a feed arrives, once; more
+    // shelves of it appear in place.
+    val cascade = rememberCascade(page?.let { arrival.feed }, Entrance.Page)
+    // What a refresh brings fades in where the old rows were.
+    val before = remember { arrival.refreshes }
+    val fresh = remember(arrival.refreshes) { Animatable(if (arrival.refreshes == before) 1f else 0f) }
+    val motion = LocalMotion.current
+    LaunchedEffect(fresh) { if (fresh.value < 1f) fresh.animateTo(1f, motion.fadeTween(250, EaseOut)) }
+    val fade = remember(fresh) { if (arrival.refreshes == before) Modifier else Modifier.graphicsLayer { alpha = fresh.value } }
     // The chips stay put while a mood loads, the tapped one lit; only the feed under them swaps.
     var chips by remember { mutableStateOf(page?.chips.orEmpty()) }
     if (page != null && page.chips.isNotEmpty() && page.chips != chips) chips = page.chips
@@ -213,11 +227,13 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val online = model.services.online.collectAsState()
     val more by model.homeMore.collectAsState()
     LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
-        val feed = HomeFeed(
-            model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, arrange, more, online,
-            chips, chipsSettled, pick, menu, cardMenu, cascade,
-        )
-        for (section in homeSections) section.items(this, feed)
+    PullToRefresh(enabled = home !is Load.Loading, model.homeRefreshing, model::refreshHome) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
+            val feed = HomeFeed(
+                model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, arrange, more, online,
+                chips, chipsSettled || arrival.refreshes != before, pick, menu, cardMenu, cascade, fade,
+            )
+            for (section in homeSections) section.items(this, feed)
+        }
     }
 }

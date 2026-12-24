@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.ui.Load
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -23,15 +24,17 @@ class HomePagingTest {
     /** Lets everything that can go on do so. */
     private suspend fun settle() = repeat(60) { yield() }
 
-    /** A feed whose first page is [first] and whose other pages are by their token; [asked] is what it was asked for. */
-    private inner class Feed(scope: CoroutineScope, first: HomePage, val pages: MutableMap<String, HomePage>) {
+    /** A feed whose first page is [start] and whose other pages are by their token; [asked] is what it was asked for. */
+    private inner class Feed(scope: CoroutineScope, var start: HomePage, val pages: MutableMap<String, HomePage>) {
         val asked = ArrayList<String>()
         var fails: Exception? = null
+        val said = ArrayList<Int>()
         val paging = HomePaging(
             scope,
-            first = { p -> asked += "first $p"; fails?.let { throw it }; first },
+            first = { p -> asked += "first $p"; fails?.let { throw it }; start },
             next = { t -> asked += t; fails?.let { throw it }; pages.getValue(t) },
             message = { 7 },
+            failed = { said += it },
         )
         val now: HomePage get() = (paging.page.value as Load.Ready).value
         val titles: List<String> get() = now.shelves.map { it.title }
@@ -139,5 +142,106 @@ class HomePagingTest {
         assertEquals(listOf("mood"), (paging.page.value as Load.Ready).value.shelves.map { it.title })
         paging.clear()
         assertTrue(paging.page.value is Load.Loading)
+    }
+
+    @Test
+    fun aRefreshKeepsTheRowsUntilAllOfTheNewOnesAreThere() = runBlocking<Unit> {
+        val f = Feed(this, page("1", "a", "b"), mutableMapOf("1" to page(null, "c")))
+        f.paging.load()
+        settle()
+        val seen = ArrayList<List<String>>()
+        val watch = launch { f.paging.page.collect { p -> seen += (p as Load.Ready).value.shelves.map { it.title } } }
+        settle()
+        f.start = page("x", "k", "l")
+        f.pages["x"] = page("y", "m")
+        f.pages["y"] = page(null, "n")
+        assertTrue(f.paging.refresh())
+        // A second pull meanwhile is the same one.
+        assertTrue(f.paging.refresh())
+        assertTrue(f.paging.refreshing.value)
+        assertEquals(listOf("a", "b", "c"), f.titles)
+        settle()
+        assertEquals(listOf(listOf("a", "b", "c"), listOf("k", "l", "m", "n")), seen)
+        assertEquals(false, f.paging.refreshing.value)
+        assertEquals(listOf("first null", "1", "first null", "x", "y"), f.asked)
+        // The same feed, refreshed once.
+        assertEquals(HomeArrival(feed = 1, refreshes = 1), f.paging.arrival.value)
+        watch.cancel()
+    }
+
+    @Test
+    fun aRefreshThatFailsLeavesTheFeedAndSaysWhy() = runBlocking<Unit> {
+        val f = Feed(this, page("1", "a", "b", "c", "d", "e", "f", "g", "h"), mutableMapOf("1" to page(null, "i")))
+        f.paging.load()
+        settle()
+        f.fails = IOException()
+        f.paging.refresh()
+        settle()
+        assertEquals(8, f.titles.size)
+        assertEquals(listOf(7), f.said)
+        assertEquals(false, f.paging.refreshing.value)
+        assertEquals(HomeArrival(feed = 1), f.paging.arrival.value)
+        // What comes after it can still be loaded.
+        f.fails = null
+        f.paging.more()
+        settle()
+        assertEquals("i", f.titles.last())
+    }
+
+    @Test
+    fun aRefreshAsksForTheMoodThatShows() = runBlocking<Unit> {
+        val f = Feed(this, page(null, "a"), mutableMapOf())
+        f.paging.load("mood")
+        // Nothing to refresh yet.
+        assertEquals(false, f.paging.refresh())
+        settle()
+        f.paging.refresh()
+        settle()
+        assertEquals(listOf("first mood", "first mood"), f.asked)
+        // One that never came is loaded, with its own shape in its place.
+        f.fails = IOException()
+        f.paging.load("other")
+        settle()
+        f.fails = null
+        assertEquals(false, f.paging.refresh())
+        settle()
+        assertEquals("first other", f.asked.last())
+        assertEquals(listOf("a"), f.titles)
+    }
+
+    @Test
+    fun anotherFeedStopsARefresh() = runBlocking<Unit> {
+        val held = CompletableDeferred<HomePage>()
+        var times = 0
+        val paging = HomePaging(this, first = { p -> if (p == null && times++ > 0) held.await() else page(null, p ?: "home") }, next = { error("not asked for") }, message = { 7 })
+        paging.load()
+        settle()
+        assertTrue(paging.refresh())
+        settle()
+        paging.load("mood")
+        assertEquals(false, paging.refreshing.value)
+        held.complete(page(null, "new home"))
+        settle()
+        assertEquals(listOf("mood"), (paging.page.value as Load.Ready).value.shelves.map { it.title })
+    }
+
+    @Test
+    fun theMoreOfTheOldFeedDoesNotComeAfterTheNewOne() = runBlocking<Unit> {
+        val held = CompletableDeferred<HomePage>()
+        val old = page("1", "a", "b", "c", "d", "e", "f", "g", "h")
+        val new = page(null, "z")
+        var times = 0
+        val paging = HomePaging(this, first = { if (times++ == 0) old else new }, next = { held.await() }, message = { 7 })
+        paging.load()
+        settle()
+        paging.more()
+        settle()
+        assertEquals(HomeMore.Busy, paging.more.value)
+        paging.refresh()
+        settle()
+        held.complete(page(null, "i"))
+        settle()
+        assertEquals(listOf("z"), (paging.page.value as Load.Ready).value.shelves.map { it.title })
+        assertEquals(HomeMore.Idle, paging.more.value)
     }
 }

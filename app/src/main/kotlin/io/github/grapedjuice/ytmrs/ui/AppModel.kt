@@ -16,6 +16,7 @@ import io.github.grapedjuice.ytmrs.innertube.Unavailable
 import io.github.grapedjuice.ytmrs.innertube.songsWithIds
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.player.transfer.Importer
+import io.github.grapedjuice.ytmrs.ui.home.HomeArrival
 import io.github.grapedjuice.ytmrs.ui.home.HomeMore
 import io.github.grapedjuice.ytmrs.ui.home.HomePaging
 import io.github.grapedjuice.ytmrs.ui.home.OwnRows
@@ -175,11 +176,17 @@ class AppModel private constructor(context: Context) {
     private val disk = Dispatchers.IO.limitedParallelism(1)
     private val prefs by lazy { context.getSharedPreferences("search", Context.MODE_PRIVATE) }
 
-    private val feed = HomePaging(scope, first = { p -> io { api.home(p) } }, next = { t -> io { api.homeMore(t) } }, message = { messageFor(it) })
+    private val feed = HomePaging(scope, first = { p -> io { api.home(p) } }, next = { t -> io { api.homeMore(t) } }, message = { messageFor(it) }, failed = { notices.tryEmit(Notice(it)) })
     val home: StateFlow<Load<HomePage>> = feed.page
 
     /** Whether more of Home's shelves are on their way. */
     val homeMore: StateFlow<HomeMore> = feed.more
+
+    /** Whether Home's feed was asked for again and is not here yet. */
+    val homeRefreshing: StateFlow<Boolean> = feed.refreshing
+
+    /** Tells one of Home's feeds from the next. */
+    internal val homeArrival: StateFlow<HomeArrival> = feed.arrival
 
     private val _suggestions = MutableStateFlow(Suggestions("", emptyList(), emptyList()))
     val suggestions: StateFlow<Suggestions> = _suggestions.asStateFlow()
@@ -241,6 +248,13 @@ class AppModel private constructor(context: Context) {
 
     /** Home, or with [params] one of its mood chips' feeds. */
     fun loadHome(params: String? = null) = feed.load(params)
+
+    /** New picks for the feed that shows, which stays until they are here, and the charts again. False when there is no feed to refresh. */
+    fun refreshHome(): Boolean {
+        val started = feed.refresh()
+        if (started && topSongs.top.value.songs.isNotEmpty()) scope.launch { topSongs.load(again = true) }
+        return started
+    }
 
     /** Home's next shelves. */
     fun moreHome() = feed.more()

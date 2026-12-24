@@ -90,9 +90,11 @@ internal class TopSongsSource(private val pages: PageData) {
     private val _top = MutableStateFlow(TopSongs())
     val top: StateFlow<TopSongs> = _top.asStateFlow()
 
-    /** Gets them unless they are kept already. When it can't, what there was stays. */
-    suspend fun load() {
-        val charts = (pages.charts().state.first { it !is Load.Loading } as? Load.Ready)?.value ?: return
+    /** Gets them unless they are kept already, or anyway ([again]). When it can't, what there was stays. */
+    suspend fun load(again: Boolean = false) {
+        val page = pages.charts()
+        if (again && page.state.value !is Load.Loading) page.load()
+        val charts = (page.state.first { it !is Load.Loading } as? Load.Ready)?.value ?: return
         if (charts.top.size >= TopSongs.SHOWN) {
             _top.value = TopSongs(charts.top.withIndex().toList())
             return
@@ -103,7 +105,7 @@ internal class TopSongsSource(private val pages: PageData) {
             return
         }
         val source = pages.playlist((list.target as Target.Playlist).id)
-        if (source.state.value is Load.Failed) source.load()
+        if (source.state.value is Load.Failed || again && source.state.value !is Load.Loading) source.load()
         val songs = (source.state.first { it !is Load.Loading } as? Load.Ready)?.value?.items ?: return
         _top.value = TopSongs(songs.withIndex().toList(), list)
     }

@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
 /** What the end of Home's feed is doing: nothing, loading more shelves, or they did not come. */
 enum class HomeMore { Idle, Busy, Failed }
 
+/** Which feed [HomePaging] has: how many were loaded by now, and how many times one was refreshed. */
+internal data class HomeArrival(val feed: Int = 0, val refreshes: Int = 0)
+
 /** The first screens: this many shelves before the feed waits to be scrolled. */
 private const val FIRST_SHELVES = 8
 
@@ -20,15 +23,17 @@ private const val FIRST_SHELVES = 8
 private const val PAGES_AT_ONCE = 3
 
 /**
- * Home's feed, a page at a time: [load] gets its start, [more] what comes after it. [first] and
- * [next] ask YouTube Music, and [message] says why that failed. Everything here runs on [scope]'s
- * one thread.
+ * Home's feed, a page at a time: [load] gets its start, [more] what comes after it, and [refresh]
+ * its start again. [first] and [next] ask YouTube Music, and [message] says why that failed;
+ * [failed] hears that of a refresh, which the feed itself doesn't show. Everything here runs on
+ * [scope]'s one thread.
  */
 internal class HomePaging(
     private val scope: CoroutineScope,
     private val first: suspend (String?) -> HomePage,
     private val next: suspend (String) -> HomePage,
     private val message: (Exception) -> Int,
+    private val failed: (Int) -> Unit = {},
 ) {
     private val _page = MutableStateFlow<Load<HomePage>>(Load.Loading)
     val page: StateFlow<Load<HomePage>> = _page.asStateFlow()
@@ -36,12 +41,22 @@ internal class HomePaging(
     private val _more = MutableStateFlow(HomeMore.Idle)
     val more: StateFlow<HomeMore> = _more.asStateFlow()
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Changes just before [page] does. */
+    private val _arrival = MutableStateFlow(HomeArrival())
+    val arrival: StateFlow<HomeArrival> = _arrival.asStateFlow()
+
     private var job: Job? = null
+    private var refreshJob: Job? = null
+
+    /** The mood chip whose feed this is, or null for Home. */
+    private var params: String? = null
 
     /** Nothing is left of the feed (someone else signed in): it shows as loading until [load]. */
     fun clear() {
-        job?.cancel()
-        _more.value = HomeMore.Idle
+        stop()
         _page.value = Load.Loading
     }
 
@@ -50,12 +65,14 @@ internal class HomePaging(
      * screens long. Home loaded again stays as it is until the new one is there.
      */
     fun load(params: String? = null) {
-        job?.cancel()
-        _more.value = HomeMore.Idle
+        stop()
+        this.params = params
         if (_page.value !is Load.Ready || params != null) _page.value = Load.Loading
         job = scope.launch {
             try {
-                _page.value = Load.Ready(first(params))
+                val start = first(params)
+                _arrival.value = _arrival.value.let { it.copy(feed = it.feed + 1) }
+                _page.value = Load.Ready(start)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -64,6 +81,54 @@ internal class HomePaging(
             }
             follow(FIRST_SHELVES)
         }
+    }
+
+    /**
+     * Asks for the feed that shows again. It stays until as much of the new one as [load] gets is
+     * there, then all of it changes at once; if that can't be, it stays for good. One that never
+     * came is loaded instead. False when nothing is being refreshed.
+     */
+    fun refresh(): Boolean {
+        if (_page.value is Load.Failed) load(params)
+        if (_page.value !is Load.Ready) return false
+        if (_refreshing.value) return true
+        _refreshing.value = true
+        refreshJob = scope.launch {
+            try {
+                var now = first(params)
+                var then = HomeMore.Idle
+                try {
+                    for (i in 1..PAGES_AT_ONCE) {
+                        val token = now.continuation
+                        if (token == null || now.shelves.size >= FIRST_SHELVES) break
+                        now = now.followedBy(next(token))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    then = HomeMore.Failed
+                }
+                // More of the old feed may be on its way: it has no place in the new one.
+                job?.cancel()
+                _more.value = then
+                _arrival.value = _arrival.value.let { it.copy(refreshes = it.refreshes + 1) }
+                _page.value = Load.Ready(now)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(message(e))
+            }
+            _refreshing.value = false
+        }
+        return true
+    }
+
+    /** Whatever is on its way is not wanted any more. */
+    private fun stop() {
+        job?.cancel()
+        refreshJob?.cancel()
+        _refreshing.value = false
+        _more.value = HomeMore.Idle
     }
 
     /** The next shelves, unless some are loading or there are none; after a failure, tries again. */

@@ -12,6 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import io.github.grapedjuice.ytmrs.R
 import androidx.compose.ui.unit.em
@@ -48,13 +51,18 @@ internal val offlineSection = HomeSection { feed ->
 @Composable
 private fun Header(model: AppModel) {
     val ui = LocalUi.current
+    val refresh = stringResource(R.string.home_refresh)
     Row(
         Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Logo()
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.app_name), color = Ytm.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, modifier = Modifier.weight(1f))
+        Text(
+            stringResource(R.string.app_name), color = Ytm.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em,
+            // What a pull does, for those who can't pull.
+            modifier = Modifier.weight(1f).semantics { customActions = listOf(CustomAccessibilityAction(refresh) { model.refreshHome() }) },
+        )
         AvatarButton(model) { ui.go(Route.Settings()) }
     }
 }

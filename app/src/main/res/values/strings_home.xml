@@ -22,6 +22,9 @@
     <string name="toast_pinned">%s is on your speed dial</string>
     <string name="toast_unpinned">%s is off your speed dial</string>
     <string name="toast_dial_full">Your speed dial is full. Unpin something first.</string>
+    <!-- What pulling Home down does, as an action for a screen reader. -->
+    <string name="home_refresh">Refresh Home</string>
+
     <!-- Hiding and moving Home's sections. -->
     <string name="home_sections">Home sections</string>
     <string name="home_sections_detail">Hide sections or change their order</string>
