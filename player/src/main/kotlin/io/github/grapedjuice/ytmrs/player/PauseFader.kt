@@ -19,6 +19,8 @@ class PauseFader(
     private val main: Handler,
     private val enabled: () -> Boolean,
     private val now: () -> Long = SystemClock::uptimeMillis,
+    /** Told of each pause somebody asked for, also when nothing plays: something may be about to start again by itself. */
+    private val onPause: () -> Unit = {},
 ) {
     /** The song's normalized volume. */
     var base = 1f
@@ -111,6 +113,7 @@ class PauseFader(
     fun pause(pause: () -> Unit) {
         if (!enabled() || !player.playWhenReady) {
             cancelRamp()
+            onPause()
             pause()
             dropDim()
             apply()
@@ -127,6 +130,7 @@ class PauseFader(
             return
         }
         startRamp(0f) {
+            onPause()
             pause()
             // Back to full while paused: the next play starts from silence and turns up.
             pausing = 1f

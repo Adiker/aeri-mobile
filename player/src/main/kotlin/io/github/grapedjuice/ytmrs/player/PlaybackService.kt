@@ -105,15 +105,7 @@ class PlaybackService : MediaLibraryService() {
     private var netRetries = 0
 
     /** Playback stopped because the network went away; it starts again when it comes back. */
-    private var waitingForNetwork = false
-        set(v) {
-            field = v
-            if (!v) networkStop = false
-            publishWaiting()
-        }
-
-    /** The stop was for the network (not a song that failed while paused and online): what the UI is told. */
-    private var networkStop = false
+    private val networkWait = NetworkWait { publishWaiting() }
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     /** The queue on disk, put back when the service starts again. */
@@ -138,12 +130,13 @@ class PlaybackService : MediaLibraryService() {
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_playback) })
         services = YtmServices.get(this)
         val player = SwapPlayer(newPlayer(handleAudioFocus = true), main)
-        fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value && player.elsewhere == null })
+        fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value && player.elsewhere == null }, onPause = networkWait::over)
         player.addListener(Recovery(player))
         watchNetwork(player)
         player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
         rules = QueueRules(services, main)
         lastQueue = LastQueuePart(services, { queueNow(player) }) { queue, play -> putBack(player, queue, play) }
+        val plug = PlugPart(this, services, main)
         parts = listOf(
             rules,
             lastQueue,
@@ -157,7 +150,7 @@ class PlaybackService : MediaLibraryService() {
             SkipPart(services, main),
             SongFade(services, main),
             GapPart(services, main),
-            PlugPart(this, services, main),
+            plug,
             Crossfader(services, main, fader) { newPlayer(handleAudioFocus = false) },
             LikeWatch(services, main),
             PlayingNowPart(applicationContext, services, main),
@@ -192,7 +185,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch(Dispatchers.Main) {
             services.casting.state.drop(1).collect {
                 // Whatever waited for the network does not start by itself where the music is now.
-                waitingForNetwork = false
+                networkWait.over()
                 triggerNotificationUpdate()
             }
         }
@@ -200,7 +193,12 @@ class PlaybackService : MediaLibraryService() {
             override val playing: Boolean
                 get() = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
 
-            override fun pause() = fader.pause { player.pause() }
+            // Stopped for the headphones, it does not start again with them after its time either.
+            override fun pause() = fader.pause {
+                plug.calledOff()
+                player.pause()
+            }
+
             override fun pauseAtEndOfSong(on: Boolean) {
                 player.pauseAtEndOfMediaItems = on
             }
@@ -592,8 +590,13 @@ class PlaybackService : MediaLibraryService() {
                 player.currentMediaItem?.let { retries.remove(it.mediaId) }
                 skipped = 0
                 netRetries = 0
-                waitingForNetwork = false
+                networkWait.over()
             }
+        }
+
+        /** The headphones came out while it waited for the network: it does not start out loud. */
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) networkWait.over()
         }
 
         /** An audio provider's file that opened well and then couldn't be read or decoded, if that is what [error] is about. */
@@ -619,7 +622,7 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             // Being offline is not the song's fault: stay on it, paused, and play again once
-            // the network is back (or when the person presses play).
+            // the network is back, if it played (or when the person presses play).
             if (isNetworkError(error, causes) || !online() || !player.playWhenReady) {
                 // Paused, nothing is skipped either: Play tries the song again.
                 Log.w(TAG, "playback stopped (offline or paused) on $id")
@@ -631,8 +634,7 @@ class PlaybackService : MediaLibraryService() {
                     main.postDelayed({ if (player.playerError != null) player.prepare() }, NET_RETRY_MS)
                     return
                 }
-                networkStop = isNetworkError(error, causes) || !online()
-                waitingForNetwork = true
+                networkWait.failed(playing = player.playWhenReady)
                 player.pause()
                 return
             }
@@ -710,7 +712,7 @@ class PlaybackService : MediaLibraryService() {
     private fun publishWaiting() {
         val p = session?.player
         val stalled = p != null && p.playWhenReady && p.playbackState == Player.STATE_BUFFERING && !online()
-        services.setWaitingForNetwork((waitingForNetwork && networkStop) || stalled)
+        services.setWaitingForNetwork(networkWait.on || stalled)
     }
 
     /** Starts the song again when the network comes back after playback stopped for it. */
@@ -721,11 +723,9 @@ class PlaybackService : MediaLibraryService() {
                 main.post {
                     // A radio that could not be fetched offline is asked for now.
                     retryRadio(lazy = false)
-                    if (!waitingForNetwork) {
-                        publishWaiting()
-                        return@post
-                    }
-                    waitingForNetwork = false
+                    // Played again since the song failed, without trying it again.
+                    val asked = player.playWhenReady && player.playerError != null
+                    if (!networkWait.back(asked)) return@post
                     // A computer was picked meanwhile: the music is there.
                     if (services.link.now.value.picked != null) return@post
                     player.currentMediaItem?.let { retries.remove(it.mediaId) }

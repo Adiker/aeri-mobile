@@ -49,6 +49,16 @@ class PlugResumeTest {
         assertFalse(resumes(4_000))
     }
 
+    @Test fun `once the sleep timer has run out it stays silent`() {
+        play(0)
+        noisy(1_000)
+        resume.calledOff()
+        assertFalse(resumes(5_000))
+        play(10_000)
+        noisy(11_000)
+        assertTrue(resumes(12_000), "played again, it counts again")
+    }
+
     @Test fun `an output that was there already is no arrival`() {
         assertFalse(resume.outputsAdded(listOf(1)))
         assertTrue(resume.outputsAdded(listOf(1, 2)))

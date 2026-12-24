@@ -65,6 +65,12 @@ internal class PlugResume {
         }
     }
 
+    /** The music is not wanted any more, whatever it stopped for. */
+    fun calledOff() {
+        outputLostAt = null
+        pausedAt = null
+    }
+
     /** The outputs there when the watch begins, which are not arrivals. */
     fun outputsThere(ids: Collection<Int>) {
         outputs.clear()
@@ -175,6 +181,9 @@ internal class PlugPart(private val context: Context, private val services: YtmS
         resume.playWhenReadyChanged(playWhenReady, reason, SystemClock.elapsedRealtime())
         if (playWhenReady) main.removeCallbacks(start)
     }
+
+    /** The sleep timer ran out: what stopped before that stays stopped. */
+    fun calledOff() = resume.calledOff()
 
     private fun due(): Boolean = !services.jam.guest && player.elsewhere == null && services.link.now.value.picked == null &&
         resume.shouldResume(SystemClock.elapsedRealtime(), player.playWhenReady, player.playbackState, player.mediaItemCount > 0)

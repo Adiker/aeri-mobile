@@ -72,6 +72,8 @@ class JamGuardPlayer internal constructor(
 
     override fun stop() {
         if (refuse("stop")) return
+        // The notification swiped away, too: nothing that waits to start does so now.
+        if (!playWhenReady) pause()
         super.stop()
     }
 
