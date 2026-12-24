@@ -66,7 +66,7 @@ internal fun BetweenSongsGroup(model: AppModel) {
 private fun FadeLength(secs: Int, onChange: (Int) -> Unit) {
     val label = stringResource(R.string.fade_length)
     val text = stringResource(R.string.fade_secs, secs)
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.found(stringResource(R.string.fade_length)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
             Text(text, color = Ytm.text, style = tight(15.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"))

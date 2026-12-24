@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.GlassHeader
+import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.PageTitle
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
@@ -37,14 +40,24 @@ fun SettingsScreen(page: SettingsPage, model: AppModel) {
     val list = rememberLazyListState()
     val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
     val collapsed by remember { derivedStateOf { list.headerScroll() > 60f } }
-    val section = sections.firstOrNull { it.page == page }
+    val section = sectionOf(page)
     val title = stringResource(section?.title ?: R.string.settings)
+    // Opened for one setting that a search found.
+    val found = remember { model.settingFound?.takeIf { it.page == page } }
+    val motion = LocalMotion.current
+    LaunchedEffect(found) {
+        if (found == null) return@LaunchedEffect
+        model.settingFound = null
+        found.show(list, motion)
+    }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
-            item(key = "title") {
-                Box(Modifier.padding(top = statusTop() + 60.dp)) { PageTitle(title) }
+        CompositionLocalProvider(LocalFoundSetting provides found) {
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+                item(key = "title") {
+                    Box(Modifier.padding(top = statusTop() + 60.dp)) { PageTitle(title) }
+                }
+                if (page == SettingsPage.Root) rootItems(model) else section?.let { s -> item(key = page.name) { s.content(model) } }
             }
-            if (page == SettingsPage.Root) rootItems(model) else section?.let { s -> item(key = page.name) { s.content(model) } }
         }
         GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = null)
     }
@@ -52,35 +65,54 @@ fun SettingsScreen(page: SettingsPage, model: AppModel) {
 
 private fun LazyListScope.rootItems(model: AppModel) {
     item(key = "root") {
-        val ui = LocalUi.current
         val find = rememberTextFieldState()
-        val q = find.text.toString().trim().lowercase()
+        val q = find.text.toString().trim()
         Column {
             SearchBox(find, R.string.search_settings)
-            if (q.isEmpty()) AccountCard(model) { accountSection.open(ui) }
-            var any = false
-            for ((group, all) in sections.groupBy { it.group }) {
-                if (group == null) continue
-                val rows = all.map { it to it.detail(model) }.filter { (s, detail) ->
-                    q.isEmpty() || listOf(ui.string(s.title), detail, s.words).any { it.lowercase().contains(q) }
-                }
-                if (rows.isEmpty()) continue
-                any = true
-                Group(stringResource(group)) {
-                    rows.forEachIndexed { i, (s, detail) ->
-                        if (i > 0) Divider()
-                        NavRow(s.icon, stringResource(s.title), detail) { s.open(ui) }
-                    }
-                }
+            if (q.isEmpty()) Pages(model) else Hits(model, q)
+        }
+    }
+}
+
+/** The account and the pages, under their headings. */
+@Composable
+private fun Pages(model: AppModel) {
+    val ui = LocalUi.current
+    AccountCard(model) { accountSection.open(ui) }
+    for ((group, rows) in sections.groupBy { it.group }) {
+        if (group == null) continue
+        Group(stringResource(group)) {
+            rows.forEachIndexed { i, s ->
+                if (i > 0) Divider()
+                NavRow(s.icon, stringResource(s.title), s.detail(model)) { s.open(ui) }
             }
-            if (q.isNotEmpty() && accountSection.words.contains(q)) {
-                any = true
-                Group(stringResource(R.string.grp_accounts)) {
-                    NavRow(accountSection.icon, stringResource(accountSection.title), accountSection.detail(model)) { accountSection.open(ui) }
+        }
+    }
+}
+
+/** What a search in Settings found: single settings, each with the page it is on, and whole pages. */
+@Composable
+private fun Hits(model: AppModel, q: String) {
+    val ui = LocalUi.current
+    val details = sections.associateWith { it.detail(model) }
+    val finder = remember(details) { SettingsFinder(settingEntries.filter { it.shown(model) }, { ui.string(it) }) { details[it].orEmpty() } }
+    val hits = remember(finder, q) { finder.find(q) }
+    if (hits.isEmpty()) {
+        Text(stringResource(R.string.no_settings_match), color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(30.dp))
+        return
+    }
+    Panel(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
+        hits.forEachIndexed { i, hit ->
+            if (i > 0) Divider()
+            val entry = hit.entry
+            if (entry == null) {
+                NavRow(hit.section.icon, stringResource(hit.section.title), details[hit.section]) { hit.section.open(ui) }
+            } else {
+                val place = listOfNotNull(sectionOf(entry.on)?.title, entry.under).map { stringResource(it) }.joinToString(" · ")
+                NavRow(hit.section.icon, stringResource(entry.title), place) {
+                    model.settingFound = FoundSetting(entry.page, listOfNotNull(entry.title, entry.or).map { ui.string(it) })
+                    hit.section.open(ui)
                 }
-            }
-            if (!any) {
-                Text(stringResource(R.string.no_settings_match), color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(30.dp))
             }
         }
     }

@@ -88,8 +88,14 @@ internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
             title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
         )
-        Column(Modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
+        Panel(Modifier.found(title), content)
     }
+}
+
+/** The rounded box a group's rows are in. */
+@Composable
+internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
 }
 
 @Composable
@@ -101,7 +107,7 @@ internal fun Divider() {
 @Composable
 internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: Boolean = true, trailing: ImageVector? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.found(title).fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(36.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
@@ -120,7 +126,7 @@ internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: 
 /** An option with its words and a control under them (a segmented row, a button). */
 @Composable
 internal fun Opt(title: String, detail: String?, control: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+    Column(Modifier.found(title).fillMaxWidth().padding(14.dp)) {
         Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), modifier = Modifier.padding(bottom = 2.dp))
         if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, modifier = Modifier.padding(bottom = 10.dp))
         control()
@@ -132,7 +138,7 @@ internal fun Opt(title: String, detail: String?, control: @Composable () -> Unit
 internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         // The whole row is the switch, so TalkBack says its name and whether it is on.
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+        Modifier.found(title).fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -165,7 +171,7 @@ internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Uni
 /** A service's name and what it does or who it is connected as, with its button beside them. */
 @Composable
 internal fun Service(title: String, detail: String, button: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.found(title).fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
             Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
@@ -178,7 +184,7 @@ internal fun Service(title: String, detail: String, button: @Composable () -> Un
 @Composable
 internal fun Radio(title: String, detail: String?, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+        Modifier.found(title).fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

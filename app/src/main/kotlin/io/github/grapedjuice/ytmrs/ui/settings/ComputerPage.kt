@@ -159,7 +159,9 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
             },
             if (left > 0) pluralString(R.plurals.link_share_sources_left_out, left, left) else null,
         )
-        Toggle(stringResource(R.string.link_share_sources, name), words.joinToString(" "), c.computer.shareSources) { link.shareSources(id, it) }
+        Box(Modifier.found(stringResource(R.string.find_share_sources))) {
+            Toggle(stringResource(R.string.link_share_sources, name), words.joinToString(" "), c.computer.shareSources) { link.shareSources(id, it) }
+        }
         Divider()
         NavRow(Icons.Trash, stringResource(R.string.link_forget), null, chevron = false) {
             ui.ask(ConfirmAsk(ui.string(R.string.link_forget_ask, name), ui.string(R.string.link_forget_body, name), ui.string(R.string.link_forget)) { link.forget(id) })

@@ -40,6 +40,8 @@
     <string name="set_connections_computer">Your computer, and Last.fm and ListenBrainz scrobbling</string>
     <string name="link_name">Aeri Link</string>
     <string name="link_page">Computer</string>
+    <!-- What the search in Settings calls the switch "Share my sources with (computer)". -->
+    <string name="find_share_sources">Share my sources with a computer</string>
     <string name="link_row">Control Aeri on your computer, and keep the two in sync</string>
     <string name="link_page_note">Control Aeri on your computer, move the music between them and keep them in sync. Both need to be on the same network.</string>
     <string name="link_connected">Connected</string>

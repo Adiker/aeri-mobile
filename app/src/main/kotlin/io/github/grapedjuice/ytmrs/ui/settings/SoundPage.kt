@@ -86,15 +86,19 @@ private fun SpeedGroup(model: AppModel) {
             Text(stringResource(R.string.speed_jam_note), color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
         }
         Divider()
-        Spacer(Modifier.height(12.dp))
-        SpeedControls(enabled, Ytm.surface)
-        Detail(stringResource(R.string.transpose_detail), enabled)
+        Column(Modifier.found(stringResource(R.string.speed)).found(stringResource(R.string.transpose))) {
+            Spacer(Modifier.height(12.dp))
+            SpeedControls(enabled, Ytm.surface)
+            Detail(stringResource(R.string.transpose_detail), enabled)
+        }
         Divider()
         Toggle(stringResource(R.string.keep_pitch), stringResource(R.string.keep_pitch_detail), keep, enabled = enabled) { prefs.setKeepPitch(it) }
         Divider()
-        Spacer(Modifier.height(12.dp))
-        ReverbControls(enabled, Ytm.surface)
-        Detail(stringResource(R.string.reverb_detail), enabled)
+        Column(Modifier.found(stringResource(R.string.reverb))) {
+            Spacer(Modifier.height(12.dp))
+            ReverbControls(enabled, Ytm.surface)
+            Detail(stringResource(R.string.reverb_detail), enabled)
+        }
     }
 }
 
@@ -123,8 +127,10 @@ private fun HeadphonesGroup(model: AppModel) {
         Divider()
         Toggle(stringResource(R.string.mono_audio), stringResource(R.string.mono_audio_detail), mono) { sound.setMono(it) }
         Divider()
-        Spacer(Modifier.height(12.dp))
-        BalanceControl(Ytm.surface)
-        Detail(stringResource(R.string.balance_detail), enabled = true)
+        Column(Modifier.found(stringResource(R.string.balance))) {
+            Spacer(Modifier.height(12.dp))
+            BalanceControl(Ytm.surface)
+            Detail(stringResource(R.string.balance_detail), enabled = true)
+        }
     }
 }

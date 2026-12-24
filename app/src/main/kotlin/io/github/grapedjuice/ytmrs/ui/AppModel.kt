@@ -22,6 +22,7 @@ import io.github.grapedjuice.ytmrs.ui.home.OwnRows
 import io.github.grapedjuice.ytmrs.ui.home.TopSongsSource
 import io.github.grapedjuice.ytmrs.ui.home.VideoLengths
 import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
+import io.github.grapedjuice.ytmrs.ui.settings.FoundSetting
 import io.github.grapedjuice.ytmrs.ui.transfer.importerFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -131,6 +132,9 @@ class AppModel private constructor(context: Context) {
 
     /** The Library is to find this. */
     val libraryFind = MutableStateFlow<String?>(null)
+
+    /** The page of Settings that opens next is to show this one of its settings. */
+    internal var settingFound: FoundSetting? = null
 
     /** The app is on screen. */
     val inFront = MutableStateFlow(false)
