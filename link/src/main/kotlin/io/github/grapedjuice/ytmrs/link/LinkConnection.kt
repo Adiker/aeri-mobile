@@ -4,13 +4,15 @@ import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -282,13 +284,18 @@ class LinkConnection private constructor(
      * Hands each message to [onMessage], in order and on one thread, and sends what [send] was
      * given, until the connection ends: why it did. Cancelling ends it too.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun run(onMessage: (LinkIn) -> Unit): LinkFail = withContext(Dispatchers.IO) {
         try {
             socket.soTimeout = timing.deadMs
             coroutineScope {
                 val writer = launch {
                     while (true) {
-                        val o = withTimeoutOrNull(timing.pingMs) { out.receive() } ?: LinkWire.ping
+                        // One or the other: a message taken as the time ran out would be lost with a plain timeout.
+                        val o = select<JsonObject> {
+                            out.onReceive { it }
+                            onTimeout(timing.pingMs) { LinkWire.ping }
+                        }
                         try {
                             writeNow(o)
                         } catch (_: IOException) {
