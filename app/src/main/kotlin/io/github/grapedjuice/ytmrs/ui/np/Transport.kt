@@ -7,6 +7,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,10 +61,11 @@ import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 /**
  * The transport on one centerline, edge to edge on the seek bar's margins: shuffle and
  * repeat 40, previous and next 48, play 64. Play is a circle when paused and a rounded
- * square while playing. Quick taps on the skip buttons add up (140 ms).
+ * square while playing. Quick taps on the skip buttons add up (140 ms); held, they go through
+ * the song ([jump]).
  */
 @Composable
-internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean) {
+internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean, jump: SongJump) {
     val player = ui.player
     val scope = rememberCoroutineScope()
     var pending by remember { mutableIntStateOf(0) }
@@ -76,11 +80,13 @@ internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean) {
             player.jumpBy(n)
         }
     }
+    val holds = !empty && state.durationMs > 0
+    fun hold(dir: Int, pressed: Boolean) = if (pressed) jump.hold(dir) else jump.once(dir, state)
     Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         ToggleIcon(Icons.ShuffleL, stringResource(R.string.shuffle), state.shuffle, enabled = !empty, onClick = player::toggleShuffle)
-        SkipButton(Icons.SkipBack, stringResource(R.string.previous), -1, enabled = !empty) { skip(-1) }
+        SkipButton(Icons.SkipBack, stringResource(R.string.previous), -1, enabled = !empty, holds, stringResource(R.string.go_back_secs, JUMP_SECS), { hold(-1, it) }, jump::letGo) { skip(-1) }
         PlayPause(state.playWhenReady, enabled = !empty, onClick = player::togglePlayPause)
-        SkipButton(Icons.SkipForward, stringResource(R.string.next), 1, enabled = !empty && state.hasNext) { skip(1) }
+        SkipButton(Icons.SkipForward, stringResource(R.string.next), 1, enabled = !empty && state.hasNext, holds, stringResource(R.string.go_ahead_secs, JUMP_SECS), { hold(1, it) }, jump::letGo) { skip(1) }
         Box {
             ToggleIcon(
                 Icons.Repeat,
@@ -121,10 +127,22 @@ private fun ToggleIcon(icon: ImageVector, description: String, on: Boolean, enab
 
 /**
  * Previous and next: 48, a 16% disc and a 0.88 dip while held, and on release the glyph
- * steps 8 toward the skip and back over 340 ms.
+ * steps 8 toward the skip and back over 340 ms. Where it [holds], [onHold] says it was held for
+ * a moment (with false when no finger is on it: a screen reader's long press) and [onLetGo] that it
+ * was let go. It can be held with nothing to skip to.
  */
 @Composable
-private fun SkipButton(icon: ImageVector, description: String, dir: Int, enabled: Boolean, onClick: () -> Unit) {
+private fun SkipButton(
+    icon: ImageVector,
+    description: String,
+    dir: Int,
+    enabled: Boolean,
+    holds: Boolean,
+    holdDescription: String,
+    onHold: (pressed: Boolean) -> Unit,
+    onLetGo: () -> Unit,
+    onClick: () -> Unit,
+) {
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -132,8 +150,13 @@ private fun SkipButton(icon: ImageVector, description: String, dir: Int, enabled
     val dip by animateFloatAsState(if (pressed) 0.88f else 1f, motion.moveTween(120), label = "dip")
     val nudge = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(pressed) { if (!pressed) onLetGo() }
     Box(
-        Modifier.size(48.dp).clickable(source, indication = null, enabled = enabled, onClickLabel = description) {
+        Modifier.size(48.dp).combinedClickable(
+            source, indication = null, enabled = enabled || holds, onClickLabel = description, role = Role.Button,
+            onLongClickLabel = holdDescription, onLongClick = if (holds) ({ onHold(pressed) }) else null, hapticFeedbackEnabled = false,
+        ) {
+            if (!enabled) return@combinedClickable
             if (!motion.still) {
                 scope.launch {
                     nudge.snapTo(0f)
@@ -141,7 +164,10 @@ private fun SkipButton(icon: ImageVector, description: String, dir: Int, enabled
                 }
             }
             onClick()
-        }.semantics { contentDescription = description },
+        }.semantics {
+            contentDescription = description
+            if (!enabled) disabled()
+        },
         contentAlignment = Alignment.Center,
     ) {
         Box(

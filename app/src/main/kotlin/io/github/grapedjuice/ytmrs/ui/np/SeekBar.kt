@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui.np
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,10 +55,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -97,10 +100,10 @@ fun formatTime(ms: Long): String {
  * change it keeps the old song's place and times until the title's step of the ladder
  * (200 ms in, [SongSwap]), so the new song's time never shows under the old title; the times
  * then fade over to the new song's. A theme can have it thinner, in its own color or without
- * the knob ([SeekLook]).
+ * the knob ([SeekLook]). While Next or Previous is held it shows how far that has gone ([jump]).
  */
 @Composable
-internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Boolean = false) {
+internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Boolean = false, jump: SongJump? = null) {
     val motion = LocalMotion.current
     val player = ui.player
     val liveDuration = state.durationMs
@@ -114,20 +117,17 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     val swap = remember { SongSwap(state.mediaId) }
     val held = swap.held(state.mediaId)
     val duration = if (held) swap.heldDurationMs else liveDuration.also { swap.heldDurationMs = it }
-    val hold = remember { SeekHold() }
+    val hold = jump?.bar ?: remember { SeekHold() }
     fun position(): Long = if (held) swap.heldPositionMs else hold.shown(player.positionMs()).also { swap.heldPositionMs = it }
     // The elapsed time, as it is shown.
     var pos by remember { mutableLongStateOf(position()) }
-    var seeks by remember { mutableIntStateOf(0) }
     fun seekTo(ms: Long) {
         // A guest who may not control the jam is told so, and nothing moves.
-        val follows = player.jam.state.value.let { !it.guest || it.control }
-        if (follows) hold.letGo(ms, state.mediaId, SystemClock.elapsedRealtime())
-        seeks++
+        if (player.takesSeeks) hold.letGo(ms, state.mediaId, SystemClock.elapsedRealtime())
         player.seekTo(ms)
-        pos = position()
+        pos = hold.shown(player.positionMs())
     }
-    LaunchedEffect(seeks, state.mediaId) {
+    LaunchedEffect(hold.count, state.mediaId) {
         while (hold.waits(player.positionMs(), state.mediaId, SystemClock.elapsedRealtime())) delay(50)
     }
     val timesAlpha = remember { Animatable(1f) }
@@ -172,7 +172,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     }
     // The elapsed time goes on once a second (on the Lyrics screen only while it is up).
     val ticking = !compact || visible
-    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, ticking, hold.on) {
+    LaunchedEffect(state.isPlaying, state.mediaId, state.jumps, held, touching, ticking, hold.on, hold.count) {
         pos = position()
         while (ticking && state.isPlaying && !touching) {
             delay(1000 - pos % 1000)
@@ -266,6 +266,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                 shownPos, duration, timeLeft, onFlip = { services.playingPrefs.setTimeLeft(!timeLeft) },
                 quality = if (compact) null else sound?.let { qualityWords(it) },
                 waiting = !compact && waiting && state.mediaId != null && state.computer == null,
+                jump = jump,
                 modifier = Modifier.graphicsLayer { alpha = timesAlpha.value },
             )
         }
@@ -301,6 +302,10 @@ internal class SeekHold {
     private var song: String? = null
     private var since = 0L
 
+    /** Counts the places let go at. */
+    var count by mutableIntStateOf(0)
+        private set
+
     /** The bar is held at the place let go. */
     val on: Boolean get() = at != NONE
 
@@ -309,6 +314,7 @@ internal class SeekHold {
         song = songId
         since = now
         at = positionMs.coerceAtLeast(0)
+        count++
     }
 
     /** The place to show for a player at [positionMs]. */
@@ -356,14 +362,16 @@ internal fun endTime(elapsedMs: Long, durationMs: Long, left: Boolean): String =
  * Elapsed on the left, the song's length on the right or what is [left] of it (a tap flips them), and
  * the [quality] of the sound between them (16 tall, more with large text). While the player
  * [waiting]s for the network, a short line says so in the quality's place; they fade over in 200 ms,
- * and nothing around them moves.
+ * and nothing around them moves. While a [jump] goes through the song, how far it has gone is there.
  */
 @Composable
-private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: () -> Unit, quality: String?, waiting: Boolean, modifier: Modifier = Modifier) {
+private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: () -> Unit, quality: String?, waiting: Boolean, jump: SongJump?, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
     val style = TextStyle(fontFamily = uiFont, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
     val notice by animateFloatAsState(if (waiting) 1f else 0f, motion.fadeTween(200, ColorEase), label = "waitingNetwork")
     val said by animateFloatAsState(if (quality != null) 1f else 0f, motion.fadeTween(200, ColorEase), label = "quality")
+    val going = jump?.on == true
+    val badge by animateFloatAsState(if (going) 1f else 0f, motion.fadeTween(if (going) 120 else 200, EaseOut), label = "jump")
     Row(modifier.fillMaxWidth().heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         // Both times have the same room, so what is between them stays in the middle.
         Text(formatTime(elapsedMs), color = PDim, style = style, modifier = Modifier.widthIn(min = 48.dp))
@@ -371,20 +379,35 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: 
             if (quality != null && notice < 1f) {
                 Text(
                     quality, color = pText(0.62f), style = style.copy(fontSize = 11.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = said * (1f - notice) },
+                    modifier = Modifier.graphicsLayer { alpha = said * (1f - notice) * (1f - badge) },
                 )
             }
             if (notice > 0f) {
                 Text(
                     stringResource(R.string.waiting_for_network), color = PDim, style = style.copy(fontFeatureSettings = null),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = notice }.semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.graphicsLayer { alpha = notice * (1f - badge) }.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            if (jump != null && badge > 0f) JumpBadge(jump.secs, Modifier.graphicsLayer { alpha = badge })
         }
         val flip = if (durationMs > 0) Modifier.tapLine(stringResource(if (left) R.string.show_length else R.string.show_time_left), onFlip) else Modifier
         Text(endTime(elapsedMs, durationMs, left), color = PDim, style = style, textAlign = TextAlign.End, maxLines = 1, modifier = flip.widthIn(min = 48.dp))
     }
+}
+
+/** How far a held Next or Previous has gone, "+20 s": 26 tall on the middle of the times, whose row stays as tall as it was. */
+@Composable
+private fun JumpBadge(secs: Int, modifier: Modifier) {
+    val way = if (secs < 0) R.string.jump_back else R.string.jump_ahead
+    Text(
+        stringResource(way, abs(secs)), color = Ytm.accent, maxLines = 1,
+        style = TextStyle(fontFamily = uiFont, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+        modifier = Modifier.layout { measurable, _ ->
+            val p = measurable.measure(Constraints())
+            layout(p.width, 0) { p.place(0, -p.height / 2) }
+        }.then(modifier).clip(Ytm.corners.button(13)).background(Ytm.accentSoft).padding(horizontal = 11.dp, vertical = 5.dp).clearAndSetSemantics {},
+    )
 }
 
 /**

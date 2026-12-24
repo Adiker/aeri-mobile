@@ -115,9 +115,10 @@ fun NowPlayingLayer(
                 Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (state.computer?.connected == false) 0.45f else 1f }) {
                     Meta(state, queue, ui, empty, song)
                     Spacer(Modifier.height(16.dp))
-                    SeekBar(state, ui, visible)
+                    val jump = rememberSongJump(player, state)
+                    SeekBar(state, ui, visible, jump = jump)
                     Spacer(Modifier.height(10.dp))
-                    Transport(state, ui, empty)
+                    Transport(state, ui, empty, jump)
                 }
                 Spacer(Modifier.height(16.dp))
                 Actions(ui, queue, empty, away = state.computer != null)

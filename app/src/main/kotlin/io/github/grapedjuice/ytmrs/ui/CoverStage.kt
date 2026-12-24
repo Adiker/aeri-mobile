@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -60,6 +61,8 @@ import kotlin.math.sin
  * previous cover comes in from the edge on the same arc. Past 21% of the width or a
  * 450 dp/s flick it lands on a 240 / 0.66 spring and the song changes; otherwise it springs
  * home on 380 / 0.6. Any other song change melts the cover in place ([MeltCover]) 90 ms in.
+ *
+ * Paused, it rests at 88% of its size, over 500 ms; not with Reduce motion.
  *
  * A theme can have it round, and turning like a record while music plays ([PlayerLook]).
  */
@@ -114,6 +117,9 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
         }
     }
 
+    // Read only as it is drawn.
+    val rest = animateFloatAsState(if (state.playWhenReady || motion.still) 0f else 1f, motion.moveTween(500), label = "coverRest")
+
     Box(
         Modifier
             .offset { IntOffset(big.left.roundToInt(), big.top.roundToInt()) }
@@ -126,10 +132,13 @@ fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, mini: Rect, big: Re
                 val x = lerp(mini.left + (big.left - mini.left) * v, thumb.left, l)
                 val y = lerp(mini.top + (big.top - mini.top) * v, thumb.top, l)
                 val s = lerp(mini.width + (big.width - mini.width) * v, thumb.width, l).coerceAtLeast(10f)
-                translationX = x - big.left
-                translationY = y - big.top
-                scaleX = s / big.width
-                scaleY = s / big.width
+                // Smaller while paused, around its middle: all of it here, none of it at the mini player or on the Lyrics screen.
+                val k = 1f - 0.12f * rest.value * v * (1f - l)
+                val inset = s * (1f - k) / 2f
+                translationX = x - big.left + inset
+                translationY = y - big.top + inset
+                scaleX = s * k / big.width
+                scaleY = s * k / big.width
             }
             .pointerInput(Unit) {
                 axisDrags(

@@ -4,6 +4,12 @@
     <string name="show_time_left">Show time left</string>
     <string name="show_length">Show length</string>
 
+    <!-- Next and Previous held down: how far it has gone, and what holding does -->
+    <string name="jump_ahead">+%1$d s</string>
+    <string name="jump_back">-%1$d s</string>
+    <string name="go_ahead_secs">Go ahead %1$d seconds</string>
+    <string name="go_back_secs">Go back %1$d seconds</string>
+
     <!-- Up next -->
     <string name="queue_time_left">%1$s left</string>
     <string name="queue_played">Played</string>
