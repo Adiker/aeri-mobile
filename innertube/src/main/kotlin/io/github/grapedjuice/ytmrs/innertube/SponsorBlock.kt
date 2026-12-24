@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.innertube
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -64,6 +65,8 @@ class SponsorBlock(private val http: OkHttpClient, private val api: String = API
             } catch (e: IllegalArgumentException) {
                 throw IOException("SponsorBlock: not JSON", e)
             }
+            // A bare word such as "<html>" gets past the reader.
+            if (videos !is JsonArray) throw IOException("SponsorBlock: not a list")
             return videos.items.filter { it["videoID"].str == videoId }
                 .flatMap { it["segments"].items }
                 .filter { it["actionType"].str == "skip" }
