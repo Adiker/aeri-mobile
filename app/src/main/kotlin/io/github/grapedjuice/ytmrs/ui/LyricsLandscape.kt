@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,8 +58,8 @@ internal fun openLyricsSideways(context: Context) {
 
 /**
  * The lyrics with the phone on its side: the cover, the song's name and the player's buttons on
- * the left, the lines beside them. The names, the buttons and the way out go after a while
- * without a touch, as on the Lyrics screen. [onClose] turns the phone upright again.
+ * the left, the lines beside them. The buttons and the way out go after a while without a touch,
+ * as on the Lyrics screen, and the cover and the names glide to the middle. [onClose] turns the phone upright again.
  */
 @Composable
 internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: PlayerState, onClose: () -> Unit) {
@@ -99,19 +102,31 @@ internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: P
 /** The names and the buttons under the cover, with large text too. */
 private val UNDER_COVER = 132.dp
 
-/** The cover as large as the height lets it be, with the song's names and the player's buttons under it. */
+/**
+ * The cover as large as the height lets it be, with the song's names and the player's buttons under it.
+ * While the buttons are hidden the cover and the names are in the middle without them: half the buttons'
+ * height further down.
+ */
 @Composable
 private fun CoverSide(ui: Ui, state: PlayerState, track: Track?, modifier: Modifier) {
+    val motion = LocalMotion.current
+    // Off as the buttons start to go and back as they start to come. With no movement it is one jump, made while they can't be seen.
+    val alone by remember(ui, motion.still) { derivedStateOf { if (motion.still) ui.lyricsBars.value == 0f else ui.lyricsBars.targetValue < 0.5f } }
+    // Springs that don't bounce, so one that is turned round half way keeps its speed: slow down, quick up.
+    val down = animateFloatAsState(if (alone) 1f else 0f, motion.spring(if (alone) 50f else 220f, 1f, 0.002f), label = "coverDown")
+    var buttons by remember { mutableIntStateOf(0) }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val edge = if (maxHeight < 440.dp) 12.dp else 28.dp
         val side = minOf(maxWidth, maxHeight - UNDER_COVER - edge * 2).coerceAtLeast(80.dp)
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Cover(track?.thumbs.orEmpty(), side, Modifier.size(side), Ytm.corners.cover(10))
-            Spacer(Modifier.height(12.dp))
-            Text(state.title.orEmpty(), color = PText, style = tight(16.sp, FontWeight.ExtraBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text(state.artist.orEmpty(), color = PDim, style = tight(13.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.graphicsLayer { alpha = ui.lyricsBars.value }) { LyricsBottomBar(ui, state) }
+            Column(Modifier.graphicsLayer { translationY = buttons / 2f * down.value }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Cover(track?.thumbs.orEmpty(), side, Modifier.size(side), Ytm.corners.cover(10))
+                Spacer(Modifier.height(12.dp))
+                Text(state.title.orEmpty(), color = PText, style = tight(16.sp, FontWeight.ExtraBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(state.artist.orEmpty(), color = PDim, style = tight(13.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.onSizeChanged { buttons = it.height }.graphicsLayer { alpha = ui.lyricsBars.value }) { LyricsBottomBar(ui, state) }
         }
     }
 }
