@@ -60,10 +60,10 @@ class SeekHoldTest {
     @Test
     fun theRightTimeIsTheLengthOrWhatIsLeft() {
         assertEquals("3:48", endTime(164_000, 228_000, left = false))
-        assertEquals("-1:04", endTime(164_000, 228_000, left = true))
+        assertEquals("\u200E-1:04", endTime(164_000, 228_000, left = true))
         // It goes down in step with the elapsed time.
-        assertEquals("-1:04", endTime(164_900, 228_400, left = true))
-        assertEquals("-0:00", endTime(230_000, 228_000, left = true))
+        assertEquals("\u200E-1:04", endTime(164_900, 228_400, left = true))
+        assertEquals("\u200E-0:00", endTime(230_000, 228_000, left = true))
         assertEquals("", endTime(5_000, 0, left = true))
         assertEquals("", endTime(5_000, 0, left = false))
     }

@@ -88,9 +88,9 @@ class LyricsTimingTest {
 
     @Test
     fun offsetLabel() {
-        assertEquals("0.0 s", LyricsTiming.offsetLabel(0))
-        assertEquals("+0.3 s", LyricsTiming.offsetLabel(300))
-        assertEquals("−1.2 s", LyricsTiming.offsetLabel(-1200))
+        assertEquals("\u200E0.0 s", LyricsTiming.offsetLabel(0))
+        assertEquals("\u200E+0.3 s", LyricsTiming.offsetLabel(300))
+        assertEquals("\u200E−1.2 s", LyricsTiming.offsetLabel(-1200))
     }
 
     private val words = listOf(

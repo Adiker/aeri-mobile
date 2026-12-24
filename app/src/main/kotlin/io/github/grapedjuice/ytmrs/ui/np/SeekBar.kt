@@ -82,6 +82,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.SeekLook
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.leftToRight
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.playsElsewhere
 import io.github.grapedjuice.ytmrs.ui.uiFont
@@ -377,7 +378,7 @@ internal fun qualityWords(sound: SoundInfo): String? {
 internal fun endTime(elapsedMs: Long, durationMs: Long, left: Boolean): String = when {
     durationMs <= 0 -> ""
     // Whole seconds of both, so that it goes down as the elapsed time goes up.
-    left -> "-" + formatTime((durationMs / 1000 - elapsedMs / 1000).coerceAtLeast(0) * 1000)
+    left -> leftToRight("-" + formatTime((durationMs / 1000 - elapsedMs / 1000).coerceAtLeast(0) * 1000))
     else -> formatTime(durationMs)
 }
 
@@ -425,7 +426,7 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: 
 private fun JumpBadge(secs: Int, modifier: Modifier) {
     val way = if (secs < 0) R.string.jump_back else R.string.jump_ahead
     Text(
-        stringResource(way, abs(secs)), color = Ytm.accentText, maxLines = 1,
+        leftToRight(stringResource(way, abs(secs))), color = Ytm.accentText, maxLines = 1,
         style = TextStyle(fontFamily = uiFont, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
         modifier = Modifier.layout { measurable, _ ->
             val p = measurable.measure(Constraints())

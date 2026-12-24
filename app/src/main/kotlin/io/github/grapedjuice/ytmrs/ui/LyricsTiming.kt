@@ -119,7 +119,7 @@ object LyricsTiming {
             ms < 0 -> "−"
             else -> ""
         }
-        return sign + String.format(Locale.US, "%.1f s", abs(ms) / 1000f)
+        return leftToRight(sign + String.format(Locale.US, "%.1f s", abs(ms) / 1000f))
     }
 
     /**

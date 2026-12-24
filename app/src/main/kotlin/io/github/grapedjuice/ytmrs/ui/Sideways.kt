@@ -12,6 +12,12 @@ import kotlin.math.roundToInt
 internal fun rightToLeft(): Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
 
 /**
+ * [text], a number with its sign or its unit ("-1:04", "+0.3 s"), read from left to right in every language: in one
+ * that goes the other way the sign would stand behind the number. The mark in front of it can't be seen.
+ */
+internal fun leftToRight(text: String): String = "\u200E$text"
+
+/**
  * Where a place on a line is on the screen, and back: 0 is the line's start and 1 its end, the left
  * and the right, or the other way around in a language read from right to left ([rtl]).
  */
