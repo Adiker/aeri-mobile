@@ -174,6 +174,40 @@ class PlaylistEditTest {
         assertEquals(AddResult.Added, api.addToPlaylist("PLabc", listOf("a"), Dedupe.Check))
     }
 
+    private fun FakeHttp.sent(endpoint: String) = requests.count { it.url.encodedPath == "/youtubei/v1/$endpoint" }
+
+    @Test
+    fun aNewPlaylistIsAskedForOnceWhenItIsNotKnownWhetherItWasMade() {
+        val (late, slow) = signedIn { throw java.net.SocketTimeoutException() }
+        assertFailsWith<java.io.IOException> { runBlocking { late.createPlaylist("Mine", listOf("a")) } }
+        assertEquals(1, slow.sent("playlist/create"))
+        assertTrue(slow.requests.last().body!!.isOneShot())
+        val (broken, failing) = signedIn { 500 to "" }
+        assertFailsWith<ApiError> { runBlocking { broken.createPlaylist("Mine") } }
+        assertEquals(1, failing.sent("playlist/create"))
+    }
+
+    @Test
+    fun aNewPlaylistThatWasTurnedDownIsAskedForAgain() = runBlocking {
+        var turns = 0
+        val (api, http) = signedIn { if (turns++ == 0) 403 to "" else 200 to """{"playlistId":"PLnew"}""" }
+        assertEquals("PLnew", api.createPlaylist("Mine"))
+        assertEquals(2, http.sent("playlist/create"))
+    }
+
+    @Test
+    fun songsAreAddedAgainAfterATimeoutOnlyWhereThatAddsNoneTwice() {
+        for (how in listOf(Dedupe.Check, Dedupe.Add)) {
+            val (api, http) = signedIn { throw java.net.SocketTimeoutException() }
+            assertFailsWith<java.io.IOException> { runBlocking { api.addToPlaylist("PLabc", listOf("a"), how) } }
+            assertEquals(1, http.sent("browse/edit_playlist"))
+        }
+        var turns = 0
+        val (api, http) = signedIn { if (turns++ == 0) throw java.net.SocketTimeoutException() else 200 to """{"status":"STATUS_SUCCEEDED"}""" }
+        assertEquals(AddResult.Added, runBlocking { api.addToPlaylist("PLabc", listOf("a"), Dedupe.Drop) })
+        assertEquals(2, http.sent("browse/edit_playlist"))
+    }
+
     @Test
     fun aRejectedChangeThrowsSoTheScreenCanPutItBack() {
         val (api, _) = signedIn { 200 to """{"status":"STATUS_FAILED"}""" }

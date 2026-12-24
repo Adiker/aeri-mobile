@@ -18,7 +18,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.TimeZone
@@ -141,23 +143,27 @@ class InnerTube(
     suspend fun callSignedIn(endpoint: String, body: JsonObject): JsonObject =
         callAs(endpoint, body, null, account ?: throw NotSignedIn())
 
+    /** [callSignedIn] for a change that would be made twice if it was sent twice: sent again only when YouTube turned it down. */
+    private suspend fun callOnlyOnce(endpoint: String, body: JsonObject): JsonObject =
+        callAs(endpoint, body, null, account ?: throw NotSignedIn(), once = true)
+
     /** Like [call], but as nobody: what the app looks up by itself leaves no trace in the account. */
     suspend fun callSignedOut(endpoint: String, body: JsonObject, hl: String? = null): JsonObject = callAs(endpoint, body, hl, null)
 
-    private suspend fun callAs(endpoint: String, body: JsonObject, hl: String?, session: Session?): JsonObject {
+    private suspend fun callAs(endpoint: String, body: JsonObject, hl: String?, session: Session?, once: Boolean = false): JsonObject {
         try {
-            return callOnce(endpoint, body, hl, fresh = false, session)
+            return callOnce(endpoint, body, hl, fresh = false, session, once)
         } catch (e: IOException) {
-            if (!retryable(e)) throw e
+            if (!retryable(e, once)) throw e
             var last: IOException = e
             for ((i, wait) in RETRY_WAITS.withIndex()) {
                 // Re-read music.youtube.com only when the request looks stale (400), or for the last try.
                 val fresh = (last as? ApiError)?.status == 400 || i == RETRY_WAITS.lastIndex
                 delay(wait + clock() % 300)
                 try {
-                    return callOnce(endpoint, body, hl, fresh && session == null, session)
+                    return callOnce(endpoint, body, hl, fresh && session == null, session, once)
                 } catch (e: IOException) {
-                    if (!retryable(e)) throw e
+                    if (!retryable(e, once)) throw e
                     last = e
                 }
             }
@@ -165,7 +171,7 @@ class InnerTube(
         }
     }
 
-    private suspend fun callOnce(endpoint: String, body: JsonObject, hl: String?, fresh: Boolean, asked: Session?): JsonObject {
+    private suspend fun callOnce(endpoint: String, body: JsonObject, hl: String?, fresh: Boolean, asked: Session?, once: Boolean): JsonObject {
         val w0 = web(fresh)
         if (unavailable) throw Unavailable()
         // The current cookies (another request may have taken new ones since), as the channel asked for.
@@ -206,7 +212,7 @@ class InnerTube(
                 if (w.visitorData.isNotEmpty()) header("X-Goog-Visitor-Id", w.visitorData)
                 if (session == null) header("Cookie", CONSENT) else sign(this, session, ORIGIN)
             }
-            .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON_TYPE))
+            .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON_TYPE).let { if (once) OneShot(it) else it })
             .build()
         http.newCall(req).await(15_000).use { resp ->
             if (session != null) keep(resp.headers("Set-Cookie"))
@@ -451,8 +457,9 @@ class InnerTube(
 
     // ------------------------------------------------------------------ changes (signed in)
 
-    private suspend fun write(endpoint: String, body: JsonObject): JsonObject {
-        val v = callSignedIn(endpoint, body)
+    /** Makes a change. Sent again after a timeout, so only [once] for one that would then be made twice. */
+    private suspend fun write(endpoint: String, body: JsonObject, once: Boolean = false): JsonObject {
+        val v = if (once) callOnlyOnce(endpoint, body) else callSignedIn(endpoint, body)
         if (!AccountParse.succeeded(v)) throw IOException("YouTube Music rejected the change")
         return v
     }
@@ -468,7 +475,7 @@ class InnerTube(
         write("like/dislike", videoTarget(videoId))
     }
 
-    /** A new private playlist named [title], holding [videoIds]: its id. */
+    /** A new private playlist named [title], holding [videoIds]: its id. Asked for once: after a timeout there may be one all the same. */
     suspend fun createPlaylist(title: String, videoIds: List<String> = emptyList()): String {
         // YouTube Music errors out on titles containing these.
         val clean = title.filter { it != '<' && it != '>' }
@@ -477,7 +484,7 @@ class InnerTube(
             put("description", "")
             put("privacyStatus", "PRIVATE")
             if (videoIds.isNotEmpty()) put("videoIds", JsonArray(videoIds.map { JsonPrimitive(it) }))
-        })
+        }, once = true)
         return AccountParse.createdPlaylist(v) ?: throw IOException("YouTube Music did not return a playlist")
     }
 
@@ -491,7 +498,9 @@ class InnerTube(
      * has some already, and [AddResult.HasDuplicates] says so (the listener is asked).
      */
     suspend fun addToPlaylist(playlistId: String, videoIds: List<String>, dedupe: Dedupe): AddResult {
-        val v = callSignedIn("browse/edit_playlist", PlaylistEdit.addBody(playlistId, videoIds, dedupe))
+        val body = PlaylistEdit.addBody(playlistId, videoIds, dedupe)
+        // Sent twice, a song would go in twice, or be asked about as a duplicate of itself; only leaving out what is there makes that safe.
+        val v = if (dedupe == Dedupe.Drop) callSignedIn("browse/edit_playlist", body) else callOnlyOnce("browse/edit_playlist", body)
         if (dedupe == Dedupe.Check && PlaylistEdit.asksAboutDuplicates(v)) return AddResult.HasDuplicates
         if (!AccountParse.succeeded(v)) throw IOException("YouTube Music rejected the change")
         return AddResult.Added
@@ -871,11 +880,23 @@ class InnerTube(
             explicitNulls = false
         }
 
-        /** Refusals YouTube takes back a moment later, and timeouts. Other connection failures are not retried. */
-        fun retryable(e: IOException): Boolean = when (e) {
-            is ApiError -> e.status == 400 || e.status == 403 || e.status == 429 || e.status >= 500
-            is InterruptedIOException -> true
+        /**
+         * Refusals YouTube takes back a moment later, and timeouts. Other connection failures are not
+         * retried. What may be done only [once] is not either after a timeout or a failure on
+         * YouTube's side: it may have been done all the same.
+         */
+        fun retryable(e: IOException, once: Boolean = false): Boolean = when (e) {
+            is ApiError -> e.status == 400 || e.status == 403 || e.status == 429 || (e.status >= 500 && !once)
+            is InterruptedIOException -> !once
             else -> false
         }
     }
+}
+
+/** [body] sent one time at most: OkHttp by itself sends a request again when its connection breaks before the answer. */
+private class OneShot(private val body: RequestBody) : RequestBody() {
+    override fun contentType() = body.contentType()
+    override fun contentLength() = body.contentLength()
+    override fun isOneShot() = true
+    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
 }
