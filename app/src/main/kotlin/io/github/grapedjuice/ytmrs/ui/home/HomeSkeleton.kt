@@ -32,7 +32,7 @@ internal fun HomeSkeleton(chips: Boolean) = Skeleton {
 @Composable
 private fun HeroBones() {
     val width = heroWidth()
-    Box(Modifier.fillMaxWidth().padding(bottom = DOTS_ROOM).clipToBounds()) {
+    Box(Modifier.fillMaxWidth().padding(bottom = DOTS_ROOM + HEADING_ROOM).clipToBounds()) {
         Row(
             Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

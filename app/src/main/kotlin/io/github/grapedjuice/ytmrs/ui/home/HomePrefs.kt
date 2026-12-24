@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -38,13 +39,16 @@ data class HomeSetup(
     fun hides(name: String): Boolean = hidden.any { it.first == name }
 }
 
-/** Keeps [HomeSetup]. Changes are made and saved one after another, off the main thread. */
+/** Keeps [HomeSetup]. Changes are saved one after another, off the main thread. */
 class HomePrefs(context: Context) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val prefs by lazy { app.getSharedPreferences("home", Context.MODE_PRIVATE) }
     private val _setup = MutableStateFlow(HomeSetup())
     val setup: StateFlow<HomeSetup> = _setup.asStateFlow()
+
+    /** What was saved is in [setup]. */
+    @Volatile private var loaded = false
 
     init {
         // Queued first, so no change comes before it.
@@ -54,13 +58,17 @@ class HomePrefs(context: Context) {
                 HomeJson.readOrder(prefs.getString(ORDER, null)),
                 HomeJson.readPins(prefs.getString(PINS, null)),
             )
+            loaded = true
         }
     }
 
+    /** At once, so that a row that is let go of is where it was put; before what was saved is read, after that. */
     private fun change(f: (HomeSetup) -> HomeSetup) {
+        val now = loaded
+        if (now) _setup.update(f)
         scope.launch {
-            val next = f(_setup.value)
-            _setup.value = next
+            if (!now) _setup.update(f)
+            val next = _setup.value
             prefs.edit {
                 putString(HIDDEN, HomeJson.writeHidden(next.hidden))
                 putString(ORDER, HomeJson.writeOrder(next.order))

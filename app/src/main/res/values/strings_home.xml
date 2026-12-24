@@ -25,19 +25,18 @@
     <!-- Hiding and moving Home's sections. -->
     <string name="home_sections">Home sections</string>
     <string name="home_sections_detail">Hide sections or change their order</string>
-    <string name="edit_home">Edit Home</string>
-    <string name="section_options">Section options</string>
-    <string name="section_on_home">Section on Home</string>
+    <string name="arrange_home">Arrange Home</string>
+    <string name="arrange_hint">Drag to move. Tap the minus to hide.</string>
+    <!-- The round buttons and the grip, as a screen reader says them: "Hide Speed dial", "Speed dial, 2 of 9". -->
+    <string name="arrange_hide">Hide %s</string>
+    <string name="arrange_show">Show %s</string>
+    <string name="arrange_place">%1$s, %2$d of %3$d</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="move_up_name">Move %s up</string>
-    <string name="move_down_name">Move %s down</string>
-    <string name="hide_section">Hide this section</string>
-    <string name="toast_section_hidden">%s is hidden from Home</string>
-    <string name="sections_now">On Home now</string>
     <string name="sections_hidden">Hidden</string>
     <string name="sections_none">Home hasn\'t loaded yet.</string>
-    <string name="sections_note">You can also long press a section\'s title on Home. YouTube Music changes its sections from day to day: a hidden one stays hidden when it comes back.</string>
+    <string name="sections_all_hidden">Everything on Home is hidden.</string>
+    <string name="sections_note">You can also long press a heading on Home. YouTube Music changes its sections from day to day: a hidden one stays hidden when it comes back.</string>
     <string name="sections_reset">Reset Home</string>
     <string name="sections_reset_detail">Shows every section, in the usual order. Your pins stay.</string>
     <string name="toast_sections_reset">Home is back to how it was</string>

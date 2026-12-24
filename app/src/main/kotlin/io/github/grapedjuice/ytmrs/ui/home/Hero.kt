@@ -81,7 +81,6 @@ import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
 import io.github.grapedjuice.ytmrs.ui.PressScale
 import io.github.grapedjuice.ytmrs.ui.Route
-import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Tab
 import io.github.grapedjuice.ytmrs.ui.Ui
@@ -108,7 +107,7 @@ internal val heroSection = HomeSection { feed ->
     val head = feed.heading(m)
     // The dots leave the room under them themselves.
     feed.gap = 0.dp
-    item(key = "title/$HERO_KEY", contentType = "title") { HeroTitle(head) }
+    item(key = "title/$HERO_KEY", contentType = "title") { HeroTitle(head, feed.arrange) { title -> feed.ui.go(Route.Cards(title, layout.picked)) } }
     item(key = HERO_KEY) { Box(m) { Hero(picks, feed.which, feed.state, feed.ui, feed.list, feed.cardMenu) } }
 }
 
@@ -116,23 +115,22 @@ private const val HERO_KEY = "hero"
 private const val CONTINUE_KEY = "continue"
 internal val HERO_HEIGHT = 284.dp
 
-/** Under the cards: 10, the dots' 6, then 18 to the next heading. */
-internal val DOTS_ROOM = 34.dp
+/** Under the cards: 10, the dots' 6, then 10 to the next heading, which has the other 8 over its words. */
+internal val DOTS_ROOM = 26.dp
 
 /** The design's 318, or less on a narrow screen so that the next card always peeks in. */
 @Composable
 internal fun heroWidth(): Dp = (windowWidth() - 72.dp).coerceIn(240.dp, 318.dp)
 
-/** "Quick pick", and the part of the day beside it. */
+/** "Quick pick", and the part of the day beside it. [onOpen] gets the heading's words. */
 @Composable
-private fun HeroTitle(modifier: Modifier) {
+private fun HeroTitle(modifier: Modifier, onArrange: () -> Unit, onOpen: (String) -> Unit) {
     val owner = LocalLifecycleOwner.current
     var part by remember { mutableStateOf(PartOfDay.now()) }
     // Looked at again each time the app comes back into view.
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { part = PartOfDay.now() } }
-    SectionTitle(stringResource(R.string.quick_pick), modifier, size = 22.sp) {
-        Text(stringResource(part.words), color = Ytm.dim, style = tight(13.sp, FontWeight.SemiBold), maxLines = 1)
-    }
+    val title = stringResource(R.string.quick_pick)
+    HomeHeading(title, modifier, onArrange, size = 22.sp, side = stringResource(part.words)) { onOpen(title) }
 }
 
 /** A finger on the cards: they stay still under it, and for good once it has [touched] them. */
@@ -196,7 +194,7 @@ private fun Hero(picks: List<HeroPick>, which: Any?, state: PlayerState, ui: Ui,
         HorizontalPager(
             state = pager,
             pageSize = PageSize.Fixed(width),
-            contentPadding = PaddingValues(start = 16.dp, end = end, bottom = if (count > 1) DOTS_ROOM else 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = end, bottom = if (count > 1) DOTS_ROOM else 16.dp),
             pageSpacing = 12.dp,
             key = { i -> if (i < lead) CONTINUE_KEY else shown.getOrNull(i - lead)?.key ?: "none $i" },
         ) { i ->
@@ -217,7 +215,7 @@ private fun Hero(picks: List<HeroPick>, which: Any?, state: PlayerState, ui: Ui,
                 )
             }
         }
-        if (count > 1) Dots(pager, bound, count, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
+        if (count > 1) Dots(pager, bound, count, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
     }
 }
 

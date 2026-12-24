@@ -37,12 +37,13 @@ import io.github.grapedjuice.ytmrs.ui.Bone
 import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalListedId
-import io.github.grapedjuice.ytmrs.ui.SectionTitle
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.listKey
 import io.github.grapedjuice.ytmrs.ui.openCard
 import io.github.grapedjuice.ytmrs.ui.windowWidth
 
-/** What is pinned and the feed's first songs, as the speed dial. More opens the rest of them. */
+/** What is pinned and the feed's first songs, as the speed dial. Its heading opens the rest of them. */
 internal val speedDialSection = HomeSection { feed ->
     val ui = feed.ui
     val pins = feed.setup.pins
@@ -50,8 +51,14 @@ internal val speedDialSection = HomeSection { feed ->
     if (tiles.isNotEmpty()) {
         val m = feed.next()
         val head = feed.heading(m)
-        val more = feed.layout?.dialShelf?.let { moreOf(it, ui) }
-        item(key = "title/dial", contentType = "title") { SectionTitle(stringResource(R.string.speed_dial), head, size = 22.sp, trailing = more) }
+        item(key = "title/dial", contentType = "title") {
+            val title = stringResource(R.string.speed_dial)
+            HomeHeading(title, head, feed.arrange, size = 22.sp) {
+                val shelf = feed.layout?.dialShelf
+                val page = shelf?.takeIf { pins.isEmpty() && it.more != null }?.let(::routeForAll)
+                ui.go(page ?: Route.Cards(title, (pins + shelf?.cards().orEmpty()).distinctBy { it.target.listKey }))
+            }
+        }
         item(key = "dial") {
             val source = PlaySource(SourceKind.Songs, stringResource(R.string.speed_dial))
             val songs = tiles.mapNotNull { (it.target as? Target.Song)?.track }

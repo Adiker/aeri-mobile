@@ -1,36 +1,19 @@
 package io.github.grapedjuice.ytmrs.ui.home
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Shelf
-import io.github.grapedjuice.ytmrs.ui.Action
-import io.github.grapedjuice.ytmrs.ui.ActionMenu
-import io.github.grapedjuice.ytmrs.ui.HideIcons
-import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.PillButton
-import io.github.grapedjuice.ytmrs.ui.Route
-import io.github.grapedjuice.ytmrs.ui.SettingsPage
-import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.distinctKeys
-import io.github.grapedjuice.ytmrs.ui.icon
-
-internal object HomeIcons {
-    val Up = icon("up", "M12 19V5", "M5 12l7-7 7 7")
-    val Down = icon("down", "M12 5v14", "M19 12l-7 7-7-7")
-}
 
 /** What a part of Home is drawn as. */
 internal enum class PartKind { Hero, Dial, Mixes, Followed, Forgotten, Artists, TopSongs, Shelf }
@@ -48,6 +31,8 @@ internal data class HomePart(
     val shelf: Shelf? = null,
     /** What the list on Home keeps [shelf]'s place by. */
     val shelfKey: String = "",
+    /** The first cover in it, which it goes by in Arrange Home. */
+    val art: List<Thumb> = emptyList(),
 )
 
 /** Which parts Home has, and in which order. */
@@ -71,19 +56,20 @@ internal object HomeParts {
      */
     fun of(layout: HomeLayout?, main: Boolean, setup: HomeSetup, own: Own, top: TopSongs, followed: List<Card>, loaded: Boolean, word: (Int) -> String): List<HomePart> {
         val out = ArrayList<HomePart>()
-        if (layout != null && (loaded || layout.hero.isNotEmpty())) out += HomePart(PartKind.Hero, HERO, word(R.string.quick_pick))
+        fun first(cards: List<Card>): List<Thumb> = cards.firstOrNull()?.thumbs.orEmpty()
+        if (layout != null && (loaded || layout.hero.isNotEmpty())) out += HomePart(PartKind.Hero, HERO, word(R.string.quick_pick), art = first(layout.hero.map { it.card }))
         if (layout?.dial?.isNotEmpty() == true || setup.pins.isNotEmpty()) {
             // Hiding Home's own speed dial leaves a mood's songs where they are.
-            out += HomePart(PartKind.Dial, if (main) DIAL else layout?.dialShelf?.title ?: DIAL, word(R.string.speed_dial))
+            out += HomePart(PartKind.Dial, if (main) DIAL else layout?.dialShelf?.title ?: DIAL, word(R.string.speed_dial), art = first(DialPins.tiles(setup.pins, layout?.dial.orEmpty())))
         }
-        layout?.mixes?.let { out += HomePart(PartKind.Mixes, it.title, it.title) }
-        if (layout != null && followed.isNotEmpty()) out += HomePart(PartKind.Followed, FOLLOWED, word(R.string.artists_you_follow))
-        if (own.forgotten.size >= FEWEST) out += HomePart(PartKind.Forgotten, FORGOTTEN, word(R.string.forgotten_favorites))
-        val rest = layout?.rest.orEmpty().mapIndexed { i, s -> HomePart(PartKind.Shelf, s.title, s.title, shelf = s, shelfKey = layout!!.restKeys[i]) }
+        layout?.mixes?.let { out += HomePart(PartKind.Mixes, it.title, it.title, art = first(it.cards())) }
+        if (layout != null && followed.isNotEmpty()) out += HomePart(PartKind.Followed, FOLLOWED, word(R.string.artists_you_follow), art = first(followed))
+        if (own.forgotten.size >= FEWEST) out += HomePart(PartKind.Forgotten, FORGOTTEN, word(R.string.forgotten_favorites), art = own.forgotten[0].thumbs)
+        val rest = layout?.rest.orEmpty().mapIndexed { i, s -> HomePart(PartKind.Shelf, s.title, s.title, shelf = s, shelfKey = layout!!.restKeys[i], art = first(s.cards())) }
         out += rest.take(BEFORE_LATE)
-        if (own.artists.size >= FEWEST) out += HomePart(PartKind.Artists, ARTISTS, word(R.string.from_your_artists))
+        if (own.artists.size >= FEWEST) out += HomePart(PartKind.Artists, ARTISTS, word(R.string.from_your_artists), art = first(own.artists))
         // A chart goes by its own name: only the charts page's songs are the week's.
-        if (layout != null && top.songs.size >= TopSongs.SHOWN) out += HomePart(PartKind.TopSongs, TOP_SONGS, top.list?.title ?: word(R.string.top_songs_week))
+        if (layout != null && top.songs.size >= TopSongs.SHOWN) out += HomePart(PartKind.TopSongs, TOP_SONGS, top.list?.title ?: word(R.string.top_songs_week), art = top.songs[0].value.thumbs)
         out += rest.drop(BEFORE_LATE)
         val keys = distinctKeys(out) { it.name }
         return out.mapIndexed { i, p -> p.copy(key = keys[i]) }
@@ -107,18 +93,18 @@ internal object HomeParts {
     }
 
     /**
-     * The order to keep once [key] is moved [by] one place up (-1) or down (1) among [shown], all
-     * of them being in [keys] (which has the hidden ones too, in their order). What [order] had
-     * that is not here today keeps its place behind the one before it.
+     * The order to keep once [key] is moved to be number [to] among [shown], all of them being in
+     * [keys] (which has the hidden ones too, in their order). What [order] had that is not here
+     * today keeps its place behind the one before it.
      */
-    fun move(keys: List<String>, shown: List<String>, order: List<String>, key: String, by: Int): List<String> {
+    fun move(keys: List<String>, shown: List<String>, order: List<String>, key: String, to: Int): List<String> {
         val at = shown.indexOf(key)
-        val other = shown.getOrNull(at + by)
-        if (at < 0 || other == null) return order
+        val other = shown.getOrNull(to)
+        if (at < 0 || other == null || to == at) return order
         val now = keys.toMutableList()
         now.remove(key)
         val beside = now.indexOf(other)
-        now.add(if (by < 0) beside else beside + 1, key)
+        now.add(if (to < at) beside else beside + 1, key)
         order.forEachIndexed { i, k ->
             if (k !in now) {
                 val before = order.subList(0, i).lastOrNull { it in now }
@@ -150,46 +136,20 @@ internal val partsSection = HomeSection { feed ->
     feed.part = null
 }
 
-/** At the end of the feed, the way to hide and move its parts. */
+/** At the end of the feed, the way to hide and move its parts. A long press on any heading is another. */
 internal val editSection = HomeSection { feed ->
     val page = (feed.home as? Load.Ready)?.value ?: return@HomeSection
     if (page.continuation != null || feed.layout?.empty != false) return@HomeSection
-    val ui = feed.ui
     item(key = "edit") {
         Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
-            PillButton(stringResource(R.string.edit_home), onClick = { ui.go(Route.Settings(SettingsPage.HomeSections)) })
+            PillButton(stringResource(R.string.arrange_home), onClick = feed.arrange)
         }
     }
 }
 
-/** A part's heading opens its [menu] on a long press, and as an action of its own for a screen reader. */
-internal fun Modifier.partOptions(part: HomePart, label: String, menu: (HomePart) -> Unit): Modifier =
-    pointerInput(part.key) { detectTapGestures(onLongPress = { menu(part) }) }
-        .semantics { customActions = listOf(CustomAccessibilityAction(label) { menu(part); true }) }
-
-/** What a long press on a part's title offers: moving it, and hiding it (with Undo). */
-internal fun Ui.openPartMenu(part: HomePart, all: List<HomePart>, shown: List<HomePart>) {
-    val home = library.home
-    val at = shown.indexOfFirst { it.key == part.key }
-    openActions(
-        ActionMenu(
-            part.title, string(R.string.section_on_home), emptyList(), false,
-            listOf(
-                Action(HomeIcons.Up, string(R.string.move_up), enabled = at > 0) { home.move(all, part, -1) },
-                Action(HomeIcons.Down, string(R.string.move_down), enabled = at < shown.lastIndex) { home.move(all, part, 1) },
-                Action(HideIcons.EyeOff, string(R.string.hide_section)) {
-                    home.hide(part.name, part.title, true)
-                    toast(string(R.string.toast_section_hidden, part.title), { home.hide(part.name, part.title, false) })
-                },
-                Action(Icons.Sliders, string(R.string.home_sections)) { go(Route.Settings(SettingsPage.HomeSections)) },
-            ),
-        ),
-    )
-}
-
-/** Moves [part] one place up (-1) or down (1) among what Home shows of [all]. */
-internal fun HomePrefs.move(all: List<HomePart>, part: HomePart, by: Int) {
+/** Moves the part called [key] to be number [to] of what Home shows of [all]. */
+internal fun HomePrefs.move(all: List<HomePart>, key: String, to: Int) {
     val now = setup.value
     val keys = HomeParts.arranged(all, now.order)
-    setOrder(HomeParts.move(keys.map { it.key }, keys.filterNot { now.hides(it.name) }.map { it.key }, now.order, part.key, by))
+    setOrder(HomeParts.move(keys.map { it.key }, keys.filterNot { now.hides(it.name) }.map { it.key }, now.order, key, to))
 }

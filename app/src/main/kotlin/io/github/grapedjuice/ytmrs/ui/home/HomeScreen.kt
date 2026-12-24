@@ -7,11 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Chip
 import io.github.grapedjuice.ytmrs.innertube.HomePage
@@ -36,6 +34,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
 import io.github.grapedjuice.ytmrs.ui.distinctKeys
+import io.github.grapedjuice.ytmrs.ui.listKey
 import io.github.grapedjuice.ytmrs.ui.dockPadding
 import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.rememberCascade
@@ -60,6 +59,9 @@ internal class HomeLayout(page: HomePage) {
 
     /** The big cards at the top, beside the loaded song's. */
     val hero: List<HeroPick> = HeroPicks.of(page.shelves, quick = dialShelf, again = again)
+
+    /** Behind their heading: the big cards, all of what was played last, and all of the quick picks. */
+    val picked: List<Card> get() = (hero.map { it.card } + again?.cards().orEmpty() + dialShelf?.cards().orEmpty()).distinctBy { it.target.listKey }
 
     /** The feed has nothing to show, and no more is on its way. */
     val empty: Boolean = page.shelves.isEmpty() && page.continuation == null
@@ -91,8 +93,8 @@ internal class HomeFeed(
     val top: TopSongs,
     /** The titled parts to show, in the listener's order. */
     val parts: List<HomePart>,
-    /** Opens a part's menu. */
-    val partMenu: (HomePart) -> Unit,
+    /** Opens Arrange Home. */
+    val arrange: () -> Unit,
     /** What the end of the feed is doing. */
     val more: HomeMore,
     /** Read inside an item, so that only the item follows it. */
@@ -117,12 +119,11 @@ internal class HomeFeed(
     /** The part being added. */
     var part: HomePart? = null
 
-    /** For the heading of the part being added, [m] being its block's: [gap] over it, once, and the part's menu on a long press. */
+    /** For the heading of the part being added, [m] being its block's: [gap] over its words, once, and 10 under them. */
     fun heading(m: Modifier): Modifier {
-        val top = gap
+        val top = (gap - HEADING_ROOM).coerceAtLeast(0.dp)
         gap = 24.dp
-        val menu = part?.let { p -> m.partOptions(p, ui.string(R.string.section_options), partMenu) } ?: m
-        return menu.padding(top = top, bottom = 10.dp)
+        return m.padding(top = top, bottom = 10.dp - HEADING_ROOM)
     }
 }
 
@@ -190,8 +191,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
         if (home is Load.Loading) emptyList() else HomeParts.of(layout, !mood, setup, own, top, artists, loaded) { ui.string(it) }
     }
     val shown = remember(parts, setup) { HomeParts.shown(parts, setup) }
-    val now by rememberUpdatedState(parts to shown)
-    val partMenu: (HomePart) -> Unit = remember(ui) { { p -> ui.openPartMenu(p, now.first, now.second) } }
+    val arrange: () -> Unit = remember(ui, model) { { ui.openArrange(model) } }
     // The blocks (chips, big cards, speed dial, shelves) cascade in when a feed arrives.
     // Which feed shows (Home or a mood chip's) and how it starts: more shelves arriving under it, or
     // the same feed sent again, appear in place; another feed cascades in, once.
@@ -215,7 +215,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
         val feed = HomeFeed(
-            model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, partMenu, more, online,
+            model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, arrange, more, online,
             chips, chipsSettled, pick, menu, cardMenu, cascade,
         )
         for (section in homeSections) section.items(this, feed)

@@ -67,6 +67,16 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun theHeadingOpensEverythingTheBigCardsArePickedFrom() {
+        val l = layout(quick, again, fresh)
+        assertEquals(l.hero.map { it.card }, l.picked.take(l.hero.size))
+        assertTrue(l.picked.containsAll(again.cards()))
+        assertTrue(l.picked.containsAll(quick.cards()))
+        assertEquals(l.picked.size, l.picked.distinct().size)
+        assertTrue(layout().picked.isEmpty())
+    }
+
+    @Test
     fun moreOfTheFeedAddsBigCardsAtTheEndOnly() {
         // The account's own shelf comes with the feed's first page.
         val all = listOf(again, quick, fresh, mixed, similar)

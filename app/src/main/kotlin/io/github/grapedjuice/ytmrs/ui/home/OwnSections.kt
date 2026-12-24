@@ -24,29 +24,30 @@ import io.github.grapedjuice.ytmrs.ui.Entry
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
-import io.github.grapedjuice.ytmrs.ui.MorePill
 import io.github.grapedjuice.ytmrs.ui.Route
-import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.openCard
 
-/** How many forgotten favorites Home shows; the page behind More has them all. */
+/** How many forgotten favorites Home shows; the page behind the heading has them all. */
 private const val FORGOTTEN_SHOWN = 20
 
 /** Songs heard a lot some time ago and hardly since. */
 internal val forgottenSection = HomeSection { feed ->
-    val ui = feed.ui
-    row(feed, "forgotten", R.string.forgotten_favorites, feed.own.forgotten.take(FORGOTTEN_SHOWN).map { it.asCard() }) { MorePill { ui.go(Route.Forgotten) } }
+    row(feed, "forgotten", R.string.forgotten_favorites, feed.own.forgotten.take(FORGOTTEN_SHOWN).map { it.asCard() }) { Route.Forgotten }
 }
 
 /** Songs and releases not played yet, by the artists heard lately. */
-internal val fromArtistsSection = HomeSection { feed -> row(feed, "from artists", R.string.from_your_artists, feed.own.artists, null) }
+internal val fromArtistsSection = HomeSection { feed -> row(feed, "from artists", R.string.from_your_artists, feed.own.artists) { title -> Route.Cards(title, feed.own.artists) } }
 
-private fun LazyListScope.row(feed: HomeFeed, key: String, title: Int, cards: List<Card>, more: (@Composable () -> Unit)?) {
+/** [all] is the page with everything in the row, from its title. */
+private fun LazyListScope.row(feed: HomeFeed, key: String, title: Int, cards: List<Card>, all: (String) -> Route) {
     val ui = feed.ui
     val menu = feed.cardMenu
     val m = feed.next()
     val head = feed.heading(m)
-    item(key = "title/$key", contentType = "title") { SectionTitle(stringResource(title), head, trailing = more) }
+    item(key = "title/$key", contentType = "title") {
+        val words = stringResource(title)
+        HomeHeading(words, head, feed.arrange) { ui.go(all(words)) }
+    }
     item(key = key, contentType = ShelfLook.Covers) { Box(m) { CardRow(cards, onLongPress = menu) { c, o -> openCard(c, ui, o) } } }
 }
 

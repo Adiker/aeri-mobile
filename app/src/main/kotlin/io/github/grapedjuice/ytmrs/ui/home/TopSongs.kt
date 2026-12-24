@@ -45,11 +45,9 @@ import io.github.grapedjuice.ytmrs.ui.ExplicitBadge
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalListedId
-import io.github.grapedjuice.ytmrs.ui.MorePill
 import io.github.grapedjuice.ytmrs.ui.PageData
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.RowMore
-import io.github.grapedjuice.ytmrs.ui.SectionTitle
 import io.github.grapedjuice.ytmrs.ui.SwipeRow
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -119,7 +117,7 @@ internal val topSongsSection = HomeSection { feed ->
     val m = feed.next()
     val head = feed.heading(m)
     item(key = "title/top songs", contentType = "title") {
-        SectionTitle(title, head) { MorePill { ui.go(top.list?.let { routeFor(it) } ?: Route.Charts) } }
+        HomeHeading(title, head, feed.arrange) { ui.go(top.list?.let { routeFor(it) } ?: Route.Charts) }
     }
     item(key = "top songs") {
         val listed = LocalListedId.current

@@ -8,14 +8,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** An icon on the 24-unit grid the app draws them on: 2-unit round [strokes], and filled shapes ([fills]). */
-internal fun icon(name: String, vararg strokes: String, fills: List<String> = emptyList()): ImageVector {
+/** An icon on the 24-unit grid the app draws them on: round [strokes] of 2 units (or [width]), and filled shapes ([fills]). */
+internal fun icon(name: String, vararg strokes: String, fills: List<String> = emptyList(), width: Float = 2f): ImageVector {
     val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
     for (d in strokes) {
         b.addPath(
             addPathNodes(d),
             stroke = SolidColor(Color.White),
-            strokeLineWidth = 2f,
+            strokeLineWidth = width,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         )

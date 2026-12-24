@@ -105,18 +105,36 @@ class HomePartsTest {
         val keys = listOf("a", "hidden", "b", "c")
         val shown = listOf("a", "b", "c")
         // Up past "a", not only past the hidden one.
-        val up = HomeParts.move(keys, shown, emptyList(), "b", -1)
+        val up = HomeParts.move(keys, shown, emptyList(), "b", 0)
         assertEquals(listOf("b", "a", "hidden", "c"), up)
-        assertEquals(listOf("a", "hidden", "c", "b"), HomeParts.move(keys, shown, emptyList(), "b", 1))
+        assertEquals(listOf("a", "hidden", "c", "b"), HomeParts.move(keys, shown, emptyList(), "b", 2))
         // The ends stay where they are.
-        assertEquals(up, HomeParts.move(keys, shown, up, "a", -1))
-        assertEquals(up, HomeParts.move(keys, shown, up, "c", 1))
+        assertEquals(up, HomeParts.move(keys, listOf("b", "a", "c"), up, "b", -1))
+        assertEquals(up, HomeParts.move(keys, listOf("b", "a", "c"), up, "c", 3))
+        // Put down where it was, or gone meanwhile.
+        assertEquals(up, HomeParts.move(keys, shown, up, "b", 1))
+        assertEquals(up, HomeParts.move(keys, shown, up, "gone", 1))
+    }
+
+    @Test
+    fun aRowCanGoSeveralPlacesAtOnce() {
+        val keys = listOf("a", "b", "c", "hidden", "d")
+        val shown = listOf("a", "b", "c", "d")
+        assertEquals(listOf("b", "c", "hidden", "d", "a"), HomeParts.move(keys, shown, emptyList(), "a", 3))
+        assertEquals(listOf("b", "c", "a", "hidden", "d"), HomeParts.move(keys, shown, emptyList(), "a", 2))
+        assertEquals(listOf("d", "a", "b", "c", "hidden"), HomeParts.move(keys, shown, emptyList(), "d", 0))
+    }
+
+    @Test
+    fun everyRowHasACoverToGoBy() {
+        val all = parts(top = TopSongs((1..3).map { song("t$it") }.withIndex().toList()))
+        assertTrue(all.all { it.art == art })
     }
 
     @Test
     fun aSectionNotThereTodayKeepsItsPlace() {
         val order = listOf("a", "away", "b")
-        assertEquals(listOf("b", "a", "away"), HomeParts.move(listOf("a", "b"), listOf("a", "b"), order, "b", -1))
+        assertEquals(listOf("b", "a", "away"), HomeParts.move(listOf("a", "b"), listOf("a", "b"), order, "b", 0))
         assertEquals(listOf("away", "b", "a"), HomeParts.move(listOf("a", "b"), listOf("a", "b"), listOf("away", "a", "b"), "a", 1))
     }
 
