@@ -214,7 +214,7 @@ fun CardListRow(c: Card, onClick: (Origin?) -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(c.title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = cardLine(c, withKind = true)
-            if (line.isNotEmpty()) ExactLinks { Text(linkedText(line, c.links), color = Ytm.dim, style = tight(13.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (line.isNotEmpty()) LinkLine(linkedText(line, c.links), Ytm.dim, tight(13.sp, FontWeight.Normal))
         }
         if (c.target is io.github.grapedjuice.ytmrs.innertube.Target.Song) {
             RowMore { (c.target as io.github.grapedjuice.ytmrs.innertube.Target.Song).let { ui.openMenu(it.track) } }

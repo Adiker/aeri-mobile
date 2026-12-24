@@ -285,22 +285,6 @@ fun linkedText(text: String, links: List<Link>, color: Color = Ytm.dim): Annotat
     }
 }
 
-/**
- * [content]'s links take taps only on their own text. Without this a link, being small, is
- * given a 48 square of touch around it, which reaches over the title above it, so a tap on a
- * song's title opened its artist.
- */
-@Composable
-fun ExactLinks(content: @Composable () -> Unit) {
-    val base = androidx.compose.ui.platform.LocalViewConfiguration.current
-    val exact = remember(base) {
-        object : androidx.compose.ui.platform.ViewConfiguration by base {
-            override val minimumTouchTargetSize: androidx.compose.ui.unit.DpSize get() = androidx.compose.ui.unit.DpSize.Zero
-        }
-    }
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides exact, content = content)
-}
-
 /** A row's grip: [drag] handles the finger on it; [key] restarts it for another song. */
 class Grip(val key: Any, val drag: suspend androidx.compose.ui.input.pointer.PointerInputScope.() -> Unit)
 
@@ -397,7 +381,7 @@ fun SongRow(
                             DownloadMark(mark, Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
                         }
-                        ExactLinks { Text(line, color = Ytm.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(13.sp, FontWeight.Normal)) }
+                        LinkLine(line, Ytm.dim, tight(13.sp, FontWeight.Normal))
                     }
                 }
             }

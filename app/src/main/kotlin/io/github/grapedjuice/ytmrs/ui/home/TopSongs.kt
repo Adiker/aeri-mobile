@@ -36,8 +36,8 @@ import io.github.grapedjuice.ytmrs.ui.ContentFilter
 import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.CoverSpot
 import io.github.grapedjuice.ytmrs.ui.EqBars
-import io.github.grapedjuice.ytmrs.ui.ExactLinks
 import io.github.grapedjuice.ytmrs.ui.ExplicitBadge
+import io.github.grapedjuice.ytmrs.ui.LinkLine
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalListedId
@@ -170,9 +170,7 @@ private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> 
                     }
                 }
                 val line = linkedText(t.artistLine, t.artists)
-                if (line.isNotEmpty()) {
-                    ExactLinks { Text(line, color = Ytm.dim, style = tight(13.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
+                if (line.isNotEmpty()) LinkLine(line, Ytm.dim, tight(13.sp, FontWeight.Normal))
             }
             RowMore { ui.openMenu(t) }
         }
