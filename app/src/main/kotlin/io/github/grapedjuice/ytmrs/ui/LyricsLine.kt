@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -80,6 +82,9 @@ internal fun LyricLineView(
     val grow = if (options.motion == LyricsMotion.Fade) 0f else 0.05f
     val mark by animateFloatAsState(if (picked == true) 1f else 0f, motion.fadeTween(150), label = "linePicked")
     val ink = PText
+    // Sung word by word. A line of background vocals alone has no words of its own to light: it is lit whole.
+    val words = sync == LyricsSync.Word && active && picked == null && !line.instrumental && line.text.isNotBlank() && LyricsTiming.mainWords(line).isNotEmpty()
+    val bright = { (dim + (1f - dim) * on).coerceIn(0f, 1f) }
     val align = when (options.align) {
         LyricsAlign.Left -> TextAlign.Start
         LyricsAlign.Center -> TextAlign.Center
@@ -89,7 +94,8 @@ internal fun LyricLineView(
     Column(
         Modifier.padding(bottom = (20 * k * LyricsLook.SPACINGS[options.spacing]).dp)
             .graphicsLayer {
-                alpha = (dim + (1f - dim) * on).coerceIn(0f, 1f)
+                // Its words light by themselves, each at once: only the unsung ones come up with the line.
+                alpha = if (words) 1f else bright()
                 val s = 1f - grow + grow * on
                 scaleX = s
                 scaleY = s
@@ -122,17 +128,18 @@ internal fun LyricLineView(
         }
         val style = TextStyle(fontFamily = uiFont, fontSize = (30 * k).sp, fontWeight = FontWeight(LyricsLook.WEIGHTS[options.weight]), lineHeight = 1.24.em, letterSpacing = (-0.015).em, textAlign = align)
         val text = LyricsTiming.lineText(line)
-        // A line of background vocals alone has no words of its own to light: it is lit whole.
-        if (sync == LyricsSync.Word && active && picked == null && LyricsTiming.mainWords(line).isNotEmpty()) {
-            WordLine(line, text, style, pos)
+        if (words) {
+            val unsung = pText(0.42f).alpha
+            WordLine(line, text, style, { dim + (unsung - dim) * on.coerceIn(0f, 1f) }, pos)
         } else {
             Text(text, color = PText, style = style)
         }
+        val under = if (words) Modifier.graphicsLayer { alpha = bright() } else Modifier
         if (options.romanization) line.romanization?.takeIf { it.isNotBlank() }?.let {
-            Text(it, color = pText(0.6f), style = style.copy(fontSize = (30 * k * 0.6f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
+            Text(it, color = pText(0.6f), style = style.copy(fontSize = (30 * k * 0.6f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em), modifier = under)
         }
         if (options.translation) translationOf(line, options.target)?.let {
-            Text(it, color = pText(0.62f), style = style.copy(fontSize = (30 * k * 0.56f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em))
+            Text(it, color = pText(0.62f), style = style.copy(fontSize = (30 * k * 0.56f).sp, fontWeight = FontWeight.SemiBold, lineHeight = 1.3.em), modifier = under)
         }
     }
 }
@@ -150,22 +157,40 @@ internal fun shownText(line: LyricLine): String = if (line.instrumental) "" else
 fun translationOf(line: LyricLine, lang: String?): String? =
     (lang?.let { line.translations[it] } ?: line.translations.values.firstOrNull())?.takeIf { it.isNotBlank() }
 
-/** The sung line, word by word: dim text, and the sung part drawn over it lit, read each frame in the draw. */
+/** A line's text as it is laid out. */
+private class Laid(val text: TextLayoutResult) {
+    /** The rows with both left-to-right and right-to-left letters in them: what is sung there isn't all on one side. */
+    val mixed = BooleanArray(text.lineCount) { row ->
+        val start = text.getLineStart(row)
+        (start + 1 until text.getLineEnd(row, visibleEnd = true)).any { text.getBidiRunDirection(it) != text.getBidiRunDirection(start) }
+    }
+
+    /** Where letter [i] is sung up to when [share] of it is, across the row. */
+    fun at(i: Int, share: Float): Float {
+        val box = text.getBoundingBox(i)
+        val ltr = text.getBidiRunDirection(i) == ResolvedTextDirection.Ltr
+        return if (ltr) box.left + box.width * share else box.right - box.width * share
+    }
+}
+
+/** The sung line, word by word: its text, [unsung] strong, and the sung part drawn over it lit, read each frame in the draw. */
 @Composable
-private fun WordLine(line: LyricLine, text: String, style: TextStyle, pos: () -> Long) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+private fun WordLine(line: LyricLine, text: String, style: TextStyle, unsung: () -> Float, pos: () -> Long) {
+    var layout by remember { mutableStateOf<Laid?>(null) }
     val words = remember(line) { LyricsTiming.mainWords(line) }
     val ranges = remember(line) { LyricsTiming.wordRanges(line) }
     val density = LocalDensity.current
-    val edge = with(density) { 8.dp.toPx() }
+    val soft = with(density) { 8.dp.toPx() }
+    val ink = PText
     val lit = Ytm.lit
     val clear = lit.copy(alpha = 0f)
     val glow = Ytm.litGlow.let { if (it.alpha == 0f) Shadow.None else Shadow(it, Offset.Zero, 14f) }
     Text(
-        text, color = pText(0.42f), style = style, onTextLayout = { layout = it },
+        text, color = ink, style = style, onTextLayout = { layout = Laid(it) },
         modifier = Modifier.drawWithContent {
-            drawContent()
-            val l = layout ?: return@drawWithContent
+            val laid = layout ?: return@drawWithContent
+            val l = laid.text
+            drawText(l, color = ink.copy(alpha = unsung()))
             val p = pos()
             val w = LyricsTiming.wordAt(words, p)
             if (w < 0) return@drawWithContent
@@ -175,23 +200,33 @@ private fun WordLine(line: LyricLine, text: String, style: TextStyle, pos: () ->
             val upTo = r.first + (r.last + 1 - r.first) * prog
             for (vl in 0 until l.lineCount) {
                 val start = l.getLineStart(vl)
-                val end = l.getLineEnd(vl)
+                // Without the space a row ends in: its last word is all of it sung before that.
+                val end = l.getLineEnd(vl, visibleEnd = true)
                 val top = l.getLineTop(vl)
                 val bottom = l.getLineBottom(vl)
                 if (upTo <= start) break
                 clipRect(0f, top, size.width, bottom) {
                     if (upTo >= end) {
                         drawText(l, color = lit, shadow = glow)
+                        return@clipRect
+                    }
+                    // The part of the word that is in this row.
+                    val first = r.first.coerceAtLeast(start)
+                    val last = r.last.coerceIn(first, end - 1)
+                    val from = laid.at(first, 0f)
+                    val to = laid.at(last, 1f)
+                    val c = upTo.toInt()
+                    val (solid, gone) = LyricsTiming.litEdge(from, to, if (c > last) to else laid.at(c, upTo - c), soft)
+                    // Its alpha is the text style's own unless one is given.
+                    fun sweep() = drawText(
+                        l, brush = Brush.horizontalGradient(listOf(lit, clear), startX = solid, endX = gone, tileMode = TileMode.Clamp),
+                        alpha = 1f, shadow = glow,
+                    )
+                    if (laid.mixed[vl]) {
+                        if (first > start) clipPath(l.getPathForRange(start, first)) { drawText(l, color = lit, shadow = glow) }
+                        clipRect(minOf(from, to), top, maxOf(from, to), bottom) { sweep() }
                     } else {
-                        val c = upTo.toInt().coerceIn(start, (end - 1).coerceAtLeast(start))
-                        val x0 = l.getHorizontalPosition(c, true)
-                        val x1 = l.getHorizontalPosition((c + 1).coerceAtMost(end), true)
-                        val x = x0 + (x1 - x0) * (upTo - c)
-                        drawText(
-                            l,
-                            brush = Brush.horizontalGradient(listOf(lit, clear), startX = x - edge, endX = x + edge, tileMode = TileMode.Clamp),
-                            shadow = glow,
-                        )
+                        sweep()
                     }
                 }
             }

@@ -6,6 +6,7 @@ import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
 import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricsTimingTest {
@@ -97,6 +98,32 @@ class LyricsTimingTest {
         assertEquals(0f, LyricsTiming.wordProgress(main[2], 1500), 0f)
         assertEquals(1f, LyricsTiming.wordProgress(main[2], 9000), 0f)
         assertEquals(1f, LyricsTiming.wordProgress(LyricWord(10, 10, "x"), 10), 0f)
+    }
+
+    /** A sung word is all lit as soon as it is sung and the next one not at all, whichever way the text runs. */
+    @Test
+    fun theLightStaysInTheWordBeingSung() {
+        for ((from, to) in listOf(100f to 220f, 220f to 100f, 100f to 106f)) {
+            val way = if (to < from) -1f else 1f
+            fun edge(share: Float) = LyricsTiming.litEdge(from, to, from + (to - from) * share, 24f).let { (solid, gone) -> (solid - from) * way to (gone - from) * way }
+            val whole = (to - from) * way
+            assertEquals(0f, edge(0f).first, 0.51f)
+            assertEquals(0f, edge(0f).second, 0.51f)
+            assertEquals(whole, edge(1f).first, 0.51f)
+            assertEquals(whole, edge(1f).second, 0.51f)
+            var before = edge(0f)
+            for (i in 1..100) {
+                val e = edge(i / 100f)
+                // It only ever goes on, always has some width, and is around the point sung up to.
+                assertTrue("$i", e.first >= before.first - 0.51f && e.second >= before.second - 0.51f)
+                assertTrue("$i", e.second - e.first in 0.99f..48.01f)
+                assertEquals(whole * i / 100f, (e.first + e.second) / 2, 0.01f)
+                before = e
+            }
+        }
+        // A word of no width, or a point outside it.
+        assertEquals(49.5f to 50.5f, LyricsTiming.litEdge(50f, 50f, 50f, 24f))
+        assertEquals(LyricsTiming.litEdge(100f, 220f, 220f, 24f), LyricsTiming.litEdge(100f, 220f, 900f, 24f))
     }
 
     @Test

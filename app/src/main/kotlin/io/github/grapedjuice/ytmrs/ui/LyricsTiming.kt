@@ -64,6 +64,21 @@ object LyricsTiming {
         return found
     }
 
+    /**
+     * Where the light ends in the word being sung, whose letters go [from] here [to] there across the row (to the
+     * left in right-to-left text) and are sung up to [at]: solid up to the first of the two, gone from the second on.
+     * The edge is [soft] to each side, and less near the word's ends, which it never crosses: what was sung before
+     * is all lit, what comes after isn't yet, and the word is all lit the moment it ends.
+     */
+    fun litEdge(from: Float, to: Float, at: Float, soft: Float): Pair<Float, Float> {
+        val way = if (to < from) -1f else 1f
+        val whole = abs(to - from)
+        val sung = ((at - from) * way).coerceIn(0f, whole)
+        // Never of no width: such a gradient is all of it clear.
+        val half = minOf(soft, sung, whole - sung).coerceAtLeast(0.5f)
+        return from + way * (sung - half) to from + way * (sung + half)
+    }
+
     /** [ms] moved by [steps] of 100 ms, kept within ±[max] (3 s). */
     fun nudge(ms: Int, steps: Int, max: Int = MAX_OFFSET_MS): Int = (ms + steps * OFFSET_STEP_MS).coerceIn(-max, max)
 
