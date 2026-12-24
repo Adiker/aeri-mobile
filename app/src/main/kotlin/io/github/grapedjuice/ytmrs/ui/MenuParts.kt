@@ -1,11 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,12 +92,11 @@ fun EqBars(playing: Boolean, color: Color) {
     val motion = LocalMotion.current
     Row(Modifier.size(14.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
         if (playing && !motion.still) {
-            val t = rememberInfiniteTransition(label = "eq")
+            val clock = rememberEqClock()
             listOf(900, 700, 1100).forEach { ms ->
-                val h = t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(motion.move(ms)), RepeatMode.Reverse), label = "eqBar")
                 // Read as it is drawn: a frame of it lays out nothing.
                 Box(Modifier.weight(1f).fillMaxHeight().drawBehind {
-                    val tall = size.height * h.value
+                    val tall = size.height * eqBar(clock.longValue, motion.move(ms))
                     drawRoundRect(color, Offset(0f, size.height - tall), Size(size.width, tall), CornerRadius(1.dp.toPx()))
                 })
             }
