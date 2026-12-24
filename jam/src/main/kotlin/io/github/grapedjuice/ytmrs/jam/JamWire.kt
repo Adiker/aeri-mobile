@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.jam
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.shown
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -115,6 +116,9 @@ sealed interface InMsg {
  */
 object JamWire {
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** The longest name of someone in the room, in letters. */
+    private const val MAX_NAME = 100
 
     // ------------------------------------------------------------------ validation
 
@@ -338,7 +342,7 @@ object JamWire {
             "control" -> InMsg.Control(o.bool("on") ?: return null, o.bool("queue") ?: true)
             "state" -> InMsg.State(decodeState(o) ?: return null, o.long("ts") ?: return null)
             "tick" -> InMsg.TickMsg(decodeTick(o) ?: return null, o.long("ts") ?: return null)
-            "req" -> InMsg.Req(o.str("from") ?: return null, o.str("name") ?: return null, decodeCmd(o["cmd"]) ?: return null)
+            "req" -> InMsg.Req(o.str("from") ?: return null, named(o.str("name") ?: return null), decodeCmd(o["cmd"]) ?: return null)
             "pong" -> InMsg.Pong(o.long("c") ?: return null, o.long("s") ?: return null)
             "error" -> InMsg.Error(o.str("code") ?: return null, o.str("msg"))
             "ended" -> InMsg.Ended
@@ -348,8 +352,11 @@ object JamWire {
 
     private fun decodeMembers(e: JsonElement?): List<Member>? = (e as? JsonArray)?.map { m ->
         val o = m as? JsonObject ?: return null
-        Member(o.str("id") ?: return null, o.str("name") ?: return null)
+        Member(o.str("id") ?: return null, named(o.str("name") ?: return null))
     }
+
+    /** The name of someone in the room as it is shown: they can call themselves anything. */
+    private fun named(name: String): String = shown(name, MAX_NAME)
 
     private fun decodeTick(o: JsonObject): Tick? =
         Tick(o.str("vid") ?: return null, o.long("pos")?.takeIf { it >= 0 } ?: return null, o.bool("playing") ?: return null)
@@ -367,7 +374,7 @@ object JamWire {
                     null
                 } else {
                     val eo = x as? JsonObject ?: return null
-                    val by = eo["by"].let { if (it == null || it is JsonNull) null else eo.str("by") ?: return null }
+                    val by = eo["by"].let { if (it == null || it is JsonNull) null else named(eo.str("by") ?: return null) }
                     QueueEntry(eo.str("id") ?: return null, eo.str("owner") ?: return null, by)
                 }
             }
@@ -386,7 +393,7 @@ object JamWire {
         return RoomState(
             queue = queue,
             index = index.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            by = stringMap(o["by"]) ?: return null,
+            by = (stringMap(o["by"]) ?: return null).mapValues { (_, name) -> named(name) },
             owner = stringMap(o["owner"]) ?: return null,
             entries = entries,
             vid = vid,

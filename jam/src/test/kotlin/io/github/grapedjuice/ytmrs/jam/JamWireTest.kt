@@ -220,6 +220,23 @@ class JamWireTest {
     }
 
     @Test
+    fun aNameCantTurnTheTextAroundIt() {
+        // The characters that change the direction of text go, a name that reads from right to left stays as it is.
+        assertEquals(
+            InMsg.Members("a", listOf(Member("a", "Sam"), Member("b", "\u05d3\u05e0\u05d4"))),
+            JamWire.decode("""{"t":"members","host":"a","members":[{"id":"a","name":" \u202eSam\u2069\n"},{"id":"b","name":"\u200f\u05d3\u05e0\u05d4"}]}"""),
+        )
+        assertEquals(InMsg.Req("a", "Sam", Cmd.Skip), JamWire.decode("""{"t":"req","from":"a","name":"\u2067Sam","cmd":{"k":"skip"}}"""))
+        val state = stateJson(listOf("dQw4w9WgXcQ"), entries = """[{"id":"x","owner":"a","by":"\u202eSam"}]""")
+            .replace("\"by\":{}", "\"by\":{\"dQw4w9WgXcQ\":\"\\u202eSam\"}")
+        val s = assertIs<InMsg.State>(JamWire.decode(state)).state
+        assertEquals("Sam", s.entries.single()?.by)
+        assertEquals(mapOf("dQw4w9WgXcQ" to "Sam"), s.by)
+        val long = assertIs<InMsg.Req>(JamWire.decode("""{"t":"req","from":"a","name":"${"x".repeat(500)}","cmd":{"k":"skip"}}"""))
+        assertEquals(100, long.name.length)
+    }
+
+    @Test
     fun commandsUseTheDesktopAppsTags() {
         val t = song("dQw4w9WgXcQ")
         val tags = listOf(Cmd.Add(t), Cmd.Next(t), Cmd.Toggle, Cmd.Skip, Cmd.Prev, Cmd.Seek(3000), Cmd.Jump(4)).map { cmd ->
