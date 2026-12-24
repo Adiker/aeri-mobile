@@ -142,7 +142,6 @@
     <string name="duration_hr_min">%1$d hr %2$d min</string>
     <string name="play_name">Play %s</string>
     <string name="pause_name">Pause %s</string>
-    <string name="plays_count">%s plays</string>
     <string name="subscribe">Subscribe</string>
     <string name="subscribe_needs_sign_in">Sign in to subscribe. Settings has it, under Account.</string>
     <string name="top_songs">Top songs</string>
@@ -200,7 +199,10 @@
     <string name="source_original">Timed from the original</string>
     <string name="source_lrclib">LRCLib</string>
     <string name="source_youtube">YouTube Music</string>
-    <string name="subscribers_count">%1$s subscribers</string>
+    <plurals name="subscribers_count">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
+    </plurals>
     <!-- The heading of the section at the bottom of an artist's page: their description, subscribers and views. -->
     <string name="about_artist">About</string>
     <!-- Library -->

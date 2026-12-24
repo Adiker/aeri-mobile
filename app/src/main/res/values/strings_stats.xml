@@ -18,10 +18,23 @@
     <string name="stats_less_month">%1$d%% less than the month before</string>
     <string name="stats_more_year">%1$d%% more than the year before</string>
     <string name="stats_less_year">%1$d%% less than the year before</string>
-    <string name="stats_plays">Plays</string>
-    <string name="stats_songs">Songs</string>
-    <string name="stats_artists">Artists</string>
-    <string name="stats_streak">Days in a row</string>
+    <!-- Under a large number -->
+    <plurals name="stats_plays">
+        <item quantity="one">Play</item>
+        <item quantity="other">Plays</item>
+    </plurals>
+    <plurals name="stats_songs">
+        <item quantity="one">Song</item>
+        <item quantity="other">Songs</item>
+    </plurals>
+    <plurals name="stats_artists">
+        <item quantity="one">Artist</item>
+        <item quantity="other">Artists</item>
+    </plurals>
+    <plurals name="stats_streak">
+        <item quantity="one">Day in a row</item>
+        <item quantity="other">Days in a row</item>
+    </plurals>
     <string name="stats_longest">Longest streak</string>
     <string name="stats_by_day">By day</string>
     <string name="stats_by_month">By month</string>

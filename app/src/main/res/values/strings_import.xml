@@ -64,7 +64,10 @@
     <!-- Done -->
     <string name="import_done">Import finished</string>
     <!-- %1$s and %2$s are numbers -->
-    <string name="import_found_of">%1$s of %2$s songs</string>
+    <plurals name="import_found_of">
+        <item quantity="one">%1$s of %2$s song</item>
+        <item quantity="other">%1$s of %2$s songs</item>
+    </plurals>
     <string name="import_none_found">None of its songs were found</string>
     <string name="import_not_in">Not imported</string>
     <string name="import_another">Import another</string>
@@ -87,7 +90,10 @@
     <string name="import_error_not_saved">YouTube Music didn\'t save the playlist. Look in your library before you continue: it may be there already.</string>
 
     <!-- Toasts while another page is open -->
-    <string name="toast_import_done">Import finished: %1$s of %2$s songs</string>
+    <plurals name="toast_import_done">
+        <item quantity="one">Import finished: %1$s of %2$s song</item>
+        <item quantity="other">Import finished: %1$s of %2$s songs</item>
+    </plurals>
     <string name="toast_import_stopped">The import stopped. %1$s</string>
     <plurals name="toast_import_check">
         <item quantity="one">Your import has %1$s song to check, in Settings › Your data</item>

@@ -70,6 +70,7 @@ import io.github.grapedjuice.ytmrs.ui.arrive
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.linkedText
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
+import io.github.grapedjuice.ytmrs.ui.pluralString
 import io.github.grapedjuice.ytmrs.ui.rememberArrival
 import io.github.grapedjuice.ytmrs.ui.rememberToday
 import io.github.grapedjuice.ytmrs.ui.routeFor
@@ -175,12 +176,13 @@ private fun Summary(s: ListenStats, words: StatsWords) = Panel {
         Text(listOfNotNull(words.range(s.from, s.to), aDay).joinToString(" · "), color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(top = 4.dp))
         words.change(s)?.let { Text(it, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em) }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Figure(words.number(s.plays), stringResource(R.string.stats_plays), Modifier.weight(1f))
-            Figure(words.number(s.songs), stringResource(R.string.stats_songs), Modifier.weight(1f))
-            Figure(words.number(s.artists), stringResource(R.string.stats_artists), Modifier.weight(1f))
+            Figure(words.number(s.plays), pluralString(R.plurals.stats_plays, s.plays), Modifier.weight(1f))
+            Figure(words.number(s.songs), pluralString(R.plurals.stats_songs, s.songs), Modifier.weight(1f))
+            Figure(words.number(s.artists), pluralString(R.plurals.stats_artists, s.artists), Modifier.weight(1f))
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Figure(words.number(s.streak?.days ?: 0), stringResource(R.string.stats_streak), Modifier.weight(1f))
+            val streak = s.streak?.days ?: 0
+            Figure(words.number(streak), pluralString(R.plurals.stats_streak, streak), Modifier.weight(1f))
             Figure(words.number(s.longest?.days ?: 0), stringResource(R.string.stats_longest), Modifier.weight(2f))
         }
     }

@@ -296,15 +296,14 @@ private fun SubscribeButton(enabled: Boolean, subscribed: Boolean, onClick: () -
     }
 }
 
-/**
- * The line under the name: the monthly audience, else the subscribers. The page can write the
- * subscribers as a bare count ("73K"), which then gets its word.
- */
-private fun audience(ui: Ui, p: ArtistPage): String? {
-    p.monthlyAudience?.let { return it }
+/** The line under the name: the monthly audience, else the subscribers. */
+private fun audience(ui: Ui, p: ArtistPage): String? = p.monthlyAudience ?: subscribers(ui, p)
+
+/** The subscribers, which the page can write as a bare count ("73K"): that then gets its word. */
+private fun subscribers(ui: Ui, p: ArtistPage): String? {
     val subs = p.subscribersText?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val bare = subs.none { it.isLetter() && it.uppercaseChar() !in "KMB" }
-    return if (bare) ui.string(R.string.subscribers_count, subs) else subs
+    return if (bare) ui.plural(R.plurals.subscribers_count, if (subs == "1") 1 else 2, subs) else subs
 }
 
 /** Lays the node out [dp] higher, taking that much less room. */
@@ -359,8 +358,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(
     }
     // About, last: the subscribers and views, then the description, three lines until tapped.
     val desc = p.description?.trim()?.takeIf { it.isNotEmpty() }
-    val subs = p.subscribersText?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.none { c -> c.isLetter() && c.uppercaseChar() !in "KMB" }) ui.string(R.string.subscribers_count, it) else it }
-    val stats = listOfNotNull(subs, p.views?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · ")
+    val stats = listOfNotNull(subscribers(ui, p), p.views?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · ")
     if (desc != null || stats.isNotEmpty()) {
         val m = Modifier.cascade(arrival, block++)
         item(key = "about") {

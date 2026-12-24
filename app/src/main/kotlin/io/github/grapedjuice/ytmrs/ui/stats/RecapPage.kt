@@ -55,6 +55,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.arrive
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
+import io.github.grapedjuice.ytmrs.ui.pluralString
 import io.github.grapedjuice.ytmrs.ui.rememberArrival
 import io.github.grapedjuice.ytmrs.ui.rememberToday
 import io.github.grapedjuice.ytmrs.ui.routeFor
@@ -109,8 +110,8 @@ fun RecapPage(year: Int, model: AppModel) {
                             Text(words.number(minutes), color = Ytm.accentText, fontSize = 48.sp, lineHeight = 1.05.em, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em)
                             Text(ui.plural(R.plurals.recap_minutes, minutes), color = Ytm.text, style = tight(16.sp, FontWeight.SemiBold))
                             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Figure(words.number(s.songs), stringResource(R.string.stats_songs), Modifier.weight(1f))
-                                Figure(words.number(s.artists), stringResource(R.string.stats_artists), Modifier.weight(1f))
+                                Figure(words.number(s.songs), pluralString(R.plurals.stats_songs, s.songs), Modifier.weight(1f))
+                                Figure(words.number(s.artists), pluralString(R.plurals.stats_artists, s.artists), Modifier.weight(1f))
                                 Figure(words.number(s.longest?.days ?: 0), stringResource(R.string.stats_longest), Modifier.weight(1.4f))
                             }
                         }

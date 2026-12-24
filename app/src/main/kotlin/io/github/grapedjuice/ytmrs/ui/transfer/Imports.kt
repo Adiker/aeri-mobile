@@ -86,7 +86,7 @@ private fun notice(ui: Ui, s: ImportState): String? {
     val problem = s.problem
     return when {
         problem != null -> ui.string(R.string.toast_import_stopped, ui.string(problemText(problem)))
-        s.step == ImportStep.Done -> ui.string(R.string.toast_import_done, number(s.found), number(s.songs))
+        s.step == ImportStep.Done -> ui.plural(R.plurals.toast_import_done, s.songs, number(s.found), number(s.songs))
         s.step == ImportStep.Review -> ui.plural(R.plurals.toast_import_check, s.doubtful.size, number(s.doubtful.size))
         else -> null
     }

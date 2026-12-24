@@ -161,7 +161,7 @@ private fun TopSong(t: Track, playing: Boolean, dimmed: Boolean, divided: Boolea
     val here by remember(t.id) { derivedStateOf { downloads.value[t.id]?.status == DownloadStatus.Done } }
     val online by ui.offline.online.collectAsState()
     val rule = Ytm.line
-    val line = t.plays?.let { stringResource(R.string.plays_count, plays.format(it)) } ?: t.album?.name ?: t.artistLine
+    val line = t.plays?.let { pluralString(R.plurals.plays_count, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), plays.format(it)) } ?: t.album?.name ?: t.artistLine
     Row(
         Modifier.fillMaxWidth().heightIn(min = 58.dp)
             .drawBehind {
