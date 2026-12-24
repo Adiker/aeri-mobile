@@ -135,7 +135,7 @@ class ListenStatsTest {
     fun aSongPlayedOverAndOverIsSaid() {
         val a = song("a")
         val plays = (0..4).map { play(a, today - 2, 10, it * 4) } + play(song("b"), today - 2, 10, 30) + play(a, today - 2, 11)
-        assertEquals(Insight.SongOfTheDay(a, 6, today - 2, 5), plays.insight())
+        assertEquals(Insight.SongOfTheDay(a, 6, today - 2, 5), plays.insight<Insight.SongOfTheDay>())
         assertNull(plays.take(4).insight<Insight.SongOfTheDay>())
     }
 
@@ -143,7 +143,7 @@ class ListenStatsTest {
     fun aSongThatCameBackIsSaid() {
         val a = song("a")
         val back = (0..3).map { play(a, today - 2 * it) }
-        assertEquals(Insight.Comeback(a, 44, 4), (listOf(play(a, today - 50)) + back).insight())
+        assertEquals(Insight.Comeback(a, 44, 4), (listOf(play(a, today - 50)) + back).insight<Insight.Comeback>())
         // Away too short a time.
         assertNull((listOf(play(a, today - 20)) + back).insight<Insight.Comeback>())
     }
@@ -153,7 +153,7 @@ class ListenStatsTest {
         val a = song("a")
         val rest = (0..29).map { play(song("r$it"), today - it % 7, it % 12) }
         val mixed = (1..3).flatMap { listOf(play(a, today - it, 14), play(a, today - it, 15, heard = 5_000, end = PlayEnd.Changed)) }
-        assertEquals(Insight.LoveHate(a, 3, 3), (rest + mixed).insight(StatsPeriod.Week))
+        assertEquals(Insight.LoveHate(a, 3, 3), (rest + mixed).insight<Insight.LoveHate>(StatsPeriod.Week))
         // Too little to say anything about skips.
         assertNull(mixed.insight<Insight.LoveHate>(StatsPeriod.Week))
     }
@@ -165,10 +165,10 @@ class ListenStatsTest {
             long, play(song("a"), today - 3, 21, 25, heard = 20 * minute, length = 20 * minute),
             play(song("b"), today - 2, 1, 40), play(song("b"), today - 1, 0, 10), play(song("c"), today),
         )
-        assertEquals(Insight.BiggestDay(today - 3, 100 * minute), plays.insight())
+        assertEquals(Insight.BiggestDay(today - 3, 100 * minute), plays.insight<Insight.BiggestDay>())
         // The session is that same day: said once.
         assertNull(plays.insight<Insight.LongestSession>())
-        assertEquals(Insight.LateNights(2, 100), plays.insight())
+        assertEquals(Insight.LateNights(2, 100), plays.insight<Insight.LateNights>())
     }
 
     @Test
@@ -176,7 +176,7 @@ class ListenStatsTest {
         val plays = listOf(play(song("other"), today - 9, 9, heard = 100 * minute, length = 100 * minute), play(song("other"), today - 9, 15, heard = 100 * minute, length = 100 * minute)) +
             listOf(play(song("a"), today - 4, 23, heard = 70 * minute, length = 70 * minute), play(song("b"), today - 3, 0, 20, heard = 60 * minute, length = 60 * minute)) +
             play(song("c"), today)
-        assertEquals(Insight.LongestSession(today - 4, 130 * minute), plays.insight())
+        assertEquals(Insight.LongestSession(today - 4, 130 * minute), plays.insight<Insight.LongestSession>())
     }
 
     @Test
@@ -187,7 +187,7 @@ class ListenStatsTest {
         val new = assertNotNull((known + now).insight<Insight.NewToYou>())
         assertEquals(0.5, new.share)
         assertEquals(1, new.newArtists)
-        assertEquals(Insight.BestFind(ben, today - 9, 10), (known + now).insight())
+        assertEquals(Insight.BestFind(ben, today - 9, 10), (known + now).insight<Insight.BestFind>())
         // The history begins with the period: all of it is "new", so nothing is said.
         assertNull(now.insight<Insight.NewToYou>())
     }
