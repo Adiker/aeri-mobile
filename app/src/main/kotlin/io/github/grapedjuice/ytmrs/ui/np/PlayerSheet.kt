@@ -96,6 +96,9 @@ internal class PlayerGeometry(private val open: () -> Float, private val dropped
     /** The small cover, in the mini player. */
     var miniCover by mutableStateOf(Rect.Zero)
 
+    /** The address of the picture that is loaded there. */
+    var smallCover by mutableStateOf<String?>(null)
+
     /** The big cover's place with Now Playing open. */
     var bigCover by mutableStateOf(Rect.Zero)
 

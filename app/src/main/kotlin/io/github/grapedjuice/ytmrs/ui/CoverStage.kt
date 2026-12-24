@@ -256,7 +256,7 @@ internal fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, geo: Playe
             key(k) {
                 ArcCard(offset = if (neighbor) ({ sx.value - sign(sx.value) * w }) else ({ sx.value }), w = w, dpPx = dpPx, ui = ui, geo = geo, thumb = thumb, big = big, look = look) {
                     MeltCover(
-                        url, animate = !neighbor && swipe.animateChange, sizePx = coverPx,
+                        url, animate = !neighbor && swipe.animateChange, sizePx = coverPx, small = geo.smallCover,
                         modifier = Modifier.fillMaxSize().then(if (turn == null) Modifier else Modifier.turned(turn) { ui.np.value }),
                     )
                 }

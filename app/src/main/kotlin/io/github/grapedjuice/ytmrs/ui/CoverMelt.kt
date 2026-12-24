@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +31,9 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.size.Precision
+import coil3.size.Scale
 import coil3.toBitmap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -42,10 +44,11 @@ import kotlin.math.max
  * one in place over 450 ms: each patch of a noise field flips at its own moment, with a
  * slight warp and RGB split at the midpoint (a GPU shader, Android 13 and later). Below 13,
  * with Reduce motion, or with Lite effects, it crossfades over 200 ms. Without [animate] it swaps at once.
- * A melt cut short goes on from whichever cover was mostly showing.
+ * A melt cut short goes on from whichever cover was mostly showing. [small] is the cover the mini
+ * player has loaded: that one stands in until the big one is there.
  */
 @Composable
-fun MeltCover(url: String?, animate: Boolean, sizePx: Int, modifier: Modifier = Modifier) {
+fun MeltCover(url: String?, animate: Boolean, sizePx: Int, small: String?, modifier: Modifier = Modifier) {
     if (LocalHideCovers.current) {
         HiddenCover(modifier, RectangleShape)
         return
@@ -98,10 +101,10 @@ fun MeltCover(url: String?, animate: Boolean, sizePx: Int, modifier: Modifier = 
         val next = incoming
         for (u in listOfNotNull(base, next).distinct()) {
             key(u) {
-                CoverImage(u, sizePx, if (u == next) Modifier.graphicsLayer { alpha = progress.value } else Modifier)
+                CoverImage(u, sizePx, small == u, if (u == next) Modifier.graphicsLayer { alpha = progress.value } else Modifier)
             }
         }
-        if (base == null && next == null) CoverImage(null, sizePx)
+        if (base == null && next == null) CoverImage(null, sizePx, small = false)
         val pair = bitmaps
         if (pair != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             MeltCanvas(pair.first, pair.second) { progress.value }
@@ -109,20 +112,37 @@ fun MeltCover(url: String?, animate: Boolean, sizePx: Int, modifier: Modifier = 
     }
 }
 
+/**
+ * One cover, [sizePx] large. Until it has loaded, and for good when it can't be, the [small] one is in its place,
+ * when the mini player has it: asked for just as that one asks, so it comes from memory for the first frame,
+ * whatever was cut off it.
+ *
+ * Neither fades in. A fade starts when a picture is first drawn, and this one is loaded while Now Playing is
+ * closed: it would come up from nothing in the middle of its flight.
+ */
 @Composable
-private fun CoverImage(url: String?, sizePx: Int, modifier: Modifier = Modifier) {
+private fun CoverImage(url: String?, sizePx: Int, small: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val request = remember(url, sizePx) { ImageRequest.Builder(context).data(url).size(sizePx).allowHardware(false).build() }
-    RetryImage { failed ->
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            placeholder = ColorPainter(Ytm.placeholder),
-            error = ColorPainter(Ytm.placeholder),
-            onError = { failed() },
-            modifier = modifier.fillMaxSize(),
-        )
+    val smallPx = with(LocalDensity.current) { MINI_COVER.roundToPx() }
+    var loaded by remember(url) { mutableStateOf(false) }
+    val request = remember(url, sizePx) { ImageRequest.Builder(context).data(url).size(sizePx).allowHardware(false).crossfade(false).build() }
+    Box(modifier.fillMaxSize()) {
+        if (small && !loaded) {
+            val same = remember(url, smallPx) {
+                ImageRequest.Builder(context).data(url).size(smallPx).scale(Scale.FILL).precision(Precision.INEXACT).crossfade(false).build()
+            }
+            AsyncImage(model = same, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        RetryImage { failed ->
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { failed() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

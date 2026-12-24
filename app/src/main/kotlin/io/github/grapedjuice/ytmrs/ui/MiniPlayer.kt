@@ -85,6 +85,9 @@ import io.github.grapedjuice.ytmrs.ui.steps.Step
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
+/** How large the mini player's cover is. */
+internal val MINI_COVER = 44.dp
+
 /** The mini player's bar with nothing on it: its shadow and its color. [height] is the mini player's. */
 @Composable
 internal fun MiniBar(height: Dp) {
@@ -251,9 +254,12 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                 }
                 val p = peek
                 if (p != null) {
-                    MiniInfoRow(MiniInfo(p.title, p.artist, p.artwork), null, null, Modifier.miniArc { sx.value - sign(sx.value) * infoWidth }, null)
+                    MiniInfoRow(MiniInfo(p.title, p.artist, p.artwork), null, Modifier.miniArc { sx.value - sign(sx.value) * infoWidth })
                 }
-                MiniInfoRow(main, nothing.takeIf { empty && o == null }, coverGone, Modifier.miniArc { sx.value }, onCoverAt)
+                MiniInfoRow(
+                    main, nothing.takeIf { empty && o == null }, Modifier.miniArc { sx.value },
+                    coverGone, onCoverAt, onCover = { geo.smallCover = it },
+                )
                 QueueBadge(if (computer != null) 0 else queue.user.size, ui.queueBump)
             }
             // Drawn 44 as in the mockup, each in a 48 wide cell so its touch area is 48 by 48.
@@ -332,14 +338,18 @@ private fun Modifier.miniArc(offset: () -> Float): Modifier = graphicsLayer {
 
 /**
  * [nothing] is what it says in the place of a song when there is none. [coverGone] tells, as it is
- * drawn, whether the cover's place is empty right now; [onCoverAt] is told where that is.
+ * drawn, whether the cover's place is empty right now; [onCoverAt] is told where that is, and [onCover]
+ * the address of the picture once it is loaded.
  */
 @Composable
-private fun MiniInfoRow(info: MiniInfo, nothing: String?, coverGone: (() -> Boolean)?, modifier: Modifier, onCoverAt: ((LayoutCoordinates) -> Unit)?) {
+private fun MiniInfoRow(
+    info: MiniInfo, nothing: String?, modifier: Modifier,
+    coverGone: (() -> Boolean)? = null, onCoverAt: ((LayoutCoordinates) -> Unit)? = null, onCover: (String) -> Unit = {},
+) {
     val empty = nothing != null
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(44.dp)
+            Modifier.size(MINI_COVER)
                 .then(if (onCoverAt != null) Modifier.onGloballyPositioned(onCoverAt) else Modifier)
                 .then(if (coverGone != null) Modifier.graphicsLayer { alpha = if (coverGone()) 0f else 1f } else Modifier),
         ) {
@@ -355,6 +365,7 @@ private fun MiniInfoRow(info: MiniInfo, nothing: String?, coverGone: (() -> Bool
                         contentScale = ContentScale.Crop,
                         placeholder = ColorPainter(Ytm.placeholder),
                         error = ColorPainter(Ytm.placeholder),
+                        onSuccess = { onCover(info.artwork) },
                         onError = { failed() },
                         modifier = Modifier.fillMaxSize().clip(Ytm.corners.thumb(12)).background(Ytm.placeholder),
                     )
