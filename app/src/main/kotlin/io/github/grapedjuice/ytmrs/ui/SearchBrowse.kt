@@ -162,16 +162,15 @@ private fun SearchFilter.label(): Int = when (this) {
     SearchFilter.Episodes -> R.string.episodes
 }
 
-/** One kind of result, as a list that loads more as it is scrolled. Its first rows come in with [arrival]. */
-internal fun LazyListScope.filteredItems(load: Load<Paged<Unit, *>>?, playing: String?, ui: Ui, arrival: Cascade, onRetry: () -> Unit, onAll: () -> Unit) {
+/** One kind of result, as a list that loads more as it is scrolled; [none] when there is nothing in it. Its first rows come in with [arrival]. */
+internal fun LazyListScope.filteredItems(load: Load<Paged<Unit, *>>?, playing: String?, ui: Ui, arrival: Cascade, onRetry: () -> Unit, none: @Composable () -> Unit) {
     when (load) {
         null, is Load.Loading -> item(key = "f-loading") { Loading() }
         is Load.Failed -> item(key = "f-failed") { Failed(load.message, onRetry = onRetry) }
         is Load.Ready -> {
             val p = load.value
             if (p.items.isEmpty()) {
-                // Another kind may have it: back to everything.
-                item(key = "f-none") { EmptyPage(Icons.Search, stringResource(R.string.no_results), action = stringResource(R.string.search_everything), onAction = onAll) }
+                item(key = "f-none") { Box(Modifier.arrive(arrival, 0)) { none() } }
                 return
             }
             items(p.items.size, key = { "f$it" }) { i ->

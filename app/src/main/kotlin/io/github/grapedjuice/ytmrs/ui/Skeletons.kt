@@ -1,6 +1,8 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,7 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -156,9 +165,9 @@ internal fun GridBones(rows: Int = 3, round: Boolean = false) {
  * back to the page plays nothing.
  */
 @Composable
-internal fun rememberArrival(ready: Boolean): Cascade {
+internal fun rememberArrival(ready: Boolean, ms: Int = CASCADE_MS, lift: Dp = 12.dp): Cascade {
     val waited = rememberSaveable { !ready }
-    return rememberCascade(if (ready && waited) true else null)
+    return rememberCascade(if (ready && waited) true else null, ms, lift)
 }
 
 /** How many of a page's rows rise in: about a tall screen's worth. The rest are not on screen yet. */
@@ -167,13 +176,34 @@ private const val ARRIVING_ROWS = 14
 /** Row [i] of a page that comes in with [arrival]. */
 internal fun Modifier.arrive(arrival: Cascade, i: Int): Modifier = if (i < ARRIVING_ROWS) cascade(arrival, i) else this
 
-/** Search's results: the big one, then songs. */
-@Composable
-internal fun SearchSkeleton() = Skeleton {
-    Bone(Modifier.padding(16.dp).fillMaxWidth().height(200.dp), Ytm.corners.card(28))
-    TitleBone(Modifier.padding(top = 16.dp, bottom = 4.dp), share = 0.24f)
-    RowBones(4)
+/** A skeleton that fades out before what it stood for comes in. */
+@Stable
+internal class StandIn {
+    /** From the first moment of loading until it has faded out. */
+    var showing by mutableStateOf(false)
+        internal set
+    val alpha = Animatable(1f)
 }
+
+@Composable
+internal fun rememberStandIn(loading: Boolean): StandIn {
+    val motion by rememberUpdatedState(LocalMotion.current)
+    val s = remember { StandIn() }
+    if (loading) s.showing = true
+    LaunchedEffect(loading) {
+        if (loading) {
+            s.alpha.snapTo(1f)
+        } else if (s.showing) {
+            s.alpha.animateTo(0f, motion.fadeTween(160, EaseOut))
+            s.showing = false
+        }
+    }
+    return s
+}
+
+/** Search's results: rows under the chips, whichever kind is on its way. */
+@Composable
+internal fun SearchSkeleton(standIn: StandIn) = Skeleton(Modifier.graphicsLayer { alpha = standIn.alpha.value }) { RowBones(6) }
 
 /** An album's songs ([numbered]), or a playlist's, under the page's header. */
 @Composable

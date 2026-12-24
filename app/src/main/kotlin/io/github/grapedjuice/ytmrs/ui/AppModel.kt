@@ -129,6 +129,9 @@ class AppModel private constructor(context: Context) {
     /** The Library is to show this chip. */
     val libraryChip = MutableStateFlow<LibChip?>(null)
 
+    /** The Library is to find this. */
+    val libraryFind = MutableStateFlow<String?>(null)
+
     /** The app is on screen. */
     val inFront = MutableStateFlow(false)
 

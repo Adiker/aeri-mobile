@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -229,10 +230,12 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     // A pasted link shows what opening it does, in place of suggestions.
     val pastedLink = if (typing) AppLinks.parse(field.text.toString()) else null
     Box(Modifier.fillMaxSize()) {
-        // Results cascade in as they arrive.
-        val resultCascade = rememberCascade((results as? Load.Ready)?.value)
-        // One kind's list comes in once too, after its skeleton.
-        val filteredArrival = androidx.compose.runtime.key(filteredFlow) { rememberArrival(filteredLoad is Load.Ready) }
+        // Gray rows stand in for what is loading, and fade out before the results rise in, once. Each
+        // chip has its own: one whose list is there already just shows it.
+        val loading = if (filter == SearchFilter.All) results is Load.Loading else filteredLoad == null || filteredLoad is Load.Loading
+        val standIn = androidx.compose.runtime.key(filter, filteredFlow) { rememberStandIn(searched != null && loading) }
+        val resultCascade = rememberCascade((results as? Load.Ready)?.value.takeIf { !standIn.showing }, RISE_MS, RISE)
+        val filteredArrival = androidx.compose.runtime.key(filteredFlow) { rememberArrival(filteredLoad is Load.Ready && !standIn.showing, RISE_MS, RISE) }
         // Back from the results: everything under the field fades in (it and the title stay).
         val fadeIn = Modifier.graphicsLayer {
             compositingStrategy = if (clearing || browseFade.value < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
@@ -279,17 +282,22 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                 })
                 searched != null && field.text.isNotEmpty() -> {
                     item(key = "chips") { FilterChips(filter, podcasts, model::setFilter) }
-                    if (filter == SearchFilter.All) {
+                    if (standIn.showing) {
+                        item(key = "gray") { SearchSkeleton(standIn) }
+                    } else if (filter == SearchFilter.All) {
                         when (val r = results) {
-                            is Load.Loading -> item { SearchSkeleton() }
                             is Load.Failed -> item { Failed(r.message, onRetry = model::retrySearch) }
-                            is Load.Ready -> resultItems(content.search(r.value), state.mediaId, ui, resultCascade)
-                            null -> {}
+                            is Load.Ready -> resultItems(content.search(r.value), state.mediaId, ui, resultCascade) {
+                                NoMatch(model, r.value.query, filter, r.value.corrected, onSearch = ::submit)
+                            }
+                            is Load.Loading, null -> {}
                         }
                     } else {
                         val kept = if (filter == SearchFilter.Videos) content.withVideos() else content
                         val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, kept.items(v.items), v.token, v.busy, v.failed)) } ?: filteredLoad
-                        filteredItems(shownLoad, state.mediaId, ui, filteredArrival, onRetry = model::retrySearch, onAll = { model.setFilter(SearchFilter.All) })
+                        filteredItems(shownLoad, state.mediaId, ui, filteredArrival, onRetry = model::retrySearch) {
+                            NoMatch(model, searched.orEmpty(), filter, null, onSearch = ::submit)
+                        }
                     }
                 }
                 else -> {
@@ -481,19 +489,30 @@ private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
     }
 }
 
-private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui, cascade: Cascade) {
+/** How the results rise in: longer and from further down than a page's rows. */
+private const val RISE_MS = 340
+private val RISE = 18.dp
+
+/** Everything found, kind by kind; [none] when that is nothing. */
+private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui, cascade: Cascade, none: @Composable () -> Unit) {
     val player = ui.player
     var block = 0
     fun next(): Modifier = Modifier.cascade(cascade, block++)
+    // Rows of songs come in one after the other.
+    fun songs(l: List<Track>) {
+        val first = block
+        block += l.size
+        itemsIndexed(l) { i, t -> Box(Modifier.cascade(cascade, first + i)) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+    }
     if (r.isEmpty) {
-        item { EmptyPage(Icons.Search, stringResource(R.string.no_results)) }
+        item(key = "none") { Box(Modifier.cascade(cascade, 0)) { none() } }
         return
     }
     r.top?.let { top -> val m = next(); item { Box(m) { TopResult(top, onLongClick = { ui.openCardMenu(top) }) { openCard(top, ui, null) } } } }
     if (r.songs.isNotEmpty()) {
         val m = next()
         item { SectionTitle(stringResource(R.string.songs), m.padding(top = 16.dp, bottom = 4.dp)) }
-        items(r.songs.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+        songs(r.songs.take(6))
     }
     if (r.artists.isNotEmpty()) {
         val m = next()
@@ -513,7 +532,7 @@ private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui
     if (r.videos.isNotEmpty()) {
         val m = next()
         item { SectionTitle(stringResource(R.string.videos), m.padding(top = 20.dp, bottom = 4.dp)) }
-        items(r.videos.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+        songs(r.videos.take(6))
     }
     if (r.podcasts.isNotEmpty()) {
         val m = next()
@@ -523,7 +542,7 @@ private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui
     if (r.episodes.isNotEmpty()) {
         val m = next()
         item { SectionTitle(stringResource(R.string.episodes), m.padding(top = 20.dp, bottom = 4.dp)) }
-        items(r.episodes.take(6)) { t -> Box(m) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+        songs(r.episodes.take(6))
     }
 }
 

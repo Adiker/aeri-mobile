@@ -579,7 +579,7 @@ class InnerTube(
 
     /** Every kind at once, one filtered search each, as the desktop app shows them. */
     suspend fun search(query: String): SearchResults = coroutineScope {
-        val songs = async { searchSongs(query).tracks }
+        val songs = async { searchSongs(query) }
         val albums = async { runCatching { searchCards(query, Filter.Albums) }.getOrDefault(emptyList()) }
         val artists = async { runCatching { searchCards(query, Filter.Artists) }.getOrDefault(emptyList()) }
         val playlists = async { runCatching { searchCards(query, Filter.Playlists) }.getOrDefault(emptyList()) }
@@ -587,7 +587,7 @@ class InnerTube(
         val shown = Podcasts.shown
         val podcasts = async { if (shown) runCatching { searchCards(query, Filter.Podcasts) }.getOrDefault(emptyList()) else emptyList<Card>() }
         val episodes = async { if (shown) runCatching { searchTracks(query, Filter.Episodes).tracks }.getOrDefault(emptyList()) else emptyList<Track>() }
-        SearchResults(query, songs.await(), albums.await(), artists.await(), playlists.await(), videos.await(), podcasts.await(), episodes.await())
+        SearchResults(query, songs.await().tracks, albums.await(), artists.await(), playlists.await(), videos.await(), podcasts.await(), episodes.await(), songs.await().corrected)
     }
 
     /** A song's radio, as YouTube Music's own autoplay continues it: at least [limit] songs when it has them. */

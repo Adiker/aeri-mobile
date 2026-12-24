@@ -93,7 +93,12 @@ data class HomePage(val chips: List<Chip>, val shelves: List<Shelf>, val continu
 data class Suggestion(val text: String)
 
 /** One page of a filtered search, with the token for the next. */
-data class SearchPage(val tracks: List<Track>, val continuation: String?)
+data class SearchPage(
+    val tracks: List<Track>,
+    val continuation: String?,
+    /** The search spelled right, when YouTube Music offers that. */
+    val corrected: String? = null,
+)
 
 /** Everything a search shows: one filtered search per kind. */
 data class SearchResults(
@@ -106,6 +111,8 @@ data class SearchResults(
     /** Shows and episodes: only asked for while podcasts are shown ([Podcasts.shown]). */
     val podcasts: List<Card> = emptyList(),
     val episodes: List<Track> = emptyList(),
+    /** The search spelled right, when YouTube Music offers that. */
+    val corrected: String? = null,
 ) {
     val isEmpty: Boolean
         get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && videos.isEmpty() && podcasts.isEmpty() && episodes.isEmpty()

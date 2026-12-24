@@ -249,4 +249,18 @@ class ParseTest {
         val other = named.copy(query = "blinding")
         assertEquals(Target.Song(song), other.top?.target)
     }
+
+    @Test
+    fun aMisspelledSearchCarriesTheRightSpelling() {
+        fun page(item: String) = parse(
+            """{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+                {"itemSectionRenderer":{"contents":[$item]}}]}}}}]}}}""",
+        )
+        val offered = """{"didYouMeanRenderer":{"correctedQuery":{"runs":[{"text":"neon "},{"text":"tidewater","italics":true}]}}}"""
+        val instead = """{"showingResultsForRenderer":{"correctedQuery":{"runs":[{"text":"neon tidewater"}]}}}"""
+        assertEquals("neon tidewater", Parse.correction(page(offered)))
+        assertEquals("neon tidewater", Parse.trackPage(page(instead)).corrected)
+        assertNull(Parse.correction(page("""{"messageRenderer":{"text":{"runs":[{"text":"No results found"}]}}}""")))
+        assertNull(Parse.correction(parse("{}")))
+    }
 }

@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Eased at both ends, so a change does not visibly start or stop. */
@@ -146,7 +147,7 @@ class MotionPrefs(context: Context) {
 }
 
 /** How long one block's entrance takes, how far apart they start, and how many are staggered. */
-private const val CASCADE_MS = 320
+internal const val CASCADE_MS = 320
 private const val CASCADE_STAGGER_MS = 35
 private const val CASCADE_MAX = 14
 
@@ -154,10 +155,10 @@ private const val CASCADE_MAX = 14
  * A list's entrance: each block fades in and rises 12 over 320 ms, 35 ms after the one before
  * (at most 14 are staggered; later ones come in with the 14th). One clock drives every block,
  * so it costs a frame per step while it runs and nothing after. Reduce motion keeps the fade
- * and drops the rise.
+ * and drops the rise. [ms] and [lift] are for a list with an entrance of its own.
  */
 @androidx.compose.runtime.Stable
-class Cascade internal constructor(done: Boolean) {
+class Cascade internal constructor(done: Boolean, private val ms: Int = CASCADE_MS, internal val lift: Dp = 12.dp) {
     internal val clock = androidx.compose.animation.core.Animatable(if (done) Float.MAX_VALUE else 0f)
     internal var rise = true
 
@@ -172,7 +173,7 @@ class Cascade internal constructor(done: Boolean) {
             return
         }
         rise = !motion.still
-        val total = (CASCADE_MAX * CASCADE_STAGGER_MS + CASCADE_MS).toFloat()
+        val total = (CASCADE_MAX * CASCADE_STAGGER_MS + ms).toFloat()
         clock.animateTo(total, tween(motion.fade(total.toInt()), easing = androidx.compose.animation.core.LinearEasing))
         clock.snapTo(Float.MAX_VALUE)
     }
@@ -188,7 +189,7 @@ class Cascade internal constructor(done: Boolean) {
         val c = clock.value
         if (armed) return 0f
         if (c == Float.MAX_VALUE) return 1f
-        val t = ((c - minOf(index, CASCADE_MAX) * CASCADE_STAGGER_MS) / CASCADE_MS).coerceIn(0f, 1f)
+        val t = ((c - minOf(index, CASCADE_MAX) * CASCADE_STAGGER_MS) / ms).coerceIn(0f, 1f)
         return Settle.transform(t)
     }
 }
@@ -198,13 +199,13 @@ class Cascade internal constructor(done: Boolean) {
  * and not again when the same content comes back (a tab switch or Back).
  */
 @androidx.compose.runtime.Composable
-fun rememberCascade(key: Any?): Cascade {
+fun rememberCascade(key: Any?, ms: Int = CASCADE_MS, lift: Dp = 12.dp): Cascade {
     val motion = androidx.compose.runtime.rememberUpdatedState(LocalMotion.current)
     var played by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     // By content: an equal copy of what already played (a feed sent again) does not play it again.
     // Worked out only when the key is a new object (data classes compare themselves first).
     val id = androidx.compose.runtime.remember(key) { key?.hashCode() ?: 0 }
-    val cascade = androidx.compose.runtime.remember { Cascade(done = key == null || played == id) }
+    val cascade = androidx.compose.runtime.remember { Cascade(done = key == null || played == id, ms, lift) }
     if (key != null && played != id) cascade.armed = true
     androidx.compose.runtime.LaunchedEffect(id) {
         if (key == null || played == id) {
@@ -224,6 +225,6 @@ fun androidx.compose.ui.Modifier.cascade(cascade: Cascade, index: Int): androidx
         androidx.compose.ui.Modifier.graphicsLayer {
             val s = cascade.shown(index)
             alpha = s
-            translationY = if (cascade.rise) (1f - s) * 12.dp.toPx() else 0f
+            translationY = if (cascade.rise) (1f - s) * cascade.lift.toPx() else 0f
         },
     )

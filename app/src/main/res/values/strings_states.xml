@@ -2,7 +2,6 @@
 <resources>
     <!-- Pages and lists with nothing in them, and what their one button does. -->
     <string name="find_music">Find music</string>
-    <string name="search_everything">Search everything</string>
     <string name="home_empty">There is nothing on Home right now.</string>
     <string name="no_songs_here">There are no songs here.</string>
     <string name="artist_empty">There is nothing on this page yet.</string>

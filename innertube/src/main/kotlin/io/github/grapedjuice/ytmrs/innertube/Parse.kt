@@ -437,7 +437,15 @@ object Parse {
 
     fun trackPage(v: JsonElement?): SearchPage {
         val (rows, token) = searchPageRows(v)
-        return SearchPage(rows.mapNotNull { listItem(it["musicResponsiveListItemRenderer"]) }, token)
+        return SearchPage(rows.mapNotNull { listItem(it["musicResponsiveListItemRenderer"]) }, token, correction(v))
+    }
+
+    /** What a search offers in place of what was typed ("Did you mean"), or says it looked for instead; null when neither. */
+    fun correction(v: JsonElement?): String? {
+        val sections = v["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"].items
+        return sections.flatMap { it["itemSectionRenderer"]["contents"].items }.firstNotNullOfOrNull { i ->
+            text(i["didYouMeanRenderer"]["correctedQuery"]) ?: text(i["showingResultsForRenderer"]["correctedQuery"])
+        }
     }
 
     fun cardRows(v: JsonElement?): List<Card> =

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -196,6 +197,14 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             if (c == null) return@collect
             model.libraryChip.value = null
             chip = c
+        }
+    }
+    // Opened to find something Search found nowhere.
+    LaunchedEffect(Unit) {
+        model.libraryFind.collect { wanted ->
+            if (wanted == null) return@collect
+            model.libraryFind.value = null
+            find.setTextAndPlaceCursorAtEnd(wanted)
         }
     }
     LaunchedEffect(chip, signedIn) { if (chip == LibChip.Uploads) lib.loadUploads() }
