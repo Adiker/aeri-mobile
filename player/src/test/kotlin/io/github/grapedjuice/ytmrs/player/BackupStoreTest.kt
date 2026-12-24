@@ -248,6 +248,7 @@ class BackupStoreTest {
         assertEquals(BackupProblem.Damaged, problem(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["likes.json"]}""")))
         assertEquals(BackupProblem.Damaged, problem(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["likes.json"]}""", "likes.json" to "{oops")))
         assertEquals(BackupProblem.Damaged, problem(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["plays.jsonl"]}""", "plays.jsonl" to "no plays\n")))
+        assertEquals(BackupProblem.Damaged, problem(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["recognized.json"]}""", "recognized.json" to "{}")))
         assertEquals(BackupProblem.Damaged, problem(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["settings/queue.json"]}""", "settings/queue.json" to "[]")))
     }
 
