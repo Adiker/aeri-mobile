@@ -21,19 +21,30 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.Normalizer
 
-/** The order a song list is shown and played in. */
+/** The order a song list is shown and played in. The list's own goes by what the list is ([label] is for one that is just a list). */
 enum class SongSort(@param:StringRes val label: Int) {
     /** The list's own. */
     Default(R.string.sort_list_order),
 
     /** The list's own turned around: oldest first, where it comes newest first. */
-    Reversed(R.string.sort_reversed),
+    Reversed(R.string.sort_list_order),
     Title(R.string.sort_title),
     Artist(R.string.sort_artist),
     Album(R.string.sort_album),
 
     /** Shortest first. */
     Length(R.string.sort_length);
+
+    /** It goes by a name, so what comes next can be found by its letter. */
+    val byName: Boolean get() = this == Title || this == Artist || this == Album
+
+    /** The name [t] is put in order by, if this order goes by one and the song has it. */
+    fun nameOf(t: Track): String? = when (this) {
+        Title -> t.title
+        Artist -> t.artists.firstOrNull()?.name
+        Album -> t.album?.name
+        else -> null
+    }
 
     companion object {
         /** The order kept as [name]; the list's own when there is none, or none by that name. */
@@ -63,16 +74,13 @@ object SongList {
     /** The places of [tracks] in [sort]'s order. Songs alike keep the list's own; those without an artist, album or length go last. */
     fun order(tracks: List<Track>, sort: SongSort): List<Int> {
         val rows = tracks.indices.toList()
-        fun by(key: (Track) -> String?): List<Int> {
-            val keys = tracks.map { t -> key(t)?.let(::fold)?.takeIf { it.isNotEmpty() } to fold(t.title) }
-            return rows.sortedWith(compareBy({ keys[it].first == null }, { keys[it].first }, { keys[it].second }))
-        }
         return when (sort) {
             SongSort.Default -> rows
             SongSort.Reversed -> rows.asReversed()
-            SongSort.Title -> by { it.title }
-            SongSort.Artist -> by { it.artists.firstOrNull()?.name }
-            SongSort.Album -> by { it.album?.name }
+            SongSort.Title, SongSort.Artist, SongSort.Album -> {
+                val keys = tracks.map { t -> sort.nameOf(t)?.let(::fold)?.takeIf { it.isNotEmpty() } to fold(t.title) }
+                rows.sortedWith(compareBy({ keys[it].first == null }, { keys[it].first }, { keys[it].second }))
+            }
             SongSort.Length -> rows.sortedBy { tracks[it].duration ?: Int.MAX_VALUE }
         }
     }

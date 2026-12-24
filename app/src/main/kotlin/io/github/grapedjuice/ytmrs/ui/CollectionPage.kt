@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -305,6 +306,23 @@ fun CollectionScreen(
         // Sorting and finding need the whole list: the rest of it loads without being scrolled to.
         val wholeList = c?.sortId != null && (sort != SongSort.Default || query.isNotBlank() || picks.on)
         LaunchedEffect(wholeList, hasMore, busy, failedMore) { if (wholeList && hasMore && !busy && !failedMore) onMore() }
+        val tools = c?.sortId != null && (c.tracks.size >= SongList.MIN_SONGS || sort != SongSort.Default || query.isNotEmpty())
+        var toolsPx by remember { mutableIntStateOf(with(density) { 96.dp.roundToPx() }) }
+        var finding by remember { mutableStateOf(false) }
+        val still = LocalMotion.current.still
+        // Typing in the find box brings it up under the header, so what it finds isn't behind the keyboard.
+        LaunchedEffect(finding) {
+            if (!finding || list.toolsPinned(barPx)) return@LaunchedEffect
+            if (still) list.scrollToItem(TOOLS_AT, -barPx.toInt()) else list.animateScrollToItem(TOOLS_AT, -barPx.toInt())
+        }
+        // Found or sorted anew: from the first of them, for a page scrolled into its songs.
+        val looked = sort to query
+        val lookedBefore = remember { arrayOf(looked) }
+        LaunchedEffect(looked) {
+            if (looked == lookedBefore[0]) return@LaunchedEffect
+            lookedBefore[0] = looked
+            if (list.toolsPinned(barPx)) list.requestScrollToItem(TOOLS_AT, -barPx.toInt())
+        }
         val play = { shuffle: Boolean ->
             val tracks = shown.songs
             if (tracks.isNotEmpty()) ui.player.playAll(if (shuffle) tracks.shuffled() else tracks, c!!.source)
@@ -333,11 +351,8 @@ fun CollectionScreen(
                 when {
                     c != null -> {
                         val ed = c.editing
-                        if (c.sortId != null && (c.tracks.size >= SongList.MIN_SONGS || sort != SongSort.Default || query.isNotEmpty())) {
-                            item(key = "tools") {
-                                ListTools(find, sort, onSort = { ui.library.sorts.set(c.sortId, it.name.takeIf { _ -> it != SongSort.Default }) }, onSelect = { picks.start() })
-                            }
-                        }
+                        // The tools themselves are over the list ([PinnedTools]).
+                        if (tools) item(key = TOOLS) { Spacer(Modifier.height(with(LocalDensity.current) { toolsPx.toDp() })) }
                         val pick = { i: Int -> if (picks.on) Pick(rowKeys[i] in picks.keys) { picks.toggle(rowKeys[i]) } else null }
                         if (ed != null) {
                             editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick)
@@ -378,12 +393,21 @@ fun CollectionScreen(
                         if (failedMore) item(key = "retry") { Failed(R.string.error_generic, onRetry = onMore) }
                         c.description?.takeIf { it.isNotBlank() }?.let { d -> item(key = "desc") { Description(d) } }
                         for (s in c.more) shelfItems(s, state.mediaId)
+                        // A few songs found: room under them, so the find box stays where it is.
+                        if (tools && (finding || query.isNotEmpty()) && shown.rows.size < SCREENFUL) item(key = "room") { Spacer(Modifier.fillParentMaxHeight(0.7f)) }
                     }
                     load is Load.Failed -> item(key = "failed") { Failed(load.message, onRetry = onRetry) }
                     else -> item(key = "loading") { SongsSkeleton(numbered) }
                 }
             }
             LoadMoreAtEnd(list, hasMore && !busy && !failedMore, onMore)
+            val firstRow = if (tools) TOOLS_AT + 1 else TOOLS_AT
+            FlyHandle(
+                list, top = with(density) { (barPx + if (tools) toolsPx.toFloat() else 0f).toDp() } + 8.dp, bottom = dockHeight() + 66.dp,
+                letter = if (sort.byName && shown.rows.isNotEmpty()) ({ i ->
+                    Flight.letter(sort.nameOf(shown.tracks[shown.rows[(i - firstRow).coerceIn(shown.rows.indices)]]))
+                }) else null,
+            )
             GlassHeader(
                 title, scrolled, collapsed, onBack = { ui.nav.pop() },
                 onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },
@@ -392,6 +416,18 @@ fun CollectionScreen(
                     if (art != null) art(m) else CoverPx(thumbs, 256, m)
                 },
             )
+            if (tools && c != null && c.sortId != null) {
+                PinnedTools(list, barPx, onHeight = { toolsPx = it }) {
+                    val album = c.source.kind == SourceKind.Album
+                    ListTools(
+                        find, if (album) R.string.find_in_album else R.string.find_in_playlist, sort,
+                        // Songs are added to a list of one's own at its end, and Liked songs has the last one first.
+                        own = if (c.editing != null) R.string.sort_added else if (album) R.string.sort_album_order else R.string.sort_list_order,
+                        onSort = { ui.library.sorts.set(c.sortId, it.name.takeIf { _ -> it != SongSort.Default }) },
+                        onFocus = { finding = it },
+                    )
+                }
+            }
             FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), onClick = { play(false) })
             // In the order they are shown in.
             val picked = remember(shown, picks.keys) { shown.order.filter { rowKeys[it] in picks.keys }.map { shown.tracks[it] } }
@@ -401,6 +437,12 @@ fun CollectionScreen(
         }
     }
 }
+
+/** Where a page's find box and orders stand in its list: after its header. */
+private const val TOOLS_AT = 1
+
+/** As many rows as any screen holds. */
+private const val SCREENFUL = 16
 
 /** Starts a mix: the page's own one when it has it, else the first song's radio. */
 private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -136,7 +137,7 @@ class Plays(history: List<Track>, private val counts: Map<String, Int>) {
     /** [l] in [sort]'s order; [name], [plays] and [last] read one item. Recently added keeps [l]'s own order. */
     fun <T> order(l: List<T>, sort: LibSort, name: (T) -> String, plays: (T) -> Int, last: (T) -> Int): List<T> = when (sort) {
         LibSort.Recent -> l
-        LibSort.Name -> l.sortedBy { name(it).lowercase() }
+        LibSort.Name -> l.map { SongList.fold(name(it)) to it }.sortedBy { it.first }.map { it.second }
         LibSort.MostPlayed -> l.sortedByDescending(plays)
         LibSort.Played -> l.sortedBy(last)
     }
@@ -165,7 +166,11 @@ private class LibItem(
  * always first, pinned.
  */
 @Composable
-fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
+fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) = Box(Modifier.fillMaxSize()) { Library(model, state, list) }
+
+/** The list and what floats over it, side by side in the page's box ([FlyHandle] has to be the list's brother). */
+@Composable
+private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyListState) {
     val ui = LocalUi.current
     val lib = model.library
     val account by model.account.state.collectAsState()
@@ -249,7 +254,10 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
     val playlistsIn = rememberArrival(!signedIn || remote.playlists is Load.Ready)
     // "Find in library" found nothing: its one way on is to look at everything again.
     val notFound: @Composable () -> Unit = { EmptyPage(Icons.Search, stringResource(R.string.nothing_found), action = stringResource(R.string.clear_search)) { find.clearText() } }
+    // What each row is found by when they are sorted by name, for the letter beside the handle.
+    val names = remember { RowNames() }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
+        names.set(1, if (chip.songs) songs.map { it.title } else emptyList())
         item(key = "top") {
             Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {
                 PageTitle(stringResource(R.string.nav_library))
@@ -360,6 +368,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
                     }
                 }
                 // Liked songs first, as pinned; New playlist after the lists.
+                names.set(items, grid)
                 libItems(items, grid, cascade, playlistsIn)
                 if (signedIn) loadState(remote.playlists, grid = grid) { lib.loadRemote() }
                 if (items.isEmpty() && (!signedIn || remote.playlists is Load.Ready)) {
@@ -378,6 +387,7 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             }
             LibChip.Downloaded -> {
                 if (downloaded.isNotEmpty()) {
+                    names.first++
                     item(key = "dl-head") {
                         DownloadedHead(downloaded.size, songs.size, onPlay = { if (songs.isNotEmpty()) ui.player.playAll(songs, source) }, onShuffle = { if (songs.isNotEmpty()) ui.player.playAll(songs.shuffled(), source) })
                     }
@@ -399,24 +409,34 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             }
             LibChip.Albums -> {
                 val cards = sorted((remote.albums as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }, sort, plays)
-                libItems(cards.map { cardItem(it, ui) }, grid, cascade)
+                val items = cards.map { cardItem(it, ui) }
+                names.set(items, grid)
+                libItems(items, grid, cascade)
                 if (cards.isEmpty() && remote.albums is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Disc, stringResource(R.string.no_albums)) else notFound() }
                 loadState(remote.albums, grid = grid) { lib.loadRemote() }
             }
             LibChip.Artists -> {
                 val cards = sorted((remote.artists as? Load.Ready)?.value.orEmpty().filter { matches(it.title) }, sort, plays)
-                libItems(cards.map { cardItem(it, ui) }, grid, cascade)
+                val items = cards.map { cardItem(it, ui) }
+                names.set(items, grid)
+                libItems(items, grid, cascade)
                 if (cards.isEmpty() && remote.artists is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.User, stringResource(R.string.no_artists)) else notFound() }
                 loadState(remote.artists, grid = grid, round = true) { lib.loadRemote() }
             }
             LibChip.Podcasts -> {
                 val cards = sorted((remote.podcasts as? Load.Ready)?.value.orEmpty().filter { matches(it.title, it.detail) }, sort, plays)
-                libItems(cards.map { cardItem(it, ui) }, grid, cascade)
+                val items = cards.map { cardItem(it, ui) }
+                names.set(items, grid)
+                libItems(items, grid, cascade)
                 if (cards.isEmpty() && remote.podcasts is Load.Ready) item(key = "none") { if (q.isEmpty()) NoSongs(Icons.Mic, stringResource(R.string.no_podcasts)) else notFound() }
                 loadState(remote.podcasts, grid = grid) { lib.loadPodcasts(again = true) }
             }
         }
     }
+    FlyHandle(
+        list, top = statusTop() + 12.dp, bottom = dockHeight() + (if (picks.on) 66.dp else 8.dp),
+        letter = if (sort == LibSort.Name) ({ i -> names.at(i)?.let { Flight.letter(it) } }) else null,
+    )
     val picked = remember(chipSongs, picks.keys) { chipSongs.filter { it.id in picks.keys } }
     PickBar(picks, here = ui.nav.top.route is Route.Root && ui.nav.tab == Tab.Library, picked, remember(songs) { songs.map { it.id } }, source) { tracks ->
         when (chip) {
@@ -426,6 +446,29 @@ fun LibraryScreen(model: AppModel, state: PlayerState, list: LazyListState) {
             })
             else -> emptyList()
         }
+    }
+}
+
+/** The names of the Library's rows, from the item [first] on: noted as the list is put together, read while its handle is dragged. */
+private class RowNames {
+    var first = 1
+    private var names: List<String?> = emptyList()
+
+    fun set(first: Int, names: List<String?>) {
+        this.first = first
+        this.names = names
+    }
+
+    /** [items] as rows, or two to a row in the [grid]. The app's own lists stand first in any order, so they have no letter. */
+    fun set(items: List<LibItem>, grid: Boolean) {
+        first = 1
+        names = items.filterIndexed { i, _ -> !grid || i % 2 == 0 }.map { if (it.key in OWN) null else it.title }
+    }
+
+    fun at(item: Int): String? = names.getOrNull(item - first)
+
+    private companion object {
+        val OWN = setOf("new", "liked", "history")
     }
 }
 
@@ -602,9 +645,9 @@ fun OfflineNotice(onClick: (() -> Unit)? = null) {
     }
 }
 
-/** A filter chip: 36 high, the selected one in the chip colors. */
+/** A filter chip: 36 high, the selected one in the chip colors; [end] stands after its label. */
 @Composable
-private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun FilterChip(label: String, on: Boolean, end: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     // Drawn 36 tall (taller with large text), taps land in 48; the press shows on the drawn chip.
     val press = remember { MutableInteractionSource() }
     Box(
@@ -616,7 +659,10 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
                 .indication(press, LocalIndication.current).padding(horizontal = 16.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = if (on) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, FontWeight.Bold), maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(label, color = if (on) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, FontWeight.Bold), maxLines = 1)
+                end?.invoke()
+            }
         }
     }
 }

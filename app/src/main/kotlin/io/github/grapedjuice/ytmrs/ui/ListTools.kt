@@ -1,18 +1,27 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,10 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
@@ -52,15 +69,16 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private val SelectIcon = icon("select", "M11 6h10", "M11 12h10", "M11 18h10", "M3 6l1.5 1.5L7.5 4.5", "M3 12l1.5 1.5 3-3", "M3 18l1.5 1.5 3-3")
 
 /** A row while songs are being picked: whether it is picked, and what a tap does. */
 class Pick(val on: Boolean, val toggle: () -> Unit)
 
-/** A text field to find songs in a list: 42 high, round, on the surface. [hint] shows while it is empty. */
+/** A text field to find songs in a list: 42 high, round, on the surface. [hint] shows while it is empty; [onFocus] hears when it is typed in and left. */
 @Composable
-internal fun FindBox(state: TextFieldState, hint: Int, modifier: Modifier) {
+internal fun FindBox(state: TextFieldState, hint: Int, modifier: Modifier, onFocus: (Boolean) -> Unit = {}) {
     Row(
         modifier.heightIn(min = 42.dp).clip(Ytm.corners.button(21)).background(Ytm.surface).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -77,35 +95,95 @@ internal fun FindBox(state: TextFieldState, hint: Int, modifier: Modifier) {
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 // The placeholder is drawn, not part of the field: TalkBack hears it this way.
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) }.semantics { contentDescription = placeholder },
             )
         }
         if (state.text.isNotEmpty()) IconButton(Icons.Close, stringResource(R.string.clear_search), { state.clearText() }, size = 36.dp, iconSize = 18.dp)
     }
 }
 
-/** Over a page's songs: a box to find one, their order, and picking several. */
+/** The orders a list of songs offers, as their chips stand. The list's own turned around is a second tap on its chip. */
+private val ORDERS = listOf(SongSort.Title, SongSort.Default, SongSort.Artist, SongSort.Album, SongSort.Length)
+
+/** Over a page's songs: a box to find one ([hint] in it), and their order as chips, the list's own by what it is ([own]). */
 @Composable
-internal fun ListTools(find: TextFieldState, sort: SongSort, onSort: (SongSort) -> Unit, onSelect: () -> Unit) {
-    val ui = LocalUi.current
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        FindBox(find, R.string.find_in_list, Modifier.weight(1f))
-        val label = stringResource(R.string.sorted_by, stringResource(sort.label))
-        Box(contentAlignment = Alignment.Center) {
-            // Sorted: marked, so an order that isn't the list's own is seen.
-            if (sort != SongSort.Default) Box(Modifier.size(36.dp).clip(CircleShape).background(Ytm.accentSoft))
-            IconButton(Icons.Sort, label, {
-                ui.openChoice(
-                    ChoiceMenu(ui.string(R.string.sort_songs), SongSort.entries.map { Choice(ui.string(it.label), on = it == sort) }) { onSort(SongSort.entries[it]) },
-                )
-            }, iconSize = 20.dp)
+internal fun ListTools(find: TextFieldState, hint: Int, sort: SongSort, own: Int, onSort: (SongSort) -> Unit, onFocus: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        FindBox(find, hint, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), onFocus)
+        Row(
+            Modifier.padding(top = 10.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (order in ORDERS) {
+                val reversed = order == SongSort.Default && sort == SongSort.Reversed
+                val on = order == sort || reversed
+                FilterChip(
+                    stringResource(if (order == SongSort.Default) own else order.label), on,
+                    end = if (on && order == SongSort.Default) ({ Direction(reversed) }) else null,
+                ) { onSort(if (order == SongSort.Default && sort == SongSort.Default) SongSort.Reversed else order) }
+            }
         }
-        SelectButton(onSelect)
     }
+}
+
+/** Which way the list's own order goes, on its chip: down as it is, up when it is [reversed]. */
+@Composable
+private fun Direction(reversed: Boolean) {
+    val turn by animateFloatAsState(if (reversed) 180f else 0f, LocalMotion.current.moveTween(200), label = "direction")
+    Icon(
+        Icons.ChevronDown, contentDescription = if (reversed) stringResource(R.string.sort_reversed) else null, tint = Ytm.chipSelFg,
+        modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = turn },
+    )
+}
+
+/** The key of the empty item that keeps a list's room for its [PinnedTools]. */
+internal const val TOOLS = "tools"
+
+/** Where the tools stand, in px from the top: on their item in the list, but never over [bar]. */
+private fun LazyListState.toolsTop(bar: Float): Float {
+    val slot = layoutInfo.visibleItemsInfo.firstOrNull { it.key == TOOLS }
+    return when {
+        slot != null -> maxOf(slot.offset.toFloat(), bar)
+        // Scrolled past, or not come up yet.
+        firstVisibleItemIndex > 0 -> bar
+        else -> layoutInfo.viewportSize.height.toFloat()
+    }
+}
+
+/** The list's tools are up under the header, so its first row is at the top of what can be seen. */
+internal fun LazyListState.toolsPinned(bar: Float): Boolean = toolsTop(bar) <= bar
+
+/**
+ * What stands over a list's rows and stays under the page's header ([bar] px) while they scroll by.
+ * It is one thing all along, so the keyboard stays up and what is typed stays put: the list only
+ * has an empty item of its height ([onHeight], in px) under the key [TOOLS], which it follows.
+ */
+@Composable
+internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (Int) -> Unit, content: @Composable () -> Unit) {
+    val theme = Ytm.theme
+    val pinned by remember(list, bar) { derivedStateOf { list.toolsPinned(bar) } }
+    val wash = animateFloatAsState(if (pinned) 1f else 0f, LocalMotion.current.fadeTween(160, ColorEase), label = "toolsWash")
+    Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth()
+            .offset { IntOffset(0, list.toolsTop(bar).roundToInt()) }
+            .onSizeChanged { onHeight(it.height) }
+            .drawBehind {
+                if (wash.value == 0f) return@drawBehind
+                // It takes over from the header's own wash, which fades out behind it.
+                val over = 8.dp.toPx()
+                val whole = size.height + over + 12.dp.toPx()
+                val bg = theme.color { it.bg }
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to bg.copy(alpha = 0.97f), (size.height + over - 4.dp.toPx()) / whole to bg.copy(alpha = 0.97f), 1f to bg.copy(alpha = 0f),
+                        startY = -over, endY = whole - over,
+                    ),
+                    topLeft = Offset(0f, -over), size = Size(size.width, whole), alpha = wash.value,
+                )
+            }
+            // A drag that starts on it scrolls the page, as one on a row does.
+            .scrollable(list, Orientation.Vertical, reverseDirection = true),
+    ) { content() }
 }
 
 /** Starts picking several songs. */
