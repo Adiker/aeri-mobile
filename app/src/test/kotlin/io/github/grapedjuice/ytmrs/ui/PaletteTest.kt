@@ -91,6 +91,7 @@ class PaletteTest {
                 reads("dim", t.dim, on)
                 reads("faint", t.faint, on)
                 reads("accent", t.accent, on)
+                reads("accent text", t.accentText, on)
                 reads("error", t.error, on)
             }
             reads("onAccent", t.onAccent, t.accent)
@@ -135,6 +136,49 @@ class PaletteTest {
         }
     }
 
+    /** Accents on a phone's screen that small text could not be read in, and how much each stood out from what was behind it. */
+    private val measured = listOf(
+        Color(0xFF5A4DA1) to listOf(2.65, 2.52),
+        Color(0xFF276AA2) to listOf(3.19, 2.70),
+        Color(0xFF206EA0) to listOf(3.30, 3.27, 2.60, 2.78),
+        Color(0xFFE0241D) to listOf(3.94, 3.54),
+        Color(0xFF865325) to listOf(2.82),
+        // And two that could.
+        Color(0xFFDFEBFB) to listOf(15.2, 13.3),
+        Color(0xFFFFC9CD) to listOf(12.9, 7.7),
+    )
+
+    @Test
+    fun textInTheAccentReadsWhereItDidNot() {
+        for ((accent, stoodOut) in measured) for (seed in listOf(accent, Palette.mix(accent, Color.Black, 0.3f))) {
+            val t = Palette.tokens(CoverColors(seed, accent))
+            // What is filled with it stays as it was.
+            assertEquals(accent, t.accent)
+            val light = Palette.contrast(accent, Color.Black) * 0.05
+            for (was in stoodOut) reads("accent text", t.accentText, CoverBlur.gray((light / was - 0.05).toFloat()))
+        }
+    }
+
+    @Test
+    fun textInTheAccentReadsOnPagesCardsAndSheets() {
+        for (tone in Tone.entries) for (kind in BackdropKind.entries) for (cover in covers + measured.map { CoverColors(it.first, it.first) }) for (accent in accents) {
+            val t = Palette.tokens(cover, ThemeSpec(tone = tone, accent = accent, pages = kind, player = kind))
+            val page = when {
+                kind != BackdropKind.Cover || cover == null || tone == Tone.Black -> t.wash.compositeOver(t.bg)
+                tone == Tone.Light -> CoverBlur.gray(CoverBlur.LIGHT_LEAST)
+                else -> CoverBlur.gray(CoverBlur.PAGE_MOST)
+            }
+            val under = listOf(t.tint1, t.tint2, t.tint3, t.glow1, t.glow2).map { it.compositeOver(page) } + page + t.menu + t.miniBg
+            val box = if (t.light) t.surface2 else t.surface
+            for (on in under.flatMap { listOf(it, box.compositeOver(it)) } + t.accentSoft.compositeOver(page) + t.accentSoft.compositeOver(t.menu)) {
+                // White is the lightest there is, for the few covers whose own lights are too bright for it.
+                reads("accent text", t.accentText, on, if (t.light) 4.5 else minOf(4.5, Palette.contrast(Color.White, on)))
+            }
+            // Icons are on a square of the soft accent, too.
+            for (on in listOf(t.surface.compositeOver(page), t.menu)) reads("icon", t.accentText, t.accentSoft.compositeOver(on), 3.0)
+        }
+    }
+
     @Test
     fun blackIsBlackAndCanBeRead() {
         for (cover in covers) for (accent in accents - Color.Black) {
@@ -145,6 +189,7 @@ class PaletteTest {
                 reads("dim", t.dim, on)
                 // The same rule as the default look: a luma of 90 at least, for icons and controls.
                 reads("accent", t.accent, on, 2.7)
+                reads("accent text", t.accentText, on)
             }
         }
     }

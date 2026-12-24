@@ -406,7 +406,7 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: 
 private fun JumpBadge(secs: Int, modifier: Modifier) {
     val way = if (secs < 0) R.string.jump_back else R.string.jump_ahead
     Text(
-        stringResource(way, abs(secs)), color = Ytm.accent, maxLines = 1,
+        stringResource(way, abs(secs)), color = Ytm.accentText, maxLines = 1,
         style = TextStyle(fontFamily = uiFont, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
         modifier = Modifier.layout { measurable, _ ->
             val p = measurable.measure(Constraints())

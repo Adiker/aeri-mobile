@@ -223,7 +223,7 @@ private fun InsightRow(w: InsightWords, ui: Ui) {
             Cover(song.thumbs, 36.dp, Modifier.size(36.dp), Ytm.corners.thumb(10))
         } else {
             Box(Modifier.size(36.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-                Icon(w.icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(19.dp))
+                Icon(w.icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(19.dp))
             }
         }
         Spacer(Modifier.width(12.dp))

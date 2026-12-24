@@ -183,7 +183,7 @@ fun CheckRow(label: String, detail: String?, on: Boolean, onClick: () -> Unit) {
         }
         if (on) {
             Spacer(Modifier.width(12.dp))
-            Icon(Icons.Check, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            Icon(Icons.Check, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
         }
     }
 }

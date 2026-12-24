@@ -556,7 +556,7 @@ private fun Header(
             if (p.active > 0) {
                 Text(
                     if (waiting != null) stringResource(waiting) else stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active),
-                    color = Ytm.accent, style = tight(12.5.sp, FontWeight.Bold),
+                    color = Ytm.accentText, style = tight(12.5.sp, FontWeight.Bold),
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -584,7 +584,7 @@ private fun SaveButton(save: SaveToggle) {
         Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(onClickLabel = label, onClick = save.toggle).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Library, contentDescription = null, tint = if (save.saved) Ytm.accent else Ytm.text, modifier = Modifier.size(22.dp))
+        Icon(Icons.Library, contentDescription = null, tint = if (save.saved) Ytm.accentText else Ytm.text, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -647,7 +647,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     ) {
         when {
             p.active > 0 -> DownloadMark(DownloadState(DownloadStatus.Downloading, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
-            p.all -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            p.all -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
             else -> Icon(Icons.Download, contentDescription = null, tint = if (c.tracks.isNotEmpty()) Ytm.text else Ytm.text.copy(alpha = 0.38f), modifier = Modifier.size(22.dp))
         }
     }

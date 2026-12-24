@@ -259,7 +259,7 @@ private fun Room(ui: Ui, s: JamState) {
         }
         if (status != null) {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                EqBars(true, Ytm.accent)
+                EqBars(true, Ytm.accentText)
                 Spacer(Modifier.width(8.dp))
                 Text(status, color = Ytm.dim, fontSize = 13.5.sp)
             }
@@ -330,7 +330,7 @@ private fun Room(ui: Ui, s: JamState) {
         for (m in s.members) {
             val isHost = m.id == s.hostId
             Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (isHost) Icons.Crown else Icons.Headphones, contentDescription = null, tint = if (isHost) Ytm.accent else Ytm.dim, modifier = Modifier.size(18.dp))
+                Icon(if (isHost) Icons.Crown else Icons.Headphones, contentDescription = null, tint = if (isHost) Ytm.accentText else Ytm.dim, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(
                     if (m.id == s.you) stringResource(R.string.jam_you, m.name) else m.name,
@@ -384,7 +384,7 @@ private fun copy(context: Context, text: String) {
 private fun JamGroup(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
         Row(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em, modifier = Modifier.weight(1f))
+            Text(title.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em, modifier = Modifier.weight(1f))
             if (note != null) Text(note, color = Ytm.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)

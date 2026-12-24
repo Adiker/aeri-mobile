@@ -101,12 +101,12 @@ private fun PlayOnSheet(ui: Ui) {
 internal fun PlaceTitle(text: String, looking: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
+            text.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
             modifier = Modifier.weight(1f, fill = false).semantics { heading() },
         )
         if (looking) {
             Spacer(Modifier.width(10.dp))
-            BusyRing(Ytm.accent, 12.dp, 1.5.dp)
+            BusyRing(Ytm.accentText, 12.dp, 1.5.dp)
         }
     }
 }
@@ -118,7 +118,7 @@ internal fun PlaceRow(icon: ImageVector, name: String, detail: String?, on: Bool
         Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = if (on) Ytm.accent else Ytm.dim, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = if (on) Ytm.accentText else Ytm.dim, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(name, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -126,9 +126,9 @@ internal fun PlaceRow(icon: ImageVector, name: String, detail: String?, on: Bool
         }
         if (busy || on) Spacer(Modifier.width(12.dp))
         if (busy) {
-            BusyRing(Ytm.accent, 20.dp)
+            BusyRing(Ytm.accentText, 20.dp)
         } else if (on) {
-            Icon(Icons.Check, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            Icon(Icons.Check, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
         }
     }
 }

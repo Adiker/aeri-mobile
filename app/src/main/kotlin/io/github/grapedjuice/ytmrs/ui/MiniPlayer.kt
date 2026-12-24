@@ -289,7 +289,7 @@ private fun MiniLike(state: PlayerState, song: QueueItem?, id: String?, ui: Ui) 
         Box(Modifier.size(44.dp).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
             Icon(
                 if (liked) Icons.HeartFilled else Icons.Heart, contentDescription = null,
-                tint = if (!enabled) Ytm.text.copy(alpha = 0.38f) else if (liked) Ytm.accent else Ytm.text,
+                tint = if (!enabled) Ytm.text.copy(alpha = 0.38f) else if (liked) Ytm.accentText else Ytm.text,
                 modifier = Modifier.size(24.dp).graphicsLayer {
                     scaleX = pulse.value
                     scaleY = pulse.value

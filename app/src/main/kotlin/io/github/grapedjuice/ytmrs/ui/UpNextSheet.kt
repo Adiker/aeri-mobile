@@ -324,7 +324,7 @@ private fun NowRow(item: QueueItem, playing: Boolean) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, color = Ytm.accent, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.title, color = Ytm.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.artist, color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -375,7 +375,7 @@ private fun QueueRow(ui: Ui, item: QueueItem, dimmed: Boolean, lifted: Boolean, 
                 }
                 Text(item.artist, color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // In a jam: who put it there.
-                item.addedBy?.let { Text(stringResource(R.string.added_by, it), color = Ytm.accent, style = tight(11.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                item.addedBy?.let { Text(stringResource(R.string.added_by, it), color = Ytm.accentText, style = tight(11.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (grip != null) {
                 val label = stringResource(R.string.drag_to_reorder)

@@ -385,7 +385,7 @@ fun SongRow(
             when (lead) {
                 is Lead.Number -> Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
                     if (lit) {
-                        EqBars(false, Ytm.accent)
+                        EqBars(false, Ytm.accentText)
                     } else {
                         Text(lead.n.toString(), color = Ytm.dim, style = tight(14.sp, FontWeight.Bold))
                     }
@@ -403,7 +403,7 @@ fun SongRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        t.title, color = if (lit) Ytm.accent else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        t.title, color = if (lit) Ytm.accentText else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = tight(15.sp, FontWeight.SemiBold, (-0.005).em), modifier = Modifier.weight(1f, fill = false),
                     )
                     if (t.explicit) {
@@ -447,11 +447,11 @@ fun DownloadMark(s: DownloadState, modifier: Modifier) {
     }
     val m = modifier.semantics { contentDescription = label }
     when (s.status) {
-        DownloadStatus.Done -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accent, modifier = m)
+        DownloadStatus.Done -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accentText, modifier = m)
         DownloadStatus.Failed -> Icon(Icons.Download, contentDescription = null, tint = Ytm.faint, modifier = m)
         else -> {
             val track = Ytm.line2
-            val fill = Ytm.accent
+            val fill = Ytm.accentText
             val motion = LocalMotion.current
             val sweep by animateFloatAsState(s.fraction, motion.moveTween(300), label = "dlring")
             Canvas(m) {

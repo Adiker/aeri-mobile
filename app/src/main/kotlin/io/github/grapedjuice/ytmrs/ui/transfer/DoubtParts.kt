@@ -71,7 +71,7 @@ internal fun DoubtRow(d: Doubt, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         val (icon, tint) = when (decision) {
-            is Decision.Use -> Icons.Check to Ytm.accent
+            is Decision.Use -> Icons.Check to Ytm.accentText
             Decision.LeaveOut -> Icons.Ban to Ytm.dim
             null -> Icons.ChevronRight to Ytm.faint
         }
@@ -124,7 +124,7 @@ private fun CandidateRow(c: Candidate, on: Boolean, onClick: () -> Unit) {
         }
         if (on) {
             Spacer(Modifier.width(12.dp))
-            Icon(Icons.Check, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            Icon(Icons.Check, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
         }
     }
 }

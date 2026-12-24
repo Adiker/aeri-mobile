@@ -69,6 +69,6 @@ private fun SleepRow(label: String, on: Boolean, onClick: () -> Unit) {
         Icon(Icons.Moon, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Text(label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        if (on) Icon(Icons.Check, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+        if (on) Icon(Icons.Check, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
     }
 }

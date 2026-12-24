@@ -165,7 +165,7 @@ private fun CommentRow(c: Comment, indent: Dp, length: Int?, seek: ((Int) -> Uni
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    c.author, color = if (c.creator) Ytm.accent else Ytm.text, style = tight(13.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    c.author, color = if (c.creator) Ytm.accentText else Ytm.text, style = tight(13.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).then(if (c.creator) said(c.author + ", " + stringResource(R.string.comments_by_channel)) else Modifier),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -199,7 +199,7 @@ private fun Likes(c: Comment) {
                 Text(c.likes, color = Ytm.dim, style = tight(12.5.sp, FontWeight.Medium))
             }
         }
-        if (c.hearted) Icon(Icons.HeartFilled, contentDescription = stringResource(R.string.comments_hearted), tint = Ytm.accent, modifier = Modifier.size(14.dp))
+        if (c.hearted) Icon(Icons.HeartFilled, contentDescription = stringResource(R.string.comments_hearted), tint = Ytm.accentText, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -211,17 +211,17 @@ private fun TextButton(label: String, modifier: Modifier, icon: ImageVector? = n
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(label, color = Ytm.accent, style = tight(13.5.sp, FontWeight.Bold))
+        Text(label, color = Ytm.accentText, style = tight(13.5.sp, FontWeight.Bold))
     }
 }
 
 /** [text] with the times in it to tap, when there is something to [seek]. */
 @Composable
 private fun timed(text: String, length: Int?, seek: ((Int) -> Unit)?): AnnotatedString {
-    val accent = Ytm.accent
+    val accent = Ytm.accentText
     val jumps = seek != null
     val go by rememberUpdatedState(seek)
     return remember(text, length, jumps, accent) {

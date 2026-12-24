@@ -181,7 +181,7 @@ internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, ref
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        RefreshMark, contentDescription = if (busy) stringResource(R.string.loading) else null, tint = Ytm.accent,
+                        RefreshMark, contentDescription = if (busy) stringResource(R.string.loading) else null, tint = Ytm.accentText,
                         modifier = Modifier.size(20.dp).graphicsLayer { if (!still) rotationZ = (pull.at - 1f) * 180f + turn.value },
                     )
                 }

@@ -300,6 +300,6 @@ private fun CardButton(label: Int, onClick: () -> Unit) {
         Modifier.heightIn(min = 36.dp).minTouchTarget().clip(Ytm.corners.button(18)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(label), color = Ytm.accent, style = tight(14.sp, FontWeight.Bold))
+        Text(stringResource(label), color = Ytm.accentText, style = tight(14.sp, FontWeight.Bold))
     }
 }

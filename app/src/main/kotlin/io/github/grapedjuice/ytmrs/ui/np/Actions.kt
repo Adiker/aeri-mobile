@@ -177,7 +177,7 @@ private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean,
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.95f else 1f, motion.moveTween(160), label = "actPress")
     val bg by animateFloatAsState(if (pressed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "actBg")
-    val color = if (on) Ytm.accent else PDim
+    val color = if (on) Ytm.accentText else PDim
     Column(
         Modifier.weight(1f).then(if (spot != null) Modifier.stepSpot(spot) else Modifier).heightIn(min = 48.dp)
             .graphicsLayer { scaleX = press; scaleY = press; if (!enabled) alpha = 0.4f }
@@ -190,7 +190,7 @@ private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean,
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Icon(icon, contentDescription = null, tint = if (on) Ytm.accent else PText, modifier = Modifier.size(21.dp))
+            Icon(icon, contentDescription = null, tint = if (on) Ytm.accentText else PText, modifier = Modifier.size(21.dp))
             if (badge > 0) {
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).heightIn(min = 15.dp).clip(RoundedCornerShape(8.dp))

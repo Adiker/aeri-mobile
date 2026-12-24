@@ -100,7 +100,7 @@ internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean, jump: SongJum
                 state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, enabled = !empty, onClick = player::cycleRepeat,
             )
             if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE && !empty) {
-                Text("1", color = Ytm.accent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
+                Text("1", color = Ytm.accentText, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
             }
         }
     }
@@ -109,7 +109,7 @@ internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean, jump: SongJum
 /** Shuffle and repeat: 40, accent with a dot under it when on. */
 @Composable
 private fun ToggleIcon(icon: ImageVector, description: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val color = if (on && enabled) Ytm.accent else PText
+    val color = if (on && enabled) Ytm.accentText else PText
     // Drawn 40 wide; taps land in a 48 box around it, and the press shows on the drawn circle.
     val press = remember { MutableInteractionSource() }
     Box(

@@ -106,7 +106,7 @@ fun RecapPage(year: Int, model: AppModel) {
                     Panel(Modifier.arrive(arrival, 0)) {
                         Column(Modifier.padding(14.dp)) {
                             val minutes = (s.heardMs / StatsMath.MINUTE_MS).toInt()
-                            Text(words.number(minutes), color = Ytm.accent, fontSize = 48.sp, lineHeight = 1.05.em, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em)
+                            Text(words.number(minutes), color = Ytm.accentText, fontSize = 48.sp, lineHeight = 1.05.em, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em)
                             Text(ui.plural(R.plurals.recap_minutes, minutes), color = Ytm.text, style = tight(16.sp, FontWeight.SemiBold))
                             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Figure(words.number(s.songs), stringResource(R.string.stats_songs), Modifier.weight(1f))

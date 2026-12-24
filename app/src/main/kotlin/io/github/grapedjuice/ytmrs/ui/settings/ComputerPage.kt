@@ -221,7 +221,7 @@ private fun FoundComputers(link: LinkSession, now: LinkNow) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!waited) {
-                BusyRing(Ytm.accent)
+                BusyRing(Ytm.accentText)
                 Spacer(Modifier.width(12.dp))
             }
             Text(stringResource(text), color = Ytm.dim, fontSize = 13.5.sp, lineHeight = 1.4.em)

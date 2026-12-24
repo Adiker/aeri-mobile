@@ -160,7 +160,7 @@ private fun ShuffleTile(modifier: Modifier, onClick: () -> Unit) {
         modifier.clip(shape).background(Ytm.accentSoft).border(1.dp, Ytm.line, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Shuffle, contentDescription = null, tint = Ytm.accent, modifier = Modifier.padding(bottom = 14.dp).size(30.dp))
+        Icon(Icons.Shuffle, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.padding(bottom = 14.dp).size(30.dp))
         Text(
             stringResource(R.string.shuffle_all), color = Ytm.text.copy(alpha = 0.9f), fontSize = 12.5.sp, lineHeight = 1.15.em,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,

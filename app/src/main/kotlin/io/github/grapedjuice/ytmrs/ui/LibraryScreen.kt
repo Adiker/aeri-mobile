@@ -339,7 +339,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                                 "new", ui.string(R.string.new_playlist), "", emptyList(),
                                 art = { m ->
                                     Box(m.background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Plus, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(36.dp))
+                                        Icon(Icons.Plus, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(36.dp))
                                     }
                                 },
                             ) { ui.newPlaylist(null) },
@@ -578,7 +578,7 @@ private fun LibRow(it: LibItem) {
             Text(it.title, color = Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (it.pinned) {
-                    Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accent, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
+                    Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accentText, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
                     Spacer(Modifier.width(5.dp))
                 }
                 if (it.onPhone) OnPhoneMark()
@@ -606,7 +606,7 @@ private fun LibTile(it: LibItem, modifier: Modifier) {
         if ((it.sub.isNotEmpty() || it.pinned || it.onPhone) && !it.round) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (it.pinned) {
-                    Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accent, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
+                    Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accentText, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
                     Spacer(Modifier.width(5.dp))
                 }
                 if (it.onPhone) OnPhoneMark()
@@ -623,7 +623,7 @@ private fun NewPlaylistRow(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(56.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-            Icon(Icons.Plus, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            Icon(Icons.Plus, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
         Text(stringResource(R.string.new_playlist), color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
@@ -730,7 +730,7 @@ fun LikedArt(modifier: Modifier) {
 @Composable
 fun HistoryArt(modifier: Modifier) {
     Box(modifier.background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-        Icon(Icons.History, contentDescription = null, tint = Ytm.accent, modifier = Modifier.fillMaxSize(0.42f))
+        Icon(Icons.History, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.fillMaxSize(0.42f))
     }
 }
 

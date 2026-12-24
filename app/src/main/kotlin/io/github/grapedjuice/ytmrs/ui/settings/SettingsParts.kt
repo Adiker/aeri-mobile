@@ -85,7 +85,7 @@ internal fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldSt
 internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
         Text(
-            title.uppercase(), color = Ytm.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
+            title.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
         )
         Panel(Modifier.found(title), content)
@@ -111,7 +111,7 @@ internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(36.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

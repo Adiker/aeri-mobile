@@ -216,7 +216,7 @@ private fun LikeButton(songId: String?, liked: Boolean, enabled: Boolean, onClic
     ) {
         Icon(
             if (shownLiked) Icons.HeartFilled else Icons.Heart, contentDescription = null,
-            tint = if (shownLiked) Ytm.accent else PText,
+            tint = if (shownLiked) Ytm.accentText else PText,
             modifier = Modifier.size(21.dp).graphicsLayer {
                 this.alpha = alpha.value
                 val s = pop.value * (if (shownLiked) 1.08f else 1f)

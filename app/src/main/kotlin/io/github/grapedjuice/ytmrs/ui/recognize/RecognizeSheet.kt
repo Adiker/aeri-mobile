@@ -193,7 +193,7 @@ private fun RecognizeSheet(ui: Ui, app: AppModel) {
                         Buttons { SheetButton(stringResource(R.string.recognize_stop), filled = false, enabled = true) { model.stop() } }
                     }
                     Phase.Identifying -> {
-                        Box(Modifier.height(BARS_HIGH), contentAlignment = Alignment.Center) { BusyRing(Ytm.accent, 28.dp, 3.dp) }
+                        Box(Modifier.height(BARS_HIGH), contentAlignment = Alignment.Center) { BusyRing(Ytm.accentText, 28.dp, 3.dp) }
                         Status(stringResource(R.string.recognize_asking))
                         Buttons { SheetButton(stringResource(R.string.recognize_stop), filled = false, enabled = true) { model.stop() } }
                     }

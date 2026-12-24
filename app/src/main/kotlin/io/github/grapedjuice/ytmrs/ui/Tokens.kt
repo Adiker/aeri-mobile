@@ -46,6 +46,8 @@ data class Tokens(
     val dim: Color,
     val faint: Color,
     val accent: Color,
+    /** Text and icons in the accent: as light (on a light page as dark) as reading them takes. What is filled with the accent keeps [accent]. */
+    val accentText: Color,
     val onAccent: Color,
     val accentSoft: Color,
     val navBg: Color,
@@ -193,7 +195,7 @@ object Palette {
         return Tokens(
             bg = t.bg, surface = t.surface, surface2 = t.surface2, menu = t.menu, search = t.search,
             text = t.text, dim = t.dim, faint = t.faint,
-            accent = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.2f),
+            accent = a, accentText = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.2f),
             // Solid: nothing here blurs what is behind it, so rows would read through.
             navBg = navBase, navSel = a, navSelFg = onColor(a), navFgDim = t.dim,
             miniBg = own.mini?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: mix(t.menu, a, 0.1f),
@@ -218,7 +220,23 @@ object Palette {
             error = fallbackAccent,
             toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = a,
             shadow = 1f, light = false,
-        )
+        ).let { all ->
+            val blurred = CoverBlur.gray(CoverBlur.PAGE_MOST).takeIf { pageKind == BackdropKind.Cover && spec.tone != Tone.Black }
+            all.copy(accentText = lighten(a, behindText(all, blurred).maxBy { lum(it) }, 4.5))
+        }
+    }
+
+    /**
+     * What small text can have behind it with [t]: the page where each of its lights is strongest (or
+     * its [blurred] cover), a sheet or the mini player, with a box on it; or the soft accent of a row
+     * that is picked. An album's or an artist's own tint is over before its small text begins.
+     */
+    private fun behindText(t: Tokens, blurred: Color?): List<Color> {
+        val page = blurred ?: t.wash.compositeOver(t.bg)
+        val lit = listOf(t.tint1, t.tint2, t.tint3, t.glow1, t.glow2).map { it.compositeOver(page) }
+        // The box that is further from the page's own shade.
+        val box = if (t.light) t.surface2 else t.surface
+        return (lit + page + t.menu + t.miniBg).map { box.compositeOver(it) } + listOf(page, t.menu).map { t.accentSoft.compositeOver(it) }
     }
 
     /**
@@ -270,7 +288,7 @@ object Palette {
         return Tokens(
             bg = bg, surface = Color.White.copy(alpha = 0.6f), surface2 = surface2, menu = menu, search = menu,
             text = text, dim = dim, faint = faint,
-            accent = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.16f),
+            accent = a, accentText = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.16f),
             navBg = Color.White, navSel = a, navSelFg = onColor(a), navFgDim = dim,
             miniBg = miniBg,
             line = Color.Black.copy(alpha = 0.09f), line2 = Color.Black.copy(alpha = 0.16f), ov2 = Color.Black.copy(alpha = 0.16f),
@@ -292,7 +310,7 @@ object Palette {
             error = read(fallbackAccent, 4.5),
             toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = lighten(raw, Color(0xFF2B2731), 5.0),
             shadow = 0.45f, light = true,
-        )
+        ).let { all -> all.copy(accentText = darken(a, behindText(all, blurred.takeIf { pageKind == BackdropKind.Cover }).minBy { lum(it) }, 4.5)) }
     }
 
     /** What is drawn for [kind]: with no cover to blur, the design's lights. */
@@ -529,7 +547,7 @@ fun lerpTokens(a: Tokens, b: Tokens, t: Float): Tokens {
     return Tokens(
         bg = c(a.bg, b.bg), surface = c(a.surface, b.surface), surface2 = c(a.surface2, b.surface2), menu = c(a.menu, b.menu),
         search = c(a.search, b.search), text = c(a.text, b.text), dim = c(a.dim, b.dim), faint = c(a.faint, b.faint),
-        accent = c(a.accent, b.accent), onAccent = c(a.onAccent, b.onAccent), accentSoft = c(a.accentSoft, b.accentSoft),
+        accent = c(a.accent, b.accent), accentText = c(a.accentText, b.accentText), onAccent = c(a.onAccent, b.onAccent), accentSoft = c(a.accentSoft, b.accentSoft),
         navBg = c(a.navBg, b.navBg), navSel = c(a.navSel, b.navSel), navSelFg = c(a.navSelFg, b.navSelFg), navFgDim = c(a.navFgDim, b.navFgDim),
         miniBg = c(a.miniBg, b.miniBg), line = c(a.line, b.line), line2 = c(a.line2, b.line2), ov2 = c(a.ov2, b.ov2), fade = c(a.fade, b.fade),
         chipBg = c(a.chipBg, b.chipBg), chipSelBg = c(a.chipSelBg, b.chipSelBg), chipSelFg = c(a.chipSelFg, b.chipSelFg),
@@ -586,6 +604,7 @@ object Ytm {
     val faint @Composable @ReadOnlyComposable get() = t.faint
     // The accent eases with the rest of the cover's colors (read as it moves) rather than jumping.
     val accent @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.accent }
+    val accentText @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.accentText }
     val onAccent @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.onAccent }
     val accentSoft @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.accentSoft }
     val navSelFg @Composable @ReadOnlyComposable get() = t.navSelFg

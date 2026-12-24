@@ -165,7 +165,7 @@ private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> 
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        t.title, color = if (live) Ytm.accent else Ytm.text, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em),
+                        t.title, color = if (live) Ytm.accentText else Ytm.text, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                     if (t.explicit) {

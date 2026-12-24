@@ -206,7 +206,7 @@ internal fun TipCard(model: AppModel) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(44.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-            Icon(shown.icon, contentDescription = null, tint = Ytm.accent, modifier = Modifier.size(22.dp))
+            Icon(shown.icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(stringResource(shown.title), color = Ytm.text, style = tight(15.sp, FontWeight.Bold))

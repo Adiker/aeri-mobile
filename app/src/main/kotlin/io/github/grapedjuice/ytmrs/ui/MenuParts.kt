@@ -134,7 +134,7 @@ internal fun MenuItem(icon: ImageVector, label: String, enabled: Boolean = true,
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = lerp(Ytm.dim, Ytm.accent, light), modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = lerp(Ytm.dim, Ytm.accentText, light), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(if (grouped) 16.dp else 18.dp))
         Text(label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         trailing?.invoke()
@@ -186,7 +186,7 @@ internal fun MenuRound(icon: ImageVector, label: String, enabled: Boolean = true
                 .indication(press, LocalIndication.current),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = lerp(Ytm.text, Ytm.accent, light), modifier = Modifier.size(23.dp))
+            Icon(icon, contentDescription = null, tint = lerp(Ytm.text, Ytm.accentText, light), modifier = Modifier.size(23.dp))
         }
         Text(
             label, color = Ytm.text, fontSize = 12.5.sp, lineHeight = 1.2.em, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,

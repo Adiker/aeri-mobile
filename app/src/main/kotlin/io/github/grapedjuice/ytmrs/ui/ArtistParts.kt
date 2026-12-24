@@ -96,7 +96,7 @@ internal fun LatestCard(latest: LatestRelease, modifier: Modifier = Modifier) {
     ) {
         Cover(card.thumbs, 96.dp, Modifier.size(96.dp), Ytm.corners.thumb(12))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.artist_latest), color = Ytm.accent, style = tight(12.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.artist_latest), color = Ytm.accentText, style = tight(12.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 card.title, color = Ytm.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, lineHeight = 1.2.em,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp),
@@ -186,7 +186,7 @@ private fun TopSong(t: Track, playing: Boolean, dimmed: Boolean, divided: Boolea
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    t.title, color = if (lit) Ytm.accent else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    t.title, color = if (lit) Ytm.accentText else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = tight(15.sp, FontWeight.SemiBold, (-0.005).em), modifier = Modifier.weight(1f, fill = false),
                 )
                 if (t.explicit) {
