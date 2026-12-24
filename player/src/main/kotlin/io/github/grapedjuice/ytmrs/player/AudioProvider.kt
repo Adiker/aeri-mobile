@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.dash.manifest.DashManifest
+import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Resolved
 import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlinx.coroutines.CancellationException
@@ -50,7 +51,8 @@ internal interface AudioProvider {
 
     /**
      * The audio of the song, or null (or a failure) to leave it to the next provider and to
-     * YouTube. A play waits [AudioProviders.HEAD_START_MS] at most, then this is cancelled: a
+     * YouTube. A play waits [AudioProviders.HEAD_START_MS], and [AudioProviders.LAST_CHANCE_MS]
+     * more only when YouTube wants an account for the song, then this is cancelled: a
      * search worth finishing, or sharing with the next ask, runs in the provider's own scope.
      * A download waits as long as it takes. [accepts] is not asked about the file of a download or
      * a cast: check it here.
@@ -99,6 +101,7 @@ internal interface AudioProvider {
 internal class AudioProviders(
     private val headStartMs: Long = HEAD_START_MS,
     private val youtubeAfterMs: Long = YOUTUBE_AFTER_MS,
+    private val lastChanceMs: Long = LAST_CHANCE_MS,
     private val clock: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
 ) {
@@ -130,17 +133,27 @@ internal class AudioProviders(
     /**
      * What to play: a provider's audio when it is found within the head start, else
      * [youtube]'s, which is looked up beside it once the providers have had a moment, so a
-     * song they don't have starts nearly as fast as ever.
+     * song they don't have starts nearly as fast as ever. When YouTube wants an account for the
+     * song, the providers get longer: nothing else has it.
      */
     suspend fun play(request: AudioRequest, youtube: suspend () -> Resolved): Resolved {
         if (!asked(request.track)) return youtube()
-        val found = scope.async { find(request) }
+        var found = scope.async { find(request) }
         val own = scope.async(start = CoroutineStart.LAZY) { youtube() }
         try {
             withTimeoutOrNull(youtubeAfterMs) { found.await() }?.let { return it }
             own.start()
             withTimeoutOrNull(headStartMs - youtubeAfterMs) { found.await() }?.let { return it }
-            return own.await()
+            return try {
+                own.await()
+            } catch (e: NeedsAccount) {
+                // Picked up partway they may have passed on it, to leave it to YouTube.
+                if (request.startMs > 0) {
+                    found.cancel()
+                    found = scope.async { find(request.copy(startMs = 0)) }
+                }
+                withTimeoutOrNull(lastChanceMs) { found.await() } ?: throw e
+            }
         } finally {
             found.cancel()
             own.cancel()
@@ -191,6 +204,9 @@ internal class AudioProviders(
 
         /** How long they are waited for before YouTube is asked as well. */
         const val YOUTUBE_AFTER_MS = 1_000L
+
+        /** How long they are waited for once YouTube has turned the song down. */
+        const val LAST_CHANCE_MS = 12_000L
 
         /** Files of one song that may fail before it is YouTube's for [LEFT_ALONE_MS]. */
         const val MAX_FAILURES = 3

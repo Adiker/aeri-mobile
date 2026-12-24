@@ -153,6 +153,8 @@
     <string name="new_releases">New releases</string>
     <string name="playback_offline">You\'re offline. The song plays again once you\'re back online.</string>
     <string name="playback_failed">These songs won\'t play right now. Press play to try again.</string>
+    <string name="playback_sign_in">YouTube wants you to sign in to play this</string>
+    <string name="playback_not_for_account">YouTube won\'t play this with your account. Try again later.</string>
     <string name="sleep_one_hour">1 hour</string>
 
     <!-- Lyrics -->

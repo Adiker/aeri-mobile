@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
@@ -27,8 +28,8 @@ import kotlinx.coroutines.launch
 /** A song's cover flying from its row ([from], in the root) into the queue badge. */
 class Fly(val id: Long, val url: String?, val from: Rect)
 
-/** A message at the bottom, with Undo when [undo] is set. */
-class ToastMessage(val id: Long, val text: String, val undo: (() -> Unit)?)
+/** A message at the bottom, with a button that does [act] when that is set: Undo, or whatever [label] says. */
+class ToastMessage(val id: Long, val text: String, val act: (() -> Unit)?, @param:StringRes val label: Int = R.string.undo)
 
 enum class Sheet { None, Queue, Menu, Sleep, LyricsOptions, Actions, AddTo, Name, Choice, Confirm, Jam, SongInfo, Related, EditPlaylist, Notes, Custom }
 
@@ -385,6 +386,11 @@ class Ui(
 
     fun toast(text: String, undo: (() -> Unit)? = null) {
         toast = ToastMessage(++toastIds, text, undo)
+    }
+
+    /** The same with another button than Undo: [label] on it, and what it does. */
+    fun toast(text: String, @StringRes label: Int, act: () -> Unit) {
+        toast = ToastMessage(++toastIds, text, act, label)
     }
 
     fun dismissToast(id: Long) {

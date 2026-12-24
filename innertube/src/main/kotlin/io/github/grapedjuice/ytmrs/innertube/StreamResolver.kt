@@ -75,7 +75,7 @@ sealed interface Resolved {
 }
 
 /** A stream that needs an account signed out users cannot have. */
-class NeedsAccount(cause: Refused) : IOException("sign in to play this song", cause)
+class NeedsAccount(val refused: Refused) : IOException("sign in to play this song", refused)
 
 /**
  * Picks the stream for a song: visionOS's file first, iOS Producer for what visionOS calls

@@ -52,8 +52,8 @@ class AudioProviderTest {
     }
 
     /** Long waits by default: a test that needs one to run out would hang, and fail. */
-    private fun providers(vararg p: AudioProvider, headStart: Long = 60_000, youtubeAfter: Long = 30_000) =
-        AudioProviders(headStart, youtubeAfter, clock = { now }).also { a -> p.forEach(a::add) }
+    private fun providers(vararg p: AudioProvider, headStart: Long = 60_000, youtubeAfter: Long = 30_000, lastChance: Long = 60_000) =
+        AudioProviders(headStart, youtubeAfter, lastChance, clock = { now }).also { a -> p.forEach(a::add) }
 
     private fun <T> quickly(block: suspend () -> T): T = runBlocking { withTimeout(10_000) { block() } }
 
@@ -126,6 +126,30 @@ class AudioProviderTest {
             quickly { providers(Fake { null }).play(request) { throw NeedsAccount(Refused("LOGIN_REQUIRED", "sign in")) } }
         }
         assertEquals("sign in to play this song", e.message)
+    }
+
+    @Test
+    fun aSongYouTubeWantsAnAccountForIsWaitedForLonger() {
+        val no: suspend () -> Resolved = { throw NeedsAccount(Refused("LOGIN_REQUIRED", "sign in")) }
+        val late = Fake {
+            delay(200)
+            audio()
+        }
+        assertEquals(audio(), quickly { providers(late, headStart = 40, youtubeAfter = 20).play(request, no) })
+        // Though not for good.
+        val never = Fake { awaitCancellation() }
+        assertFailsWith<NeedsAccount> { quickly { providers(never, headStart = 40, youtubeAfter = 20, lastChance = 50).play(request, no) } }
+        // Any other failure of YouTube's is tried again soon, and them with it.
+        assertFailsWith<IOException> { quickly { providers(never, headStart = 40, youtubeAfter = 20).play(request) { throw IOException("down") } } }
+    }
+
+    @Test
+    fun aSongPickedUpPartwayIsTheirsOnceYouTubeWantsAnAccount() {
+        val p = Fake { r -> if (r.startMs > 0) null else audio() }
+        val partway = request.copy(startMs = 30_000)
+        assertSame(youtube, quickly { providers(p).play(partway) { youtube } })
+        assertEquals(audio(), quickly { providers(p).play(partway) { throw NeedsAccount(Refused("LOGIN_REQUIRED", "sign in")) } })
+        assertEquals(listOf(30_000L, 30_000L, 0L), p.asked.map { it.startMs })
     }
 
     @Test

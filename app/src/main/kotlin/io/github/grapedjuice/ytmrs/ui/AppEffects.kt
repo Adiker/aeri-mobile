@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -10,10 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.SignInActivity
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.StopReason
 import io.github.grapedjuice.ytmrs.ui.recognize.OpenRecognize
@@ -46,9 +49,15 @@ class Notice private constructor(
 @StringRes
 internal fun stopWords(reason: StopReason): Int = when (reason) {
     StopReason.Offline -> R.string.playback_offline
+    StopReason.SignIn -> R.string.playback_sign_in
+    StopReason.NotForAccount -> R.string.playback_not_for_account
     StopReason.Upload -> R.string.upload_failed
     StopReason.Songs -> R.string.playback_failed
 }
+
+/** The button beside [stopWords], when there is something to do about it: Sign in. */
+@StringRes
+internal fun stopButton(reason: StopReason): Int? = if (reason == StopReason.SignIn) R.string.sign_in else null
 
 /** The sheets kept open when the activity is made again: they show nothing but the player's own state. */
 private val KEPT_SHEETS = setOf(Sheet.Queue, Sheet.Sleep, Sheet.LyricsOptions)
@@ -60,6 +69,7 @@ private val KEPT_SHEETS = setOf(Sheet.Queue, Sheet.Sleep, Sheet.LyricsOptions)
  */
 @Composable
 internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
+    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     // A queue brought in from another device says so, and that Play carries on.
@@ -74,7 +84,9 @@ internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             stops.untold.filterNotNull().collect {
                 stops.told(it)
-                ui.toast(ui.string(stopWords(it.reason)))
+                val words = ui.string(stopWords(it.reason))
+                val button = stopButton(it.reason)
+                if (button == null) ui.toast(words) else ui.toast(words, button) { context.startActivity(Intent(context, SignInActivity::class.java)) }
             }
         }
     }

@@ -210,7 +210,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
     val shown = remember(t.id) { Animatable(0f) }
     LaunchedEffect(t.id) {
         shown.animateTo(1f, motion.fadeTween(250, Settle))
-        delay(toastTimeoutMs(context, t.undo != null))
+        delay(toastTimeoutMs(context, t.act != null))
         shown.animateTo(0f, motion.fadeTween(400, Settle))
         ui.dismissToast(t.id)
     }
@@ -237,20 +237,20 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                 t.text, color = Ytm.toastText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
             )
-            val undo = t.undo
-            if (undo != null) {
+            val act = t.act
+            if (act != null) {
                 Spacer(Modifier.width(10.dp))
                 // 48 to touch; the press shows on that, inside the 50 toast.
                 Box(
                     Modifier.heightIn(min = 48.dp).clip(Ytm.corners.panel(8))
                         .clickable(role = Role.Button) {
-                            undo()
+                            act()
                             ui.dismissToast(t.id)
                         }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.undo), color = Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(t.label), color = Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

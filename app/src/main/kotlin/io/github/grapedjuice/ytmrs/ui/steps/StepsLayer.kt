@@ -93,8 +93,8 @@ private val Scrim = Color.Black.copy(alpha = 0.66f)
 /**
  * The first steps' hints, over the whole app: the screen dims but for a ring around the real
  * thing, which takes touches as always, and a card says what to do with it. A hint only comes up
- * when its thing is on the screen at rest, with no sheet, dialog, keyboard or other window over
- * it, and it goes for as long as that is not so. [dock] is the height of the bars at the bottom.
+ * when its thing is on the screen at rest, with no sheet, dialog, message, keyboard or other
+ * window over it, and it goes for as long as that is not so. [dock] is the height of the bars at the bottom.
  */
 @Composable
 internal fun FirstStepsLayer(steps: FirstSteps, ui: Ui, state: PlayerState, queue: QueueView, dock: Dp) {
@@ -122,7 +122,8 @@ internal fun FirstStepsLayer(steps: FirstSteps, ui: Ui, state: PlayerState, queu
     // Where a page's things can be seen, between its header and the bars; and the whole screen.
     val page = Rect(0f, top, size.width.toFloat(), size.height - bars)
     val screen = Rect(0f, 0f, size.width.toFloat(), size.height.toFloat())
-    val clear = ui.sheet == Sheet.None && ui.over == Sheet.None && ui.fly == null && !ui.picking && focused && !typing && size != IntSize.Zero
+    // A message would lie over the card and its Skip.
+    val clear = ui.sheet == Sheet.None && ui.over == Sheet.None && ui.toast == null && ui.fly == null && !ui.picking && focused && !typing && size != IntSize.Zero
     val next by rememberUpdatedState<() -> Hint?>({ if (clear) find(steps, ui, state, queue, page, screen, shown?.place) else null })
     LaunchedEffect(steps) {
         snapshotFlow { next() }.collectLatest { h ->

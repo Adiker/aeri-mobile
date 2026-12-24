@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.player
 
+import io.github.grapedjuice.ytmrs.innertube.Refused
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -8,6 +9,12 @@ enum class StopReason {
     /** There is no network. */
     Offline,
 
+    /** YouTube wants a sign-in to play the song, and nobody is signed in. */
+    SignIn,
+
+    /** The same with somebody signed in: the account didn't get the song either. */
+    NotForAccount,
+
     /** One of the account's own uploads would not play. */
     Upload,
 
@@ -15,9 +22,10 @@ enum class StopReason {
     Songs;
 
     internal companion object {
-        /** The reason a song failed for. [uploaded]: it is one of the account's own. */
-        fun of(online: Boolean, uploaded: Boolean): StopReason = when {
+        /** The reason a song failed for. [refusal]: YouTube's no, when it was about an account. [uploaded]: it is one of the account's own. */
+        fun of(online: Boolean, refusal: Refused?, signedIn: Boolean, uploaded: Boolean): StopReason = when {
             !online -> Offline
+            refusal?.wantsSignIn == true -> if (signedIn) NotForAccount else SignIn
             uploaded -> Upload
             else -> Songs
         }

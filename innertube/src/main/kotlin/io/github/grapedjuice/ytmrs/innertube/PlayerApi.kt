@@ -101,6 +101,12 @@ enum class Want {
 class Refused(val status: String, val reason: String) : IOException("$status: $reason") {
     val needsAccount: Boolean get() = message.orEmpty().let { it.contains("LOGIN_REQUIRED") || it.contains("Premium") }
     val notAvailable: Boolean get() = status == "ERROR" || status == "UNPLAYABLE"
+
+    /** It plays for someone signed in: age-restricted, or YouTube's check for bots. */
+    val wantsSignIn: Boolean get() = status == "LOGIN_REQUIRED"
+
+    /** YouTube's check for bots, which is about the phone and its network: any other song would be refused too. */
+    val botCheck: Boolean get() = wantsSignIn && reason.contains("not a bot", ignoreCase = true)
 }
 
 /** A progressive audio file. */

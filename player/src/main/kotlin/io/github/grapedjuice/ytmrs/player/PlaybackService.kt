@@ -37,6 +37,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
+import io.github.grapedjuice.ytmrs.innertube.Refused
 import io.github.grapedjuice.ytmrs.innertube.Source
 import io.github.grapedjuice.ytmrs.player.link.LinkPart
 import io.github.grapedjuice.ytmrs.player.sources.SourcesAhead
@@ -606,11 +607,12 @@ class PlaybackService : MediaLibraryService() {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) networkWait.over()
         }
 
-        /** Playback stands still on the song at [index]: the listener is told why. */
-        private fun stopped(index: Int) {
+        /** Playback stands still on the song at [index], which YouTube turned down with [refusal] if it wants an account for it: the listener is told why. */
+        private fun stopped(index: Int, refusal: Refused?) {
             // The music is on a computer: what fails here is for whoever moves it to say.
             if (services.link.now.value.picked != null) return
-            services.stops.stopped(StopReason.of(online(), uploaded = player.getMediaItemAt(index).toTrack().uploaded))
+            val uploaded = player.getMediaItemAt(index).toTrack().uploaded
+            services.stops.stopped(StopReason.of(online(), refusal, signedIn = services.api.account != null, uploaded))
         }
 
         /** An audio provider's file that opened well and then couldn't be read or decoded, if that is what [error] is about. */
@@ -635,6 +637,7 @@ class PlaybackService : MediaLibraryService() {
                 player.prepare()
                 return
             }
+            val refusal = causes.filterIsInstance<NeedsAccount>().firstOrNull()?.refused
             // Being offline is not the song's fault: stay on it, paused, and play again once
             // the network is back, if it played (or when the person presses play).
             if (isNetworkError(error, causes) || !online() || !player.playWhenReady) {
@@ -650,11 +653,10 @@ class PlaybackService : MediaLibraryService() {
                 }
                 networkWait.failed(playing = player.playWhenReady)
                 player.pause()
-                stopped(index)
+                stopped(index, refusal)
                 return
             }
             val refused = causes.filterIsInstance<StreamRefused>().firstOrNull()
-            val needsAccount = causes.any { it is NeedsAccount }
             Log.w(TAG, "playback error on $id: ${redact(causes.joinToString(" <- ") { it.toString() })}")
             when {
                 refused != null -> services.resolver.noteRefusal(refused.videoId, refused.source)
@@ -666,7 +668,7 @@ class PlaybackService : MediaLibraryService() {
             val tries = (retries[id] ?: 0) + 1
             retries[id] = tries
             // A speaker has been sent it in two forms already: once more, with it looked up afresh.
-            if (tries <= (if (player.elsewhere == null) MAX_RETRIES else 1) && !needsAccount) {
+            if (tries <= (if (player.elsewhere == null) MAX_RETRIES else 1) && refusal == null) {
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
                 player.prepare()
                 return
@@ -675,7 +677,17 @@ class PlaybackService : MediaLibraryService() {
             if (services.jam.guest) {
                 Log.w(TAG, "a jam guest's song would not play: waiting for the host")
                 player.pause()
-                stopped(index)
+                stopped(index, refusal)
+                return
+            }
+            // YouTube takes the phone for a bot, and would turn down every song after this one as
+            // well: it stays here, and Play tries it again.
+            if (refusal?.botCheck == true) {
+                Log.w(TAG, "playback stopped: YouTube wants a sign-in")
+                skipped = 0
+                if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
+                player.pause()
+                stopped(index, refusal)
                 return
             }
             // A few songs in a row failing means something else is wrong: stop on this one.
@@ -685,14 +697,14 @@ class PlaybackService : MediaLibraryService() {
                 skipped = 0
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
                 player.pause()
-                stopped(index)
+                stopped(index, refusal)
                 return
             }
             if (index + 1 < player.mediaItemCount) {
                 player.seekTo(index + 1, 0)
                 player.prepare()
             } else {
-                stopped(index)
+                stopped(index, refusal)
             }
         }
 

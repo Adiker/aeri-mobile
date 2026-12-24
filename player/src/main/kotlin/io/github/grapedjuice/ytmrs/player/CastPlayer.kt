@@ -33,6 +33,7 @@ import io.github.grapedjuice.ytmrs.cast.RemotePlayback
 import io.github.grapedjuice.ytmrs.cast.ReportAction
 import io.github.grapedjuice.ytmrs.cast.SentSong
 import io.github.grapedjuice.ytmrs.cast.SongForm
+import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -217,11 +218,13 @@ internal class CastPlayer(
     /** The same exception for the same failure, or it would be told again with every change. */
     private fun errorNow(): PlaybackException? {
         val error = playback.error ?: return null
-        if (error !== shownError) {
-            shownError = error
-            shownException = PlaybackException(error.message, null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
-        }
+        if (error !== shownError) show(error, null)
         return shownException
+    }
+
+    private fun show(error: RemoteError, cause: Throwable?) {
+        shownError = error
+        shownException = PlaybackException(error.message, cause, PlaybackException.ERROR_CODE_REMOTE_ERROR)
     }
 
     /** The queue with what the phone's player only knows of songs it loaded itself: the length of the one that plays, and which videos play as a song. */
@@ -449,7 +452,10 @@ internal class CastPlayer(
             // the player while the retry plays. Only this attempt's own report counts.
             val status = link.status.value
             val reported = attempt != null && status.load == attempt.linkLoad && status.state == ReceiverState.FAILED
-            if (!reported) failed(load.ticket, e.message ?: "the song could not be sent")
+            if (!reported) {
+                val noAccount = generateSequence<Throwable>(e) { it.cause }.take(20).firstOrNull { it is NeedsAccount }
+                failed(load.ticket, e.message ?: "the song could not be sent", noAccount)
+            }
         }
     }
 
@@ -501,9 +507,12 @@ internal class CastPlayer(
         )
     }
 
-    private suspend fun failed(ticket: Int, message: String) = withContext(Dispatchers.Main) {
+    /** The song under [ticket] couldn't be sent. [noAccount]: because YouTube wants an account for it, which the listener is told. */
+    private suspend fun failed(ticket: Int, message: String, noAccount: Throwable?) = withContext(Dispatchers.Main) {
         if (released) return@withContext
+        val before = playback.error
         playback.onLoadFailed(ticket, message)
+        playback.error?.let { if (it !== before) show(it, noAccount) }
         invalidateState()
     }
 
