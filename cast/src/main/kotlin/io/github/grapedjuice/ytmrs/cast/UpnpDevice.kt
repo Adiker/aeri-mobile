@@ -35,8 +35,11 @@ object UpnpDevice {
     const val RENDERING_CONTROL = "urn:schemas-upnp-org:service:RenderingControl:"
     const val CONNECTION_MANAGER = "urn:schemas-upnp-org:service:ConnectionManager:"
 
+    /** The most characters searched plainly: a description has a few thousand, and in one made to do harm the search would never end. */
+    private const val LOOSE = 64 * 1024
+
     fun parse(xml: String, location: String): DlnaRenderer? =
-        UpnpXml.parse(xml)?.let { parseDocument(it, location) } ?: parseLoosely(xml, location)
+        UpnpXml.parse(xml)?.let { parseDocument(it, location) } ?: if (xml.length <= LOOSE) parseLoosely(xml, location) else null
 
     private fun parseDocument(root: Element, location: String): DlnaRenderer? {
         val base = UpnpXml.childText(root, "URLBase")?.takeIf { it.isNotBlank() } ?: location

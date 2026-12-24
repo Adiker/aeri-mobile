@@ -35,8 +35,8 @@ object UpnpXml {
     /** Errors become exceptions, and nothing is printed: a renderer's bad XML is expected, not news. */
     private val quiet = object : ErrorHandler {
         override fun warning(exception: SAXParseException) = Unit
-        override fun error(exception: SAXParseException) = throw exception
-        override fun fatalError(exception: SAXParseException) = throw exception
+        override fun error(exception: SAXParseException): Unit = throw exception
+        override fun fatalError(exception: SAXParseException): Unit = throw exception
     }
 
     /** The document's root element, or null for anything that is not plain, well-formed XML. */

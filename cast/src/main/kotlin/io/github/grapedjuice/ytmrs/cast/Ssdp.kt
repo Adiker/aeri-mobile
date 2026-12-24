@@ -146,11 +146,14 @@ object Ssdp {
                 }
                 val text = String(packet.data, packet.offset, packet.length, Charsets.ISO_8859_1)
                 val reply = parseReply(text, packet.address) ?: continue
-                found.putIfAbsent(reply.key, reply)
+                if (found.size < MOST) found.putIfAbsent(reply.key, reply)
             }
         }
         return found.values.toList()
     }
+
+    /** Each one's description is asked for: one device answering under a thousand names is not let to fill the phone's time. */
+    private const val MOST = 64
 
     private const val TAG = "Ssdp"
 }

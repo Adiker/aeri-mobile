@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.innertube.sources
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.InterruptedIOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.URLEncoder
@@ -231,6 +232,9 @@ internal class Names(private val system: Dns, private val limitMs: Long) {
             throw UnknownHostException("the name isn't known")
         } catch (_: TimeoutException) {
             throw UnknownHostException("no answer for the name in time")
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("interrupted")
         } finally {
             job.cancel(true)
         }
