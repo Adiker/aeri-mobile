@@ -235,7 +235,7 @@ private fun contents(ui: Ui, info: BackupInfo): String {
     ).joinToString(" · ")
 }
 
-/** Says how the restore went, once the app is up again after it. Also sets the weekly backup up again when the phone was restarted. */
+/** Says how the restore went, once the app is up again after it. Also sets the weekly backup up where there is none. */
 @Composable
 internal fun BackupNotices(ui: Ui) {
     val context = LocalContext.current

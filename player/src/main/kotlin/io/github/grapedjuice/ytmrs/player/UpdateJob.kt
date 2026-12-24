@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.Job
 
-/** "Automatic updates" while the app is away: a check a day, and the download it leads to. */
+/** "Automatic updates" while the app is away: a check a day, and the download it leads to. Both stay set up when the phone restarts. */
 class UpdateJob : JobService() {
     // Both can run at once, in this one service. Main thread only.
     private val running = HashMap<Int, Job>()
@@ -47,7 +47,7 @@ class UpdateJob : JobService() {
 
         private fun scheduler(context: Context): JobScheduler? = context.getSystemService(JobScheduler::class.java)
 
-        private fun info(context: Context, id: Int) = JobInfo.Builder(id, ComponentName(context, UpdateJob::class.java))
+        private fun info(context: Context, id: Int) = JobInfo.Builder(id, ComponentName(context, UpdateJob::class.java)).setPersisted(true)
 
         /** Checks once a day from here on; one set up already is left alone. */
         fun daily(context: Context) {

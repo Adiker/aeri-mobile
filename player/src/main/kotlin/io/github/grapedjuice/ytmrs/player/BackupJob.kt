@@ -9,9 +9,8 @@ import android.content.Context
 import kotlinx.coroutines.Job
 
 /**
- * The weekly backup while the app is away. Each one sets up the next. Android forgets them when
- * the phone restarts; the app sets them up again when it opens ([Backups]), and until then there
- * is nothing new to back up.
+ * The weekly backup while the app is away. Each one sets up the next, and stays set up when the
+ * phone restarts.
  */
 class BackupJob : JobService() {
     private var running: Job? = null
@@ -35,7 +34,7 @@ class BackupJob : JobService() {
         /** The next one, [waitMs] from now at the earliest, in the place of the one set up before. */
         fun schedule(context: Context, waitMs: Long) {
             val job = JobInfo.Builder(ID, ComponentName(context, BackupJob::class.java))
-                .setMinimumLatency(waitMs).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build()
+                .setMinimumLatency(waitMs).setPersisted(true).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build()
             scheduler(context)?.schedule(job)
         }
 
