@@ -355,7 +355,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                                 onLong = {
                                     val songs = (likedLoad as? Load.Ready)?.value.orEmpty()
                                     val name = ui.string(R.string.liked_songs)
-                                    ui.openActions(songsMenu(ui, name, songs, PlaySource(SourceKind.Playlist, name, if (signedIn) "LM" else null)))
+                                    ui.openActions(songsMenu(ui, name, songs, PlaySource(SourceKind.Playlist, name, if (signedIn) "LM" else null)) { m -> LikedArt(m) })
                                 },
                             ) { ui.go(Route.Liked) },
                         )
@@ -368,7 +368,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                                 emptyList(), art = { m -> HistoryArt(m) },
                                 onLong = {
                                     val name = ui.string(R.string.history)
-                                    ui.openActions(songsMenu(ui, name, history, PlaySource(SourceKind.Songs, name)))
+                                    ui.openActions(songsMenu(ui, name, history, PlaySource(SourceKind.Songs, name)) { m -> HistoryArt(m) })
                                 },
                             ) { ui.go(Route.History) },
                         )
@@ -756,8 +756,8 @@ fun CollageArt(tracks: List<Track>, modifier: Modifier) {
     }
 }
 
-/** An automatic list's menu (Liked songs, Recently played): Play, Shuffle, Play next, Add to queue. */
-private fun songsMenu(ui: Ui, name: String, songs: List<Track>, source: PlaySource): ActionMenu {
+/** An automatic list's menu (Liked songs, Recently played), under its row's [art]: Play, Shuffle, Play next, Add to queue. */
+private fun songsMenu(ui: Ui, name: String, songs: List<Track>, source: PlaySource, art: @Composable (Modifier) -> Unit): ActionMenu {
     val any = songs.isNotEmpty()
     return ActionMenu(
         name, ui.plural(R.plurals.songs_count, songs.size, songs.size), emptyList(), false,
@@ -767,6 +767,7 @@ private fun songsMenu(ui: Ui, name: String, songs: List<Track>, source: PlaySour
             Action(Icons.ListStart, ui.string(R.string.play_next), any, MenuPart.Top) { ui.queueTracks(songs, source, name, next = true) },
             Action(Icons.ListPlus, ui.string(R.string.add_to_queue), any, MenuPart.Top) { ui.queueTracks(songs, source, name, next = false) },
         ),
+        art,
     )
 }
 
@@ -777,8 +778,9 @@ private fun localPlaylistMenu(ui: Ui, lib: LibraryModel, p: LocalPlaylist): Acti
     return ActionMenu(
         title = p.name,
         subtitle = ui.plural(R.plurals.songs_count, p.tracks.size, p.tracks.size),
-        thumbs = p.tracks.firstOrNull()?.thumbs.orEmpty(),
+        thumbs = emptyList(),
         round = false,
+        art = { m -> CollageArt(p.tracks, m) },
         actions = listOf(
             Action(Icons.Play, ui.string(R.string.play), any, MenuPart.Top) { ui.player.playAll(p.tracks, source) },
             Action(Icons.Shuffle, ui.string(R.string.shuffle), any, MenuPart.Top) { ui.player.playAll(p.tracks.shuffled(), source) },

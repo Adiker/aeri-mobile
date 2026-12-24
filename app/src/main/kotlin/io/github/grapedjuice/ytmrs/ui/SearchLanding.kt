@@ -139,7 +139,7 @@ private fun RecentChip(q: String, onLongClick: () -> Unit, onClick: () -> Unit) 
 private fun Ui.openCardMenu(card: Card, remove: Action) {
     openCardMenu(card)
     val menu = actions ?: return
-    openActions(ActionMenu(menu.title, menu.subtitle, menu.thumbs, menu.round, menu.actions + remove))
+    openActions(ActionMenu(menu.title, menu.subtitle, menu.thumbs, menu.round, menu.actions + remove, menu.art))
 }
 
 private fun Ui.openOpenedMenu(card: Card, memory: SearchMemory) = openCardMenu(

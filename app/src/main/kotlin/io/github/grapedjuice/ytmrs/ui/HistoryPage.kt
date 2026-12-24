@@ -159,6 +159,7 @@ fun HistoryPage(model: AppModel) {
                         Action(Icons.Shuffle, ui.string(R.string.shuffle), enabled = rows.isNotEmpty()) { ui.player.playAll(HistoryDays.playFrom(rows, 0).shuffled(), source) },
                         if (onAccount) null else Action(Icons.Trash, ui.string(R.string.clear_history), enabled = !days.isNullOrEmpty() || query.isNotEmpty()) { askToClearHistory(model, ui) },
                     ),
+                    art = { m -> HistoryArt(m) },
                 ),
             )
         })

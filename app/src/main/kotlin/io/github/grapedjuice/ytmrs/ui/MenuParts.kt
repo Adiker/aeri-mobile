@@ -217,16 +217,25 @@ internal fun MenuToggle(icon: ImageVector, label: String, on: Boolean, modifier:
 }
 
 /**
- * A menu: what it is for on top (its cover, [title] and [subtitle]), then [content]. A finger held
- * down in it can slide along and let go on its choice ([slideToChoose]) while it is [open].
+ * A menu: what it is for on top (its cover or drawn [art], [title] and [subtitle]), then [content]. A finger
+ * held down in it can slide along and let go on its choice ([slideToChoose]) while it is [open].
  */
 @Composable
-internal fun MenuFrame(thumbs: List<Thumb>, round: Boolean, title: String, subtitle: String, open: () -> Boolean, content: @Composable ColumnScope.() -> Unit) {
+internal fun MenuFrame(
+    thumbs: List<Thumb>,
+    round: Boolean,
+    title: String,
+    subtitle: String,
+    open: () -> Boolean,
+    art: (@Composable (Modifier) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val scroll = rememberScrollState()
     val touch = remember { MenuTouch() }
     Column(Modifier.slideToChoose(touch, scroll, open).verticalScroll(scroll).padding(bottom = sheetBottom())) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(thumbs, 56.dp, Modifier.size(56.dp), if (round) CircleShape else Ytm.corners.thumb(12))
+            val shape = if (round) CircleShape else Ytm.corners.thumb(12)
+            if (art != null) art(Modifier.size(56.dp).clip(shape)) else Cover(thumbs, 56.dp, Modifier.size(56.dp), shape)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = Ytm.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -240,7 +249,7 @@ internal fun MenuFrame(thumbs: List<Thumb>, round: Boolean, title: String, subti
 /** The menu of an album, a playlist or an artist: its header, its round buttons, then its other actions in groups. */
 @Composable
 internal fun ActionsMenu(ui: Ui, menu: ActionMenu) {
-    MenuFrame(menu.thumbs, menu.round, menu.title, menu.subtitle, open = { ui.sheet == Sheet.Actions }) {
+    MenuFrame(menu.thumbs, menu.round, menu.title, menu.subtitle, open = { ui.sheet == Sheet.Actions }, art = menu.art) {
         val parts = menu.actions.groupBy { it.part }
         fun choose(a: Action) {
             ui.closeSheet()

@@ -478,6 +478,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
         subtitle = c.by.joinToString(", ") { it.name },
         thumbs = c.thumbs,
         round = false,
+        art = c.art,
         actions = listOfNotNull(
             Action(Icons.Play, ui.string(R.string.play), any, MenuPart.Top) { play(false) },
             Action(Icons.Shuffle, ui.string(R.string.shuffle), any, MenuPart.Top) { play(true) },

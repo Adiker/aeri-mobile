@@ -74,8 +74,18 @@ class Action(val icon: ImageVector, val label: String, val enabled: Boolean = tr
     constructor(icon: ImageVector, label: String, enabled: Boolean = true, run: () -> Unit) : this(icon, label, enabled, MenuPart.Own, run)
 }
 
-/** A menu for something that is not a song (an album, a playlist, an artist): its header and rows. */
-class ActionMenu(val title: String, val subtitle: String, val thumbs: List<Thumb>, val round: Boolean, val actions: List<Action>)
+/**
+ * A menu for something that is not a song (an album, a playlist, an artist): its header and rows.
+ * [art] is drawn for its picture where there is no cover to load, as its row or page draws it.
+ */
+class ActionMenu(
+    val title: String,
+    val subtitle: String,
+    val thumbs: List<Thumb>,
+    val round: Boolean,
+    val actions: List<Action>,
+    val art: (@Composable (Modifier) -> Unit)? = null,
+)
 
 /** A sheet that is not one of [Sheet]'s: a feature's own, opened with [Ui.openSheet]. */
 internal class CustomSheet(val tall: Boolean, val content: @Composable ColumnScope.(dragArea: Modifier) -> Unit)
