@@ -146,7 +146,7 @@ internal class BackupStore(
         var plays = 0
         var liked = 0
         var playlists = 0
-        for (name in parts(info)) {
+        for (name in BackupParts.named(info)) {
             if (name == BackupParts.SIGN_INS || BackupParts.filed(name)) continue
             if (name == BackupParts.PLAYS) {
                 val log = ListenLog({ from }).read()
@@ -177,20 +177,20 @@ internal class BackupStore(
      * the secrets to set.
      */
     fun prepare(from: File, signIns: JsonObject?): Map<String, ByteArray> {
-        val info = json(from, BackupParts.INFO)
-        for (name in parts(info).filter { it.startsWith(BackupParts.SETTINGS) }) {
+        val parts = BackupParts.named(json(from, BackupParts.INFO))
+        for (name in parts.filter { it.startsWith(BackupParts.SETTINGS) }) {
             val here = settings.read(name.removePrefix(BackupParts.SETTINGS).removeSuffix(".json"))
             // A setting that has become another kind of thing since would end the app when it is read.
             val values = SettingsJson.decode(json(from, name)).orEmpty()
                 .filter { (k, v) -> !BackupParts.secretKey(k) && (here[k]?.let { it is Set<*> && v is Set<*> || it::class == v::class } ?: true) }
             write(from, name, SettingsJson.encode(values + here.filterKeys(BackupParts::secretKey)))
         }
-        if (BackupParts.PLAYS in parts(info)) ListenLog({ from }).merge(ListenLog({ home }).read().plays)
-        if (BackupParts.RECENT in parts(info)) {
+        if (BackupParts.PLAYS in parts) ListenLog({ from }).merge(ListenLog({ home }).read().plays)
+        if (BackupParts.RECENT in parts) {
             val both = TrackJson.decodeList(json(home, BackupParts.RECENT)) + TrackJson.decodeList(json(from, BackupParts.RECENT))
             write(from, BackupParts.RECENT, TrackJson.encodeList(both.distinctBy(Track::id).take(HistoryList.MAX)))
         }
-        if (BackupParts.COUNTS in parts(info)) {
+        if (BackupParts.COUNTS in parts) {
             val counts = counts(json(from, BackupParts.COUNTS)).toMutableMap()
             for ((id, n) in counts(json(home, BackupParts.COUNTS))) counts[id] = maxOf(n, counts[id] ?: 0)
             write(from, BackupParts.COUNTS, JsonObject(counts.mapValues { JsonPrimitive(it.value) }))
@@ -210,7 +210,7 @@ internal class BackupStore(
      */
     fun apply(from: File, given: Map<String, ByteArray>): Boolean {
         val info = json(from, BackupParts.INFO)
-        val parts = parts(info)
+        val parts = BackupParts.named(info)
         val whole = info["whole"].bool == true
         for (name in parts) {
             val f = File(from, name)
@@ -238,8 +238,6 @@ internal class BackupStore(
     fun secretsNow(names: Set<String>): Map<String, ByteArray> = names.associateWith { secret(it) ?: ByteArray(0) }
 
     private fun sourcesHere(): List<UserSource> = (secrets.get(SOURCES) as? Stored.Found)?.value?.let { UserSource.read(it) }.orEmpty()
-
-    private fun parts(info: JsonElement?): List<String> = info["parts"].items.mapNotNull { it.str }
 
     private fun json(dir: File, name: String): JsonElement? = File(dir, name).takeIf { it.isFile }?.let { TrackJson.read(it.readText()) }
 

@@ -71,6 +71,7 @@ class BackupStoreTest {
             "playback" to mapOf("quality" to 2, "eqOn" to true, "gain" to 1.5f, "at" to 12L, "preset" to "Rock", "bands" to setOf("a", "b")),
             "queue" to mapOf("banned" to setOf("UC9")),
             "updates" to mapOf("found" to "x"),
+            "casting" to mapOf("recent" to "192.168.1.50"),
             "WebViewChromiumPrefs" to mapOf("n" to 1),
             "lyrics" to mapOf("size" to 3, "apiKey" to "hush"),
         ),
@@ -80,6 +81,7 @@ class BackupStoreTest {
         File(home, "playlists.json").writeText("""[{"id":"local-1","name":"Mine","created":1,"updated":2,"tracks":[]}]""")
         File(home, "history.json").writeText(json("p2", "p1"))
         File(home, "play_counts.json").writeText("""{"p1":4,"p2":1}""")
+        File(home, "recognized.json").writeText("""[{"title":"Heard","artist":"Somewhere"}]""")
         File(home, "queue.json").writeText("{}")
         File(home, "lyrics").mkdirs()
         File(home, "lyrics/abc_-1.json.gz").writeText("words")
@@ -122,12 +124,13 @@ class BackupStoreTest {
         assertEquals(old.settings.files["playback"], new.settings.files["playback"])
         assertEquals(old.settings.files["queue"], new.settings.files["queue"])
         assertEquals(old.log.read().plays, new.log.read().plays)
-        for (f in listOf("likes.json", "playlists.json", "history.json", "play_counts.json")) assertEquals(TrackJson.read(old.file(f)!!), TrackJson.read(new.file(f)!!), f)
+        for (f in listOf("likes.json", "playlists.json", "history.json", "play_counts.json", "recognized.json")) assertEquals(TrackJson.read(old.file(f)!!), TrackJson.read(new.file(f)!!), f)
         assertEquals("words", new.file("lyrics/abc_-1.json.gz"))
         assertEquals("{}", new.file("themes/minimal.json"))
         assertNull(new.file("themes/minimal.json.part"))
         // What belongs to the phone stays with it.
         assertNull(new.settings.files["updates"])
+        assertNull(new.settings.files["casting"])
         assertNull(new.settings.files["WebViewChromiumPrefs"])
         assertNull(new.file("queue.json"))
     }
@@ -254,6 +257,29 @@ class BackupStoreTest {
         BackupZip.read(ByteArrayInputStream(made("backup.json" to """{"app":"aeri-android","format":1,"parts":[]}""", "../evil.json" to "x", "settings/../../evil.json" to "x", "session.bin" to "x", "settings/updates.json" to "{}", "themes/../../evil.json" to "x")), dir)
         assertEquals(listOf("backup.json"), dir.walk().filter { it.isFile }.map { it.name }.toList())
         assertFalse(File(dir.parentFile, "evil.json").exists())
+    }
+
+    @Test
+    fun aMadeUpPathReachesNoOtherFile() {
+        val phone = empty()
+        val own = File(phone.home, "own.json").apply { writeText("[]") }
+        val dir = File(phone.home, "restore").apply { mkdirs() }
+        // Only in the zip, and in its list as well: opening it touches nothing either way.
+        BackupZip.read(ByteArrayInputStream(made("backup.json" to """{"app":"aeri-android","format":1,"parts":[]}""", "../own.json" to "x")), dir)
+        assertTrue(own.exists())
+        BackupZip.read(ByteArrayInputStream(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["../own.json","settings/../../own.json"]}""", "../own.json" to "x", "settings/../../own.json" to "x")), dir)
+        phone.store.check(dir, null)
+        phone.store.apply(dir, phone.store.prepare(dir, null))
+        assertEquals("[]", own.readText())
+        assertEquals(emptyMap(), phone.settings.files.toMap())
+    }
+
+    @Test
+    fun aPartOfALaterVersionIsLeftOut() {
+        val bytes = made("backup.json" to """{"app":"aeri-android","format":1,"parts":["likes.json","moods.json"]}""", "likes.json" to json("l1"), "moods.json" to "[1]")
+        val new = empty()
+        assertEquals(1, restore(bytes, new).liked)
+        assertNull(new.file("moods.json"))
     }
 
     @Test

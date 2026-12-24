@@ -123,6 +123,9 @@ class Backups private constructor(context: Context) {
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e as? BackupError ?: BackupError(BackupProblem.Unreachable, e)
+        } catch (e: OutOfMemoryError) {
+            dir.deleteRecursively()
+            throw BackupError(BackupProblem.TooBig, e)
         }
     }
 

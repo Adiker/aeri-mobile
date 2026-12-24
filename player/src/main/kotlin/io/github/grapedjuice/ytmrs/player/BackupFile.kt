@@ -86,6 +86,7 @@ internal object BackupParts {
     const val PLAYS = ListenLog.FILE
     const val SOUNDS = "song_sounds.json"
     const val RESUME = "resume_points.json"
+    const val RECOGNIZED = "recognized.json"
 
     /** The audio sources, without the addresses that may hold a secret. */
     const val SOURCES = "sources.json"
@@ -94,10 +95,10 @@ internal object BackupParts {
     const val SIGN_INS = "sign-ins.json"
 
     /** The files taken from the app's folder as they are. */
-    val FILES = listOf(LIKES, PLAYLISTS, RECENT, COUNTS, PLAYS, SOUNDS, RESUME)
+    val FILES = listOf(LIKES, PLAYLISTS, RECENT, COUNTS, PLAYS, SOUNDS, RESUME, RECOGNIZED)
 
-    /** The settings files that stay with the phone: what it has downloaded, where its own backups go, and which phone it is to a computer. */
-    private val STAY = setOf("updates", "backup", "link")
+    /** The settings files that stay with the phone: what it has downloaded, where its own backups go, which phone it is to a computer, and the speakers around it. */
+    private val STAY = setOf("updates", "backup", "link", "casting")
     private val SETTINGS_NAME = Regex("[a-z][A-Za-z_]{0,40}")
     private val LYRICS_NAME = Regex("[A-Za-z0-9_-]{1,40}\\.json\\.gz")
 
@@ -122,6 +123,12 @@ internal object BackupParts {
     /** Whether a zip's entry [name] is one of a backup's: nothing else is ever unpacked. */
     fun known(name: String): Boolean = name == INFO || name == SOURCES || name in FILES || filed(name) ||
         (name.startsWith(SETTINGS) && name.endsWith(".json") && settings(name.removePrefix(SETTINGS).removeSuffix(".json")))
+
+    /**
+     * The parts that [info], a backup.json, names. One this version doesn't know is left out: it is
+     * a later version's, or a path made up to reach the app's other files.
+     */
+    fun named(info: JsonElement?): List<String> = info["parts"].items.mapNotNull { it.str }.filter { it == SIGN_INS || known(it) }
 }
 
 /** A settings file's values as JSON and back, each with its kind: a number read as another kind would end the app. */
@@ -152,6 +159,7 @@ internal object SettingsJson {
 internal object BackupZip {
     /** The most a backup unpacks to; past that it is no backup. */
     private const val MAX_BYTES = 256L * 1024 * 1024
+    private const val MAX_PARTS = 100_000
 
     /** Writes the parts in [from] that its backup.json names, and [signIns] when there are any, to [out]. */
     fun write(from: File, signIns: JsonObject?, out: OutputStream) {
@@ -199,7 +207,8 @@ internal object BackupZip {
                         }
                     }
                     if (target is ByteArrayOutputStream) signIns = TrackJson.read(target.toString("UTF-8"))
-                    found += name
+                    if (target !== Nowhere) found += name
+                    if (found.size > MAX_PARTS) throw BackupError(BackupProblem.TooBig)
                 }
             }
         } catch (e: BackupError) {
@@ -215,7 +224,7 @@ internal object BackupZip {
         val info = TrackJson.read(File(into, BackupParts.INFO).readText())
         if (info["app"].str != APP) throw BackupError(BackupProblem.NotABackup)
         if ((info["format"].long ?: 0) > BackupParts.FORMAT) throw BackupError(BackupProblem.Newer)
-        val parts = info["parts"].items.mapNotNull { it.str }
+        val parts = BackupParts.named(info)
         if (parts.any { it !in found }) throw BackupError(BackupProblem.Damaged)
         if (BackupParts.SIGN_INS in parts && signIns !is JsonObject) throw BackupError(BackupProblem.Damaged)
         // What its list does not name is not its own.
