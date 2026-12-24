@@ -34,6 +34,7 @@ class LyricsActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(FastScreen(this))
         player = PlayerController(this)
         val model = AppModel.get(this)
         hideSystemBars()

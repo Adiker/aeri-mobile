@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(FastScreen(this))
         player = PlayerController(this)
         val model = AppModel.get(this)
         // After the system ended the process in the background: the same tab, pages and search.
