@@ -206,8 +206,9 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
             )
             }
             // The status bar's shade.
+            val shade = remember(top) { CoverFade.shade(top.value) }
             Box(
-                Modifier.fillMaxWidth().height(top + 64.dp).drawBehind { drawPageVeil(theme, 0f to 0.55f, 1f to 0f, y = -list.headerScroll().coerceAtMost(3000f)) },
+                Modifier.fillMaxWidth().height(top + CoverFade.SHADE_BELOW.dp).drawBehind { drawPageVeil(theme, *shade, y = -list.headerScroll().coerceAtMost(3000f)) },
             )
         }
         // The name sits 140 up into the hero.

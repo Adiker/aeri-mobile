@@ -54,6 +54,23 @@ internal object CoverFade {
 
     /** How much of the blurred copy shows [down] this far (0 at its top, 1 at its end). */
     fun mist(down: Float): Float = 0.8f * (1f - ((down - 0.6f) / 0.4f).coerceIn(0f, 1f))
+
+    /** How strong the page's color is over the cover under the status bar: enough for the clock and the battery to read on any cover, a white one on a dark page and a black one on a light page too. */
+    private const val SHADE = 0.66f
+
+    /** How far below the status bar the last of it is, in dp, and in how many straight pieces it goes. */
+    const val SHADE_BELOW = 64f
+    private const val SHADE_PIECES = 8
+
+    /**
+     * That shade from the top of the screen (0) to its end (1), under a status bar [bar] dp tall: whole
+     * behind the bar, then gone so slowly that it has no edge.
+     */
+    fun shade(bar: Float): Array<Pair<Float, Float>> = Array(SHADE_PIECES + 2) { i ->
+        val t = (i - 1).coerceAtLeast(0) / SHADE_PIECES.toFloat()
+        val from = if (i == 0) 0f else bar / (bar + SHADE_BELOW)
+        Pair(from + (1f - from) * t, SHADE * (1f - t * t * (3f - 2f * t)))
+    }
 }
 
 /**
@@ -113,7 +130,8 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
     val shown by animateFloatAsState(if (mist != null) 1f else 0f, motion.fadeTween(300, ColorEase), label = "mist")
     val dim = if (LocalSpec.current.dimBright && !Ytm.light) Palette.dimFor(mist?.bright ?: 0f) else 0f
     val dimmed by animateFloatAsState(dim, motion.fadeTween(300, ColorEase), label = "coverDim")
-    val shade = statusTop() + 64.dp
+    val bar = statusTop()
+    val shade = remember(bar) { CoverFade.shade(bar.value) }
     Box(modifier.clipToBounds()) {
         Box(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(MIST_HEIGHT).drawBehind {
@@ -154,7 +172,7 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
         Box(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(MIST_HEIGHT).drawBehind {
                 val y = -list.headerScroll().coerceAtMost(3000f)
-                drawPageVeil(theme, 0f to 0.55f, 1f to 0f, y = y, height = shade.toPx())
+                drawPageVeil(theme, *shade, y = y, height = (bar + CoverFade.SHADE_BELOW.dp).toPx())
                 drawPageVeil(theme, 0.5f to 0f, 0.78f to 0.7f, 1f to 0f, y = y)
             },
         )

@@ -1,5 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +30,36 @@ class CoverFadeTest {
         assertEquals(0f, CoverFade.left(255f), 0.001f)
         // The header is off the screen.
         assertEquals(0f, CoverFade.left(1e7f), 0f)
+    }
+
+    @Test
+    fun theClockReadsOnAnyCover() {
+        val covers = listOf(null, CoverColors(Color(0xFF4A4A4E), Color(0xFFECEAEE), neutral = true)) +
+            (0 until 360 step 15).flatMap { h -> listOf(0.15f, 0.5f, 1f).map { s -> CoverColors(Palette.hslColor(h.toFloat(), s, 0.45f), Palette.hslColor(h + 40f, 0.9f, 0.6f)) } }
+        for (tone in Tone.entries) for (cover in covers) {
+            val t = Palette.tokens(cover, ThemeSpec(tone = tone))
+            // The status bar's icons, and the worst that can be under them.
+            val icons = if (t.light) Color.Black else Color.White
+            for (page in listOf(t.bgTop, t.bg)) for ((at, strength) in CoverFade.shade(40f)) {
+                if (at > 40f / 104f + 0.001f) continue
+                val c = Palette.contrast(icons, page.copy(alpha = strength).compositeOver(icons))
+                assertTrue("$c to 1 on $page in $tone", c >= 4.5)
+            }
+        }
+    }
+
+    @Test
+    fun theShadeOverTheCoverHasNoEdge() {
+        for (bar in listOf(0f, 24f, 52f)) {
+            val shade = CoverFade.shade(bar)
+            assertEquals(0f, shade.first().first, 0f)
+            assertEquals(1f, shade.last().first, 0.0001f)
+            assertEquals(0f, shade.last().second, 0.0001f)
+            assertTrue(shade.toList().zipWithNext().all { (a, b) -> a.first <= b.first && a.second >= b.second })
+            // It leaves slowly, and arrives slowly at the end.
+            assertTrue(shade[1].second - shade[2].second < 0.04f)
+            assertTrue(shade[shade.size - 2].second < 0.04f)
+        }
     }
 
     @Test
