@@ -664,11 +664,11 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
 fun PlayPill(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = Ytm.corners.button(24)
     val theme = Ytm.theme
-    // Disabled (nothing to play) it dims, as a disabled icon button does, and loses its glow.
+    // Disabled (nothing to play) it dims, as a disabled icon button does, and loses its shadow.
     Row(
         modifier
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-            .then(if (enabled) Modifier.easedShadow(shape, radius = 24.dp, spread = (-14).dp, offset = DpOffset(0.dp, 12.dp)) { theme.color { it.accent }.copy(alpha = 0.6f) } else Modifier)
+            .then(if (enabled) Modifier.easedShadow(shape, radius = 24.dp, spread = (-14).dp, offset = DpOffset(0.dp, 12.dp), playShadow()) else Modifier)
             .heightIn(min = 48.dp).clip(shape).tokenBackground(theme) { it.accent }
             .clickable(enabled = enabled, onClick = onClick)
             .padding(start = 18.dp, end = 22.dp),

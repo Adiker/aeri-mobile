@@ -250,6 +250,18 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean =
     }
 }
 
+/**
+ * What a page's Play button casts: on a light page a glow in its own color, on a dark one a soft black shadow,
+ * since the glow of a light accent would be a bright spot there.
+ */
+@Composable
+internal fun playShadow(): () -> Color {
+    val theme = Ytm.theme
+    if (Ytm.light) return { theme.color { it.accent }.copy(alpha = 0.6f) }
+    val shadow = Ytm.shadow(0.55f)
+    return { shadow }
+}
+
 /** The small "More" pill at a shelf's right: h32, r16, the surface. */
 @Composable
 fun MorePill(label: String = stringResource(R.string.more), onClick: () -> Unit) {

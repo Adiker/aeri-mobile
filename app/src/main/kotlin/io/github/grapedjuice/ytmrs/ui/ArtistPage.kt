@@ -276,7 +276,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
                 val label = stringResource(R.string.play_name, name)
                 Box(
                     Modifier.onPlaced { playAnchor.target = it }.size(48.dp)
-                        .easedShadow(CircleShape, radius = 24.dp, spread = (-12).dp, offset = DpOffset(0.dp, 12.dp)) { theme.color { it.accent }.copy(alpha = 0.6f) }
+                        .easedShadow(CircleShape, radius = 24.dp, spread = (-12).dp, offset = DpOffset(0.dp, 12.dp), playShadow())
                         .clip(CircleShape).tokenBackground(theme) { it.accent }.clickable(enabled = page != null, onClick = onPlay)
                         .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,

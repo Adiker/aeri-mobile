@@ -431,7 +431,6 @@
     <string name="jam_you_joined">You\'re in the jam</string>
     <string name="jam_copy_code">Copy code</string>
     <string name="jam_copy_link">Copy link</string>
-    <string name="jam_share_link">Share link</string>
     <string name="jam_code_copied">Code copied</string>
     <string name="jam_link_copied">Link copied</string>
     <string name="jam_code_length">Codes are 6 letters and numbers</string>
@@ -495,7 +494,6 @@
 
     <!-- Settings added from the desktop app -->
     <string name="audio_quality_mobile">Audio quality on mobile data</string>
-    <string name="audio_quality_mobile_detail">What to stream in when the phone is not on Wi-Fi.</string>
     <string name="quality_same_as_wifi">Same as Wi-Fi</string>
     <string name="download_quality">Download quality</string>
     <string name="download_quality_detail">The bitrate songs are saved at. High is 256 kbps, for accounts with YouTube Premium; others get Standard.</string>
@@ -526,7 +524,6 @@
 
     <!-- Editing the account's playlists, and the library. -->
     <string name="edit_playlist">Edit playlist</string>
-    <string name="edit_playlist_description">Description</string>
     <string name="edit_playlist_description_hint">Add an optional description</string>
     <string name="edit_playlist_visibility">Visibility</string>
     <string name="edit_playlist_visibility_unchanged">Unchanged. Pick one to change who can see it.</string>
