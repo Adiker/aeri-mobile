@@ -48,7 +48,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow as TextShadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -91,6 +94,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
 import io.github.grapedjuice.ytmrs.ui.PressScale
 import io.github.grapedjuice.ytmrs.ui.Route
+import io.github.grapedjuice.ytmrs.ui.ShadowBlur
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Tab
 import io.github.grapedjuice.ytmrs.ui.Ui
@@ -308,9 +312,15 @@ private val HeroShade: Brush = run {
     Brush.verticalGradient(*stops)
 }
 
+/** The room around a [CoverText] for its shadow. */
+private val COVER_TEXT_ROOM = ShadowBlur.room(12f).dp
+
 /**
  * Words on a cover, with a soft dark shadow that no edge ends. They are painted here because a Text cuts
  * everything off at its own edges once its words are cut short, the shadow too.
+ *
+ * They are kept as a picture, with room for the shadow around it: while the page or the cards move, only that
+ * is drawn, and the blur isn't made again in every frame.
  */
 @Composable
 private fun CoverText(words: String, color: Color, style: TextStyle, maxLines: Int, modifier: Modifier) {
@@ -318,7 +328,16 @@ private fun CoverText(words: String, color: Color, style: TextStyle, maxLines: I
     val shadow = with(LocalDensity.current) { TextShadow(Color.Black.copy(alpha = 0.35f), Offset.Zero, 12.dp.toPx()) }
     Text(
         words, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid = it },
-        modifier = modifier.drawWithContent { laid?.multiParagraph?.paint(drawContext.canvas, color, shadow) },
+        modifier = modifier
+            .layout { measurable, constraints ->
+                // The picture is larger than its place on the card by that room, on every side.
+                val room = COVER_TEXT_ROOM.roundToPx()
+                val p = measurable.measure(constraints.offset(2 * room, 2 * room))
+                layout(p.width - 2 * room, p.height - 2 * room) { p.place(-room, -room) }
+            }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .padding(COVER_TEXT_ROOM)
+            .drawWithContent { laid?.multiParagraph?.paint(drawContext.canvas, color, shadow) },
     )
 }
 
