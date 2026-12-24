@@ -310,7 +310,8 @@ class PlayerController(context: Context) {
 
     /**
      * Settings › Playback › Resume playback on open: the song left off at plays on once the app
-     * opens (not from a link, not in a jam, not when something plays already). Call once per start.
+     * opens (not from a link, not in a jam, not when something plays already or a computer has
+     * the music). Call once per start.
      */
     fun resumeOnOpen() {
         scope.launch {
@@ -320,7 +321,7 @@ class PlayerController(context: Context) {
             // The service puts the saved queue back a moment after it starts.
             withTimeoutOrNull(RESTORE_WAIT_MS) { state.first { it.queueSize > 0 } } ?: return@launch
             val c = controller ?: return@launch
-            if (services.jam.active || c.playWhenReady) return@launch
+            if (away.on || services.jam.active || c.playWhenReady) return@launch
             android.util.Log.i(TAG, "resuming last session's song on open")
             togglePlayPause()
         }
