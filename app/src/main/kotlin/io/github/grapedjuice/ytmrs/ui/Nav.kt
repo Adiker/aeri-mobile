@@ -61,8 +61,11 @@ sealed interface Route {
     data class LocalPlaylist(val id: String) : Route
     data class Settings(val page: SettingsPage = SettingsPage.Root) : Route
 
-    /** The page paints its own backdrop over the app's tint (its own cover's or mood's colors). */
-    val ownBackdrop: Boolean get() = this !is Root && this !is Settings
+    /** The page paints its own backdrop over the app's tint (its own cover's or mood's colors). The others show the tint. */
+    val ownBackdrop: Boolean get() = when (this) {
+        is Root, is Settings, History, Stats, is Recap, Import -> false
+        else -> true
+    }
 }
 
 /** The Settings screens. */

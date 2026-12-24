@@ -234,7 +234,7 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
     val still = motion.still
     val theme = Ytm.theme
     val art = LocalCoverArt.current.pages
-    // Pages are moving: one that shows the tint behind it (Settings) gets a backdrop of its own,
+    // Pages are moving: one that shows the tint behind it (Settings, History) gets a backdrop of its own,
     // so the page under it does not show through.
     val moving = gesturing || leaving != null
     // Right after a pop, before the change starts, the page under the old one is already the top.
