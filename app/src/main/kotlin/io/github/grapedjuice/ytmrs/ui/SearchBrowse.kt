@@ -182,7 +182,7 @@ internal fun LazyListScope.filteredItems(load: Load<Paged<Unit, *>>?, playing: S
                 item(key = "f-none") { Box(Modifier.arrive(arrival, 0)) { none() } }
                 return
             }
-            items(p.items.size, key = { "f$it" }) { i ->
+            items(p.items.size, key = { "f$it" }, contentType = { if (p.items[it] is Track) "song" else "card" }) { i ->
                 Box(Modifier.arrive(arrival, i)) {
                     when (val x = p.items[i]) {
                         is Track -> SongRow(x, x.id == playing, onClick = { ui.player.play(x) })

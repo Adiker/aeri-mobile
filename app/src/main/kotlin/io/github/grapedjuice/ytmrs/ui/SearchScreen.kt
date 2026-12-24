@@ -398,7 +398,7 @@ private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> U
 
 private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> Unit, onFill: (String) -> Unit, onHit: (Card) -> Unit, onHitMenu: (Card) -> Unit) {
     if (s == null) return
-    items(s.terms) { t ->
+    items(s.terms, contentType = { "term" }) { t ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onTerm(t.text) }.padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -409,7 +409,7 @@ private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> U
             IconButton(Icons.Fill, stringResource(R.string.use_suggestion), onClick = { onFill(t.text) }, size = 40.dp, iconSize = 18.dp)
         }
     }
-    items(s.hits) { c ->
+    items(s.hits, contentType = { "hit" }) { c ->
         Row(
             // A long press opens its menu (a song's, or an album's or artist's), as everywhere else.
             Modifier.fillMaxWidth().heightIn(min = 64.dp).combinedClickable(onLongClick = { onHitMenu(c) }) { onHit(c) }.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -492,7 +492,7 @@ private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui
     fun songs(l: List<Track>) {
         val first = block
         block += l.size
-        itemsIndexed(l) { i, t -> Box(Modifier.cascade(cascade, first + i)) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
+        itemsIndexed(l, contentType = { _, _ -> "song" }) { i, t -> Box(Modifier.cascade(cascade, first + i)) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
     }
     if (r.isEmpty) {
         item(key = "none") { Box(Modifier.cascade(cascade, 0)) { none() } }

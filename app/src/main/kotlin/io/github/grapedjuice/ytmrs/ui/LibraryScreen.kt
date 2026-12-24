@@ -404,7 +404,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 }
             }
             LibChip.Songs -> {
-                items(songs.size, key = { "s-" + songs[it].id }) { i ->
+                items(songs.size, key = { "s-" + songs[it].id }, contentType = { "song" }) { i ->
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
@@ -418,7 +418,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                         DownloadedHead(downloaded.size, songs.size, onPlay = { if (songs.isNotEmpty()) ui.player.playAll(songs, source) }, onShuffle = { if (songs.isNotEmpty()) ui.player.playAll(songs.shuffled(), source) })
                     }
                 }
-                items(songs.size, key = { "d-" + songs[it].id }) { i ->
+                items(songs.size, key = { "d-" + songs[it].id }, contentType = { "song" }) { i ->
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, onRemove = { ui.removeDownload(t) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
@@ -426,7 +426,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             }
             LibChip.Uploads -> {
                 val load = uploads ?: Load.Loading
-                items(songs.size, key = { "u-" + songs[it].id }) { i ->
+                items(songs.size, key = { "u-" + songs[it].id }, contentType = { "song" }) { i ->
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
@@ -534,11 +534,11 @@ private fun LazyListScope.libItems(items: List<LibItem>, grid: Boolean, cascade:
     fun entrance(item: LibItem, i: Int): Modifier =
         if (item.late && arrival != null) Modifier.cascade(cascade, i).arrive(arrival, i) else Modifier.cascade(cascade, i)
     if (!grid) {
-        items(items.size, key = { "r-" + items[it].key }) { i -> Box(entrance(items[i], i)) { LibRow(items[i]) } }
+        items(items.size, key = { "r-" + items[it].key }, contentType = { "row" }) { i -> Box(entrance(items[i], i)) { LibRow(items[i]) } }
         return
     }
     val rows = (items.size + 1) / 2
-    items(rows, key = { "g-" + items[it * 2].key }) { r ->
+    items(rows, key = { "g-" + items[it * 2].key }, contentType = { "grid" }) { r ->
         Row(entrance(items[r * 2], r).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (c in 0 until 2) {
                 val it = items.getOrNull(r * 2 + c)

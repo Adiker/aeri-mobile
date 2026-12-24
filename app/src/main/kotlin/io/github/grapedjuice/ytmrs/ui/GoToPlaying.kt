@@ -161,20 +161,20 @@ internal fun BoxScope.GoToPlaying(list: LazyListState, rows: IntRange, at: Int, 
     val heard by rememberUpdatedState(onShown)
     LaunchedEffect(shown) { heard(shown) }
     DisposableEffect(Unit) { onDispose { heard(false) } }
-    val a by animateFloatAsState(if (shown) 1f else 0f, motion.fadeTween(if (shown) 200 else 160, ColorEase), label = "goto")
+    val a = animateFloatAsState(if (shown) 1f else 0f, motion.fadeTween(if (shown) 200 else 160, ColorEase), label = "goto")
     val m by animateFloatAsState(if (shown) 1f else 0f, motion.moveTween(260), label = "gotoY")
     // The way it points stays as it was while it fades.
     val way = remember { arrayOf(Toward.Down) }
     if (shown) way[0] = toward
     val turn = if (way[0] == Toward.Up) 180f else 0f
-    if (a == 0f && !shown) return
+    if (!a.shows() && !shown) return
     // Drawn 36 tall, taps land in 48; the press shows on the drawn pill.
     val press = remember { MutableInteractionSource() }
     val shape = Ytm.corners.button(18)
     Box(
         Modifier.align(Alignment.BottomCenter).padding(bottom = dockHeight() + 10.dp).besideFloatingPlay()
             .graphicsLayer {
-                alpha = a
+                alpha = a.value
                 // It rides down with the mini player when the nav hides.
                 val drop = if (motion.still) 0f else ui.dockHide.value * DOCK_DROP.toPx()
                 translationY = (1f - m) * 10.dp.toPx() + drop

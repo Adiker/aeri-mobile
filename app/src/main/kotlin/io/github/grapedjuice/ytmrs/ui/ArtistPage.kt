@@ -336,7 +336,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.artistBody(
     for (s in p.shelves) {
         if (s.cards.isEmpty()) continue
         val m = Modifier.cascade(arrival, block++)
-        item(key = "sh-${s.kind}-${s.title}") {
+        item(key = "sh-${s.kind}-${s.title}", contentType = "cards") {
             Column(m) {
                 SectionTitle(s.title, Modifier.padding(top = 24.dp, bottom = 10.dp)) {
                     s.more?.let { ref -> MorePill { ui.go(routeForMore(ref, "${p.name} · ${s.title}", artist)) } }

@@ -354,7 +354,7 @@ fun CollectionScreen(
                         if (ed != null) {
                             editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick, glow) { i -> picks.start(rowKeys[i]) }
                         } else {
-                            items(shown.rows.size, key = { "t${shown.rows[it]}" }) { at ->
+                            items(shown.rows.size, key = { "t${shown.rows[it]}" }, contentType = { "song" }) { at ->
                                 val i = shown.rows[at]
                                 val t = shown.tracks[i]
                                 val isNow = i == playingAt
@@ -737,7 +737,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
     select: (Int) -> Unit,
 ) {
     val keys = stableTrackKeys(shown.tracks)
-    items(shown.rows.size, key = { keys[shown.rows[it]] }) { at ->
+    items(shown.rows.size, key = { keys[shown.rows[it]] }, contentType = { "song" }) { at ->
         val ui = LocalUi.current
         val i = shown.rows[at]
         val t = shown.tracks[i]

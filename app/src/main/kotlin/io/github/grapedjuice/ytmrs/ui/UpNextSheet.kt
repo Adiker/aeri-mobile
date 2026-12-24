@@ -165,7 +165,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
         contentPadding = PaddingValues(bottom = sheetBottom() + 20.dp),
     ) {
         if (queue.played.isNotEmpty()) item(key = "h-played") { QueueSection(stringResource(R.string.queue_played)) }
-        itemsIndexed(queue.played, key = { i, _ -> playedKeys[i] }) { _, item ->
+        itemsIndexed(queue.played, key = { i, _ -> playedKeys[i] }, contentType = { _, _ -> "song" }) { _, item ->
             Box(Modifier.animateItem(fadeInSpec = motion.fadeTween<Float>(320), placementSpec = place, fadeOutSpec = motion.fadeTween<Float>(200))) {
                 QueueRow(ui, item, dimmed = true, lifted = false, grip = null)
             }
@@ -183,7 +183,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
         if (queue.user.isEmpty() && !jam.active && computer == null) {
             item(key = "added-none") { Text(stringResource(R.string.added_empty), color = Ytm.dim, fontSize = 13.5.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) }
         }
-        itemsIndexed(queue.user, key = { i, _ -> userKeys[i] }) { i, item ->
+        itemsIndexed(queue.user, key = { i, _ -> userKeys[i] }, contentType = { _, _ -> "song" }) { i, item ->
             // The others make room for the lifted one as it passes them.
             val target = targetSlot()
             val shift = when {
@@ -239,7 +239,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
                 Switch(autoplay, stringResource(R.string.autoplay)) { player.setAutoplay(it) }
             }
         }
-        itemsIndexed(queue.rest, key = { i, _ -> restKeys[i] }) { i, item ->
+        itemsIndexed(queue.rest, key = { i, _ -> restKeys[i] }, contentType = { _, _ -> "song" }) { i, item ->
             Box(Modifier.animateItem(fadeInSpec = motion.fadeTween<Float>(320), placementSpec = place, fadeOutSpec = motion.fadeTween<Float>(200)).slideInIfNew(known, restKeys[i])) {
                 QueueRow(ui, item, dimmed = item.hidden || (!autoplay && item.origin == Origin.Auto), lifted = false, grip = null)
             }

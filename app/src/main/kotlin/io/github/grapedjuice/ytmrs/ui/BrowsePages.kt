@@ -165,7 +165,7 @@ fun ChartsPage(model: AppModel) {
                 if (top.isNotEmpty()) {
                     item(key = "top-t") { SectionTitle(ui.string(R.string.top_songs), Modifier.arrive(arrival, 1).padding(top = 24.dp, bottom = 10.dp)) }
                     val source = PlaySource(SourceKind.Songs, title)
-                    items(top.size, key = { "top$it" }) { i ->
+                    items(top.size, key = { "top$it" }, contentType = { "song" }) { i ->
                         val t = top[i]
                         // Its place in the chart, whatever is hidden above it.
                         Box(Modifier.arrive(arrival, i + 2)) {
@@ -185,8 +185,8 @@ fun ChartsPage(model: AppModel) {
 
 private fun LazyListScope.cardShelf(key: String, title: String, cards: List<Card>, ui: Ui) {
     if (cards.isEmpty()) return
-    item(key = "$key-t") { SectionTitle(title, Modifier.padding(top = 24.dp, bottom = 10.dp)) }
-    item(key = key) { CardRow(cards) { c, o -> openCard(c, ui, o) } }
+    item(key = "$key-t", contentType = "title") { SectionTitle(title, Modifier.padding(top = 24.dp, bottom = 10.dp)) }
+    item(key = key, contentType = "cards") { CardRow(cards) { c, o -> openCard(c, ui, o) } }
 }
 
 /** A card filling a grid cell. */

@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -137,6 +138,13 @@ fun GlassButton(icon: ImageVector, description: String, onClick: () -> Unit, gla
     }
 }
 
+/** Whether something fading in or out by this shows at all: whoever asks is composed again when that changes, not in every frame of the fade. */
+@Composable
+internal fun State<Float>.shows(): Boolean {
+    val shows by remember(this) { derivedStateOf { value > 0f } }
+    return shows
+}
+
 /**
  * The page's floating top: never an opaque bar. Back and More float as glass circles, the
  * status bar gets its wash once the page scrolls ([scrolled]), and the title shows as a
@@ -150,18 +158,19 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
     val motion = LocalMotion.current
     val theme = Ytm.theme
     val wash by animateFloatAsState(if (scrolled) 1f else 0f, motion.fadeTween(220, ColorEase), label = "wash")
-    val pillA by animateFloatAsState(if (collapsed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "pillA")
+    val pillA = animateFloatAsState(if (collapsed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "pillA")
     val pillY by animateFloatAsState(if (collapsed) 0f else 1f, motion.moveTween(240), label = "pillY")
+    val pill = pillA.shows()
     val top = statusTop()
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
             .graphicsLayer { alpha = wash }
             .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
     )
-    if (pillA > 0f) {
+    if (pill) {
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 52.dp + 24.dp)
-                .graphicsLayer { alpha = pillA }
+                .graphicsLayer { alpha = pillA.value }
                 .drawBehind {
                     val under = (top + 44.dp).toPx() / size.height
                     drawPageVeil(theme, 0f to 1f, under to 0.97f, 1f to 0f)
@@ -176,17 +185,17 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
         val glassAlpha = { if (float) 1f else wash }
         GlassButton(Icons.ArrowLeft, stringResource(R.string.back), onBack, glassAlpha)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (pillA > 0f) {
+            if (pill) {
                 val shape = Ytm.corners.button(if (cover != null) 17 else 16)
-                val pill = Modifier
+                val look = Modifier
                     .graphicsLayer {
-                        alpha = pillA
+                        alpha = pillA.value
                         translationY = pillY * 6.dp.toPx()
                     }
                     .heightIn(min = if (cover != null) 47.dp else 32.dp).clip(shape).background(Ytm.glass)
                     .border(0.5.dp, Ytm.line2, shape)
                 if (cover != null) {
-                    Row(pill.padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(look.padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         cover(Modifier.size(37.dp).clip(Ytm.corners.thumb(12)))
                         Spacer(Modifier.width(9.dp))
                         Text(title, color = Ytm.text, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -194,7 +203,7 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                 } else {
                     Text(
                         title, color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = pill.padding(horizontal = 14.dp).wrapLine(),
+                        modifier = look.padding(horizontal = 14.dp).wrapLine(),
                     )
                 }
             }
@@ -215,15 +224,16 @@ private fun Modifier.wrapLine(): Modifier = this.then(Modifier.padding(vertical 
 fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean = false, onClick: () -> Unit) {
     val ui = LocalUi.current
     val motion = LocalMotion.current
-    val a by animateFloatAsState(if (shown) 1f else 0f, motion.fadeTween(200, ColorEase), label = "fplayA")
+    val a = animateFloatAsState(if (shown) 1f else 0f, motion.fadeTween(200, ColorEase), label = "fplayA")
     val m by animateFloatAsState(if (shown) 1f else 0f, motion.moveTween(260), label = "fplayM")
     LaunchedEffect(shown || beside) { ui.floatingPlay = shown || beside }
     DisposableEffect(Unit) { onDispose { ui.floatingPlay = false } }
-    if (a == 0f && !shown) return
+    if (!a.shows() && !shown) return
+    val theme = Ytm.theme
     Box(
         Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = dockHeight() + 10.dp).size(48.dp)
             .graphicsLayer {
-                alpha = a
+                alpha = a.value
                 // It rides down with the mini player when the nav hides.
                 val drop = if (motion.still) 0f else ui.dockHide.value * DOCK_DROP.toPx()
                 translationY = (1f - m) * 10.dp.toPx() + drop
@@ -232,7 +242,7 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean =
                 scaleY = s
             }
             .dropShadow(CircleShape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
-            .clip(CircleShape).background(Ytm.accent)
+            .clip(CircleShape).tokenBackground(theme) { it.accent }
             .then(if (shown) Modifier.blockPointers().clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -464,18 +474,20 @@ fun openCard(card: Card, ui: Ui, origin: Origin?) {
 
 /** A shelf: its title (with its "More" when it has one) and its cards or songs. */
 fun LazyListScope.shelfItems(shelf: Shelf, playing: String?, top: Dp = 24.dp, arrival: Cascade? = null, at: Int = 0) {
-    item(key = "shelf-title-${shelf.title}-${shelf.hashCode()}") {
+    // Worked out once: it goes through every card or song of the shelf.
+    val id = shelf.hashCode()
+    item(key = "shelf-title-${shelf.title}-$id", contentType = "title") {
         val ui = LocalUi.current
         SectionTitle(shelf.title, Modifier.arrive(arrival, at).padding(top = top, bottom = 10.dp)) {
             shelf.more?.let { ref -> MorePill { ui.go(routeForMore(ref, shelf.title, null)) } }
         }
     }
     when (val k = shelf.kind) {
-        is ShelfKind.Cards -> item(key = "shelf-${shelf.hashCode()}") {
+        is ShelfKind.Cards -> item(key = "shelf-$id", contentType = "cards") {
             val ui = LocalUi.current
             Box(Modifier.arrive(arrival, at)) { CardRow(k.cards, withKind = false) { c, o -> openCard(c, ui, o) } }
         }
-        is ShelfKind.Songs -> items(k.tracks.size, key = { "shelf-${shelf.hashCode()}-$it" }) { i ->
+        is ShelfKind.Songs -> items(k.tracks.size, key = { "shelf-$id-$it" }, contentType = { "song" }) { i ->
             val ui = LocalUi.current
             val t = k.tracks[i]
             Box(Modifier.arrive(arrival, at)) { SongRow(t, t.id == playing, onClick = { ui.player.play(t) }) }
@@ -486,7 +498,7 @@ fun LazyListScope.shelfItems(shelf: Shelf, playing: String?, top: Dp = 24.dp, ar
 /** Cards in a two-column grid (an artist's releases, New releases, a "More" page). Its first rows come in with [arrival]. */
 fun LazyListScope.cardGrid(cards: List<Card>, keyPrefix: String, arrival: Cascade? = null) {
     val rows = (cards.size + 1) / 2
-    items(rows, key = { "$keyPrefix-$it" }) { r ->
+    items(rows, key = { "$keyPrefix-$it" }, contentType = { "grid" }) { r ->
         val ui = LocalUi.current
         Row(Modifier.arrive(arrival, r).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (c in 0 until 2) {
