@@ -70,6 +70,7 @@ class CommentsTest {
                 {"continuationItemRenderer":{"button":{"buttonRenderer":{"command":{"continuationCommand":{"token":"MORE"}}}}}}]}}],
                 "frameworkUpdates":{"entityBatchUpdate":{"mutations":[${entity("a", "one")},${entity("b", "two")},${entity("c", "three")}]}}}""",
             ),
+            replies = true,
         )
         assertEquals(listOf("one", "two", "three"), p.comments.map { it.text })
         assertEquals("MORE", p.next)

@@ -48,9 +48,9 @@ suspend fun InnerTube.comments(videoId: String): CommentPage? {
     return commentsMore(CommentParse.firstToken(watch) ?: return null)
 }
 
-/** The comments behind [token]: a further page, another order, or a comment's replies. */
-suspend fun InnerTube.commentsMore(token: String): CommentPage =
-    CommentParse.page(callSignedOut("next", buildJsonObject { put("continuation", token) }))
+/** The comments behind [token]: a further page, another order, or a comment's [replies]. */
+suspend fun InnerTube.commentsMore(token: String, replies: Boolean = false): CommentPage =
+    CommentParse.page(callSignedOut("next", buildJsonObject { put("continuation", token) }), replies)
 
 /** The official music video of [song], by a signed-out search; only a sure match counts. */
 suspend fun InnerTube.videoOf(song: Track): Track? {
@@ -72,7 +72,8 @@ internal object CommentParse {
         return first(tab["content"], "continuation")
     }
 
-    fun page(v: JsonElement?): CommentPage {
+    /** One page in [v]; with [replies] it is the replies to a comment. */
+    fun page(v: JsonElement?, replies: Boolean = false): CommentPage {
         val items = v["onResponseReceivedEndpoints"].items.flatMap {
             it["reloadContinuationItemsCommand"]["continuationItems"].items + it["appendContinuationItemsAction"]["continuationItems"].items
         }
@@ -80,7 +81,7 @@ internal object CommentParse {
         val header = items.map { it["commentsHeaderRenderer"] }.firstOrNull { !it.isNull }
         val orders = header["sortMenu"]["sortFilterSubMenuRenderer"]["subMenuItems"].items.map { first(it["continuation"], "continuation") ?: first(it["serviceEndpoint"], "token") }
         val out = ArrayList<Comment>()
-        read(items, entities, reply = false, out)
+        read(items, entities, reply = replies, out)
         return CommentPage(
             comments = out.distinctBy { it.id },
             next = items.firstNotNullOfOrNull { token(it["continuationItemRenderer"]) },

@@ -170,7 +170,7 @@ internal class CommentsState(private val api: InnerTube, private val song: Track
         replies[id] = from.copy(busy = true, failed = false)
         scope.launch {
             val page = try {
-                api.commentsMore(token)
+                api.commentsMore(token, replies = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
