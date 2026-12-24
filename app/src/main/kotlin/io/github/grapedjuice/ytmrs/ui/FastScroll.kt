@@ -6,8 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,8 +31,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputEventHandler
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.positionChange
@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Where a long list is and where its handle takes it, in items: a part of one is a fraction. */
@@ -141,18 +142,25 @@ internal fun BoxScope.FlyHandle(list: LazyListState, top: Dp, bottom: Dp, letter
             .onSizeChanged { track = it.height }
             .sharedTouches(list) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // In the first pass all through: in the main one the list hears of a move before this does, and takes it.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val at = y()
                     if (alpha.value < 0.05f || down.position.y < at || down.position.y > at + gripPx) return@awaitEachGesture
-                    // Nothing is taken from what is under it until the finger moves up or down.
-                    val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                    // A list on the move would take the finger as it lands, so the handle does. From one
+                    // that stands still nothing is taken until the finger moves up or down.
+                    val moving = list.isScrollInProgress
+                    if (moving) down.consume() else if (!goesUpOrDown(down.id)) return@awaitEachGesture
                     share = list.share()
                     held = true
                     try {
-                        verticalDrag(start.id) { change ->
-                            val room = size.height - gripPx
-                            if (room > 0) share = (share + change.positionChange().y / room).coerceIn(0f, 1f)
+                        if (moving) list.flyTo(share)
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                            val moved = change.positionChange().y
                             change.consume()
+                            if (!change.pressed) break
+                            val room = size.height - gripPx
+                            if (room > 0) share = (share + moved / room).coerceIn(0f, 1f)
                             list.flyTo(share)
                         }
                     } finally {
@@ -174,6 +182,22 @@ internal fun BoxScope.FlyHandle(list: LazyListState, top: Dp, bottom: Dp, letter
         }
     }
     Bubble(list, top, held, letter) { y() }
+}
+
+/** Waits for the finger [id] to move up or down, and takes that move; false when it lifted, or what is under this used it. */
+private suspend fun AwaitPointerEventScope.goesUpOrDown(id: PointerId): Boolean {
+    var y = 0f
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == id } ?: return false
+        if (!change.pressed || change.isConsumed) return false
+        y += change.positionChange().y
+        if (abs(y) >= viewConfiguration.touchSlop) {
+            change.consume()
+            return true
+        }
+        // A row swiped sideways, or held.
+        if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.id == id && it.isConsumed }) return false
+    }
 }
 
 /** How long the handle stays once the list stands still. */
