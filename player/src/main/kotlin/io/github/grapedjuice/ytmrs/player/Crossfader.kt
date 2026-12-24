@@ -95,6 +95,7 @@ internal class Crossfader(
 
     private val look = Runnable { plan() }
     private val turn = Runnable { step() }
+    private val again = Runnable { follow() }
 
     private class Incoming(val player: ExoPlayer, val version: Int, val index: Int)
 
@@ -120,7 +121,10 @@ internal class Crossfader(
 
     private val tailListener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) finish()
+            if (playWhenReady) return
+            // Stopped by anything but its end or this part, it would leave the new song as quiet as it was
+            // then: a moment later it goes on if the player does.
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) finish() else main.post(again)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
