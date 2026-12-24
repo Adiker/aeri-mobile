@@ -440,6 +440,7 @@ fun CollectionScreen(
                     )
                 }
             }
+            DockFade()
             val playingRow = remember(shown, playingAt) { if (playingAt < 0) -1 else shown.rows.indexOf(playingAt) }
             GoToPlaying(list, firstRow until firstRow + shown.rows.size, playingRow, playingAt, glow, under, show = !picks.on, onShown = { pointed = it })
             FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), beside = pointed, onClick = { play(false) })

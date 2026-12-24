@@ -128,6 +128,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
                 }
             }
             GlassHeader(name, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = page?.let { p -> { ui.openActions(artistMenu(ui, p)) } })
+            DockFade()
             FloatingPlay(fplay && page != null, stringResource(R.string.play), onClick = play)
         }
     }

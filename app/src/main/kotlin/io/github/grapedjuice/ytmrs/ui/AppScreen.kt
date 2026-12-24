@@ -305,7 +305,12 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                         if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
                     }
                     PageHost(nav, ui, rootBack) { e ->
-                        CompositionLocalProvider(LocalStepsPage provides e.key) { PageContent(e, model, player, state, homeList, searchList, libraryList) }
+                        CompositionLocalProvider(LocalStepsPage provides e.key) {
+                            Box(Modifier.fillMaxSize()) {
+                                PageContent(e, model, player, state, homeList, searchList, libraryList)
+                                if (!e.route.fadesItself) DockFade()
+                            }
+                        }
                     }
                 }
             }
@@ -320,17 +325,6 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             StatusWash(list, theme)
             // While songs are being picked the page has its own bar here ([PickBar]): the dock goes down off the screen.
             val away = animateFloatAsState(if (ui.picking) 1f else 0f, LocalMotion.current.moveTween(260), label = "dockAway")
-            // Fade the content out behind the dock, however tall it measures (large text makes it
-            // taller): gone from the mini player's middle down, so no row reads through the gaps
-            // around the bars. It drops with the mini player when the nav hides.
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dockHeight + DOCK_FADE)
-                    .graphicsLayer {
-                        alpha = 1f - away.value
-                        if (!motion.value.still) translationY = ui.dockHide.value * DOCK_DROP.toPx()
-                    }
-                    .dockFade(theme),
-            )
             // Where the mini player and Now Playing are, and all between: the player is one shape over the dock.
             val geo = remember(ui) {
                 PlayerGeometry({ ui.np.value }, dropped = { if (motion.value.still) 0f else ui.dockHide.value }, away = { away.value })
@@ -420,7 +414,7 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock, or what stands in its place. */
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. */
 internal fun Modifier.dockFade(theme: Theme): Modifier = drawBehind {
     val fade = theme.color { it.fade }
     val full = ((DOCK_FADE + 30.dp).toPx() / size.height).coerceIn(0f, 1f)

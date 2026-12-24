@@ -464,6 +464,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
         list, top = statusTop() + 12.dp, bottom = dockHeight() + (if (picks.on) 66.dp else 8.dp),
         letter = if (sort == LibSort.Name) ({ i -> names.at(i)?.let { Flight.letter(it) } }) else null,
     )
+    DockFade()
     // In a chip of songs, whose rows start after the title (and Downloaded's own head).
     val firstSong = if (chip == LibChip.Downloaded && downloaded.isNotEmpty()) 2 else 1
     val playingRow = remember(songs, state.mediaId) { songs.indexOfFirst { it.id == state.mediaId } }
