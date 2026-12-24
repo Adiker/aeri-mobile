@@ -393,14 +393,14 @@ class LibraryModel(
             try {
                 io { api.createPlaylist(PlaylistOps.cleanName(name), tracks.map { it.id }) }
                 done(app.getString(R.string.toast_playlist_created, PlaylistOps.cleanName(name)))
-                // The new one shows in the list once YouTube Music has it.
-                val fresh = loadOf { api.savedPlaylists() }
-                _remote.update { it.copy(playlists = fresh) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 done(app.getString(AppModel.messageFor(e)))
             }
+            // The new one shows in the list once YouTube Music has it. After a failure too: it may
+            // have been made and only the answer lost, and then nobody has to make it again.
+            reloadPlaylists()
         }
     }
 
