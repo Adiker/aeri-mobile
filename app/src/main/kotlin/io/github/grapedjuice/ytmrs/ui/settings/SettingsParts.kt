@@ -42,6 +42,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -53,26 +55,50 @@ import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Switch
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.glass.GlassSegmented
+import io.github.grapedjuice.ytmrs.ui.material.LocalGroupGaps
+import io.github.grapedjuice.ytmrs.ui.material.MaterialGap
+import io.github.grapedjuice.ytmrs.ui.material.MaterialPanel
+import io.github.grapedjuice.ytmrs.ui.material.MaterialRadioMark
+import io.github.grapedjuice.ytmrs.ui.material.MaterialSegmented
+import io.github.grapedjuice.ytmrs.ui.material.materialField
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.uiFont
+
+/** Whether this is the Material You look. */
+@Composable
+private fun inMaterial(): Boolean = LocalSpec.current.style == LookStyle.Material
+
+/** A row's name, and the words under it at [size]: Material's are larger and lighter. */
+@Composable
+private fun rowTitle(): TextStyle = if (inMaterial()) tight(16.sp, FontWeight.Normal) else tight(15.sp, FontWeight.SemiBold)
+
+@Composable
+private fun rowDetail(size: TextUnit = 12.5.sp): TextUnit = if (inMaterial()) 13.5.sp else size
+
+/** What a text field stands in: round, on the overlay color, at least [high], its text [side] in. */
+@Composable
+internal fun Modifier.fieldBox(high: Dp, side: Dp): Modifier =
+    if (inMaterial()) materialField() else heightIn(min = high).clip(Ytm.corners.button(high / 2)).background(Ytm.surface2).padding(horizontal = side)
 
 /** The search field at the top of Settings: 46 high, round. */
 @Composable
 internal fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldState, hint: Int) {
+    val material = inMaterial()
+    val words = if (material) 16.sp else 15.sp
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(46.dp).clip(Ytm.corners.button(23))
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(if (material) 56.dp else 46.dp).clip(Ytm.corners.button(if (material) 28 else 23))
             .background(Ytm.surface).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(if (material) 24.dp else 18.dp))
+        Spacer(Modifier.width(if (material) 16.dp else 10.dp))
         val placeholder = stringResource(hint)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (state.text.isEmpty()) Text(stringResource(hint), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
+            if (state.text.isEmpty()) Text(stringResource(hint), color = Ytm.dim, fontSize = words, maxLines = 1)
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
+                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = words),
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 // The placeholder is drawn, not part of the field: TalkBack hears it this way.
@@ -87,10 +113,14 @@ internal fun SearchBox(state: androidx.compose.foundation.text.input.TextFieldSt
 @Composable
 internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
-        Text(
-            title.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
-        )
+        if (inMaterial()) {
+            Text(title, color = Ytm.accentText, style = tight(14.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+        } else {
+            Text(
+                title.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
+                modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+            )
+        }
         Panel(Modifier.found(title), content)
     }
 }
@@ -98,11 +128,15 @@ internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 /** The rounded box a group's rows are in. */
 @Composable
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    if (inMaterial()) return MaterialPanel(modifier, content)
     Column(modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
 }
 
+/** Between two rows of a group: a line, and in the Material You look a gap. */
 @Composable
 internal fun Divider() {
+    val gaps = LocalGroupGaps.current
+    if (gaps != null) return MaterialGap(gaps)
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
 }
 
@@ -113,13 +147,14 @@ internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: 
         Modifier.found(title).fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(19.dp))
+        val material = inMaterial()
+        Box(Modifier.size(36.dp).clip(if (material) CircleShape else Ytm.corners.thumb(14)).background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = if (material) Ytm.chipSelFg else Ytm.accentText, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
-            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+            Text(title, color = Ytm.text, style = rowTitle())
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = rowDetail(), lineHeight = 1.35.em)
         }
         val end = trailing ?: if (chevron) Icons.ChevronRight else null
         if (end != null) Icon(end, contentDescription = null, tint = Ytm.faint, modifier = Modifier.size(20.dp))
@@ -130,8 +165,8 @@ internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: 
 @Composable
 internal fun Opt(title: String, detail: String?, control: @Composable () -> Unit) {
     Column(Modifier.found(title).fillMaxWidth().padding(14.dp)) {
-        Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), modifier = Modifier.padding(bottom = 2.dp))
-        if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, modifier = Modifier.padding(bottom = 10.dp))
+        Text(title, color = Ytm.text, style = rowTitle(), modifier = Modifier.padding(bottom = 2.dp))
+        if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = rowDetail(), lineHeight = 1.4.em, modifier = Modifier.padding(bottom = 10.dp))
         control()
     }
 }
@@ -147,8 +182,8 @@ internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolea
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
-            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+            Text(title, color = Ytm.text, style = rowTitle())
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = rowDetail(), lineHeight = 1.35.em)
         }
         Box(Modifier.clearAndSetSemantics {}) { Switch(on, title) { if (enabled) onChange(it) } }
     }
@@ -159,6 +194,7 @@ internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolea
 internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
     when (LocalSpec.current.style) {
         LookStyle.Glass -> return GlassSegmented(labels, selected, onPick)
+        LookStyle.Material -> return MaterialSegmented(labels, selected, onPick)
         else -> {}
     }
     Row(Modifier.fillMaxWidth().clip(Ytm.corners.panel(16)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -180,8 +216,8 @@ internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Uni
 internal fun Service(title: String, detail: String, button: @Composable () -> Unit) {
     Row(Modifier.found(title).fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
-            Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+            Text(title, color = Ytm.text, style = rowTitle())
+            Text(detail, color = Ytm.dim, fontSize = rowDetail(), lineHeight = 1.35.em)
         }
         button()
     }
@@ -195,13 +231,18 @@ internal fun Radio(title: String, detail: String?, on: Boolean, enabled: Boolean
             .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(22.dp).border(2.dp, if (on) Ytm.accent else Ytm.dim, CircleShape), contentAlignment = Alignment.Center) {
-            if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Ytm.accent))
+        val material = inMaterial()
+        if (material) {
+            MaterialRadioMark(on, enabled)
+        } else {
+            Box(Modifier.size(22.dp).border(2.dp, if (on) Ytm.accent else Ytm.dim, CircleShape), contentAlignment = Alignment.Center) {
+                if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Ytm.accent))
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Ytm.text, fontSize = if (material) 16.sp else 14.5.sp, fontWeight = if (material) FontWeight.Normal else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = rowDetail(12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

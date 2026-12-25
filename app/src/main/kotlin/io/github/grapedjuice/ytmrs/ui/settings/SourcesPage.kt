@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -448,7 +447,7 @@ private fun AddressField(sources: Sources, network: LocalNetwork, label: String,
         if (back == null) Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 16.dp),
+                Modifier.weight(1f).fieldBox(high = 48.dp, side = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (address.text.isEmpty()) Text("https://", color = Ytm.faint, fontSize = 14.sp, maxLines = 1)

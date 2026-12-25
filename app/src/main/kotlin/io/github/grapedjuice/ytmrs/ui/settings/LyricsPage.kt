@@ -24,7 +24,9 @@ import io.github.grapedjuice.ytmrs.ui.CheckRow
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.LyricsAlign
 import io.github.grapedjuice.ytmrs.ui.LyricsMotion
 import io.github.grapedjuice.ytmrs.ui.LyricsOptions
@@ -39,6 +41,7 @@ import io.github.grapedjuice.ytmrs.ui.lyricsAligns
 import io.github.grapedjuice.ytmrs.ui.lyricsMotions
 import io.github.grapedjuice.ytmrs.ui.lyricsSpacings
 import io.github.grapedjuice.ytmrs.ui.lyricsWeights
+import io.github.grapedjuice.ytmrs.ui.material.MaterialCheckRow
 import io.github.grapedjuice.ytmrs.ui.sheetBottom
 import io.github.grapedjuice.ytmrs.ui.tight
 
@@ -63,7 +66,8 @@ private fun LeaveLanguagesSheet(ui: Ui) {
         LazyColumn {
             items(codes.size) { i ->
                 val c = codes[i]
-                CheckRow(languageName(c), null, c in o.leaveLangs) { ui.lyrics.setOptions { it.copy(leaveLangs = if (c in it.leaveLangs) it.leaveLangs - c else it.leaveLangs + c) } }
+                val flip: () -> Unit = { ui.lyrics.setOptions { it.copy(leaveLangs = if (c in it.leaveLangs) it.leaveLangs - c else it.leaveLangs + c) } }
+                if (LocalSpec.current.style == LookStyle.Material) MaterialCheckRow(languageName(c), c in o.leaveLangs, flip) else CheckRow(languageName(c), null, c in o.leaveLangs, flip)
             }
         }
     }

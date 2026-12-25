@@ -1,6 +1,5 @@
 package io.github.grapedjuice.ytmrs.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -254,7 +252,7 @@ private fun TypedAddress(network: LocalNetwork) {
         Text(label, color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 16.dp),
+                Modifier.weight(1f).fieldBox(high = 48.dp, side = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (address.text.isEmpty()) Text("192.168.1.20", color = Ytm.faint, fontSize = 14.sp, maxLines = 1)
@@ -328,7 +326,7 @@ private fun PairSheet(ui: Ui, name: String?, id: String?, addresses: List<LinkAd
         )
         val label = stringResource(R.string.link_code)
         Box(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 56.dp).clip(Ytm.corners.button(28)).background(Ytm.surface2).padding(horizontal = 20.dp),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().fieldBox(high = 56.dp, side = 20.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (code.text.isEmpty()) Text("000000", color = Ytm.faint, fontSize = 22.sp, letterSpacing = 0.25.em, maxLines = 1)

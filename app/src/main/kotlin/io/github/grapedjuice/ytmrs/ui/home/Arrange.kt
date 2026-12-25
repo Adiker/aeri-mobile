@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,12 +63,15 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.RemoveRed
 import io.github.grapedjuice.ytmrs.ui.Reorder
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.icon
+import io.github.grapedjuice.ytmrs.ui.material.materialRows
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.sheetBottom
 import io.github.grapedjuice.ytmrs.ui.tight
@@ -211,8 +215,9 @@ internal fun ArrangeList(model: AppModel) {
 @Composable
 private fun Rows(content: @Composable ColumnScope.() -> Unit) {
     val motion = LocalMotion.current
+    val box = if (LocalSpec.current.style == LookStyle.Material) Modifier.materialRows(RowHeight) else Modifier.clip(Ytm.corners.panel(24)).background(Ytm.surface)
     Column(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface).animateContentSize(motion.moveTween(220)),
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(box).animateContentSize(motion.moveTween(220)),
         content = content,
     )
 }
@@ -221,7 +226,7 @@ private fun Rows(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun ArrangeRow(title: String, art: List<Thumb>, on: Boolean, line: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit, grip: (@Composable () -> Unit)? = null) {
     Box(modifier.fillMaxWidth().height(RowHeight)) {
-        if (line) Box(Modifier.padding(start = 104.dp).fillMaxWidth().height(1.dp).background(Ytm.line))
+        if (line && LocalSpec.current.style != LookStyle.Material) Box(Modifier.padding(start = 104.dp).fillMaxWidth().height(1.dp).background(Ytm.line))
         Row(Modifier.fillMaxSize().padding(start = 16.dp, end = if (grip == null) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Toggle(on, stringResource(if (on) R.string.arrange_hide else R.string.arrange_show, title), onToggle)
             Spacer(Modifier.width(12.dp))
@@ -236,16 +241,19 @@ private fun ArrangeRow(title: String, art: List<Thumb>, on: Boolean, line: Boole
     }
 }
 
-/** The round button at a row's start: a red minus, or a plus on the accent. Drawn 24, 48 to touch. */
+/** The round button at a row's start: a red minus, or a plus on the accent; on Material's containers in its look. Drawn 24, 48 to touch. */
 @Composable
 private fun Toggle(on: Boolean, label: String, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
+    val scheme = if (LocalSpec.current.style == LookStyle.Material) MaterialTheme.colorScheme else null
+    val back = if (on) scheme?.errorContainer ?: RemoveRed else scheme?.primary ?: Ytm.accent
+    val mark = if (on) scheme?.onErrorContainer ?: Color.White else scheme?.onPrimary ?: Ytm.onAccent
     Box(
         Modifier.size(24.dp).minTouchTarget().clickable(press, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) RemoveRed else Ytm.accent).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
-            Icon(if (on) HideMark else ShowMark, contentDescription = label, tint = if (on) Color.White else Ytm.onAccent, modifier = Modifier.size(14.dp))
+        Box(Modifier.size(24.dp).clip(CircleShape).background(back).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+            Icon(if (on) HideMark else ShowMark, contentDescription = label, tint = mark, modifier = Modifier.size(14.dp))
         }
     }
 }

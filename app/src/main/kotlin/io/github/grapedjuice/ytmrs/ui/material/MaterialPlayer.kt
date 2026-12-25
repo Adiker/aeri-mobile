@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -185,10 +186,10 @@ internal fun ToggleBox(on: Boolean, press: InteractionSource, content: @Composab
     )
 }
 
-/** The shape of the button at [index] of [count] in a row of connected ones: round at the row's ends, nearly square between. */
-internal fun connected(index: Int, count: Int): RoundedCornerShape {
-    val start = if (index == 0) 24.dp else 8.dp
-    val end = if (index == count - 1) 24.dp else 8.dp
+/** The shape of the button at [index] of [count] in a row of connected ones: round at the row's ends, nearly square ([inner]) between. */
+internal fun connected(index: Int, count: Int, inner: Dp = 8.dp): RoundedCornerShape {
+    val start = if (index == 0) 24.dp else inner
+    val end = if (index == count - 1) 24.dp else inner
     return RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
 }
 

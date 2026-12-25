@@ -17,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,11 @@ import io.github.grapedjuice.ytmrs.ui.glass.GlassLineKnob
 import io.github.grapedjuice.ytmrs.ui.glass.KnobOnTrack
 import io.github.grapedjuice.ytmrs.ui.glass.holdsKnob
 import io.github.grapedjuice.ytmrs.ui.glass.rememberKnobMotion
+import io.github.grapedjuice.ytmrs.ui.material.MaterialLine
+import io.github.grapedjuice.ytmrs.ui.material.MaterialLinePad
+import io.github.grapedjuice.ytmrs.ui.material.drawSlider
+import io.github.grapedjuice.ytmrs.ui.material.handleThin
+import io.github.grapedjuice.ytmrs.ui.material.holdsHandle
 import io.github.grapedjuice.ytmrs.ui.settings.Toggle
 import kotlin.math.roundToInt
 
@@ -64,14 +71,21 @@ internal fun LineSlider(
     val put by rememberUpdatedState(onChange)
     val accent = Ytm.accent
     val line = Ytm.ov2
+    val track = Ytm.chipSelBg
     val steps = ((to - from) / step).roundToInt()
     val rtl = rightToLeft()
+    val style = LocalSpec.current.style
+    val material = style == LookStyle.Material
+    val room = if (material) MaterialLinePad else 12.dp
+    val held = remember { mutableStateOf(false) }
+    val thin = if (material) handleThin(held.value) else 1f
     fun at(x: Float, width: Float, pad: Float): Float = from + (Sideways.at(x, width, pad, rtl) * steps).roundToInt() * step
-    val knob = if (LocalSpec.current.style == LookStyle.Glass) rememberKnobMotion() else null
+    val knob = if (style == LookStyle.Glass) rememberKnobMotion() else null
     val drawn = Modifier.drawBehind {
-        val pad = 12.dp.toPx()
+        val pad = room.toPx()
         val y = size.height / 2f
         fun x(v: Float) = Sideways.x((v - from) / (to - from), size.width, pad, rtl)
+        if (material) return@drawBehind drawSlider(MaterialLine, upright = false, pad, x(value), x(normal), thin, track, accent)
         val h = 6.dp.toPx()
         drawRoundRect(line, Offset(pad, y - h / 2f), Size(size.width - 2f * pad, h), CornerRadius(h / 2f))
         if (value != normal) drawLine(accent, Offset(x(normal), y), Offset(x(value), y), h, StrokeCap.Round)
@@ -80,7 +94,7 @@ internal fun LineSlider(
         drawCircle(accent, 9.5.dp.toPx(), Offset(x(value), y))
     }
     Box(
-        modifier.fillMaxWidth().height(40.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+        modifier.fillMaxWidth().height(if (material) 48.dp else 40.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .semantics {
                 contentDescription = label
                 stateDescription = valueText
@@ -90,22 +104,22 @@ internal fun LineSlider(
                     enabled
                 }
             }
-            .pointerInput(enabled, rtl) {
+            .pointerInput(enabled, rtl, room) {
                 if (!enabled) return@pointerInput
-                detectTapGestures { put(at(it.x, size.width.toFloat(), 12.dp.toPx())) }
+                detectTapGestures { put(at(it.x, size.width.toFloat(), room.toPx())) }
             }
-            .pointerInput(enabled, rtl) {
+            .pointerInput(enabled, rtl, room) {
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures { change, _ ->
-                    put(at(change.position.x, size.width.toFloat(), 12.dp.toPx()))
+                    put(at(change.position.x, size.width.toFloat(), room.toPx()))
                     change.consume()
                 }
             }
-            .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else drawn),
+            .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else if (material) Modifier.holdsHandle(held, enabled).then(drawn) else drawn),
     ) {
         if (knob != null) {
-            KnobOnTrack(knob, GlassLineKnob, Color.White, drawn) { room ->
-                Offset(Sideways.x((value - from) / (to - from), room.width, 12.dp.toPx(), rtl), room.height / 2f)
+            KnobOnTrack(knob, GlassLineKnob, Color.White, drawn) { size ->
+                Offset(Sideways.x((value - from) / (to - from), size.width, room.toPx(), rtl), size.height / 2f)
             }
         }
     }

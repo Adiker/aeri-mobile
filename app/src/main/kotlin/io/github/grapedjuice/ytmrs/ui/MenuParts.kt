@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.ui.glass.GlassSwitch
+import io.github.grapedjuice.ytmrs.ui.material.MaterialSwitch
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 
 /** The on/off switch: 51 x 31, the accent when on, with a white thumb. Its shadow keeps the thumb apart from a light accent. */
@@ -70,6 +71,7 @@ import io.github.grapedjuice.ytmrs.innertube.Thumb
 fun Switch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
     when (LocalSpec.current.style) {
         LookStyle.Glass -> return GlassSwitch(on, label, onChange)
+        LookStyle.Material -> return MaterialSwitch(on, label, onChange)
         else -> {}
     }
     val motion = LocalMotion.current

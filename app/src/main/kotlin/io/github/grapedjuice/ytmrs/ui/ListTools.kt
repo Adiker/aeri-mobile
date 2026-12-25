@@ -72,6 +72,7 @@ import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.material.MaterialCheckMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -216,6 +217,7 @@ internal fun rememberListShown(tracks: List<Track>, sort: SongSort, query: Strin
 /** The circle at a row's end while songs are being picked: the accent with a check once it is. */
 @Composable
 internal fun PickMark(on: Boolean) {
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialCheckMark(on, 44.dp)
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(24.dp).clip(CircleShape).then(if (on) Modifier.background(Ytm.accent) else Modifier.border(2.dp, Ytm.line2, CircleShape)),

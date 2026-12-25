@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -65,6 +66,10 @@ import io.github.grapedjuice.ytmrs.ui.glass.GlassBandKnob
 import io.github.grapedjuice.ytmrs.ui.glass.KnobOnTrack
 import io.github.grapedjuice.ytmrs.ui.glass.holdsKnob
 import io.github.grapedjuice.ytmrs.ui.glass.rememberKnobMotion
+import io.github.grapedjuice.ytmrs.ui.material.MaterialBand
+import io.github.grapedjuice.ytmrs.ui.material.drawSlider
+import io.github.grapedjuice.ytmrs.ui.material.handleThin
+import io.github.grapedjuice.ytmrs.ui.material.holdsHandle
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlin.math.abs
 import kotlin.math.pow
@@ -231,7 +236,12 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
     val accent = Ytm.accent
     val line = Ytm.ov2
     val ring = Ytm.surface
-    val knob = if (LocalSpec.current.style == LookStyle.Glass) rememberKnobMotion(upright = true) else null
+    val style = LocalSpec.current.style
+    val knob = if (style == LookStyle.Glass) rememberKnobMotion(upright = true) else null
+    val material = style == LookStyle.Material
+    val held = remember { mutableStateOf(false) }
+    val thin = if (material) handleThin(held.value) else 1f
+    val track = Ytm.chipSelBg
     // Where the knob is on a line [height] tall.
     fun Density.knobAt(height: Float): Float = height / 2f - db / EqMath.MAX_DB * (height / 2f - BAND_PAD.toPx())
     val drawn = Modifier.drawBehind {
@@ -239,6 +249,7 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
         val x = size.width / 2f
         val mid = size.height / 2f
         val y = knobAt(size.height)
+        if (material) return@drawBehind drawSlider(MaterialBand, upright = true, pad, y, mid, thin, track, accent)
         drawLine(line, Offset(x, pad), Offset(x, size.height - pad), 4.dp.toPx(), StrokeCap.Round)
         if (db != 0f) drawLine(accent, Offset(x, mid), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
         if (knob != null) return@drawBehind
@@ -288,7 +299,7 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
                         if (dragging) put(last, true)
                     }
                 }
-                .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else drawn),
+                .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else if (material) Modifier.holdsHandle(held, enabled).then(drawn) else drawn),
         ) {
             if (knob != null) KnobOnTrack(knob, GlassBandKnob, Color.White, drawn) { room -> Offset(room.width / 2f, knobAt(room.height)) }
         }

@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -165,13 +166,17 @@ internal fun QuickSounds(enabled: Boolean) {
 private fun SoundChip(label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val fg = if (on) Ytm.chipSelFg else Ytm.text
     val press = remember { MutableInteractionSource() }
+    // Material's filter chip: an outline until it is on.
+    val material = LocalSpec.current.style == LookStyle.Material
+    val shape = Ytm.corners.button(if (material) 8 else 17)
+    val back = if (on) Ytm.chipSelBg else if (material) Color.Transparent else Ytm.surface2
     Box(
         Modifier.minTouchTarget().toggleable(on, press, indication = null, enabled = enabled, role = Role.Switch) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f }.heightIn(min = 34.dp).clip(Ytm.corners.button(17))
-                .background(if (on) Ytm.chipSelBg else Ytm.surface2).indication(press, LocalIndication.current).padding(horizontal = 14.dp),
+            Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.38f }.heightIn(min = 34.dp).clip(shape)
+                .background(back).then(if (material && !on) Modifier.border(1.dp, Ytm.line2, shape) else Modifier).indication(press, LocalIndication.current).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (on) {
