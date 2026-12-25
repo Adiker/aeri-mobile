@@ -16,6 +16,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.episode
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.ui.home.pinSongItem
+import io.github.grapedjuice.ytmrs.ui.np.PlayerMenuRows
 import kotlin.math.roundToInt
 
 /**
@@ -27,6 +28,8 @@ internal class SongMenuItem(
     val order: Int,
     /** The group it is in. [MenuPart.Top] is full: its four draw a [MenuRound], every other row a [MenuItem]. */
     val part: MenuPart = MenuPart.Own,
+    /** False for one that Now Playing's menu has among the player's own rows already. */
+    val inPlayer: Boolean = true,
     val show: (ui: Ui, track: Track, queued: Int?) -> Boolean = { _, _, _ -> true },
     val row: @Composable (ui: Ui, track: Track, queued: Int?) -> Unit,
 )
@@ -76,7 +79,7 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
     SongMenuItem(110, MenuPart.Away, show = { ui, track, _ -> track.uploadEntity != null && ui.library.signedIn }) { ui, track, _ ->
         MenuItem(Icons.Trash, stringResource(R.string.delete_upload)) { ui.closeSheet(); ui.deleteUpload(track) }
     },
-    SongMenuItem(120) { ui, track, _ -> SpeedMenuItem(ui, track) },
+    SongMenuItem(120, inPlayer = false) { ui, track, _ -> SpeedMenuItem(ui, track) },
     SongMenuItem(125) { ui, track, _ -> RepeatPartMenuItem(ui, track) },
     SongMenuItem(130) { ui, track, _ ->
         MenuItem(Icons.Info, stringResource(R.string.song_info)) { ui.openSongInfo(track) }
@@ -85,6 +88,9 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
         MenuRound(Icons.Share, stringResource(R.string.share)) { ui.closeSheet(); ui.share(track) }
     },
 ).sortedBy { it.order }
+
+/** The rows of a song's menu; [player] for the one Now Playing opens. */
+internal fun songMenuRows(player: Boolean): List<SongMenuItem> = if (player) songMenuItems.filter { it.inPlayer } else songMenuItems
 
 /**
  * A song's menu: Play next, Add to queue, Add to playlist and Share as round buttons, Like and Dislike, then
@@ -95,12 +101,15 @@ internal val songMenuItems: List<SongMenuItem> = listOf(
  * Opened on a row of Up next ([queued], its list index), the song is in the queue already:
  * Play next moves that row up instead of adding the song again, and Remove from queue stands
  * where Add to queue would.
+ *
+ * Now Playing's menu ([player]) starts with the player's own: Sleep timer, Jam, Sound and Comments.
  */
 @Composable
-internal fun SongMenu(ui: Ui, track: Track, queued: Int? = null) {
+internal fun SongMenu(ui: Ui, track: Track, queued: Int? = null, player: Boolean = false) {
     val sub = listOfNotNull(track.artistLine.takeIf { it.isNotEmpty() }, track.album?.name).joinToString(" · ")
     MenuFrame(track.thumbs, round = false, track.title, sub, open = { ui.sheet == Sheet.Menu || ui.over == Sheet.Menu }) {
-        val parts = songMenuItems.filter { it.show(ui, track, queued) }.groupBy { it.part }
+        if (player) MenuGroup { PlayerMenuRows(ui, track) }
+        val parts = songMenuRows(player).filter { it.show(ui, track, queued) }.groupBy { it.part }
         MenuTop {
             for (item in parts[MenuPart.Top].orEmpty()) Box(Modifier.weight(1f)) { item.row(ui, track, queued) }
         }

@@ -16,4 +16,11 @@ class SongMenuTest {
     fun fourRoundButtonsOnTop() {
         assertEquals(listOf(10, 20, 30, 140), songMenuItems.filter { it.part == MenuPart.Top }.map { it.order })
     }
+
+    /** Now Playing's menu has Sound among the player's own rows: the speed row would open the same sheet again. */
+    @Test
+    fun nothingTwiceInNowPlayingsMenu() {
+        assertEquals(songMenuItems, songMenuRows(player = false))
+        assertEquals(songMenuItems.map { it.order } - 120, songMenuRows(player = true).map { it.order })
+    }
 }

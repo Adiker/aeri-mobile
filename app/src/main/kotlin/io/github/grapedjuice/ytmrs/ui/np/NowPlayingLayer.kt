@@ -43,7 +43,7 @@ import io.github.grapedjuice.ytmrs.ui.rememberSongLyrics
 /**
  * Now Playing: the backdrop tinted from the cover, the top bar, a slot for the cover (the
  * cover itself is drawn by [CoverStage], so it can fly in from the mini player), the title,
- * the seek bar, the transport and the row of Lyrics, Up next, Sleep and Output.
+ * the seek bar, the transport and the row of Lyrics, Up next and Play on.
  *
  * It is laid out once, as big as the screen, and is a part of the [PlayerSheet], which cuts it to its
  * shape: on the way it only goes down with that shape's top edge and fades. While it is closed

@@ -19,7 +19,7 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     }
     // A song's menu opens over Up next when that is up, which stays open under it.
     BottomSheet(open = ui.sheet == Sheet.Menu || ui.over == Sheet.Menu, onDismiss = ui::closeSheet) { _ ->
-        ui.menuTrack?.let { SongMenu(ui, it, ui.menuQueued) }
+        ui.menuTrack?.let { SongMenu(ui, it, ui.menuQueued, ui.menuPlayer) }
     }
     BottomSheet(open = ui.sheet == Sheet.Actions, onDismiss = ui::closeSheet) { _ ->
         ui.actions?.let { ActionsMenu(ui, it) }

@@ -154,6 +154,10 @@ class Ui(
     var menuSelect by mutableStateOf<(() -> Unit)?>(null)
         private set
 
+    /** [menuTrack]'s menu was opened in Now Playing, for the song that plays: the player's own actions are in it too. */
+    var menuPlayer by mutableStateOf(false)
+        private set
+
     /** A sheet stacked over [sheet] (a song's menu over Up next), or None. */
     var over by mutableStateOf(Sheet.None)
         private set
@@ -388,12 +392,14 @@ class Ui(
 
     /**
      * A song's menu. From a row of Up next ([queued], its list index), Play next and Remove act on that row.
-     * [select] starts picking songs with this one, where that can be done.
+     * [select] starts picking songs with this one, where that can be done. Now Playing's own menu
+     * ([player]) has what is about the player on top.
      */
-    fun openMenu(track: Track, queued: Int? = null, select: (() -> Unit)? = null) {
+    fun openMenu(track: Track, queued: Int? = null, player: Boolean = false, select: (() -> Unit)? = null) {
         menuTrack = track
         menuQueued = queued
         menuSelect = select
+        menuPlayer = player
         if (sheet == Sheet.Queue) over = Sheet.Menu else sheet = Sheet.Menu
     }
 

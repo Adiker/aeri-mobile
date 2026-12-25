@@ -70,8 +70,9 @@
 
     <string name="lyrics">Lyrics</string>
     <string name="up_next">Up next</string>
-    <string name="sleep">Sleep</string>
     <string name="sleep_timer">Sleep timer</string>
+    <!-- For screen readers, on the player's menu button. -->
+    <string name="sleep_timer_on">Sleep timer on</string>
     <string name="sleep_end_short">End of song</string>
     <string name="sleep_min_short">%1$d min</string>
     <plurals name="sleep_minutes">

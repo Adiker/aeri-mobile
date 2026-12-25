@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui.np
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,37 +17,39 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.Sleep
+import io.github.grapedjuice.ytmrs.player.YtmServices
 import androidx.compose.foundation.layout.RowScope
-import io.github.grapedjuice.ytmrs.ui.Action
-import io.github.grapedjuice.ytmrs.ui.ActionMenu
 import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.MenuItem
 import io.github.grapedjuice.ytmrs.ui.PlaceIcons
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
@@ -57,6 +60,7 @@ import io.github.grapedjuice.ytmrs.ui.rememberOutputName
 import io.github.grapedjuice.ytmrs.ui.steps.Spot
 import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import io.github.grapedjuice.ytmrs.ui.tight
+import kotlinx.coroutines.delay
 
 /** What the actions are worked out from. */
 internal class NpScene(
@@ -69,9 +73,8 @@ internal class NpScene(
 )
 
 /**
- * How an action looks right now, and what it does: [on] lights it in the accent, and a [badge]
- * over 0 is counted on its icon; a [dot] there says something is set for
- * this song (in words, for screen readers).
+ * How an action looks right now, and what it does. In the row [on] lights it in the accent, and a
+ * [badge] over 0 is counted on its icon; in the menu [words] say how it is set.
  */
 internal class NpButton(
     val icon: ImageVector,
@@ -79,7 +82,9 @@ internal class NpButton(
     val on: Boolean = false,
     val badge: Int = 0,
     val enabled: Boolean = true,
-    val dot: String? = null,
+    val words: String? = null,
+    /** What a tap does, for screen readers, where the [label] is a name. */
+    val tap: String? = null,
     /** What the first steps know it as. */
     val spot: Spot? = null,
     val onClick: () -> Unit,
@@ -89,125 +94,166 @@ internal class NpButton(
 internal class NpAction(val button: @Composable (NpScene) -> NpButton?)
 
 // With nothing playing there are no lyrics and no queue to show: those two are dimmed.
-private val lyricsAction = NpAction { scene ->
+internal val lyricsAction = NpAction { scene ->
     val ui = scene.ui
     NpButton(Icons.Mic, stringResource(R.string.lyrics), enabled = !scene.empty, spot = Spot.LyricsButton) { ui.openLyrics() }
 }
 
-private val upNextAction = NpAction { scene ->
+internal val upNextAction = NpAction { scene ->
     val ui = scene.ui
     val added = scene.queue.user.size
     val jam by ui.player.jam.state.collectAsState()
     NpButton(Icons.ListMusic, stringResource(R.string.up_next), badge = if (jam.active || scene.away) 0 else added, enabled = !scene.empty) { ui.show(Sheet.Queue) }
 }
 
-// In a jam it lights up and counts who is listening.
-private val jamAction = NpAction { scene ->
-    val ui = scene.ui
-    val jam by ui.player.jam.state.collectAsState()
-    if (scene.away) null else NpButton(Icons.Users, stringResource(R.string.jam), jam.active, badge = if (jam.active) jam.members.size else 0) { ui.openJam() }
-}
-
-private val sleepAction = NpAction { scene ->
-    val ui = scene.ui
-    val sleep by ui.player.sleep.collectAsState()
-    val jam by ui.player.jam.state.collectAsState()
-    val sleepLabel = when (val s = sleep) {
-        Sleep.Off -> stringResource(R.string.sleep)
-        Sleep.EndOfSong -> stringResource(R.string.sleep_end_short)
-        is Sleep.After -> stringResource(R.string.sleep_min_short, s.minutes)
-    }
-    if (scene.away) null else NpButton(Icons.Moon, sleepLabel, sleep != Sleep.Off) { if (jam.active) ui.toast(ui.string(R.string.jam_sleep_off)) else ui.show(Sheet.Sleep) }
-}
-
 // Where the music plays: a speaker, TV or computer, the headphones, or this phone. Opens the sheet that moves it.
-private val outputAction = NpAction { scene ->
+internal val outputAction = NpAction { scene ->
     val ui = scene.ui
     val away = playsElsewhere(ui)
     val output = rememberOutputName()
-    NpButton(if (away != null) PlaceIcons.Cast else Icons.Headphones, away ?: output ?: stringResource(R.string.this_phone), away != null || output != null) { ui.openPlayOn() }
+    NpButton(
+        if (away != null) PlaceIcons.Cast else Icons.Headphones, away ?: output ?: stringResource(R.string.this_phone),
+        on = away != null || output != null, tap = stringResource(R.string.play_on),
+    ) { ui.openPlayOn() }
 }
 
-/**
- * Now Playing's actions, in order. A feature adds its own here, one line (an [NpAction] in the
- * feature's file); past [ROW_SLOTS] of them, the last ones move under More.
- */
-private val npActions: List<NpAction> = listOf(
-    lyricsAction,
-    upNextAction,
-    jamAction,
-    sleepAction,
-    outputAction,
-    soundAction,
-    commentsAction,
-)
-
-/** How many fit side by side on a narrow phone, each still wide enough to touch. */
-internal const val ROW_SLOTS = 5
-
-/** How many of [count] actions stand in the row: all that fit, or one less to make room for More. */
-internal fun actionsInRow(count: Int): Int = if (count <= ROW_SLOTS) count else ROW_SLOTS - 1
-
-/** The row under the transport: [npActions] in equal columns, and More (a sheet with the rest) when they do not all fit. */
-@Composable
-internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = false) {
-    val scene = remember(ui, queue, empty, away) { NpScene(ui, queue, empty, away) }
-    val buttons = npActions.mapNotNull { it.button(scene) }
-    val shown = actionsInRow(buttons.size)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (b in buttons.take(shown)) ActionButton(b.icon, b.label, b.on, badge = b.badge, enabled = b.enabled, dot = b.dot, spot = b.spot, onClick = b.onClick)
-        val rest = buttons.drop(shown)
-        if (rest.isNotEmpty()) ActionButton(Icons.MoreH, stringResource(R.string.more), rest.any { it.on }, dot = rest.firstNotNullOfOrNull { it.dot }) { ui.openActions(moreMenu(ui, queue, rest)) }
+internal val sleepAction = NpAction { scene ->
+    if (scene.away) return@NpAction null
+    val ui = scene.ui
+    val sleep by ui.player.sleep.collectAsState()
+    val jam by ui.player.jam.state.collectAsState()
+    NpButton(Icons.Moon, stringResource(R.string.sleep_timer), words = sleepWords(sleep)) {
+        if (jam.active) ui.toast(ui.string(R.string.jam_sleep_off)) else ui.show(Sheet.Sleep)
     }
 }
 
-/** The sheet More opens: the song playing, then the actions the row has no room for. */
-private fun moreMenu(ui: Ui, queue: QueueView, rest: List<NpButton>): ActionMenu {
-    val track = queue.current?.item?.toTrack()
-    return ActionMenu(
-        track?.title ?: ui.string(R.string.now_playing), track?.artistLine.orEmpty(), track?.thumbs.orEmpty(), round = false,
-        rest.map { Action(it.icon, it.label, it.enabled, it.onClick) },
+// In a jam it says how many are listening.
+internal val jamAction = NpAction { scene ->
+    if (scene.away) return@NpAction null
+    val ui = scene.ui
+    val jam by ui.player.jam.state.collectAsState()
+    val words = when {
+        !jam.active -> null
+        jam.members.isEmpty() -> stringResource(R.string.jam_in_a_jam)
+        else -> stringResource(R.string.jam_listening_count, jam.members.size)
+    }
+    NpButton(Icons.Users, stringResource(R.string.jam), words = words) { ui.openJam() }
+}
+
+/** The minutes the sleep timer has left, or that it waits for the end of the song; null while it is off. */
+@Composable
+private fun sleepWords(sleep: Sleep): String? {
+    val timer = YtmServices.get(LocalContext.current).sleepTimer
+    var left by remember(sleep) { mutableStateOf(timer.minutesLeft()) }
+    LaunchedEffect(sleep) {
+        while (sleep is Sleep.After) {
+            delay(1000)
+            left = timer.minutesLeft()
+        }
+    }
+    return when (sleep) {
+        Sleep.Off -> null
+        Sleep.EndOfSong -> stringResource(R.string.sleep_end_short)
+        is Sleep.After -> stringResource(R.string.sleep_min_short, (left ?: 0).coerceAtLeast(1))
+    }
+}
+
+/** The row under the transport: what most people use, always these three. */
+internal val rowActions: List<NpAction> = listOf(lyricsAction, upNextAction, outputAction)
+
+/**
+ * The player's own actions, on top of the menu its three dots open, in order. A feature adds its own
+ * here, one line (an [NpAction] in the feature's file).
+ */
+internal val menuActions: List<NpAction> = listOf(sleepAction, jamAction, soundAction, commentsAction)
+
+/** What can be on while only the player's menu shows it. */
+internal enum class Running(@param:StringRes val words: Int) {
+    Sleep(R.string.sleep_timer_on),
+    Jam(R.string.jam_in_a_jam),
+
+    /** The song has a sound of its own. */
+    Sound(R.string.own_sound),
+}
+
+/**
+ * What the accent dot on the player's menu button stands for; no dot with nothing in it. With nothing
+ * playing ([empty]) that menu doesn't open, and for a computer's player ([away]) it has none of these.
+ */
+internal fun running(sleep: Boolean, jam: Boolean, ownSound: Boolean, empty: Boolean, away: Boolean): List<Running> =
+    if (empty || away) emptyList() else listOfNotNull(Running.Sleep.takeIf { sleep }, Running.Jam.takeIf { jam }, Running.Sound.takeIf { ownSound })
+
+/** The row under the transport: [rowActions] in equal columns. */
+@Composable
+internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = false) {
+    val scene = remember(ui, queue, empty, away) { NpScene(ui, queue, empty, away) }
+    val buttons = rowActions.mapNotNull { it.button(scene) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (b in buttons) ActionButton(b)
+    }
+}
+
+/** The rows of [menuActions], for the menu of [track], the song that played when it was opened. */
+@Composable
+internal fun PlayerMenuRows(ui: Ui, track: Track) {
+    val state by ui.player.state.collectAsState()
+    // The queue as it was then: the next song may begin with the menu open, and the comments stay this one's.
+    val queue = remember(track) { ui.player.queue.value }
+    val scene = NpScene(ui, queue, empty = state.mediaId == null, away = state.computer != null)
+    val buttons = menuActions.mapNotNull { it.button(scene) }
+    for (b in buttons) {
+        val words = b.words
+        MenuItem(b.icon, b.label, enabled = b.enabled, trailing = if (words != null) ({ MenuWords(words) }) else null) {
+            ui.closeSheet()
+            b.onClick()
+        }
+    }
+}
+
+/** How something is set, at the end of its row. */
+@Composable
+private fun MenuWords(words: String) {
+    Text(
+        words, color = Ytm.dim, style = tight(14.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).widthIn(max = 160.dp),
     )
 }
 
 @Composable
-private fun RowScope.ActionButton(icon: ImageVector, label: String, on: Boolean, badge: Int = 0, enabled: Boolean = true, dot: String? = null, spot: Spot? = null, onClick: () -> Unit) {
+private fun RowScope.ActionButton(b: NpButton) {
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.95f else 1f, motion.moveTween(160), label = "actPress")
     val bg by animateFloatAsState(if (pressed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "actBg")
-    val color = if (on) Ytm.accentText else PDim
+    val color = if (b.on) Ytm.accentText else PDim
     Column(
-        Modifier.weight(1f).then(if (spot != null) Modifier.stepSpot(spot) else Modifier).heightIn(min = 48.dp)
-            .graphicsLayer { scaleX = press; scaleY = press; if (!enabled) alpha = 0.4f }
+        Modifier.weight(1f).then(if (b.spot != null) Modifier.stepSpot(b.spot) else Modifier).heightIn(min = 48.dp)
+            .graphicsLayer { scaleX = press; scaleY = press; if (!b.enabled) alpha = 0.4f }
             .clip(Ytm.corners.panel(16))
             .background(PChip.copy(alpha = PChip.alpha * bg))
-            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(if (dot != null) Modifier.semantics { stateDescription = dot } else Modifier)
+            .clickable(source, indication = null, enabled = b.enabled, onClickLabel = b.tap, role = Role.Button, onClick = b.onClick)
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Icon(icon, contentDescription = null, tint = if (on) Ytm.accentText else PText, modifier = Modifier.size(21.dp))
-            if (badge > 0) {
+            Icon(b.icon, contentDescription = null, tint = if (b.on) Ytm.accentText else PText, modifier = Modifier.size(21.dp))
+            if (b.badge > 0) {
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).heightIn(min = 15.dp).clip(RoundedCornerShape(8.dp))
                         .background(Ytm.accent).padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(badge.toString(), color = Ytm.onAccent, style = tight(10.sp, FontWeight.ExtraBold))
+                    Text(b.badge.toString(), color = Ytm.onAccent, style = tight(10.sp, FontWeight.ExtraBold))
                 }
-            } else if (dot != null) {
-                Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(7.dp).clip(CircleShape).background(Ytm.accent))
             }
         }
         Spacer(Modifier.height(3.dp))
-        // A long name (a headset's) or large text shrinks to fit before it is cut.
+        // A long name (a headset's) or large text shrinks a little to fit before it is cut.
         androidx.compose.foundation.text.BasicText(
-            label, style = tight(11.5.sp, FontWeight.SemiBold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
+            b.label, style = tight(11.5.sp, FontWeight.SemiBold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
         )
     }
 }

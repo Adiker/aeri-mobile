@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui.np
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,10 +28,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,7 +44,9 @@ import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
+import io.github.grapedjuice.ytmrs.player.Sleep
 import io.github.grapedjuice.ytmrs.player.SourceKind
+import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ui
@@ -118,13 +124,16 @@ internal fun TopBar(state: PlayerState, ui: Ui, queue: QueueView) {
             }
         }
         val current = queue.current
-        PlayerIcon(Icons.MoreH, stringResource(R.string.more_options), 44.dp, 24.dp, enabled = current != null) {
-            current?.let { ui.openMenu(it.item.toTrack()) }
+        val sleep by ui.player.sleep.collectAsState()
+        val ownSound by YtmServices.get(LocalContext.current).soundMemory.own.collectAsState()
+        val on = running(sleep != Sleep.Off, jam.active, ownSound, empty = current == null, away = computer != null).map { stringResource(it.words) }
+        PlayerIcon(Icons.MoreH, stringResource(R.string.more_options), 44.dp, 24.dp, enabled = current != null, dot = on.joinToString(", ").ifEmpty { null }) {
+            current?.let { ui.openMenu(it.item.toTrack(), player = true) }
         }
     }
 }
 
-/** A round icon button in Now Playing's white. */
+/** A round icon button in Now Playing's white. A [dot] on it says something is on (in words, for screen readers). */
 @Composable
 private fun PlayerIcon(
     icon: ImageVector,
@@ -134,6 +143,7 @@ private fun PlayerIcon(
     modifier: Modifier = Modifier,
     tint: Color = PText,
     enabled: Boolean = true,
+    dot: String? = null,
     onClick: () -> Unit,
 ) {
     // Drawn [size] wide; taps land in a 48 box around it, and the press shows on the drawn circle.
@@ -141,11 +151,17 @@ private fun PlayerIcon(
     Box(
         modifier.size(size).minTouchTarget()
             .clickable(press, indication = null, enabled = enabled, onClickLabel = description, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                if (dot != null) stateDescription = dot
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.4f), modifier = Modifier.size(iconSize))
+            Box {
+                Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.4f), modifier = Modifier.size(iconSize))
+                if (dot != null) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = 1.dp).size(7.dp).clip(CircleShape).background(Ytm.accent))
+            }
         }
     }
 }
