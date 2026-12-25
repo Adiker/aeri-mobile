@@ -296,7 +296,8 @@ private fun Card(hint: Hint, explore: Boolean, onNext: () -> Unit, onSkip: () ->
 
 @Composable
 private fun Words(hint: Hint, explore: Boolean, onNext: () -> Unit, onSkip: () -> Unit) {
-    Box {
+    // As wide as the card, or Skip would stand at the end of short words.
+    Box(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(stringResource(R.string.step_of, hint.number, Step.entries.size), color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold))
             Text(stringResource(hint.step.title), color = Ytm.text, style = tight(17.sp, FontWeight.ExtraBold, (-0.02).em), modifier = Modifier.padding(vertical = 2.dp))
