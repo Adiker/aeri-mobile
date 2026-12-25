@@ -100,10 +100,7 @@ private fun PlayOnSheet(ui: Ui) {
 @Composable
 internal fun PlaceTitle(text: String, looking: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em,
-            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-        )
+        SheetGroupTitle(text, Modifier.weight(1f, fill = false).semantics { heading() })
         if (looking) {
             Spacer(Modifier.width(10.dp))
             BusyRing(Ytm.accentText, 12.dp, 1.5.dp)
@@ -115,7 +112,7 @@ internal fun PlaceTitle(text: String, looking: Boolean = false) {
 @Composable
 internal fun PlaceRow(icon: ImageVector, name: String, detail: String?, on: Boolean, busy: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).sheetRow(on).selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(horizontal = sheetRowPad(), vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = if (on) Ytm.accentText else Ytm.dim, modifier = Modifier.size(22.dp))

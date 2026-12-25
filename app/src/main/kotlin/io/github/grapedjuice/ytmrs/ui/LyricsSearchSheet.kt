@@ -3,7 +3,6 @@ package io.github.grapedjuice.ytmrs.ui
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -32,7 +30,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -211,7 +208,7 @@ private fun ResultRow(lyrics: Lyrics, onClick: () -> Unit) {
 @Composable
 private fun Field(state: TextFieldState, name: String, onDone: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, wrong: Boolean = false) {
     Box(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 18.dp),
+        modifier.fillMaxWidth().sheetField(Ytm.corners.button(24), high = 48.dp, side = 18.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (state.text.isEmpty()) Text(name, color = Ytm.dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

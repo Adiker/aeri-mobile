@@ -162,11 +162,12 @@ internal fun MaterialSegmented(labels: List<String>, selected: Int, onPick: (Int
     }
 }
 
-/** What a text field stands in: an outline, thicker and in the accent while one types in it. */
+/** What a text field stands in: an outline, thicker and in the accent while one types in it. A field that draws this as its own decoration says that by [typing]: it can't be seen from in there. */
 @Composable
-internal fun Modifier.materialField(): Modifier {
-    var focused by remember { mutableStateOf(false) }
-    return onFocusChanged { focused = it.hasFocus }.heightIn(min = 56.dp)
+internal fun Modifier.materialField(typing: Boolean? = null): Modifier {
+    var inside by remember { mutableStateOf(false) }
+    val focused = typing ?: inside
+    return onFocusChanged { inside = it.hasFocus }.heightIn(min = 56.dp)
         .border(if (focused) 2.dp else 1.dp, if (focused) Ytm.accent else Ytm.faint, Ytm.corners.button(4))
         .padding(horizontal = 16.dp)
 }

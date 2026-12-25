@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +56,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.glass.TOAST
 import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
@@ -69,15 +67,18 @@ import kotlinx.coroutines.launch
  * dimmed scrim. It follows the finger and settles on a critically damped spring from the
  * release velocity. A [tall] sheet (Up next) reaches nearly to the top and opens at 44%,
  * with a stop there and at full height; a short one sizes to its content.
- * [content] gets the modifier that makes its header draggable too.
+ * [content] gets the modifier that makes its header draggable too. One that only [asks] something is a
+ * box in the middle of the screen in the Material You and Liquid Glass looks ([AskBox]).
  */
 @Composable
 fun BottomSheet(
     open: Boolean,
     onDismiss: () -> Unit,
     tall: Boolean = false,
+    asks: Boolean = false,
     content: @Composable ColumnScope.(dragArea: Modifier) -> Unit,
 ) {
+    if (asks && LocalSpec.current.style != LookStyle.Aeri) return AskBox(open, onDismiss, content)
     val motion = LocalMotion.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -141,30 +142,27 @@ fun BottomSheet(
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { alpha = scrim }
-                .background(Color.Black.copy(alpha = 0.5f))
+                .background(Color.Black.copy(alpha = sheetScrim()))
                 .then(if (open) Modifier.clickable(interactionSource = null, indication = null, onClick = onDismiss) else Modifier),
         )
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp
-        val shape = Ytm.corners.sheet(28)
+        val shape = sheetShape(tall)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sheetMod = if (tall) Modifier.height(maxHeight - top) else Modifier.heightIn(max = maxHeight * 0.92f)
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(sheetMod)
+                Modifier.align(Alignment.BottomCenter).sheetWidth(tall).then(sheetMod)
                     .onSizeChanged { height = it.height.toFloat() }
                     .graphicsLayer {
                         translationY = offset.value.coerceAtMost(height + 60f)
                         // Reduce motion: the sheet does not slide; it fades with its scrim.
                         if (motion.still) alpha = scrim
                     }
-                    .dropShadow(shape, Shadow(radius = 40.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, (-10).dp)))
-                    .blockPointers()
-                    .clip(shape)
-                    .background(Ytm.menu),
+                    .sheetFace(shape, tall),
             ) {
-                Box(drag.fillMaxWidth().height(26.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Ytm.faint.copy(alpha = 0.7f)))
+                SheetGround {
+                    SheetHandle(drag)
+                    content(drag)
                 }
-                content(drag)
             }
         }
     }
@@ -172,7 +170,7 @@ fun BottomSheet(
 
 /** The bottom inset a sheet's content leaves under itself (the gesture area plus 6). */
 @Composable
-fun sheetBottom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp) + 6.dp
+fun sheetBottom(): Dp = if (LocalAskBox.current) 22.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp) + 6.dp
 
 /** How long a toast stays, before any accessibility setting lengthens it. */
 internal const val TOAST_MS = 4100L
@@ -274,6 +272,10 @@ fun ToastHost(ui: Ui, bottom: Dp) {
 /** A sheet's title line (Sleep timer, Lyrics). */
 @Composable
 fun SheetTitle(text: String) {
+    if (LocalSpec.current.style == LookStyle.Material) {
+        Text(text, color = Ytm.text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp))
+        return
+    }
     Text(
         text, color = Ytm.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.025).em,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),

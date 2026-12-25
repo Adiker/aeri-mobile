@@ -627,6 +627,9 @@ class Theme(val from: Tokens, val to: Tokens, private val progress: Animatable<F
         return if (t >= 1f) b else lerp(a, b, t)
     }
 
+    /** The same easing with both ends put through [change]. */
+    internal fun through(change: (Tokens) -> Tokens): Theme = Theme(change(from), change(to), progress)
+
     /** All tokens as they are drawn right now. */
     fun now(): Tokens = lerpTokens(from, to, progress.value)
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,8 +64,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.ui.glass.GlassSwitch
+import io.github.grapedjuice.ytmrs.ui.glass.glassPane
 import io.github.grapedjuice.ytmrs.ui.material.MaterialSwitch
 import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.ui.material.MenuRowGap
+import io.github.grapedjuice.ytmrs.ui.material.MenuRowShape
+import io.github.grapedjuice.ytmrs.ui.material.materialToggle
+import io.github.grapedjuice.ytmrs.ui.material.morphing
 
 /** The on/off switch: 51 x 31, the accent when on, with a white thumb. Its shadow keeps the thumb apart from a light accent. */
 @Composable
@@ -127,12 +133,16 @@ internal fun MenuItem(icon: ImageVector, label: String, enabled: Boolean = true,
     val light by spot.light()
     val line = Ytm.line
     val soft = Ytm.accentSoft
+    // In the Material You look each row of a group is a surface of its own, with room in place of the line.
+    val material = LocalSpec.current.style == LookStyle.Material
+    val apart = grouped && material
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).onPlaced { spot.at = it }
+        Modifier.fillMaxWidth().heightIn(min = if (material) 52.dp else 48.dp).onPlaced { spot.at = it }
+            .then(if (apart) Modifier.clip(MenuRowShape).background(Ytm.surface) else Modifier)
             .drawBehind {
                 // The line is over the row's top edge, so the group's own edge cuts off its first row's.
                 val from = 54.dp.toPx()
-                if (grouped) drawRect(line, Offset(from, -1.dp.toPx()), Size(size.width - from, 1.dp.toPx()))
+                if (grouped && !apart) drawRect(line, Offset(from, -1.dp.toPx()), Size(size.width - from, 1.dp.toPx()))
                 if (light > 0f) drawRect(soft, alpha = light)
             }
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (grouped) 16.dp else 20.dp)
@@ -141,7 +151,7 @@ internal fun MenuItem(icon: ImageVector, label: String, enabled: Boolean = true,
     ) {
         Icon(icon, contentDescription = null, tint = lerp(Ytm.dim, Ytm.accentText, light), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(if (grouped) 16.dp else 18.dp))
-        Text(label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(label, color = Ytm.text, fontSize = if (material) 16.sp else 15.sp, fontWeight = if (material) FontWeight.Normal else FontWeight.Medium, modifier = Modifier.weight(1f))
         trailing?.invoke()
     }
 }
@@ -149,6 +159,7 @@ internal fun MenuItem(icon: ImageVector, label: String, enabled: Boolean = true,
 /** Rows that belong together, on a pane of their own. One whose rows all turned out empty takes no room. */
 @Composable
 internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
+    val material = LocalSpec.current.style == LookStyle.Material
     CompositionLocalProvider(LocalMenuGroup provides true) {
         Column(
             Modifier.fillMaxWidth()
@@ -156,7 +167,8 @@ internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
                     val p = measurable.measure(c)
                     layout(p.width, if (p.height == 0) 0 else p.height + 10.dp.roundToPx()) { p.place(0, 0) }
                 }
-                .padding(horizontal = 16.dp).clip(Ytm.corners.panel(22)).background(Ytm.surface),
+                .padding(horizontal = 16.dp).clip(Ytm.corners.panel(22)).then(if (material) Modifier else Modifier.background(Ytm.surface)),
+            verticalArrangement = if (material) Arrangement.spacedBy(MenuRowGap) else Arrangement.Top,
             content = content,
         )
     }
@@ -192,13 +204,20 @@ internal fun MenuRound(icon: ImageVector, label: String, enabled: Boolean = true
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val look = LocalSpec.current.style
+        val face = when (look) {
+            LookStyle.Aeri -> Modifier.size(46.dp).clip(CircleShape).background(Ytm.surface2)
+            // As wide as its column has room for.
+            LookStyle.Material -> Modifier.padding(horizontal = 4.dp).fillMaxWidth().height(48.dp).clip(morphing(press, rest = 24.dp, held = 12.dp)).background(Ytm.chipSelBg)
+            LookStyle.Glass -> Modifier.size(46.dp).glassPane(CircleShape, press) { it.surface2 }
+        }
+        val ink = if (look == LookStyle.Material) Ytm.chipSelFg else Ytm.text
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(Ytm.surface2)
-                .drawBehind { if (light > 0f) drawRect(soft, alpha = light) }
-                .indication(press, LocalIndication.current),
+            face.drawBehind { if (light > 0f) drawRect(soft, alpha = light) }
+                .then(if (look == LookStyle.Glass) Modifier else Modifier.indication(press, LocalIndication.current)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = lerp(Ytm.text, Ytm.accentText, light), modifier = Modifier.size(23.dp))
+            Icon(icon, contentDescription = null, tint = lerp(ink, Ytm.accentText, light), modifier = Modifier.size(23.dp))
         }
         val style = LocalTextStyle.current.merge(fontSize = 12.5.sp, lineHeight = 1.2.em, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         val measurer = rememberTextMeasurer()
@@ -224,10 +243,17 @@ internal fun MenuToggle(icon: ImageVector, label: String, on: Boolean, modifier:
     val spot = rememberMenuSpot(true, onClick)
     val light by spot.light()
     val soft = Ytm.accentSoft
+    val press = remember { MutableInteractionSource() }
+    val look = LocalSpec.current.style
+    val base = modifier.heightIn(min = 48.dp).onPlaced { spot.at = it }
+    val face = when (look) {
+        LookStyle.Aeri -> base.clip(Ytm.corners.panel(16)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
+        LookStyle.Material -> base.materialToggle(on, press)
+        LookStyle.Glass -> base.glassPane(CircleShape, press) { if (on) it.chipSelBg else it.surface2 }
+    }
     Row(
-        modifier.heightIn(min = 48.dp).onPlaced { spot.at = it }.clip(Ytm.corners.panel(16)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
-            .drawBehind { if (light > 0f) drawRect(soft, alpha = light) }
-            .clickable(onClick = onClick)
+        face.drawBehind { if (light > 0f) drawRect(soft, alpha = light) }
+            .clickable(press, indication = if (look == LookStyle.Aeri) LocalIndication.current else null, onClick = onClick)
             .semantics { stateDescription = if (on) label else "" },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

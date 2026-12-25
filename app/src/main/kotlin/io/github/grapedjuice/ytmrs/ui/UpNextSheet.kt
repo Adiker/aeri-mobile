@@ -2,12 +2,10 @@ package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.grapedjuice.ytmrs.R
@@ -116,7 +113,7 @@ internal fun ColumnScope.UpNext(ui: Ui, state: PlayerState, queue: QueueView, mo
     Column(modifier.padding(start = 20.dp, end = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.up_next), color = Ytm.text, style = tight(24.sp, FontWeight.ExtraBold, letterSpacing = (-0.03).em))
+                Text(stringResource(R.string.up_next), color = Ytm.text, style = sheetHeading(24, letterSpacing = -0.03f))
                 val from = computer?.let { stringResource(R.string.playing_on_name, it.name) } ?: source?.let { stringResource(R.string.playing_from_name, it.name) }
                 val toCome = remember(state.repeatMode, state.computer?.id, state.queueSize, queue, autoplay, jam.guest) { lengthsToCome(state, queue, autoplay, jam.guest) }
                 QueueFrom(ui, state, from, toCome)
@@ -303,8 +300,7 @@ private fun QueueButton(icon: ImageVector, label: String, on: Boolean, onClick: 
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.heightIn(min = 38.dp).clip(Ytm.corners.button(19)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
-                .indication(press, LocalIndication.current).padding(start = 11.dp, end = 14.dp),
+            Modifier.heightIn(min = 38.dp).sheetChip(Ytm.corners.button(19), on, press).padding(start = 11.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val fg = if (on) Ytm.chipSelFg else Ytm.text

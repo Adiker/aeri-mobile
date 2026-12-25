@@ -1,8 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
@@ -53,6 +51,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
 import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.settings.Segmented as LookSegmented
 import kotlinx.coroutines.delay
 
 /** The options sheet: size, romanization and translation, timing, source, sync, alignment, screen on. Every change applies at once. */
@@ -67,7 +66,7 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
     val order by lyr.sources.collectAsState()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = sheetBottom())) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.lyrics_options), color = Ytm.text, style = tight(19.sp, FontWeight.ExtraBold), modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.lyrics_options), color = Ytm.text, style = sheetHeading(19), modifier = Modifier.weight(1f))
             IconButton(Icons.Check, stringResource(R.string.done), onClick = ui::closeSheet, size = 40.dp, iconSize = 22.dp)
         }
         // Text size: A− and A+ around five steps.
@@ -126,8 +125,9 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
         FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(stringResource(R.string.keep_screen_on), o.keepScreenOn) { lyr.setOptions { it.copy(keepScreenOn = !it.keepScreenOn) } }
             // Weight, spacing and movement, on a sheet of their own so the lyrics show above it.
+            val press = remember { MutableInteractionSource() }
             Row(
-                Modifier.heightIn(min = 34.dp).clip(Ytm.corners.button(17)).background(Ytm.surface2).clickable(role = Role.Button) { ui.openSheet { LyricsLookSheet(ui) } }.padding(start = 14.dp, end = 8.dp),
+                Modifier.heightIn(min = 34.dp).sheetChip(Ytm.corners.button(17), on = false, press).clickable(press, indication = null, role = Role.Button) { ui.openSheet { LyricsLookSheet(ui) } }.padding(start = 14.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.lyrics_look), color = Ytm.dim, style = tight(13.sp, FontWeight.SemiBold))
@@ -181,7 +181,7 @@ private fun LyricsLookSheet(ui: Ui) {
     val set = ui.lyrics::setOptions
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = sheetBottom())) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.lyrics_look), color = Ytm.text, style = tight(19.sp, FontWeight.ExtraBold), modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.lyrics_look), color = Ytm.text, style = sheetHeading(19), modifier = Modifier.weight(1f))
             IconButton(Icons.Check, stringResource(R.string.done), onClick = ui::closeSheet, size = 40.dp, iconSize = 22.dp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -264,12 +264,12 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Box(Modifier.minTouchTarget().clickable(press, indication = null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 40.dp).clip(Ytm.corners.button(20)).background(Ytm.surface2).indication(press, LocalIndication.current).padding(start = 13.dp, end = 16.dp),
+            Modifier.heightIn(min = 40.dp).sheetAction(Ytm.corners.button(20), filled = false, press).padding(start = 13.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(17.dp))
+            Icon(icon, contentDescription = null, tint = actionInk(filled = false), modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(7.dp))
-            Text(label, color = Ytm.text, style = tight(13.5.sp, FontWeight.SemiBold))
+            Text(label, color = actionInk(filled = false), style = tight(13.5.sp, FontWeight.SemiBold))
         }
     }
 }
@@ -313,10 +313,10 @@ internal fun SmallButton(label: String, glyph: String, enabled: Boolean, repeat:
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(36.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }.clip(CircleShape).background(Ytm.surface2).indication(press, LocalIndication.current),
+            Modifier.size(36.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }.sheetAction(CircleShape, filled = false, press),
             contentAlignment = Alignment.Center,
         ) {
-            Text(glyph, color = Ytm.text, style = tight(14.sp, FontWeight.ExtraBold))
+            Text(glyph, color = actionInk(filled = false), style = tight(14.sp, FontWeight.ExtraBold))
         }
     }
 }
@@ -324,8 +324,9 @@ internal fun SmallButton(label: String, glyph: String, enabled: Boolean, repeat:
 /** A toggle chip: 34 high, a check when on. */
 @Composable
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Row(
-        Modifier.heightIn(min = 34.dp).clip(Ytm.corners.button(17)).background(if (on) Ytm.chipSelBg else Ytm.surface2).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.heightIn(min = 34.dp).sheetChip(Ytm.corners.button(17), on, press).clickable(press, indication = null, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fg = if (on) Ytm.chipSelFg else Ytm.dim
@@ -340,6 +341,13 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 /** Two or more choices in one rounded track; the chosen one is lit. */
 @Composable
 private fun <T> Segmented(choices: List<Pair<String, T>>, value: T, enabled: Boolean = true, onPick: (T) -> Unit) {
+    if (LocalSpec.current.style != LookStyle.Aeri) {
+        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.38f }) {
+            LookSegmented(choices.map { it.first }, choices.indexOfFirst { it.second == value }.coerceAtLeast(0)) { if (enabled) onPick(choices[it].second) }
+            if (!enabled) Box(Modifier.matchParentSize().blockPointers())
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.38f }.clip(Ytm.corners.panel(16)).background(Ytm.ov2).padding(4.dp)) {
         for ((label, v) in choices) {
             val on = v == value && enabled

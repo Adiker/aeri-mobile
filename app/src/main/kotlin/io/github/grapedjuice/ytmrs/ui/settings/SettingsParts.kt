@@ -60,7 +60,7 @@ import io.github.grapedjuice.ytmrs.ui.material.MaterialGap
 import io.github.grapedjuice.ytmrs.ui.material.MaterialPanel
 import io.github.grapedjuice.ytmrs.ui.material.MaterialRadioMark
 import io.github.grapedjuice.ytmrs.ui.material.MaterialSegmented
-import io.github.grapedjuice.ytmrs.ui.material.materialField
+import io.github.grapedjuice.ytmrs.ui.sheetField
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.uiFont
 
@@ -78,7 +78,7 @@ private fun rowDetail(size: TextUnit = 12.5.sp): TextUnit = if (inMaterial()) 13
 /** What a text field stands in: round, on the overlay color, at least [high], its text [side] in. */
 @Composable
 internal fun Modifier.fieldBox(high: Dp, side: Dp): Modifier =
-    if (inMaterial()) materialField() else heightIn(min = high).clip(Ytm.corners.button(high / 2)).background(Ytm.surface2).padding(horizontal = side)
+    sheetField(Ytm.corners.button(high / 2), high, side)
 
 /** The search field at the top of Settings: 46 high, round. */
 @Composable

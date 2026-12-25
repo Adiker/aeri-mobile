@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.glass.besideRow
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.Spot
 import io.github.grapedjuice.ytmrs.ui.steps.Step
@@ -93,6 +95,9 @@ fun SwipeRow(
     val menuLabel = longClickLabel ?: stringResource(R.string.more_options)
     val hasLong = onLongClick != null
     val steps = LocalFirstSteps.current
+    // On glass, or over the blurred cover, no one color is the right one behind the row: what is beside it ends where it does.
+    val clear = isGlass() && background == Color.Transparent
+    val beside = if (clear) Modifier.besideRow { x.value } else Modifier
     val a11y = Modifier.semantics(mergeDescendants = true) {
         // `this.`: the row's own onClick and onLongClick parameters share these names.
         this.onClick(label = tapLabel) { tap(); true }
@@ -107,7 +112,7 @@ fun SwipeRow(
             val armed by remember { derivedStateOf { x.value > width * 0.3f } }
             val armScale by animateFloatAsState(if (armed) 1.25f else 1f, motion.moveTween(160), label = "arm")
             Row(
-                Modifier.matchParentSize().background(Ytm.accent).padding(horizontal = 22.dp),
+                Modifier.matchParentSize().then(beside).background(Ytm.accent).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.ListStart, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(20.dp).graphicsLayer { scaleX = armScale; scaleY = armScale })
@@ -117,7 +122,7 @@ fun SwipeRow(
         }
         if (way < 0f && onSwipeLeft != null) {
             Row(
-                Modifier.matchParentSize().background(RemoveRed).padding(horizontal = 22.dp),
+                Modifier.matchParentSize().then(beside).background(RemoveRed).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
             ) {
@@ -131,7 +136,7 @@ fun SwipeRow(
         Box(
             Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 .graphicsLayer { translationX = x.value }
-                .then(if (way != 0f) Modifier.background(if (background == Color.Transparent) Ytm.menu else background, Ytm.corners.panel(16)) else Modifier)
+                .then(if (way != 0f && !clear) Modifier.background(if (background == Color.Transparent) Ytm.menu else background, Ytm.corners.panel(16)) else Modifier)
                 .pointerInput(onSwipeLeft != null, onSwipeRight != null) {
                     axisDrags(
                         onTap = { tap() },

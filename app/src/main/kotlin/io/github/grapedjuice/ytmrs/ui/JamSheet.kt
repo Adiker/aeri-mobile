@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -360,9 +361,10 @@ fun OrderChips(ui: Ui, s: JamState, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Chip(label: String, on: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Row(
-        Modifier.height(34.dp).clip(Ytm.corners.button(17)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
-            .clickable(onClick = onClick).padding(start = if (icon != null) 10.dp else 13.dp, end = 13.dp),
+        Modifier.height(34.dp).sheetChip(Ytm.corners.button(17), on, press)
+            .clickable(press, indication = null, onClick = onClick).padding(start = if (icon != null) 10.dp else 13.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fg = if (on) Ytm.chipSelFg else Ytm.text
@@ -384,7 +386,7 @@ private fun copy(context: Context, text: String) {
 private fun JamGroup(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
         Row(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title.uppercase(), color = Ytm.accentText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.08.em, modifier = Modifier.weight(1f))
+            SheetGroupTitle(title, Modifier.weight(1f))
             if (note != null) Text(note, color = Ytm.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
@@ -415,7 +417,7 @@ private fun JamToggle(title: String, detail: String, on: Boolean, onChange: (Boo
 @Composable
 private fun Field(modifier: Modifier, hint: String, empty: Boolean, height: Int = 40, field: @Composable () -> Unit) {
     Box(
-        modifier.height(height.dp).clip(Ytm.corners.button((height / 2).dp)).background(Ytm.surface2).padding(horizontal = 14.dp),
+        modifier.height(height.dp).sheetField(Ytm.corners.button((height / 2).dp), high = height.dp, side = 14.dp, boxed = true),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (empty) Text(hint, color = Ytm.faint, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -426,12 +428,13 @@ private fun Field(modifier: Modifier, hint: String, empty: Boolean, height: Int 
 /** A pill button with an optional icon: the accent when [filled]. */
 @Composable
 private fun JamButton(label: String, icon: ImageVector?, filled: Boolean, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Row(
-        Modifier.height(40.dp).clip(Ytm.corners.button(20)).background(if (filled) Ytm.accent else Ytm.surface2)
-            .clickable(onClick = onClick).padding(start = if (icon != null) 12.dp else 16.dp, end = 16.dp),
+        Modifier.height(40.dp).sheetAction(Ytm.corners.button(20), filled, press)
+            .clickable(press, indication = null, onClick = onClick).padding(start = if (icon != null) 12.dp else 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val fg = if (filled) Ytm.onAccent else Ytm.text
+        val fg = actionInk(filled)
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))

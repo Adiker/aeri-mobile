@@ -66,12 +66,18 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
+import io.github.grapedjuice.ytmrs.ui.SheetGround
 import io.github.grapedjuice.ytmrs.ui.dropShadow
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.blockPointers
+import io.github.grapedjuice.ytmrs.ui.glass.GlassKind
+import io.github.grapedjuice.ytmrs.ui.glass.LocalGlass
+import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.rememberTouchExploration
 import io.github.grapedjuice.ytmrs.ui.statusTop
@@ -276,10 +282,21 @@ private fun Beside(place: Place, modifier: Modifier, content: @Composable () -> 
 @Composable
 private fun Card(hint: Hint, explore: Boolean, onNext: () -> Unit, onSkip: () -> Unit) {
     val shape = Ytm.corners.panel(22)
-    Box(
-        Modifier.fillMaxWidth().dropShadow(shape, Shadow(radius = 34.dp, spread = (-10).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp)))
-            .clip(shape).background(Ytm.menu).blockPointers(),
-    ) {
+    val style = LocalSpec.current.style
+    // Over the open player, which this glass can't show, it is solid.
+    val under = LocalGlass.current.takeIf { hint.place.spot != Spot.LyricsButton }
+    val face = if (style == LookStyle.Glass) {
+        Modifier.glass(shape, GlassKind.Sheet, source = under)
+    } else {
+        Modifier.dropShadow(shape, Shadow(radius = 34.dp, spread = (-10).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp)))
+            .clip(shape).background(if (style == LookStyle.Material) Ytm.surface else Ytm.menu)
+    }
+    Box(Modifier.fillMaxWidth().then(face).blockPointers()) { SheetGround { Words(hint, explore, onNext, onSkip) } }
+}
+
+@Composable
+private fun Words(hint: Hint, explore: Boolean, onNext: () -> Unit, onSkip: () -> Unit) {
+    Box {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(stringResource(R.string.step_of, hint.number, Step.entries.size), color = Ytm.dim, style = tight(12.5.sp, FontWeight.SemiBold))
             Text(stringResource(hint.step.title), color = Ytm.text, style = tight(17.sp, FontWeight.ExtraBold, (-0.02).em), modifier = Modifier.padding(vertical = 2.dp))

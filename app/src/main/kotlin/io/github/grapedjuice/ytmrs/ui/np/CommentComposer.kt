@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -63,6 +64,7 @@ import io.github.grapedjuice.ytmrs.ui.IconButton
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.icon
+import io.github.grapedjuice.ytmrs.ui.sheetField
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.toastTimeoutMs
 import io.github.grapedjuice.ytmrs.ui.uiFont
@@ -180,6 +182,7 @@ private fun Field(model: AppModel, account: AccountState.SignedIn, draft: Commen
         // The cursor is the field's own; a text that comes from elsewhere has it at its end.
         var typed by remember(draft, draft.replyTo?.id) { mutableStateOf(TextFieldValue(shown, TextRange(shown.length))) }
         val value = if (typed.text == shown) typed else TextFieldValue(shown, TextRange(shown.length))
+        var typing by remember { mutableStateOf(false) }
         val hint = stringResource(if (reply) R.string.comments_add_reply else R.string.comments_add)
         BasicTextField(
             value = value,
@@ -192,10 +195,10 @@ private fun Field(model: AppModel, account: AccountState.SignedIn, draft: Commen
             cursorBrush = SolidColor(Ytm.accent),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             // The hint is drawn, not part of the field: TalkBack hears it this way.
-            modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
+            modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.isFocused }.semantics { contentDescription = hint },
         ) { inner ->
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(Ytm.surface2).padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().sheetField(Ytm.corners.button(24), high = 48.dp, side = 16.dp, up = 10.dp, typing = typing),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (shown.isEmpty()) Text(hint, color = Ytm.dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

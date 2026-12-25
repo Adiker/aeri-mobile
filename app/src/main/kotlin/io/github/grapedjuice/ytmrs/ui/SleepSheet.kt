@@ -62,7 +62,7 @@ internal fun SleepOptions(ui: Ui) {
 @Composable
 private fun SleepRow(label: String, on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(onClick = onClick).padding(horizontal = 20.dp)
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).sheetRow(on).clickable(onClick = onClick).padding(horizontal = sheetRowPad())
             .semantics { stateDescription = if (on) label else "" },
         verticalAlignment = Alignment.CenterVertically,
     ) {

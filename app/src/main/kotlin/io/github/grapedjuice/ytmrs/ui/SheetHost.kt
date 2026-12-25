@@ -35,13 +35,13 @@ fun Sheets(ui: Ui, state: PlayerState, queue: QueueView) {
     BottomSheet(open = ui.sheet == Sheet.AddTo || ui.over == Sheet.AddTo, onDismiss = ui::closeSheet) { _ ->
         AddToPlaylistSheet(ui, ui.addTracks)
     }
-    BottomSheet(open = ui.sheet == Sheet.Name || ui.over == Sheet.Name, onDismiss = ui::closeSheet) { _ ->
+    BottomSheet(open = ui.sheet == Sheet.Name || ui.over == Sheet.Name, onDismiss = ui::closeSheet, asks = true) { _ ->
         ui.nameAsk?.let { NameSheet(ui, it) }
     }
     BottomSheet(open = ui.sheet == Sheet.Choice || ui.over == Sheet.Choice, onDismiss = ui::closeSheet) { _ ->
         ui.choice?.let { ChoiceSheet(ui, it) }
     }
-    BottomSheet(open = ui.sheet == Sheet.Confirm || ui.over == Sheet.Confirm, onDismiss = ui::closeSheet) { _ ->
+    BottomSheet(open = ui.sheet == Sheet.Confirm || ui.over == Sheet.Confirm, onDismiss = ui::closeSheet, asks = true) { _ ->
         ui.confirm?.let { ConfirmSheet(ui, it) }
     }
     BottomSheet(open = ui.sheet == Sheet.Jam, onDismiss = ui::closeSheet) { _ ->

@@ -1,8 +1,8 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,8 +128,7 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
     Column(Modifier.imePadding().padding(bottom = sheetBottom())) {
         SheetTitle(ask.title)
         Box(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(Ytm.corners.button(25))
-                .background(Ytm.surface2).padding(horizontal = 18.dp),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().sheetField(Ytm.corners.button(25), high = 50.dp, side = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (state.text.isEmpty()) Text(stringResource(ask.hint), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
@@ -157,16 +156,14 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
 /** A sheet's pill button: the accent when [filled], else the surface. */
 @Composable
 fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Box(
-        // Not ready yet (a filled one): the plain button with its edge, so it is still seen.
-        Modifier.heightIn(min = 44.dp).clip(Ytm.corners.button(22))
-            .background(if (filled && enabled) Ytm.accent else Ytm.surface2)
-            .then(if (filled && !enabled) Modifier.border(1.dp, Ytm.line2, Ytm.corners.button(22)) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick)
+        Modifier.heightIn(min = 44.dp).sheetAction(Ytm.corners.button(22), filled, press, enabled)
+            .clickable(press, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (!enabled) Ytm.faint else if (filled) Ytm.onAccent else Ytm.text, style = tight(14.5.sp, FontWeight.Bold))
+        Text(label, color = actionInk(filled, enabled), style = tight(14.5.sp, FontWeight.Bold))
     }
 }
 
@@ -174,7 +171,7 @@ fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () ->
 @Composable
 fun CheckRow(label: String, detail: String?, on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).sheetRow(on).clickable(onClick = onClick).padding(horizontal = sheetRowPad(), vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

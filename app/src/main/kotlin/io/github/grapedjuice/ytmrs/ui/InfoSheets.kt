@@ -1,7 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -31,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -40,7 +38,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.BrowsePage
@@ -129,7 +126,7 @@ fun ColumnScope.RelatedSheet(ui: Ui, track: Track, state: PlayerState, modifier:
     Column(modifier.padding(start = 20.dp, end = 12.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.related), color = Ytm.text, style = tight(24.sp, FontWeight.ExtraBold, letterSpacing = (-0.03).em))
+                Text(stringResource(R.string.related), color = Ytm.text, style = sheetHeading(24, letterSpacing = -0.03f))
                 Text(track.title, color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(Icons.Close, stringResource(R.string.close_queue), onClick = ui::closeSheet)
@@ -177,9 +174,10 @@ fun EditPlaylistSheet(ui: Ui, ask: EditAsk) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((p, label) in listOf(Privacy.Private to R.string.privacy_private, Privacy.Unlisted to R.string.privacy_unlisted, Privacy.Public to R.string.privacy_public)) {
                 val on = privacy == p
+                val press = remember { MutableInteractionSource() }
                 Box(
-                    Modifier.heightIn(min = 40.dp).clip(Ytm.corners.button(20)).background(if (on) Ytm.chipSelBg else Ytm.surface2)
-                        .clickable { privacy = if (on) null else p }.padding(horizontal = 16.dp),
+                    Modifier.heightIn(min = 40.dp).sheetChip(Ytm.corners.button(20), on, press)
+                        .clickable(press, indication = null) { privacy = if (on) null else p }.padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(stringResource(label), color = if (on) Ytm.chipSelFg else Ytm.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
@@ -205,8 +203,8 @@ private const val DESCRIPTION_MAX = 5000
 @Composable
 private fun EditField(hint: String, state: androidx.compose.foundation.text.input.TextFieldState, singleLine: Boolean, limit: Int) {
     Box(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(if (singleLine) Ytm.corners.button(25) else Ytm.corners.panel(20))
-            .background(Ytm.surface2).padding(horizontal = 18.dp, vertical = if (singleLine) 0.dp else 12.dp),
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            .sheetField(if (singleLine) Ytm.corners.button(25) else Ytm.corners.panel(20), high = 50.dp, side = 18.dp, up = if (singleLine) 0.dp else 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (state.text.isEmpty()) Text(hint, color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
