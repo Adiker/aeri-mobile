@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
@@ -162,7 +163,8 @@ internal fun Modifier.seekSquiggle(
     played: Color,
     track: Color,
     more: Color,
-): Modifier = drawBehind {
+): Modifier = graphicsLayer {}.drawBehind {
+    // In a layer of its own: the wave moves on every frame, and only the bar is drawn again for it.
     frame()
     drawSquiggle(
         wave, y = size.height / 2f, inset = 0f, stroke = 4.dp.toPx(), share = fraction(), loaded = loaded(),
