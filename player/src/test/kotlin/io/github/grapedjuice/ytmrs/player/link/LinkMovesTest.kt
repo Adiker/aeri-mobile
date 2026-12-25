@@ -307,9 +307,11 @@ class LinkMovesTest {
         }
         assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
         assertEquals(listOf("take"), pc.sent)
+        assertTrue(moves.waitsFor(""))
         val back = Computer(pc.scope)
         repeat(2) { moves.heard(back.remote, LinkState(track = songs[1], playing = true)) }
         assertEquals(listOf("pause"), back.sent, "once: from then on it is what someone wants")
+        assertFalse(moves.waitsFor(""))
     }
 
     @Test

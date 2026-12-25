@@ -49,9 +49,6 @@ object LinkCrypto {
     /** Whether [id] is one: 16 lowercase hex characters. */
     fun isId(id: String): Boolean = id.length == 16 && id.all { it in '0'..'9' || it in 'a'..'f' }
 
-    /** Whether [key] is one that the server knows a room or a phone by: 32 lowercase hex characters. */
-    fun isServerKey(key: String): Boolean = key.length == 32 && key.all { it in '0'..'9' || it in 'a'..'f' }
-
     internal fun hash(vararg parts: ByteArray): ByteArray {
         val d = MessageDigest.getInstance(HASH)
         parts.forEach(d::update)
@@ -101,18 +98,6 @@ object LinkCrypto {
     /** What is kept of a pairing: the key every session's keys are made from. */
     fun pairKey(key: ByteArray, phoneId: String, desktopId: String): ByteArray =
         hkdf(key, (phoneId + desktopId).toByteArray(), "aeri-link pair".toByteArray())
-
-    /**
-     * What the computer seals for the phone at the end of their pairing, with a key made of the
-     * pairing's own: exactly one block. Null when [sealed] is anything else.
-     */
-    internal fun openPaired(pairKey: ByteArray, sealed: ByteArray): ByteArray? {
-        if (sealed.size < 2 + BlockCipher.TAG) return null
-        val size = (sealed[0].toInt() and 255) or ((sealed[1].toInt() and 255) shl 8)
-        if (size != sealed.size - 2 - BlockCipher.TAG) return null
-        // No salt: to HMAC a hash's length of zeros is the same, and Java takes no empty key.
-        return BlockCipher(hkdf(pairKey, ByteArray(64), "aeri-link paired".toByteArray())).open(sealed.copyOf(2), sealed.copyOfRange(2, sealed.size))
-    }
 
     /**
      * A session's two keys: from the pairing's key, the numbers both made up for it, and the

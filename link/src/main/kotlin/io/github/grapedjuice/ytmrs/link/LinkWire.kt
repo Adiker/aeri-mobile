@@ -182,6 +182,8 @@ object LinkWire {
         put("caps", JsonArray(h.caps.map(::JsonPrimitive)))
     }
 
+    val ping: JsonObject = message("ping")
+
     /** Asks for the queue. */
     val queue: JsonObject = message("queue")
 

@@ -23,12 +23,7 @@
     <string name="link_reconnecting">Reconnecting to %1$s…</string>
     <string name="link_coming_up">Coming up</string>
 
-    <string name="link_unreachable">Couldn\'t connect to %1$s. Aeri keeps trying.</string>
-    <!-- Aeri's server is reached, but the computer isn't connected to it. -->
-    <string name="link_away">%1$s is off, or Aeri isn\'t open on it.</string>
-    <string name="link_offline">No internet connection.</string>
-    <string name="link_no_server">Couldn\'t reach Aeri\'s server. Try again in a moment.</string>
-    <string name="link_outdated">Update Aeri to connect to your computer.</string>
+    <string name="link_unreachable">Couldn\'t reach %1$s. It may be off, on another network, or blocked by its firewall.</string>
     <string name="link_unpaired">%1$s doesn\'t know this phone any more. Pair again?</string>
     <string name="link_not_there">Couldn\'t play on %1$s. Still playing here.</string>
     <string name="link_not_here">Couldn\'t play here. Still playing on %1$s.</string>
@@ -48,7 +43,7 @@
     <!-- What the search in Settings calls the switch "Share my sources with (computer)". -->
     <string name="find_share_sources">Share my sources with a computer</string>
     <string name="link_row">Control Aeri on your computer, and keep the two in sync</string>
-    <string name="link_page_note">Control Aeri on your computer, move the music between them and keep them in sync. It works on any network, as long as both have internet. The connection is encrypted between the two and goes through Aeri\'s server.</string>
+    <string name="link_page_note">Control Aeri on your computer, move the music between them and keep them in sync. Both need to be on the same network.</string>
     <string name="link_connected">Connected</string>
     <string name="link_try_again">Try again</string>
     <string name="link_in_sync">In sync</string>
@@ -75,13 +70,22 @@
     <string name="link_pair">Pair a computer</string>
     <string name="link_pair_do">Pair</string>
     <string name="link_pairing">Pairing</string>
-    <string name="link_type_code">In Aeri on your computer, open Settings › Connections › Aeri on your phone and choose Show code. Then type the code here.</string>
+    <string name="link_allow_detail">Aeri looks for your computer on your network. Android asks you to allow that.</string>
+    <string name="link_looking">Looking for computers</string>
+    <string name="link_none_found">No computer found. In Aeri on your computer, turn on Settings › Connections › Aeri on your phone. Guest networks often keep devices apart.</string>
+    <string name="link_no_other_found">No other computer found.</string>
+    <string name="link_address">Or type its address</string>
+    <string name="link_address_wrong">That\'s not an address. It looks like 192.168.1.20.</string>
+    <string name="link_pair_with">Pair with %1$s</string>
+    <string name="link_type_code">Type the code %1$s shows. To get one, choose Show code there, in Settings › Connections.</string>
+    <string name="link_type_code_there">Type the code the computer shows. To get one, choose Show code there, in Settings › Connections.</string>
     <string name="link_code">Code</string>
     <string name="link_paired">Paired with %1$s.</string>
-    <string name="link_wrong_code">That code is wrong or too old. Check it, or get a new one on your computer.</string>
-    <string name="link_tries">Too many tries. Wait a minute, then get a new code on your computer.</string>
-    <string name="link_busy">Too many phones are connecting. Try again in a moment.</string>
+    <string name="link_wrong_code">That\'s not the code.</string>
+    <string name="link_no_code">%1$s shows no code, or it has run out. Choose Show code there.</string>
+    <string name="link_tries">Too many tries. Get a new code on %1$s.</string>
+    <string name="link_busy">%1$s has too many connections now. Try again in a moment.</string>
     <string name="link_not_saved">Couldn\'t save it on this phone. Try again.</string>
-    <string name="link_not_paired">Couldn\'t pair. Try again.</string>
+    <string name="link_not_paired">Couldn\'t pair with %1$s. Try again.</string>
     <string name="link_no_jam">Listen together needs the music on this phone. Leave it to play on a computer.</string>
 </resources>

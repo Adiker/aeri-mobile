@@ -44,8 +44,9 @@ private fun Computers(ui: Ui) {
     val player = ui.player
     val now by player.link.now.collectAsState()
     if (now.computers.isEmpty()) return
+    val network = rememberLocalNetwork()
     // Those that could not be reached are tried again: someone wants one.
-    LaunchedEffect(Unit) { player.link.look() }
+    LaunchedEffect(network.allowed) { player.link.look() }
     PlaceTitle(stringResource(R.string.link_computers))
     for (c in now.computers) key(c.computer.id) { ComputerPlace(ui, now, c) }
 }
@@ -99,15 +100,11 @@ internal fun computerLine(c: ComputerState): String {
     return if (s.playing || s.loading) song else stringResource(R.string.link_paused, song)
 }
 
-/** Why a computer isn't connected, or null before it was tried. */
+/** Why a computer could not be connected to, or null before it was tried. */
 @Composable
 internal fun computerTrouble(c: ComputerState): String? = when (c.trouble) {
     null -> null
     LinkFail.Unpaired -> stringResource(R.string.link_unpaired, c.computer.name)
-    LinkFail.Away -> stringResource(R.string.link_away, c.computer.name)
-    LinkFail.Offline -> stringResource(R.string.link_offline)
-    LinkFail.Unreachable -> stringResource(R.string.link_no_server)
-    LinkFail.Outdated -> stringResource(R.string.link_outdated)
     else -> stringResource(R.string.link_unreachable, c.computer.name)
 }
 

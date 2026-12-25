@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -133,15 +132,13 @@ class LinkWireTest {
     }
 
     @Test
-    fun aCodeIsReadHoweverItIsTyped() {
-        for (typed in listOf("K7PQ-4M2X", "k7pq4m2x", " k7PQ 4m2x\n", "K7PQ - 4M2X", "K 7 P Q 4 M 2 X", "K7PQ\u20134M2X")) {
-            val code = assertNotNull(LinkCode.of(typed), typed)
-            assertEquals("K7PQ", code.slot)
-            assertEquals("4M2X", code.secret)
+    fun addressesAreNumbersOnly() {
+        assertEquals(LinkAddress("192.168.1.20"), LinkAddress.parse(" 192.168.1.20 "))
+        assertEquals(LinkAddress("192.168.1.20", 4000), LinkAddress.parse("192.168.1.20:4000"))
+        assertEquals("192.168.1.20:4000", LinkAddress("192.168.1.20", 4000).toString())
+        assertEquals("192.168.1.20", LinkAddress("192.168.1.20").toString())
+        for (bad in listOf("", "192.168.1", "192.168.1.300", "192.168.1.20:", "192.168.1.20:0", "192.168.1.20:99999", "example.com", "http://192.168.1.20", "fd12::1", "1.2.3.4:5:6")) {
+            assertNull(LinkAddress.parse(bad), bad)
         }
-        // Too short, or with letters that no code has.
-        for (bad in listOf("", "K7PQ", "K7PQ-4M2", "K7PQ-4M20", "1OIL-0000", "\u212a7PQ-4M2X")) assertNull(LinkCode.of(bad), bad)
-        assertEquals("K7PQ4M2X", LinkCode.clean("K7PQ-4M2X9"))
-        assertFalse("4M2X" in LinkCode.of("K7PQ-4M2X").toString())
     }
 }

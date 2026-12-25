@@ -59,20 +59,6 @@ class LinkCryptoTest {
     }
 
     @Test
-    fun whatTheComputerSealsForThePhoneOpens() {
-        val sealed = "WgDAzLZOR7dlF9YhCU/+/cDJ3rRSsa+ocpOuMKNCMYesdb7wPjnt8I8e80WXYOU/n6FxAzoWjn3tqoOejftCqGARo4pcVLjI4XeT28t0KUzJHWeXK4Sn0PDOhDIcbPOUprXCIK8npiFxzH5K"
-        val text = """{"room":"5cec305524b1667afd967069ec44395b","phone_key":"0123456789abcdef0123456789abcdef"}"""
-        val block = assertNotNull(LinkCrypto.unb64(sealed))
-        assertEquals(text, LinkCrypto.openPaired(hex(pairKey), block)?.decodeToString())
-        // With another pairing's key, cut short, longer, or changed.
-        assertNull(LinkCrypto.openPaired(of(0x11), block))
-        assertNull(LinkCrypto.openPaired(hex(pairKey), block.copyOf(block.size - 1)))
-        assertNull(LinkCrypto.openPaired(hex(pairKey), block + 0))
-        assertNull(LinkCrypto.openPaired(hex(pairKey), block.copyOf().also { it[9] = (it[9] + 1).toByte() }))
-        assertNull(LinkCrypto.openPaired(hex(pairKey), ByteArray(3)))
-    }
-
-    @Test
     fun aSessionComesToTheSharedNumbers() {
         val mine = OneTime(of(0x55))
         val theirs = OneTime(of(0x66))
@@ -86,7 +72,7 @@ class LinkCryptoTest {
         assertEquals("fcc4c927693e988b5784fdb5a16281f3ea983d2dfc995af7bead11fbd012732b", hex(keys.toPhone))
 
         val out = BlockCipher(keys.toDesktop)
-        val ping = LinkWire.frame(assertNotNull(LinkWire.parse("""{"t":"ping"}""".toByteArray())))
+        val ping = LinkWire.frame(LinkWire.ping)
         assertEquals("""{"t":"ping"}""", String(ping, 4, ping.size - 4))
         assertEquals("100003e0afdc1310cbc3d601a372c994e6887ce6a49cf6ec0c7311d306b930a90e15", hex(out.seal(ping)))
         assertEquals("1000822af3d1730b69232d3143d1b8f49dc0bab9a7486d660211ac9debe74c785730", hex(BlockCipher(keys.toPhone).seal(ping)))
