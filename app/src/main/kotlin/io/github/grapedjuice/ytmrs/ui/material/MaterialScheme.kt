@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
@@ -39,14 +40,15 @@ internal val MaterialPress: IndicationNodeFactory by lazy { ripple() }
 @Composable
 internal fun withWallpaper(spec: ThemeSpec, own: Boolean): ThemeSpec {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val phone = LocalConfiguration.current
-    return remember(spec, own, context, phone) {
+    return remember(spec, own, context, resources, phone) {
         val light = spec.tone == Tone.Light
         when {
             spec.style != LookStyle.Material || !own || Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> spec
             // Samsung's own colors by role can be those of an earlier wallpaper; the accent they are made from is the new one.
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && Build.MANUFACTURER.equals("samsung", ignoreCase = true) ->
-                spec.copy(wallpaper = seedScheme(Color(context.getColor(android.R.color.system_accent1_500)), light))
+                spec.copy(wallpaper = seedScheme(Color(resources.getColor(android.R.color.system_accent1_500, context.theme)), light))
             else -> spec.copy(wallpaper = if (light) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context))
         }
     }
