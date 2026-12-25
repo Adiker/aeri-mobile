@@ -215,7 +215,9 @@ internal class LinkMoves(
             while (!host.ready && !host.failed) rest(POLL_MS)
             val there = told(remote, song) ?: return theirs.pos
             val at = there.positionAt(now())
-            if (host.failed || !there.state.playing || there.state.loading) return at
+            if (!there.state.playing || there.state.loading) return at
+            // Refused, it loads once more as it is played, and is heard as soon as it can be.
+            if (host.failed) return ahead(remote, song, LEAD_MS) ?: at
             val early = ((host.positionMs - at) / there.state.speed).toLong()
             if (early in -NEAR_MS..0) return null
             if (early in 1..MOST_MS) {

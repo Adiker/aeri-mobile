@@ -340,6 +340,21 @@ class LinkMovesTest {
     }
 
     @Test
+    fun `a song that was refused is loaded further on again`() = timed { pc, moves ->
+        val phone = Phone(null, playing = false)
+        phone.onLoad = { phone.ready = false }
+        pc.onTime = { if (pc.clock >= 1_000 && phone.started.isEmpty()) phone.failed = true }
+        phone.onStart = {
+            phone.failed = false
+            phone.sounding = true
+        }
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
+        pc.remote.hear(LinkIn.State(LinkState(track = songs[1], index = 1, count = 2, playing = true, pos = 42_000, dur = 200_000)))
+        assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
+        assertEquals(listOf<Long?>(45_500), phone.started)
+    }
+
+    @Test
     fun `a song that fails while it loads is played all the same`() = linked { pc, moves ->
         val phone = Phone(saved(0, 7_000), playing = false)
         phone.ready = false
