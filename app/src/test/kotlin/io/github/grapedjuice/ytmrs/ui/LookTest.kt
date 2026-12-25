@@ -3,7 +3,6 @@ package io.github.grapedjuice.ytmrs.ui
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the choices in Settings turn into. */
@@ -18,15 +17,11 @@ class LookTest {
             style = LookStyle.Aeri,
             tone = Tone.Black,
             accent = Color(0xFFFF3048),
-            colors = FixedColors(),
             corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
             pages = BackdropKind.Accent,
             player = BackdropKind.Accent,
-            pagesCover = CoverLook(warp = 0f, speed = 1f, zoom = 1.2f, saturation = 1.5f, contrast = 1f, level = 0.5f),
-            playerCover = CoverLook(warp = 1f, speed = 1f, zoom = 1.2f, saturation = 1.5f, contrast = 1f, level = 0.25f),
-            shade = 0.18f to 0.42f,
-            wash = 0.18f,
-            nowPlaying = PlayerLook(),
+            pagesCover = CoverLook(warp = 0f, zoom = 1.2f, saturation = 1.5f, level = 0.5f),
+            playerCover = CoverLook(warp = 1f, zoom = 1.2f, saturation = 1.5f, level = 0.25f),
         )
         assertEquals(LookStyle.Aeri, Look().style)
         // Whatever the phone is, and whatever mode was picked for another look.
@@ -39,6 +34,7 @@ class LookTest {
         // Nothing of the cover's color in what shows.
         val none = Palette.tokens(null, aeri)
         for (part in listOf(Tokens::menu, Tokens::miniBg, Tokens::navBg, Tokens::text, Tokens::dim, Tokens::accentText, Tokens::npTop, Tokens::npMid, Tokens::npLow)) assertEquals(part.name, part.get(none), part.get(t))
+        assertEquals(Color.White, t.lit)
         for (light in listOf(t.tint1, t.tint2, t.tint3, t.npLight1, t.npLight2, t.npLight3)) assertEquals(0f, light.alpha, 0f)
     }
 
@@ -111,27 +107,6 @@ class LookTest {
             assertEquals(false, specOf(Look(style = style, background = LookBackground.Cover), true).moves)
             assertEquals(true, specOf(Look(style = style, moves = true), true).moves)
         }
-    }
-
-    @Test
-    fun aRecordComesBackUprightTheShortWay() {
-        assertEquals(90f, turnAt(90f, 1f), 0.001f)
-        assertEquals(-90f, turnAt(270f + 3 * 360f, 1f), 0.001f)
-        assertEquals(-45f, turnAt(270f, 0.5f), 0.001f)
-        assertEquals(0f, turnAt(200f, 0f), 0.001f)
-        // Round, its corners are cut off anyway; square, a turned one has to be larger to fill its place.
-        assertEquals(1f, turnedScale(45f, 1f), 0.001f)
-        assertEquals(1.4142f, turnedScale(45f, 0f), 0.001f)
-        assertEquals(1f, turnedScale(-90f, 0f), 0.001f)
-    }
-
-    @Test
-    fun sungLyricsInAThemesColor() {
-        assertEquals(Color(0xFFFFD070), Palette.tokens(null, ThemeSpec(colors = FixedColors(sung = Color(0xFFFFD070)))).lit)
-        assertEquals(Color.White, Palette.tokens(null).lit)
-        // A dark one is lightened until it reads.
-        val dark = Palette.tokens(null, ThemeSpec(colors = FixedColors(sung = Color(0xFF200000)))).lit
-        assertTrue(Palette.contrast(dark, CoverBlur.gray(CoverBlur.PLAYER_MOST)) >= 4.48)
     }
 
     @Test

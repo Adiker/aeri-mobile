@@ -126,6 +126,9 @@ object Palette {
     private const val PAGE_TOP = 0.022
     private const val PLAYER_TOP = 0.05
 
+    /** How strong the accent is at the top of the pages, for [BackdropKind.Accent]. */
+    private const val WASH = 0.18f
+
     /** The tokens for one color (a mood's), used as both seed and accent. */
     fun tokensFor(color: Color, spec: ThemeSpec = ThemeSpec()): Tokens = tokens(CoverColors(color, color), spec)
 
@@ -141,7 +144,6 @@ object Palette {
         if (spec.tone == Tone.Light) lightTokens(cover, spec) else darkTokens(cover, spec)
 
     private fun darkTokens(cover: CoverColors?, spec: ThemeSpec): Tokens {
-        val own = spec.colors
         var t: Base
         val rawAccent: Color
         val seed: Color
@@ -158,11 +160,7 @@ object Palette {
             rawAccent = cover.accent
             seed = cover.seed
         }
-        when {
-            spec.tone == Tone.Black -> t = black
-            own.bg != null -> t = flat(own.bg)
-        }
-        if (spec.tone != Tone.Black) t = t.with(own)
+        if (spec.tone == Tone.Black) t = black
         val pageKind = backdrop(spec.pages, cover)
         val playerKind = backdrop(spec.player, cover)
         // "Dim bright covers": less of the cover's light, and more shade over Now Playing's.
@@ -172,7 +170,7 @@ object Palette {
         val top = when {
             spec.tone == Tone.Black -> t.bg
             pageKind == BackdropKind.Fade -> topOf(cover, t.bg, PAGE_TOP, less)
-            pageKind == BackdropKind.Accent -> washed(a, t.bg, spec.wash)
+            pageKind == BackdropKind.Accent -> washed(a, t.bg)
             else -> t.bg
         }
         // Over the blurred cover or a fade, text has a lighter ground than the page color: that, with a raised box on it.
@@ -190,20 +188,18 @@ object Palette {
         fun page(c: Color, strength: Float) = c.copy(alpha = if (lit) strength * (1f - less) else 0f)
         fun shade(alpha: Float) = Color.Black.copy(alpha = if (less == 0f) alpha else 1f - (1f - alpha) * (1f - less))
         // Behind Now Playing: the cover's color going evenly down into the page's, or one flat color. Only the lights need a shade.
-        val flat = own.player?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: t.bg
         val npTop = when (playerKind) {
             BackdropKind.Fade -> topOf(cover, t.bg, PLAYER_TOP, less)
             BackdropKind.Lights -> mix(seed, Color(0xFF1A0F0C), 0.45f)
-            BackdropKind.Accent -> deep(mix(flat, a, 0.25f))
-            BackdropKind.Plain, BackdropKind.Cover -> flat
+            BackdropKind.Accent -> deep(mix(t.bg, a, 0.25f))
+            BackdropKind.Plain, BackdropKind.Cover -> t.bg
         }
         val npLow = if (playerKind == BackdropKind.Fade || playerKind == BackdropKind.Lights) t.bg else npTop
         fun player(c: Color, strength: Float) = c.copy(alpha = if (playerKind == BackdropKind.Lights) strength else 0f)
-        val sung = own.sung?.let { lighten(it, CoverBlur.gray(CoverBlur.PLAYER_MOST), 4.5) } ?: Color.White
-        // How dark Now Playing is over its lights, or over the blurred cover: [design]'s own, or as the look has it [down] the screen.
+        // How dark Now Playing is over its lights ([design]), or over the blurred cover, so far [down] the screen.
         fun over(design: Float, down: Float) = when (playerKind) {
             BackdropKind.Lights -> shade(design)
-            BackdropKind.Cover -> Color.Black.copy(alpha = spec.shade.first + (spec.shade.second - spec.shade.first) * down)
+            BackdropKind.Cover -> Color.Black.copy(alpha = 0.18f + 0.24f * down)
             else -> Color.Transparent
         }
         return Tokens(
@@ -212,7 +208,7 @@ object Palette {
             accent = a, accentText = a, onAccent = onColor(a), accentSoft = a.copy(alpha = 0.2f),
             // Solid: nothing here blurs what is behind it, so rows would read through.
             navBg = navBase, navSel = a, navSelFg = onColor(a), navFgDim = t.dim,
-            miniBg = own.mini?.takeIf { spec.tone == Tone.Dark }?.let(::deep) ?: mix(t.menu, a, 0.1f),
+            miniBg = mix(t.menu, a, 0.1f),
             line = Color.White.copy(alpha = 0.08f), line2 = Color.White.copy(alpha = 0.16f), ov2 = Color.White.copy(alpha = 0.14f),
             fade = t.bg.copy(alpha = 0.97f),
             chipBg = t.surface, chipSelBg = t.text, chipSelFg = t.bg,
@@ -224,7 +220,7 @@ object Palette {
             npShade1 = over(0.24f, 0f), npShade2 = over(0.2f, 0.4f), npShade3 = over(0.56f, 1f),
             npText = Color.White, npDim = Color.White.copy(alpha = 0.78f), npTrack = Color.White.copy(alpha = 0.2f),
             npChip = Color.White.copy(alpha = 0.13f), onNpText = Color(0xFF141218),
-            lit = sung, litGlow = sung.copy(alpha = 0.5f),
+            lit = Color.White, litGlow = Color.White.copy(alpha = 0.5f),
             press = Color.White.copy(alpha = 0.08f),
             error = fallbackAccent,
             toastBg = Color(0xFF2B2731), toastText = Color(0xFFF2F0F5), accentOnDark = a,
@@ -297,7 +293,7 @@ object Palette {
         val surface2 = text.copy(alpha = 0.08f)
         val top = when (pageKind) {
             BackdropKind.Fade -> if (cover == null) Color(0xFFE8E4ED) else shade(s, 0.88f)
-            BackdropKind.Accent -> raw.copy(alpha = minOf(spec.wash, 0.18f)).compositeOver(bg)
+            BackdropKind.Accent -> raw.copy(alpha = WASH).compositeOver(bg)
             else -> bg
         }
         val blurred = CoverBlur.gray(CoverBlur.LIGHT_LEAST)
@@ -376,19 +372,6 @@ object Palette {
         val bg: Color, val surface: Color, val surface2: Color, val menu: Color, val search: Color,
         val text: Color, val dim: Color, val faint: Color,
     ) {
-        /** With what a theme sets itself, kept readable on it. */
-        fun with(own: FixedColors): Base {
-            if (own.text == null && own.dim == null && own.menu == null) return this
-            val menu = own.menu?.let(::deep) ?: menu
-            val dim = own.dim?.let { lighten(it, bg, 5.5) } ?: dim
-            return Base(
-                bg, surface, surface2, menu, search,
-                text = own.text?.let { lighten(it, bg, 7.0) } ?: text,
-                dim = dim,
-                faint = if (own.dim == null) faint else lighten(dim.copy(alpha = 0.72f).compositeOver(bg), bg, 4.5),
-            )
-        }
-
         /** With its quieter text light enough for [on]. */
         fun readOn(on: Color): Base =
             Base(bg, surface, surface2, menu, search, text = lighten(text, on, 7.0), dim = lighten(dim, on, 5.5), faint = lighten(faint, on, 4.5))
@@ -403,24 +386,14 @@ object Palette {
     /** How much darker "Dim bright covers" makes a cover this [bright]: a dark one not at all, a white one by 60%. */
     internal fun dimFor(bright: Float): Float = 0.6f * ((bright - 0.4f) / 0.6f).coerceIn(0f, 1f)
 
-    /** The top of a dark page the accent [a] comes in from: [strength] strong, or less where that would be too light for the text there. */
-    private fun washed(a: Color, bg: Color, strength: Float): Color {
-        var s = strength
+    /** The top of a dark page the accent [a] comes in from: [WASH] strong, or less where that would be too light for the text there. */
+    private fun washed(a: Color, bg: Color): Color {
+        var s = WASH
         while (s > 0f && lum(a.copy(alpha = s).compositeOver(bg)) > 0.06) s = max(0f, s - 0.02f)
         return a.copy(alpha = s).compositeOver(bg)
     }
 
-    /** Surfaces on one color a theme gives the pages. */
-    private fun flat(color: Color): Base {
-        val bg = deep(color)
-        return Base(
-            bg = bg, surface = Color.White.copy(alpha = 0.07f), surface2 = Color.White.copy(alpha = 0.12f),
-            menu = mix(bg, Color.White, 0.1f), search = mix(bg, Color.White, 0.09f),
-            text = Color(0xFFF2F0F5), dim = Color(0xFFB2ACBA), faint = lighten(Color(0xFF827C8C), bg, 4.5),
-        )
-    }
-
-    /** A color a theme gives a dark surface, as dark as white text needs. */
+    /** [c] for a dark surface, as dark as white text needs. */
     private fun deep(c: Color): Color {
         val (h, s, l) = hsl(c)
         return if (l <= 0.2f) c else hslColor(h, s, 0.2f)

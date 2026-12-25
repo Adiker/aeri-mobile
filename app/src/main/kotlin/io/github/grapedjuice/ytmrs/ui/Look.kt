@@ -210,7 +210,7 @@ private val aeriSpec = ThemeSpec(
     corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
     pages = BackdropKind.Accent,
     player = BackdropKind.Accent,
-    // For when the blurred cover is picked: still behind the pages, and dark behind Now Playing.
+    // For when the blurred cover is picked: dark behind Now Playing. The black pages never show it.
     pagesCover = CoverLook(warp = 0f, level = 0.5f),
     playerCover = CoverLook(level = 0.25f),
 )

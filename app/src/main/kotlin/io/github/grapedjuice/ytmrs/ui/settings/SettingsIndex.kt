@@ -138,7 +138,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Appearance, R.string.corner_size, "rounded square round shape"),
     SettingEntry(SettingsPage.Appearance, R.string.text_size, "font bigger smaller scale"),
     SettingEntry(SettingsPage.Appearance, R.string.grp_background, "backdrop soft fade gradient lights blur cover plain wallpaper color"),
-    SettingEntry(SettingsPage.Appearance, R.string.theme_motion, "moving background flowing record spin animation"),
+    SettingEntry(SettingsPage.Appearance, R.string.theme_motion, "moving background blurred cover flowing animation"),
     SettingEntry(SettingsPage.Appearance, R.string.dim_bright, "cover art darker white pictures"),
     SettingEntry(SettingsPage.Appearance, R.string.hide_covers, "cover art pictures images text only"),
 

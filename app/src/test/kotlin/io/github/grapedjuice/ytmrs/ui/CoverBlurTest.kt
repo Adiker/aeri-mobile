@@ -65,7 +65,7 @@ class CoverBlurTest {
     fun nothingIsTooBrightOrTooDarkForItsText() {
         for (px in listOf(flat(0xFFFFFF), flat(0x000000), flat(0xFFFF00), flat(0x0000FF), halves, noise)) {
             val soft = CoverBlur.soften(px, Color.Yellow)
-            for (look in listOf(CoverLook(level = 2f), CoverLook(level = 1f, saturation = 4f, contrast = 4f), CoverLook(level = 0f))) {
+            for (look in listOf(CoverLook(level = 2f), CoverLook(level = 1f, saturation = 4f), CoverLook(level = 0f))) {
                 val dark = CoverBlur.grade(soft, look, 0f, CoverBlur.PAGE_MOST, light = false)
                 assertTrue(dark.all { light(it) <= CoverBlur.PAGE_MOST + 0.002 })
                 val pale = CoverBlur.grade(soft, look, 0f, CoverBlur.LIGHT_LEAST, light = true)
@@ -76,16 +76,11 @@ class CoverBlurTest {
 
     @Test
     fun aBrightCoverIsTakenDown() {
-        val look = CoverLook(level = 0.6f)
-        assertEquals(0.6f, CoverBlur.levelFor(look, 0.3f), 0.0001f)
+        assertEquals(0.6f, CoverBlur.levelFor(0.6f, 0.3f), 0.0001f)
         // Never more than 0.3 of white shows, and a brighter cover never shows less than a darker one.
-        val shown = (0..20).map { it / 20f * CoverBlur.levelFor(look, it / 20f) }
+        val shown = (0..20).map { it / 20f * CoverBlur.levelFor(0.6f, it / 20f) }
         assertTrue(shown.all { it <= 0.3f })
         for (i in 1..20) assertTrue(shown[i] >= shown[i - 1])
-        val auto = CoverLook(level = 0.1f, autoDim = 0.5f, autoDimFrom = 0.5f)
-        assertEquals(0.1f, CoverBlur.levelFor(auto, 0.5f), 0.0001f)
-        assertEquals(0.05f, CoverBlur.levelFor(auto, 1f), 0.0001f)
-        assertTrue(CoverBlur.levelFor(auto.copy(autoDimFrom = 1f), 1f).isFinite())
     }
 
     @Test

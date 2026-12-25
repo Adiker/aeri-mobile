@@ -190,7 +190,7 @@ class PageFadeTest {
         assertEquals(listOf(0f to Color.Black, 1f to Color.Black.copy(alpha = 0f)), PageFade.veil(Color.Black, Color.Black, 0f, 900f, listOf(0f to 1f, 1f to 0f)))
     }
 
-    /** What a theme or the setting has in the fade's place is all there is: no fade under it. */
+    /** What a look or the setting has in the fade's place is all there is: no fade under it. */
     @Test
     fun otherBackgroundsHaveNoFade() {
         val cover = covers[20]

@@ -62,7 +62,6 @@ class PaletteTest {
         }
         assertEquals(Corners(), ThemeSpec().corners)
         assertEquals(12f, 12f * ThemeSpec().corners.thumb, 0f)
-        assertEquals(null, ThemeSpec().font)
     }
 
     private fun reads(what: String, text: Color, on: Color, min: Double = 4.5) {
@@ -186,21 +185,6 @@ class PaletteTest {
         }
     }
 
-    @Test
-    fun aThemesOwnColorsAreKeptReadable() {
-        val odd = listOf(Color.White, Color.Black, Color(0xFF00FF00), Color(0xFF1A1110), Color(0xFF0000FF), Color(0xFF808080))
-        for (bg in odd) for (text in odd) for (menu in odd) {
-            val t = Palette.tokens(covers[5], ThemeSpec(colors = FixedColors(bg = bg, text = text, dim = text, menu = menu, mini = menu)))
-            reads("text", t.text, t.bg, 7.0)
-            reads("dim", t.dim, t.bg)
-            reads("faint", t.faint, t.bg)
-        }
-        // A dark one is taken as it is.
-        val t = Palette.tokens(null, ThemeSpec(colors = FixedColors(bg = Color(0xFF1A1110), text = Color(0xFFF1DEDC), dim = Color(0xFFD8C2BF))))
-        assertEquals(Color(0xFF1A1110), t.bg)
-        assertEquals(Color(0xFFF1DEDC), t.text)
-        assertEquals(Color(0xFFD8C2BF), t.dim)
-    }
 
     @Test
     fun oneAccentForEveryCoverLeavesThePagesTinted() {
@@ -230,8 +214,6 @@ class PaletteTest {
             for (c in listOf(t.npLight1, t.npLight2, t.npLight3, t.npEdge, t.npShade1, t.npShade2, t.npShade3)) assertEquals(0f, c.alpha, 0f)
             reads("npText", t.npText, t.npTop)
         }
-        val own = ThemeSpec(player = BackdropKind.Plain, colors = FixedColors(player = Color(0xFF101418)))
-        assertEquals(Color(0xFF101418), Palette.tokens(null, own).npTop)
     }
 
     @Test

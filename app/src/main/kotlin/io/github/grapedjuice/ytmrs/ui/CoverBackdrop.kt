@@ -116,9 +116,8 @@ internal fun coverArt(bitmap: Bitmap, spec: ThemeSpec): CoverArt {
     val px = middlePixels(bitmap)
     val colors = Palette.fromPixels(px) ?: return CoverArt()
     val light = spec.tone == Tone.Light
-    val soft = HashMap<Int, FloatArray>()
+    val blurred = CoverBlur.soften(px, colors.accent)
     fun made(look: CoverLook, most: Float): BlurredCover {
-        val blurred = soft.getOrPut(look.moreBlur) { CoverBlur.soften(px, colors.accent, look.moreBlur) }
         val dimmed = if (spec.dimBright) look.copy(level = look.level * (1f - Palette.dimFor(colors.brightness))) else look
         val graded = CoverBlur.grade(blurred, dimmed, colors.brightness, if (light) CoverBlur.LIGHT_LEAST else most, light)
         val still = CoverBlur.warp(graded, look, edges(light))
@@ -235,7 +234,7 @@ private fun Flowing(art: BlurredCover, clock: () -> Float, alpha: () -> Float) {
                     shader.setFloatUniform("edges", art.edges)
                     val brush = ShaderBrush(shader)
                     onDrawBehind {
-                        shader.setFloatUniform("time", clock() * art.look.speed)
+                        shader.setFloatUniform("time", clock())
                         drawRect(brush)
                     }
                 },

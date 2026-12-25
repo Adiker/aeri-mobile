@@ -34,10 +34,10 @@ internal object CoverBlur {
     fun gray(y: Float): Color = encoded(y).let { Color(it, it, it) }
 
     /**
-     * [pixels], the cover [SIDE] by [SIDE], tinted with [accent] where it is dark and blurred, [more]
-     * times over the usual. Red, green and blue of each point in turn, 0 to 1.
+     * [pixels], the cover [SIDE] by [SIDE], tinted with [accent] where it is dark and blurred.
+     * Red, green and blue of each point in turn, 0 to 1.
      */
-    fun soften(pixels: IntArray, accent: Color, more: Int = 0): FloatArray {
+    fun soften(pixels: IntArray, accent: Color): FloatArray {
         val n = SIDE * SIDE
         var px = FloatArray(n * 3)
         var level = 0f
@@ -58,7 +58,6 @@ internal object CoverBlur {
             for (c in 0 until 3) px[i * 3 + c] = linear(px[i * 3 + c] + (tint[c] * k - px[i * 3 + c]) * pull)
         }
         repeat(3) { px = boxBlur(px, 6) }
-        repeat(more.coerceIn(0, 6)) { px = boxBlur(px, 3) }
         for (i in px.indices) px[i] = encoded(px[i])
         return px
     }
@@ -68,23 +67,21 @@ internal object CoverBlur {
      * On a dark page no point has more light than [limit], on a [light] one none has less.
      */
     fun grade(soft: FloatArray, look: CoverLook, brightness: Float, limit: Float, light: Boolean): IntArray {
-        val level = if (light) 1f else levelFor(look, brightness)
+        val level = if (light) 1f else levelFor(look.level, brightness)
         val c = FloatArray(3)
         return IntArray(SIDE * SIDE) { i ->
             val gray = luma(soft, i * 3)
             for (k in 0 until 3) {
                 val v = gray + (soft[i * 3 + k] - gray) * look.saturation
-                c[k] = (((v - 0.5f) * look.contrast + 0.5f) * level).coerceIn(0f, 1f)
+                c[k] = (v * level).coerceIn(0f, 1f)
             }
             if (light) pale(c, limit) else shade(c, limit)
             argb(c[0], c[1], c[2])
         }
     }
 
-    /** How bright [look] has a cover this [bright]: what it asks for, less for a bright cover, so white text reads. */
-    fun levelFor(look: CoverLook, bright: Float): Float {
-        val over = max(0f, (bright - look.autoDimFrom) / (1f - look.autoDimFrom).coerceAtLeast(0.01f))
-        val level = look.level * (1f - look.autoDim * over)
+    /** How bright a cover this [bright] is shown: [level] as the look asks for, less for a bright cover, so white text reads. */
+    fun levelFor(level: Float, bright: Float): Float {
         val shown = bright * level
         return if (shown <= 0.2f) level else level * (0.2f + 0.1f * (1f - exp(-(shown - 0.2f) / 0.1f))) / shown
     }
