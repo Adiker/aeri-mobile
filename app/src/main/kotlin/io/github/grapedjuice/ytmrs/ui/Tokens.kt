@@ -3,6 +3,8 @@ package io.github.grapedjuice.ytmrs.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -26,8 +28,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.ui.glass.glassTokens
+import io.github.grapedjuice.ytmrs.ui.material.MaterialPress
 import io.github.grapedjuice.ytmrs.ui.material.materialOnPage
 import io.github.grapedjuice.ytmrs.ui.material.materialTokens
+import io.github.grapedjuice.ytmrs.ui.material.materialType
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -106,6 +110,8 @@ data class Tokens(
     val shadow: Float,
     /** Dark text on a light page: the phone's status icons have to be dark too. */
     val light: Boolean,
+    /** The Material colors all of these were made from, for Material's own components; null in the other looks. */
+    val scheme: ColorScheme? = null,
 )
 
 /**
@@ -521,6 +527,10 @@ object Palette {
         return out
     }
 
+    /** [c] as light (on [light] pages as dark), in its own hue, as reading it on every one of [grounds] takes, at [min] to 1. */
+    internal fun readable(c: Color, grounds: List<Color>, min: Double, light: Boolean): Color =
+        if (light) darken(c, grounds.minBy { lum(it) }, min) else lighten(c, grounds.maxBy { lum(it) }, min)
+
     /** White or the dark base, whichever reads better on [a]. */
     fun onColor(a: Color): Color = if (contrast(a, Color.White) >= contrast(a, base)) Color.White else base
 
@@ -587,7 +597,7 @@ fun lerpTokens(a: Tokens, b: Tokens, t: Float): Tokens {
         npText = c(a.npText, b.npText), npDim = c(a.npDim, b.npDim), npTrack = c(a.npTrack, b.npTrack), npChip = c(a.npChip, b.npChip),
         onNpText = c(a.onNpText, b.onNpText), lit = c(a.lit, b.lit), litGlow = c(a.litGlow, b.litGlow), press = c(a.press, b.press), error = c(a.error, b.error),
         toastBg = c(a.toastBg, b.toastBg), toastText = c(a.toastText, b.toastText), accentOnDark = c(a.accentOnDark, b.accentOnDark),
-        shadow = b.shadow, light = b.light,
+        shadow = b.shadow, light = b.light, scheme = b.scheme,
     )
 }
 
@@ -690,7 +700,7 @@ private fun plainType(font: FontFamily?) = Typography().let { t ->
 /**
  * Provides [target]'s tokens, easing to them over 1.1 s when the cover changes. Material
  * components still read a color scheme, so it is filled from the same tokens; nothing
- * comes from Material's own palette.
+ * comes from Material's own palette, unless the tokens were made from one ([Tokens.scheme]).
  */
 @Composable
 fun YtmTheme(target: Tokens, content: @Composable () -> Unit) {
@@ -710,7 +720,7 @@ fun YtmTheme(target: Tokens, content: @Composable () -> Unit) {
     LaunchedEffect(theme) { theme.run(motion) }
     val t = theme.to
     val scheme = remember(t) {
-        (if (t.light) lightColorScheme() else darkColorScheme()).copy(
+        t.scheme ?: (if (t.light) lightColorScheme() else darkColorScheme()).copy(
             primary = t.accent, onPrimary = t.onAccent,
             secondary = t.accent, onSecondary = t.onAccent,
             background = t.bg, onBackground = t.text,
@@ -720,12 +730,17 @@ fun YtmTheme(target: Tokens, content: @Composable () -> Unit) {
         )
     }
     val font = uiFont
-    val type = remember(font) { plainType(font) }
+    val material = t.scheme != null
+    val type = remember(font, material) { if (material) materialType(font) else plainType(font) }
     CompositionLocalProvider(LocalTheme provides theme) {
         MaterialTheme(colorScheme = scheme, typography = type) {
             // MaterialTheme sets its ripple as the press feedback; every press here gets the
-            // design's own wash instead (see Press.kt).
-            CompositionLocalProvider(LocalIndication provides PressOverlay, content = content)
+            // design's own wash instead (see Press.kt), but in the look that is Material's.
+            CompositionLocalProvider(
+                LocalIndication provides (if (material) MaterialPress else PressOverlay),
+                LocalContentColor provides (if (material) t.text else LocalContentColor.current),
+                content = content,
+            )
         }
     }
 }

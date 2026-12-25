@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -106,6 +107,8 @@ data class ThemeSpec(
     val moves: Boolean = false,
     /** Less light behind the text when the cover is a bright one. */
     val dimBright: Boolean = false,
+    /** The wallpaper's colors, for [LookStyle.Material] in its own; null in any other look and on phones that have none. */
+    val wallpaper: ColorScheme? = null,
 )
 
 /** The look in use. */

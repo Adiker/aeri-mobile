@@ -79,6 +79,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.drawPageFade
 import io.github.grapedjuice.ytmrs.ui.drawPageStill
 import io.github.grapedjuice.ytmrs.ui.icon
+import io.github.grapedjuice.ytmrs.ui.material.withWallpaper
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.rememberPageBlur
 import io.github.grapedjuice.ytmrs.ui.opaque
@@ -177,7 +178,7 @@ private fun LookCard(style: LookStyle, look: Look, cover: CoverColors?, art: Ima
     val on = style == look.style
     val shape = Ytm.corners.panel(16)
     val dark = isSystemInDarkTheme()
-    val spec = remember(style, look, dark) { specOf(look.copy(style = style, accent = null, background = LookBackground.Theme), dark) }
+    val spec = withWallpaper(remember(style, look, dark) { specOf(look.copy(style = style, accent = null, background = LookBackground.Theme), dark) }, own = true)
     val tokens = remember(cover, spec) { Palette.tokens(cover, spec) }
     Column(
         modifier.clip(shape).border(1.5.dp, if (on) Ytm.accent else Color.Transparent, shape)

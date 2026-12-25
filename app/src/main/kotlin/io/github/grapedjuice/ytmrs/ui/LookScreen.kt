@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.core.view.WindowCompat
+import io.github.grapedjuice.ytmrs.ui.material.withWallpaper
 
 /** The choices in use, for the settings that show them; what is drawn reads [LocalSpec]. */
 val LocalLook = staticCompositionLocalOf { Look() }
@@ -43,7 +44,7 @@ val LocalHideCovers = staticCompositionLocalOf { false }
 fun WithLook(prefs: LookPrefs, content: @Composable () -> Unit) {
     val look = prefs.look.collectAsState().value ?: return
     val systemDark = isSystemInDarkTheme()
-    val spec = remember(look, systemDark) { specOf(look, systemDark) }
+    val spec = withWallpaper(remember(look, systemDark) { specOf(look, systemDark) }, own = look.accent == null)
     val density = LocalDensity.current
     val sized = remember(density, look.text) { if (look.text.times == 1f) density else TextSized(density, look.text.times) }
     CompositionLocalProvider(
