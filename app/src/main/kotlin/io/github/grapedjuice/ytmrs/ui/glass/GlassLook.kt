@@ -27,9 +27,6 @@ internal fun glassSpec(look: Look, tone: Tone): ThemeSpec = ThemeSpec(
 /** How solid a toast is: it lies over anything, and has to be read at once. */
 internal const val TOAST = 0.72f
 
-/** How strong the accent is on glass filled with it: a floating Play. */
-internal const val FILLED = 0.92f
-
 /** How strong the accent is in the drop on the selected tab, at most. */
 private const val DROP = 0.34f
 
