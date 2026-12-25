@@ -110,7 +110,9 @@ internal class LinkMoves(
             return
         }
         owed = null
-        if (now() < o.until && (state.playing || state.loading) && state.track?.id in o.songs) tell(remote, o.moved)
+        // Silent there, one that shows where the music is still has to hear that it is here.
+        val plays = state.playing || state.loading || (o.moved && remote.controls)
+        if (now() < o.until && plays && state.track?.id in o.songs) tell(remote, o.moved)
     }
 
     /** Whether [computer] is wanted back, to be told to stop. */
@@ -187,7 +189,7 @@ internal class LinkMoves(
             return if (speaker != null) MoveEnd.NoSpeaker else MoveEnd.Failed
         }
         // Paused there already, one that shows where the music is hears that it is here.
-        if (theirs.playing) stop(remote, theirs, moved = true) else if (remote.controls) remote.moved()
+        if (theirs.playing || remote.controls) stop(remote, theirs, moved = true)
         return MoveEnd.Done
     }
 

@@ -84,16 +84,16 @@ class LinkMovesTest {
     }
 
     /** What was sent to the computer, and how it answers. */
-    private class Computer(val scope: CoroutineScope) {
+    private class Computer(val scope: CoroutineScope, controls: Boolean = false) {
         val sent = ArrayList<String>()
         var clock = 0L
         var onTime: () -> Unit = {}
         var answer: (String, Long) -> LinkIn? = { _, _ -> null }
-        val remote: LinkRemote = LinkRemote(scope, { clock }, out = { take(it) }) {}
+        val remote: LinkRemote = LinkRemote(scope, { clock }, out = { take(it) }, controls = controls) {}
 
         private fun take(m: JsonObject) {
             val what = (m["k"] ?: m.getValue("t")).jsonPrimitive.content
-            sent += if (what == "seek") "seek ${m.getValue("pos").jsonPrimitive.long}" else what
+            sent += if (what == "seek") "seek ${m.getValue("pos").jsonPrimitive.long}" else if ("moved" in m) "moved" else what
             val n = m["n"]?.jsonPrimitive?.long ?: 0L
             answer(what, n)?.let { a -> scope.launch { remote.hear(a) } }
         }
@@ -487,6 +487,24 @@ class LinkMovesTest {
         repeat(2) { moves.heard(back.remote, LinkState(track = songs[1], playing = true)) }
         assertEquals(listOf("pause"), back.sent, "once: from then on it is what someone wants")
         assertFalse(moves.waitsFor(""))
+    }
+
+    @Test
+    fun `a paused song that moves is said to be here, on the next connection when this one goes`() = linked { old, moves ->
+        for (dropped in listOf(false, true)) for (controls in listOf(true, false)) {
+            val pc = Computer(old.scope, controls)
+            val phone = Phone(null, playing = false)
+            pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = false)) else null }
+            if (dropped) phone.onLoad = { pc.remote.gone() }
+            assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
+            assertFalse(phone.playing)
+            assertEquals(if (controls && !dropped) listOf("take", "moved") else listOf("take"), pc.sent)
+            assertEquals(controls, moves.waitsFor(""))
+            if (!dropped) moves.heard(pc.remote, LinkState(track = songs[1], cmd = 100))
+            val back = Computer(old.scope, controls)
+            repeat(2) { moves.heard(back.remote, LinkState(track = songs[1])) }
+            assertEquals(if (controls && dropped) listOf("moved") else emptyList(), back.sent)
+        }
     }
 
     @Test
