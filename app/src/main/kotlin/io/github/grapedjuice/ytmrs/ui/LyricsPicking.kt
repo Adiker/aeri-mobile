@@ -8,8 +8,6 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +37,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -100,7 +97,7 @@ internal fun PickBar(ui: Ui, picking: Picking, track: Track, shown: List<String>
 @Composable
 private fun PickButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(PText.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 18.dp),
+        Modifier.heightIn(min = 48.dp).playerPill(onClick).padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = PText, modifier = Modifier.size(18.dp))

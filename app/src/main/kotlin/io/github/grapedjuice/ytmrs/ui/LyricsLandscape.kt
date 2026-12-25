@@ -46,6 +46,9 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
+import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
 import io.github.grapedjuice.ytmrs.ui.np.NowPlayingBackdrop
 import io.github.grapedjuice.ytmrs.ui.np.PDim
 import io.github.grapedjuice.ytmrs.ui.np.PText
@@ -81,20 +84,25 @@ internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: P
     HidingBars(ui.lyricsBars, stay = !options.hideControls || !state.isPlaying || sync == LyricsSync.None, touches = touches)
     CompositionLocalProvider(LocalUi provides ui) {
         Box(Modifier.fillMaxSize().tapsBringBack({ ui.lyricsBars.targetValue < 0.5f }) { touches++ }) {
-            NowPlayingBackdrop(Ytm.theme, moving = state.isPlaying)
+            // What the buttons show in the look that has them of glass: the background alone.
+            val under = rememberGlassLayer()
+            NowPlayingBackdrop(Ytm.theme, moving = state.isPlaying, modifier = Modifier.glassSource(under))
             Row(
                 // Clear of the camera, whichever side it is on now.
                 Modifier.align(Alignment.Center).windowInsetsPadding(WindowInsets.displayCutout).widthIn(max = 1100.dp).fillMaxSize().padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CoverSide(ui, state, queue.current?.item?.toTrack(), Modifier.weight(1f).fillMaxHeight())
-                LyricsPane(ui, song, sync, options, clock, sheetOpen = false, follow = follow, modifier = Modifier.weight(1f).fillMaxHeight())
+                val side = Modifier.weight(1f).fillMaxHeight()
+                GlassOver(under) {
+                    CoverSide(ui, state, queue.current?.item?.toTrack(), side)
+                    LyricsPane(ui, song, sync, options, clock, sheetOpen = false, follow = follow, modifier = side)
+                }
             }
             Box(
                 Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.displayCutout).padding(start = 12.dp, top = 10.dp)
                     .graphicsLayer { alpha = ui.lyricsBars.value },
-            ) { LyricsIcon(LyricsIcons.Shrink, stringResource(R.string.lyrics_upright), 44.dp, onClick = onClose) }
+            ) { GlassOver(under) { LyricsIcon(LyricsIcons.Shrink, stringResource(R.string.lyrics_upright), 44.dp, onClick = onClose) } }
         }
     }
 }

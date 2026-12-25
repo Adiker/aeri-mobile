@@ -92,6 +92,9 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.glass.FILLED
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
 import io.github.grapedjuice.ytmrs.ui.material.playShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -337,10 +340,23 @@ internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         contentAlignment = Alignment.Center,
     ) {
         val back = if (tonal) Modifier.background(Ytm.chipSelBg) else Modifier
-        Box(Modifier.size(size).clip(CircleShape).then(back).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(size).then(if (isGlass()) Modifier.playerGlass(CircleShape, press) else Modifier.clip(CircleShape).then(back).indication(press, LocalIndication.current)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(icon, contentDescription = null, tint = if (!enabled) pText(0.38f) else if (tonal) Ytm.chipSelFg else PText, modifier = Modifier.size(24.dp))
         }
     }
+}
+
+/** A button with words over the player's background: a light wash, or a piece of glass in the look that has it. */
+@Composable
+internal fun Modifier.playerPill(onClick: () -> Unit): Modifier {
+    val glass = isGlass()
+    val press = remember { MutableInteractionSource() }
+    val shape = Ytm.corners.button(24)
+    return then(if (glass) Modifier.playerGlass(shape, press) else Modifier.clip(shape).background(PText.copy(alpha = 0.14f)))
+        .clickable(press, indication = if (glass) null else LocalIndication.current, role = Role.Button, onClick = onClick)
 }
 
 /** The shape of a few lines while the lyrics load. */
@@ -364,7 +380,7 @@ private fun NoLyrics(modifier: Modifier, onSearch: (() -> Unit)?) {
         if (onSearch == null) return@Column
         Spacer(Modifier.height(16.dp))
         Row(
-            Modifier.heightIn(min = 48.dp).clip(Ytm.corners.button(24)).background(PText.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onSearch).padding(start = 16.dp, end = 20.dp),
+            Modifier.heightIn(min = 48.dp).playerPill(onSearch).padding(start = 16.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Search, contentDescription = null, tint = PText, modifier = Modifier.size(18.dp))
@@ -563,14 +579,20 @@ private fun BackToLinePill(follow: Follow, modifier: Modifier) {
     val motion = LocalMotion.current
     val pill by animateFloatAsState(if (follow.manual) 1f else 0f, motion.fadeTween(200, ColorEase), label = "backPill")
     if (pill <= 0f) return
+    val glass = isGlass()
     // The text is the player's own dark base color, on the white pill.
-    val base = Ytm.theme.color { it.npMid }
+    val base = if (glass) PText else Ytm.theme.color { it.npMid }
     val shape = Ytm.corners.button(20)
+    val press = remember { MutableInteractionSource() }
     Row(
         modifier.graphicsLayer { alpha = pill; translationY = (1f - pill) * 8.dp.toPx() }
-            .dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(radius = 18.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, 6.dp)))
-            .heightIn(min = 40.dp).clip(shape).background(PText)
-            .clickable(role = Role.Button, onClick = follow::back).padding(start = 14.dp, end = 18.dp),
+            .then(
+                // It shows the player's background only, so the lines under it don't read through.
+                if (glass) Modifier.heightIn(min = 40.dp).playerGlass(shape, press)
+                else Modifier.dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(radius = 18.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, 6.dp)))
+                    .heightIn(min = 40.dp).clip(shape).background(PText),
+            )
+            .clickable(press, indication = if (glass) null else LocalIndication.current, role = Role.Button, onClick = follow::back).padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.ChevronDown, contentDescription = null, tint = base, modifier = Modifier.size(17.dp))
@@ -612,9 +634,12 @@ internal fun LyricsBottomBar(ui: Ui, state: PlayerState) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val playing = state.playWhenReady
         val desc = stringResource(if (playing) R.string.pause else R.string.play)
+        val glass = isGlass()
+        val press = remember { MutableInteractionSource() }
         Box(
-            Modifier.size(48.dp).clip(playShape(playing)).background(Ytm.accent)
-                .clickable(onClickLabel = desc, role = Role.Button, onClick = player::togglePlayPause)
+            Modifier.size(48.dp)
+                .then(if (glass) Modifier.playerGlass(CircleShape, press, FILLED) { it.accent } else Modifier.clip(playShape(playing)).background(Ytm.accent))
+                .clickable(press, indication = if (glass) null else LocalIndication.current, onClickLabel = desc, role = Role.Button, onClick = player::togglePlayPause)
                 .semantics { contentDescription = desc },
             contentAlignment = Alignment.Center,
         ) {
