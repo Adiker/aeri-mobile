@@ -8,15 +8,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.RequiresApi
 import io.github.grapedjuice.ytmrs.MainActivity
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayingNow
 import io.github.grapedjuice.ytmrs.player.PlayingNowStore
+import io.github.grapedjuice.ytmrs.ui.LookStyle
+import io.github.grapedjuice.ytmrs.ui.savedStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -97,8 +101,16 @@ internal object Widgets {
 
     private fun push(context: Context, widgets: List<Pair<Int, Boolean>>, now: PlayingNow?, art: WidgetArt?) {
         val manager = AppWidgetManager.getInstance(context) ?: return
-        for ((id, card) in widgets) manager.updateAppWidget(id, if (now == null) empty(context) else views(context, now, art, look(context, manager, id, card)))
+        val material = material(context)
+        for ((id, card) in widgets) manager.updateAppWidget(id, if (now == null) empty(context, material) else views(context, now, art, look(context, manager, id, card), material))
     }
+
+    /** Whether the widgets have the wallpaper's colors instead of the cover's: in the Material You look, from Android 12 on. */
+    private fun material(context: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && savedStyle(context) == LookStyle.Material
+
+    private fun strip(material: Boolean): Int = if (material) R.layout.widget_strip_material else R.layout.widget_strip
+
+    private fun card(material: Boolean): Int = if (material) R.layout.widget_card_material else R.layout.widget_card
 
     /** The look for the size the launcher gives the widget in the way the phone is held now. */
     private fun look(context: Context, manager: AppWidgetManager, id: Int, card: Boolean): WidgetLook {
@@ -112,12 +124,44 @@ internal object Widgets {
     }
 
     /** Nothing has played yet: the app's name, and a tap opens it. */
-    private fun empty(context: Context): RemoteViews =
-        RemoteViews(context.packageName, R.layout.widget_empty).apply { setOnClickPendingIntent(android.R.id.background, open(context)) }
+    private fun empty(context: Context, material: Boolean): RemoteViews =
+        RemoteViews(context.packageName, if (material) R.layout.widget_empty_material else R.layout.widget_empty).apply {
+            setOnClickPendingIntent(android.R.id.background, open(context))
+            if (material && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaperBase(this, cover = false)
+        }
 
-    private fun views(context: Context, now: PlayingNow, art: WidgetArt?, look: WidgetLook): RemoteViews {
+    /** The parts every widget has in the wallpaper's colors. The launcher looks them up itself, so they follow the wallpaper and the phone's dark theme. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun wallpaperBase(v: RemoteViews, cover: Boolean) {
+        v.setInt(android.R.id.background, "setBackgroundResource", R.drawable.widget_shape_material)
+        v.setColor(R.id.widget_title, "setTextColor", R.color.widget_material_text)
+        v.setColor(R.id.widget_artist, "setTextColor", R.color.widget_material_text)
+        // The note in a cover's place is white by itself; a cover keeps its colors.
+        if (cover) v.setInt(R.id.widget_cover, "setColorFilter", Color.TRANSPARENT) else v.setColor(R.id.widget_cover, "setColorFilter", R.color.widget_material_text)
+    }
+
+    /** Puts the wallpaper's colors over the cover's on a widget with a song. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun wallpaper(v: RemoteViews, look: WidgetLook, cover: Boolean, liked: Boolean) {
+        wallpaperBase(v, cover)
+        v.setViewVisibility(R.id.widget_back, View.GONE)
+        v.setViewVisibility(R.id.widget_shade, View.GONE)
+        v.setColor(R.id.widget_play_back, "setColorFilter", R.color.widget_material_accent)
+        v.setColor(R.id.widget_play_icon, "setColorFilter", R.color.widget_material_on_accent)
+        v.setColor(R.id.widget_next_icon, "setColorFilter", R.color.widget_material_text)
+        if (look.card) {
+            v.setColor(R.id.widget_album, "setTextColor", R.color.widget_material_text)
+            v.setColor(R.id.widget_previous_icon, "setColorFilter", R.color.widget_material_text)
+            v.setColor(R.id.widget_like_icon, "setColorFilter", if (liked) R.color.widget_material_accent else R.color.widget_material_text)
+        } else {
+            v.setInt(R.id.widget_track, "setBackgroundResource", R.drawable.widget_track_material)
+            v.setColor(R.id.widget_progress, "setColorFilter", R.color.widget_material_accent)
+        }
+    }
+
+    private fun views(context: Context, now: PlayingNow, art: WidgetArt?, look: WidgetLook, material: Boolean): RemoteViews {
         val colors = art?.colors ?: WidgetColors.plain
-        val v = RemoteViews(context.packageName, if (look.card) R.layout.widget_card else R.layout.widget_strip)
+        val v = RemoteViews(context.packageName, if (look.card) card(material) else strip(material))
         v.setInt(R.id.widget_back, "setColorFilter", colors.back)
         v.setOnClickPendingIntent(android.R.id.background, open(context))
         if (art != null) v.setImageViewBitmap(R.id.widget_cover, if (look.card) art.card else art.strip) else v.setImageViewResource(R.id.widget_cover, R.drawable.widget_no_cover)
@@ -148,6 +192,7 @@ internal object Widgets {
             v.setInt(R.id.widget_progress, "setColorFilter", colors.accent)
             v.setInt(R.id.widget_progress, "setImageLevel", level(now))
         }
+        if (material && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaper(v, look, cover = art != null, liked = now.liked)
         return v
     }
 
@@ -161,12 +206,14 @@ internal object Widgets {
         val power = context.getSystemService(PowerManager::class.java) ?: return
         val store = PlayingNowStore.get(context)
         if (strips.isEmpty()) return
+        // The layout they were drawn with, or the launcher would start over with an empty one.
+        val layout = strip(material(context))
         while (true) {
             val now = store.now.value ?: return
             if (!now.moving || now.durationMs <= 0) return
             delay(FOLLOW_MS)
             if (!power.isInteractive) continue
-            val line = RemoteViews(context.packageName, R.layout.widget_strip)
+            val line = RemoteViews(context.packageName, layout)
             line.setInt(R.id.widget_progress, "setImageLevel", level(store.now.value ?: return))
             manager.partiallyUpdateAppWidget(strips, line)
         }

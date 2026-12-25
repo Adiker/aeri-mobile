@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.glass.glassSpec
 import io.github.grapedjuice.ytmrs.ui.material.materialSpec
+import io.github.grapedjuice.ytmrs.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Dark or light pages: as the phone is set, or one of them always. */
 enum class LookMode { System, Light, Dark, Black }
@@ -120,9 +122,14 @@ class LookPrefs(context: Context) {
     fun setHideCovers(on: Boolean) = change { it.copy(hideCovers = on) }
 
     private fun change(to: (Look) -> Look) {
-        val next = to(_look.value ?: return)
+        val before = _look.value ?: return
+        val next = to(before)
         publish(next)
-        scope.launch { save(next) }
+        scope.launch {
+            save(next)
+            // The home screen widgets have the wallpaper's colors in Material You.
+            if (next.style != before.style) withContext(Dispatchers.Main) { Widgets.refresh(app) }
+        }
     }
 
     private fun publish(look: Look) {
@@ -161,6 +168,11 @@ class LookPrefs(context: Context) {
         const val HIDE_COVERS = "hide_covers"
     }
 }
+
+/** The look that is picked, for what is drawn outside the app. Reads the disk the first time. */
+internal fun savedStyle(context: Context): LookStyle = LookStyle.of(
+    try { context.applicationContext.getSharedPreferences("look", Context.MODE_PRIVATE).getString("style", null) } catch (_: ClassCastException) { null },
+)
 
 /** "#rrggbb". */
 internal fun hex(rgb: Int): String = "#%06x".format(java.util.Locale.ROOT, rgb and 0xFFFFFF)

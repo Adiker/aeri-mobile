@@ -26,6 +26,7 @@
             android:src="@drawable/widget_shape" />
 
         <ImageView
+            android:id="@+id/widget_shade"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:importantForAccessibility="no"
@@ -118,6 +119,7 @@
                     android:contentDescription="@string/previous">
 
                     <ImageView
+                        android:id="@+id/widget_previous_icon"
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:layout_gravity="center"

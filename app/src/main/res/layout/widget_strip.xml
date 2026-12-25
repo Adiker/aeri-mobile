@@ -26,6 +26,7 @@
             android:src="@drawable/widget_shape" />
 
         <ImageView
+            android:id="@+id/widget_shade"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:importantForAccessibility="no"
@@ -113,6 +114,7 @@
         </LinearLayout>
 
         <FrameLayout
+            android:id="@+id/widget_track"
             android:layout_width="match_parent"
             android:layout_height="3dp"
             android:layout_gravity="bottom"
