@@ -48,8 +48,11 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.IconButton
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Switch
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.GlassSegmented
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.uiFont
 
@@ -154,6 +157,10 @@ internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolea
 /** A choice of a few: equal buttons on the overlay color, the chosen one in the chip colors. */
 @Composable
 internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    when (LocalSpec.current.style) {
+        LookStyle.Glass -> return GlassSegmented(labels, selected, onPick)
+        else -> {}
+    }
     Row(Modifier.fillMaxWidth().clip(Ytm.corners.panel(16)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { i, l ->
             val on = i == selected
