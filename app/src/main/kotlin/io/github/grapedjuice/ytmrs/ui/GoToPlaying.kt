@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.glass.FILLED
+import io.github.grapedjuice.ytmrs.ui.glass.GlassKind
+import io.github.grapedjuice.ytmrs.ui.glass.glass
+import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -194,8 +199,15 @@ internal fun BoxScope.GoToPlaying(list: LazyListState, rows: IntRange, at: Int, 
     ) {
         Row(
             Modifier.heightIn(min = 36.dp)
-                .dropShadow(shape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
-                .clip(shape).background(Ytm.accent).indication(press, LocalIndication.current).padding(start = 10.dp, end = 15.dp, top = 4.dp, bottom = 4.dp),
+                .then(
+                    if (isGlass()) {
+                        Modifier.glass(shape, GlassKind.Button, source = glassOverPage(), strength = FILLED, press = press) { it.accent }
+                    } else {
+                        Modifier.dropShadow(shape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
+                            .clip(shape).background(Ytm.accent)
+                    },
+                )
+                .indication(press, LocalIndication.current).padding(start = 10.dp, end = 15.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {

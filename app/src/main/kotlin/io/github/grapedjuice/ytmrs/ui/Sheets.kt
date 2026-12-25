@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.glass.TOAST
+import io.github.grapedjuice.ytmrs.ui.glass.glass
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -218,6 +221,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
     val material = LocalSpec.current.style == LookStyle.Material
     val colors = MaterialTheme.colorScheme
     val shape = Ytm.corners.panel(if (material) 5 else 16)
+    val glass = isGlass()
     val bottomAnim by animateFloatAsState(bottom.value, motion.moveTween(300), label = "toastBottom")
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Row(
@@ -229,10 +233,16 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                     scaleX = s
                     scaleY = s
                 }
-                .dropShadow(shape, Shadow(radius = 24.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 8.dp)))
+                .then(if (glass) Modifier else Modifier.dropShadow(shape, Shadow(radius = 24.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 8.dp))))
                 .blockPointers()
-                .clip(shape)
-                .background(if (material) colors.inverseSurface else Ytm.toastBg)
+                .then(
+                    if (glass) {
+                        // A sheet is not in the picture under it: over one it shows hardly anything.
+                        Modifier.glass(Ytm.corners.bar(20), strength = if (ui.sheet == Sheet.None) TOAST else 0.94f) { it.toastBg }
+                    } else {
+                        Modifier.clip(shape).background(if (material) colors.inverseSurface else Ytm.toastBg)
+                    },
+                )
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

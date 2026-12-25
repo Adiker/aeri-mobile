@@ -81,6 +81,13 @@ import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.ShelfKind
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.ui.glass.FILLED
+import io.github.grapedjuice.ytmrs.ui.glass.GlassKind
+import io.github.grapedjuice.ytmrs.ui.glass.TOP_VEIL
+import io.github.grapedjuice.ytmrs.ui.glass.glass
+import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
+import io.github.grapedjuice.ytmrs.ui.glass.glassPress
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.material.MaterialHeader
 import io.github.grapedjuice.ytmrs.ui.material.MaterialTopButton
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -133,6 +140,13 @@ fun GlassButton(icon: ImageVector, description: String, onClick: () -> Unit, gla
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        if (isGlass()) {
+            Box(Modifier.size(44.dp).glassPress(press), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).graphicsLayer { alpha = glassAlpha() }.glass(CircleShape, GlassKind.Button, source = glassOverPage()).indication(press, LocalIndication.current))
+                Icon(icon, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(22.dp))
+            }
+            return@Box
+        }
         Box(Modifier.size(44.dp).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
             Box(Modifier.size(40.dp).graphicsLayer { alpha = glassAlpha() }.clip(CircleShape).background(glass).border(0.5.dp, line, CircleShape))
             Icon(icon, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(22.dp))
@@ -165,15 +179,18 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
     val pillY by animateFloatAsState(if (collapsed) 0f else 1f, motion.moveTween(240), label = "pillY")
     val pill = pillA.shows()
     val top = statusTop()
+    // The page runs on under glass, only quieter.
+    val glass = isGlass()
+    val veil = if (glass) TOP_VEIL else 1f
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
-            .graphicsLayer { alpha = wash }
+            .graphicsLayer { alpha = wash * veil }
             .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
     )
     if (pill) {
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 52.dp + 24.dp)
-                .graphicsLayer { alpha = pillA.value }
+                .graphicsLayer { alpha = pillA.value * veil }
                 .drawBehind {
                     val under = (top + 44.dp).toPx() / size.height
                     drawPageVeil(theme, 0f to 1f, under to 0.97f, 1f to 0f)
@@ -195,8 +212,8 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                         alpha = pillA.value
                         translationY = pillY * 6.dp.toPx()
                     }
-                    .heightIn(min = if (cover != null) 47.dp else 32.dp).clip(shape).background(Ytm.glass)
-                    .border(0.5.dp, Ytm.line2, shape)
+                    .heightIn(min = if (cover != null) 47.dp else 32.dp)
+                    .then(if (glass) Modifier.glass(shape, GlassKind.Button, source = glassOverPage()) else Modifier.clip(shape).background(Ytm.glass).border(0.5.dp, Ytm.line2, shape))
                 if (cover != null) {
                     Row(look.padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         cover(Modifier.size(37.dp).clip(Ytm.corners.thumb(12)))
@@ -234,6 +251,8 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean =
     if (!a.shows() && !shown) return
     val theme = Ytm.theme
     val shape = if (LocalSpec.current.style == LookStyle.Material) Ytm.corners.button(16) else CircleShape
+    val glass = isGlass()
+    val press = remember { MutableInteractionSource() }
     Box(
         Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = dockHeight() + 10.dp).size(48.dp)
             .graphicsLayer {
@@ -245,9 +264,15 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean =
                 scaleX = s
                 scaleY = s
             }
-            .dropShadow(shape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
-            .clip(shape).tokenBackground(theme) { it.accent }
-            .then(if (shown) Modifier.blockPointers().clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
+            .then(
+                if (glass) {
+                    Modifier.glass(CircleShape, GlassKind.Button, source = glassOverPage(), strength = FILLED, press = press) { it.accent }
+                } else {
+                    Modifier.dropShadow(shape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
+                        .clip(shape).tokenBackground(theme) { it.accent }
+                },
+            )
+            .then(if (shown) Modifier.blockPointers().clickable(interactionSource = press, indication = LocalIndication.current, onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
