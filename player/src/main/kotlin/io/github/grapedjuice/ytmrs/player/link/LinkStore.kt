@@ -29,8 +29,8 @@ import java.io.File
 data class Computer(
     val id: String,
     val name: String,
-    /** Where it last was. */
-    val address: LinkAddress,
+    /** Where it may be, the one it was last reached at first. */
+    val addresses: List<LinkAddress>,
     /** When it was paired, in ms. */
     val added: Long = 0,
     /** Share my sources with it: off until switched on. */
@@ -133,8 +133,11 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
                     put("id", c.id)
                     put("name", c.name)
                     put("key", LinkCrypto.b64(k.key))
-                    put("host", c.address.host)
-                    put("port", c.address.port)
+                    c.addresses.firstOrNull()?.let {
+                        put("host", it.host)
+                        put("port", it.port)
+                    }
+                    if (c.addresses.size > 1) put("others", JsonArray(c.addresses.drop(1).map { JsonPrimitive(it.toString()) }))
                     put("added", c.added)
                     if (c.shareSources) put("share_sources", true)
                     if (c.sourcesSince > 0) put("sources_since", c.sourcesSince)
@@ -149,7 +152,8 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
             val host = v["host"].str ?: return@mapNotNull null
             val port = v["port"].long?.toInt()?.takeIf { it in 1..65535 } ?: LinkAddress.PORT
             val name = LinkWire.name(v["name"].str, "Computer")
-            Kept(Computer(id, name, LinkAddress(host, port), v["added"].long ?: 0, v["share_sources"].bool ?: false, v["sources_since"].long ?: 0), key)
+            val addresses = listOf(LinkAddress(host, port)) + v["others"].items.mapNotNull { a -> a.str?.let(LinkAddress::parse) }
+            Kept(Computer(id, name, addresses, v["added"].long ?: 0, v["share_sources"].bool ?: false, v["sources_since"].long ?: 0), key)
         }
     }
 }

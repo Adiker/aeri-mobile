@@ -22,6 +22,14 @@ class LinkViewTest {
     }
 
     @Test
+    fun thePositionGoesOnAsFastAsTheSong() {
+        val v = LinkView(playing.copy(speed = 1.5f), at = 1000)
+        assertEquals(55_000, v.positionAt(31_000))
+        assertEquals(65_000, v.tick(50_000, 31_000).positionAt(41_000))
+        assertEquals(13_000, v.ask(4, LinkCmd.Pause, 3000).positionAt(9000))
+    }
+
+    @Test
     fun aTapShowsAtOnceAndDoesNotFlickerBack() {
         var v = LinkView(playing, at = 0).ask(4, LinkCmd.Pause, 1000)
         assertFalse(v.state.playing)

@@ -5,9 +5,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -32,11 +35,11 @@ class LinkConnectionTest {
 
     private suspend fun FakeDesktop.pairUp(code: String = "123456"): Paired {
         this.code = "123456"
-        return LinkPairing.pair(sockets, address, phone, "Pixel 9", code)
+        return LinkPairing.pair(sockets, { listOf(address) }, phone, "Pixel 9", code)
     }
 
     private suspend fun FakeDesktop.open(c: Paired, timing: LinkConnection.Timing = LinkConnection.Timing()) =
-        LinkConnection.open(sockets, address, phone, c, timing, me)
+        LinkConnection.open(sockets, listOf(address), phone, c, timing, me)
 
     private suspend fun failure(block: suspend () -> Any): LinkFail = assertFailsWith<LinkException> { block() }.why
 
@@ -117,9 +120,67 @@ class LinkConnectionTest {
         assertContentEquals(d.pairUp().key, d.phones[phone])
     }
 
+    /** An address where nobody is. */
+    private fun dead() = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { LinkAddress("127.0.0.1", it.localPort) }
+
+    @Test
+    fun aDeadAddressIsNotWaitedFor() = test { d ->
+        d.code = "123456"
+        // One that takes the connection and then says nothing.
+        ServerSocket(0, 8, InetAddress.getLoopbackAddress()).use { silent ->
+            val mute = LinkAddress("127.0.0.1", silent.localPort)
+            val from = System.nanoTime()
+            val c = LinkPairing.pair(sockets, { listOf(mute, dead(), d.address) }, phone, "Pixel 9", "123456")
+            assertTrue(System.nanoTime() - from < 5_000_000_000, "it waited for the silent one")
+            assertEquals(d.address, c.address)
+            silent.accept().use { s ->
+                s.soTimeout = 5_000
+                assertEquals(LinkWire.MAGIC.size, s.getInputStream().readBytes().size, "greeted, and then closed")
+            }
+            val link = LinkConnection.open(sockets, listOf(mute, d.address), phone, c, hello = me)
+            assertEquals(d.address, link.address)
+            link.close()
+        }
+    }
+
+    @Test
+    fun theSlowerOneIsTheOneWhenItAloneAnswers() = test { d ->
+        d.code = "123456"
+        d.slowMs = 1_500
+        assertEquals(d.address, LinkPairing.pair(sockets, { listOf(dead(), d.address) }, phone, "Pixel 9", "123456").address)
+    }
+
+    @Test
+    fun ofTwoThatAnswerOnlyOneIsPairedWith() = test { d ->
+        FakeDesktop(id = "0123456789abcdef").use { slow ->
+            slow.slowMs = 2_000
+            slow.code = "123456"
+            d.code = "123456"
+            assertEquals(LinkFail.WrongCode, failure { LinkPairing.pair(sockets, { listOf(slow.address, d.address) }, phone, "Pixel 9", "000000") })
+            delay(2_500)
+            assertEquals(1 to 0, d.tries to slow.tries)
+        }
+    }
+
+    @Test
+    fun whenNothingAnswersItIsTriedOnceMoreWhereItIsByThen() = test { d ->
+        d.code = "123456"
+        val a = dead()
+        val b = dead()
+        var asked = 0
+        val e = assertFailsWith<LinkException> { LinkPairing.pair(sockets, { listOf(a, b).also { asked++ } }, phone, "Pixel 9", "123456") }
+        assertEquals(LinkFail.Unreachable, e.why)
+        assertEquals(listOf(a, b), e.tried)
+        assertEquals(2, asked)
+        // Its other address came while the code was typed.
+        val at = ArrayDeque(listOf(listOf(a), listOf(d.address, a)))
+        assertEquals(LinkFail.WrongCode, failure { LinkPairing.pair(sockets, { at.removeFirst() }, phone, "Pixel 9", "000000") })
+        assertEquals(1, d.tries, "the first round is none of the code's tries")
+    }
+
     @Test
     fun withoutACodeItSaysSo() = test { d ->
-        assertEquals(LinkFail.NoCode, failure { LinkPairing.pair(sockets, d.address, phone, "Pixel 9", "123456") })
+        assertEquals(LinkFail.NoCode, failure { LinkPairing.pair(sockets, { listOf(d.address) }, phone, "Pixel 9", "123456") })
     }
 
     @Test

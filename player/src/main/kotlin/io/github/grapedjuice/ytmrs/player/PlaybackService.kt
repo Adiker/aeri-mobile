@@ -1,10 +1,12 @@
 package io.github.grapedjuice.ytmrs.player
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.os.Bundle
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -157,7 +159,13 @@ class PlaybackService : MediaLibraryService() {
             PlayingNowPart(applicationContext, services, main),
             SoundInfoPart(services),
             SourcesAhead(services, main),
-            LinkPart(services.link, { queueNow(player) }, { queue, play -> putBack(player, queue, play) }) {
+            LinkPart(
+                services.link,
+                queueNow = { queueNow(player) },
+                putBack = { queue, play -> putBack(player, queue, play) },
+                mayStart = { !services.jam.active && mayStart() },
+                hides = { services.playbackPrefs.hideExplicit.value },
+            ) {
                 fader.pause {
                     player.pause()
                     // Paused by now, so it comes back from a speaker without a sound.
@@ -231,6 +239,16 @@ class PlaybackService : MediaLibraryService() {
             buttons.attach(it, scope)
             car.attach(it)
         }
+    }
+
+    /**
+     * Whether music may start here by itself. From Android 12 on the system stops a service that
+     * begins to play while the app is away, unless it was playing (or paused a moment ago) already.
+     */
+    private fun mayStart(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val app = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        return app.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
     }
 
     /** A player as the app uses them: the one it starts with, or one that takes over from it. Each has a sound chain of its own. */

@@ -12,14 +12,17 @@ import kotlinx.coroutines.CoroutineScope
 
 /**
  * Lends the phone's player to [link], which moves the music to a computer and back. [queueNow]
- * reads the queue as it is, [putBack] puts one in its place, playing or not, and [stop] pauses
- * as the pause button does and ends a cast.
+ * reads the queue as it is, [putBack] puts one in its place, playing or not, [mayStart] and
+ * [hides] are for music that is sent here ([LinkHost.free], [LinkHost.hideExplicit]), and [stop]
+ * pauses as the pause button does and ends a cast.
  */
 @OptIn(UnstableApi::class)
 internal class LinkPart(
     private val link: LinkSession,
     private val queueNow: () -> SavedQueue?,
     private val putBack: (SavedQueue, Boolean) -> Unit,
+    private val mayStart: () -> Boolean,
+    private val hides: () -> Boolean,
     private val stop: () -> Unit,
 ) : PlaybackPart, LinkHost {
     private lateinit var player: SwapPlayer
@@ -40,8 +43,12 @@ internal class LinkPart(
     override val songId: String? get() = player.currentMediaItem?.toTrack()?.id
     override val positionMs: Long get() = player.currentPosition
 
+    override val free: Boolean get() = mayStart()
+    override val hideExplicit: Boolean get() = hides()
+
     override fun queue(): SavedQueue? = queueNow()
     override fun load(queue: SavedQueue, play: Boolean) = putBack(queue, play)
+    override fun seek(at: Long) = player.seekTo(at)
     override fun start(at: Long?) {
         if (at != null) player.seekTo(at)
         player.playWhenReady = true

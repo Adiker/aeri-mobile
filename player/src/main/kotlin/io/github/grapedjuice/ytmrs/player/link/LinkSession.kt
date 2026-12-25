@@ -66,6 +66,8 @@ data class ComputerState(
     val trying: Boolean = false,
     /** Why the last try came to nothing. */
     val trouble: LinkFail? = null,
+    /** Where that try was. */
+    val tried: List<LinkAddress> = emptyList(),
     /** What both can do ([LinkCaps], and the kinds that sync). Empty while not connected. */
     val caps: Set<String> = emptySet(),
     /** What it plays. For the one picked it stays as it last was while the connection is gone. */
@@ -288,30 +290,54 @@ class LinkSession internal constructor(
         }
     }
 
-    /** A socket on [network] itself, so a VPN on the phone doesn't take it elsewhere. */
+    /** What the phone sends goes through a VPN. */
+    private val vpn: Boolean
+        get() {
+            val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
+            return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+
+    /** A socket on [network] itself, so neither a VPN nor mobile data takes it elsewhere. */
     private fun sockets(network: Network?) = SocketMaker {
         Socket().also {
             try {
                 network?.bindSocket(it)
-            } catch (_: IOException) {
-                // Not allowed under some VPNs: it goes the way everything does.
+            } catch (e: IOException) {
+                // Not allowed under some VPNs: it goes the way everything does. Else the network is gone.
+                if (!vpn) throw e
             }
         }
+    }
+
+    /** [addresses] as they are to be tried from [network]. [last] is where the computer was reached before. */
+    private fun ordered(network: Network?, addresses: List<LinkAddress>, last: LinkAddress?): List<LinkAddress> {
+        val own = app.getSystemService(ConnectivityManager::class.java)?.getLinkProperties(network)?.linkAddresses.orEmpty()
+        return LinkAddress.ordered(addresses, last) { a -> own.any { a.within(it.address.hostAddress.orEmpty(), it.prefixLength) } }
+    }
+
+    /** Runs [block]: when that reaches nobody while a VPN is on, it says so. */
+    private suspend fun <T> reaching(block: suspend () -> T): T = try {
+        block()
+    } catch (e: LinkException) {
+        throw if (e.why == LinkFail.Unreachable && vpn) LinkException(LinkFail.Vpn, e.tried) else e
     }
 
     // ------------------------------------------------------------------ pairing
 
     /**
-     * Pairs with the computer at [address], which shows [code]. Once it is kept, the phone
-     * connects. Throws [LinkException].
+     * Pairs with the computer at one of [addresses], which shows [code]. One that was found goes
+     * by its [id]: where it is said to be may have changed while the code was typed. Once it is
+     * kept, the phone connects. Throws [LinkException].
      */
-    suspend fun pair(address: LinkAddress, code: String): Computer = withContext(Dispatchers.Main.immediate) {
+    suspend fun pair(id: String?, addresses: List<LinkAddress>, code: String): Computer = withContext(Dispatchers.Main.immediate) {
         read()
         // Nothing is written over a list that could not be read.
         if (!read) throw LinkException(LinkFail.NotSaved)
-        val paired: Paired = LinkPairing.pair(sockets(networks.lastOrNull() ?: homeNetwork()), address, phoneId(), phoneName(), code)
+        val network = networks.lastOrNull() ?: homeNetwork()
+        fun at() = found.value.firstOrNull { it.id == id }?.addresses ?: addresses
+        val paired: Paired = reaching { LinkPairing.pair(sockets(network), { ordered(network, at(), last = null) }, phoneId(), phoneName(), code) }
         Log.i(TAG, "link: paired with a computer")
-        val computer = Computer(paired.id, paired.name, address, System.currentTimeMillis(), kept.firstOrNull { it.computer.id == paired.id }?.computer?.shareSources ?: false)
+        val computer = Computer(paired.id, paired.name, (listOfNotNull(paired.address) + at()).distinct(), System.currentTimeMillis(), kept.firstOrNull { it.computer.id == paired.id }?.computer?.shareSources ?: false)
         // Paired it is, even if whoever asked is gone by now.
         val saved = withContext(NonCancellable) { keep(kept.filter { it.computer.id != paired.id } + Kept(computer, paired.key)) }
         // Paired again, its old connection was made with the old key.
@@ -488,6 +514,12 @@ class LinkSession internal constructor(
         moves.toPhone(host, remote, hideExplicit, speaker).also { if (it == MoveEnd.Done) pick(null) }
     }
 
+    /** The computer [id] asks through [remote] for what it plays to go on here: as [playHere], unless the phone can't now. */
+    private fun come(id: String, remote: LinkRemote) {
+        if (host == null || moving?.isActive == true) return remote.stay()
+        move(id, { LinkNews.NotHere(it) }) { host, r -> moves.come(host, r).also { if (it == MoveEnd.Done) pick(null) } }
+    }
+
     /**
      * The phone, or a [speaker] of its, is picked in the place of the computer that is now. What
      * that plays moves along, and so does what was sent there from here. Anything else stays and
@@ -638,7 +670,7 @@ class LinkSession internal constructor(
                 connect(on, look)
             } catch (e: LinkException) {
                 Log.i(TAG, "link: no connection to a computer: ${e.why}")
-                show { it.copy(trying = false, trouble = e.why) }
+                show { it.copy(trying = false, trouble = e.why, tried = e.tried) }
                 return false
             } finally {
                 show { it.copy(trying = false) }
@@ -657,25 +689,34 @@ class LinkSession internal constructor(
             return true
         }
 
-        /** Where it last was, and then, if [look], where it says it is. */
+        /** Where it last was, and then, if [look], where it says it is, or once more where it was. */
         private suspend fun connect(on: Network, look: Boolean): LinkConnection {
-            val last = kept.firstOrNull { it.computer.id == id }?.computer?.address ?: throw LinkException(LinkFail.Unreachable)
+            val last = kept.firstOrNull { it.computer.id == id }?.computer?.addresses ?: throw LinkException(LinkFail.Unreachable)
             val first = try {
                 return open(on, last)
             } catch (e: LinkException) {
                 e
             }
             if (!look) throw first
-            val at = withTimeoutOrNull(LOOK_MS) { discovery.found.mapNotNull { l -> l.firstOrNull { it.id == id } }.first() }?.address
-            if (at == null || at == last) throw first
-            return open(on, at).also { edit(id) { c -> c.copy(address = at) } }
+            val at = withTimeoutOrNull(LOOK_MS) { discovery.found.mapNotNull { l -> l.firstOrNull { it.id == id } }.first() }?.addresses ?: last
+            // One that answered would only say the same again.
+            if (last.containsAll(at) && first.why != LinkFail.Unreachable && first.why != LinkFail.Vpn) throw first
+            try {
+                return open(on, at)
+            } catch (e: LinkException) {
+                throw LinkException(e.why, (first.tried + e.tried).distinct())
+            }
         }
 
-        private suspend fun open(on: Network, address: LinkAddress): LinkConnection {
+        /** Connects to it at one of [addresses]: they are kept, the one that worked first. */
+        private suspend fun open(on: Network, addresses: List<LinkAddress>): LinkConnection {
             val k = kept.firstOrNull { it.computer.id == id } ?: throw LinkException(LinkFail.Unreachable)
-            offered = setOf(LinkCaps.REMOTE, LinkCaps.PLAY) + syncing.offers(k.computer.shareSources)
+            offered = setOf(LinkCaps.REMOTE, LinkCaps.PLAY, LinkCaps.COME, LinkCaps.SPEED) + syncing.offers(k.computer.shareSources)
             val hello = LinkHello("mobile", version, phoneName(), System.currentTimeMillis(), offered)
-            return LinkConnection.open(sockets(on), address, phoneId(), Paired(id, k.computer.name, k.key), hello = hello)
+            val at = ordered(on, addresses, k.computer.addresses.firstOrNull())
+            val c = reaching { LinkConnection.open(sockets(on), at, phoneId(), Paired(id, k.computer.name, k.key), hello = hello) }
+            edit(id) { it.copy(addresses = (listOf(c.address) + addresses).distinct()) }
+            return c
         }
 
         /** Runs the session until it ends. */
@@ -694,7 +735,7 @@ class LinkSession internal constructor(
             val inbox = Channel<LinkIn>(INBOX)
             // Syncing may wait for the disk, or for a source to answer; what plays must not wait for it.
             val synced = Channel<LinkIn>(INBOX)
-            val peer = LinkSync.Peer(both - LinkCaps.REMOTE - LinkCaps.PLAY, computer::since, ahead = c.hello.now - now) { c.send(it) }
+            val peer = LinkSync.Peer(both - setOf(LinkCaps.REMOTE, LinkCaps.PLAY, LinkCaps.COME, LinkCaps.SPEED), computer::since, ahead = c.hello.now - now) { c.send(it) }
             launch { syncing.serve(peer, { state?.computer?.name ?: k.computer.name }, synced) }
             launch {
                 val why = c.run { inbox.trySendBlocking(it) }
@@ -706,6 +747,7 @@ class LinkSession internal constructor(
                     if (m is LinkIn.No && m.code == LinkMoves.JAM) _news.tryEmit(LinkNews.InJam(state?.computer?.name ?: k.computer.name))
                     if (m is LinkIn.Items || m is LinkIn.Get || m is LinkIn.Put) synced.send(m) else r.hear(m)
                     if (m is LinkIn.State) moves.heard(r, m.state)
+                    if (m is LinkIn.Come) come(id, r)
                 }
             } finally {
                 // The connection's thread may be waiting for room in it.

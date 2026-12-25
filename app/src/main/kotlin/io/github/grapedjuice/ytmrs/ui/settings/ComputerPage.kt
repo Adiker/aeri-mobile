@@ -81,6 +81,7 @@ import io.github.grapedjuice.ytmrs.ui.rememberLocalNetwork
 import io.github.grapedjuice.ytmrs.ui.sheetBottom
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.uiFont
+import io.github.grapedjuice.ytmrs.ui.unreachable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -130,16 +131,16 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
     val link = model.services.link
     val id = c.computer.id
     val name = c.computer.name
-    val address = c.computer.address
+    val addresses = c.computer.addresses
     val sources by model.services.sources.list.list.collectAsState()
     Group(name) {
         val status = if (c.on) R.string.link_connected else if (c.trying) R.string.link_connecting else R.string.link_off
         val trouble = computerTrouble(c).takeIf { !c.on && !c.trying }
-        Service(stringResource(status), if (c.on) computerLine(c) else trouble ?: address.toString()) {
+        Service(stringResource(status), if (c.on) computerLine(c) else trouble ?: addresses.joinToString()) {
             when {
                 c.on -> SheetButton(stringResource(R.string.play_on), filled = true, enabled = true) { ui.openPlayOn() }
                 c.trying -> {}
-                c.trouble == LinkFail.Unpaired -> SheetButton(stringResource(R.string.link_pair_do), filled = true, enabled = true) { ui.openPairing(name, address) }
+                c.trouble == LinkFail.Unpaired -> SheetButton(stringResource(R.string.link_pair_do), filled = true, enabled = true) { ui.openPairing(name, id, addresses) }
                 else -> SheetButton(stringResource(R.string.link_try_again), filled = false, enabled = true) { link.look() }
             }
         }
@@ -212,7 +213,7 @@ private fun FoundComputers(link: LinkSession, now: LinkNow) {
     val new = found.filter { now.of(it.id) == null }
     new.forEachIndexed { i, c ->
         if (i > 0) Divider()
-        NavRow(PlaceIcons.Computer, c.name, c.address.toString()) { ui.openPairing(c.name, c.address) }
+        NavRow(PlaceIcons.Computer, c.name, c.addresses.joinToString()) { ui.openPairing(c.name, c.id, c.addresses) }
     }
     if (new.isEmpty()) {
         val text = if (!waited) R.string.link_looking else if (now.computers.isEmpty()) R.string.link_none_found else R.string.link_no_other_found
@@ -245,7 +246,7 @@ private fun TypedAddress(network: LocalNetwork) {
         if (at == null) return
         focus.clearFocus()
         waiting = !network.allowed
-        if (network.allowed) ui.openPairing(null, at) else network.ask()
+        if (network.allowed) ui.openPairing(null, null, listOf(at)) else network.ask()
     }
     LaunchedEffect(network.allowed) { if (network.allowed && waiting) next() }
 
@@ -280,20 +281,20 @@ private fun PairTrouble(text: String, modifier: Modifier) {
     Text(text, color = Ytm.error, fontSize = 13.sp, lineHeight = 1.35.em, modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }
 
-/** Asks for the code the computer at [address] shows, and pairs with it. [name] is null when only the address is known. */
-private fun Ui.openPairing(name: String?, address: LinkAddress) {
+/** Asks for the code the computer at [addresses] shows, and pairs with it. [name] and [id] are null when only an address is known. */
+private fun Ui.openPairing(name: String?, id: String?, addresses: List<LinkAddress>) {
     val ui = this
-    openSheet { PairSheet(ui, name, address) }
+    openSheet { PairSheet(ui, name, id, addresses) }
 }
 
 @Composable
-private fun PairSheet(ui: Ui, name: String?, address: LinkAddress) {
+private fun PairSheet(ui: Ui, name: String?, id: String?, addresses: List<LinkAddress>) {
     val scope = rememberCoroutineScope()
     // Kept nowhere: it is gone with the sheet.
     val code = remember { TextFieldState() }
     val focus = remember { FocusRequester() }
     var busy by remember { mutableStateOf(false) }
-    var trouble by remember { mutableStateOf<LinkFail?>(null) }
+    var trouble by remember { mutableStateOf<LinkException?>(null) }
 
     fun pair() {
         val typed = code.text.toString()
@@ -302,11 +303,11 @@ private fun PairSheet(ui: Ui, name: String?, address: LinkAddress) {
         trouble = null
         scope.launch {
             try {
-                val computer = ui.player.link.pair(address, typed)
+                val computer = ui.player.link.pair(id, addresses, typed)
                 ui.closeSheet()
                 ui.toast(ui.string(R.string.link_paired, computer.name))
             } catch (e: LinkException) {
-                trouble = e.why
+                trouble = e
                 // The next one typed is another one.
                 if (e.why == LinkFail.WrongCode || e.why == LinkFail.Tries || e.why == LinkFail.NoCode) code.clearText()
             } finally {
@@ -347,7 +348,7 @@ private fun PairSheet(ui: Ui, name: String?, address: LinkAddress) {
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
             )
         }
-        trouble?.let { PairTrouble(pairTrouble(it, name ?: address.toString()), Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)) }
+        trouble?.let { PairTrouble(pairTrouble(it, name ?: addresses.joinToString()), Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)) }
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
@@ -360,8 +361,8 @@ private fun PairSheet(ui: Ui, name: String?, address: LinkAddress) {
 
 /** Why pairing with [name] came to nothing. */
 @Composable
-private fun pairTrouble(why: LinkFail, name: String): String = when (why) {
-    LinkFail.Unreachable -> stringResource(R.string.link_unreachable, name)
+private fun pairTrouble(e: LinkException, name: String): String = when (e.why) {
+    LinkFail.Unreachable, LinkFail.Vpn -> unreachable(name, e.why, e.tried)
     LinkFail.NoCode -> stringResource(R.string.link_no_code, name)
     LinkFail.Tries -> stringResource(R.string.link_tries, name)
     LinkFail.WrongCode -> stringResource(R.string.link_wrong_code)

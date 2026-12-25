@@ -23,6 +23,12 @@ object LinkCaps {
     const val REMOTE = "remote"
     const val PLAY = "play"
 
+    /** The computer may ask for its music to go on here ([LinkIn.Come]). */
+    const val COME = "come"
+
+    /** The phone counts by [LinkState.speed]. The computer puts one that does not right again and again. */
+    const val SPEED = "speed"
+
     // What syncs: the name of each is its kind's as well.
     const val SOUND = "sound"
     const val HIDDEN = "hidden"
@@ -64,6 +70,8 @@ data class LinkState(
     val queue: Long = 0,
     /** The last command it has dealt with. */
     val cmd: Long = 0,
+    /** How fast it plays. An older computer does not say, and puts the phone right instead. */
+    val speed: Float = 1f,
 )
 
 /** What the phone asks the computer to do. */
@@ -114,6 +122,8 @@ sealed interface LinkIn {
     data class No(val n: Long?, val code: String) : LinkIn
     /** The answer to a `take` numbered [re]. */
     data class Give(val re: Long, val queue: LinkQueue) : LinkIn
+    /** The phone was picked there: what the computer plays is to go on here. */
+    data object Come : LinkIn
     /** What it has of [kind]: when each last changed, negative for one deleted then. */
     data class Items(val kind: String, val times: Map<String, Long>) : LinkIn
     data class Get(val kind: String, val ids: List<String>) : LinkIn
@@ -243,6 +253,9 @@ object LinkWire {
     /** Asks for what the computer plays, to play it here. */
     fun take(n: Long): JsonObject = message("take") { put("n", n) }
 
+    /** The answer to [LinkIn.Come] when the music can't: it stays there. */
+    val stay: JsonObject = message("stay")
+
     /**
      * Hands [q] over, cut to what goes across ([window]). Songs that are not on YouTube stay
      * here; null when the one to play is such a song, or there is none.
@@ -359,6 +372,7 @@ object LinkWire {
             else LinkIn.Queue(version, songs.mapIndexedNotNull { i, t -> JamWire.decodeTrack(t)?.let { first + i to it } })
         }
         "ok" -> o["n"].long?.let { LinkIn.Ok(it) }
+        "come" -> LinkIn.Come
         "no" -> LinkIn.No(o["n"].long, o["code"].str.orEmpty())
         "give" -> give(o)
         "list" -> {
@@ -390,6 +404,7 @@ object LinkWire {
         jam = o["jam"].str != null,
         queue = o["queue"].long ?: 0,
         cmd = o["cmd"].long ?: 0,
+        speed = o["speed"].double?.toFloat()?.takeIf { it in 0.1f..10f } ?: 1f,
     )
 
     private fun give(o: JsonObject): LinkIn.Give? {

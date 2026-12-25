@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.link.LinkAddress
 import io.github.grapedjuice.ytmrs.link.LinkFail
 import io.github.grapedjuice.ytmrs.player.link.ComputerState
 import io.github.grapedjuice.ytmrs.player.link.LinkNews
@@ -105,8 +106,16 @@ internal fun computerLine(c: ComputerState): String {
 internal fun computerTrouble(c: ComputerState): String? = when (c.trouble) {
     null -> null
     LinkFail.Unpaired -> stringResource(R.string.link_unpaired, c.computer.name)
-    else -> stringResource(R.string.link_unreachable, c.computer.name)
+    else -> unreachable(c.computer.name, c.trouble, c.tried)
 }
+
+/** That [name] could not be reached. The addresses that were [tried], and a VPN, may tell why. */
+@Composable
+internal fun unreachable(name: String, why: LinkFail?, tried: List<LinkAddress>): String = listOfNotNull(
+    stringResource(R.string.link_unreachable, name),
+    if (why == LinkFail.Vpn) stringResource(R.string.link_vpn) else null,
+    if (tried.isNotEmpty()) stringResource(R.string.link_tried, tried.joinToString()) else null,
+).joinToString(" ")
 
 /** A song in one line: its title, and who it is by. */
 @Composable

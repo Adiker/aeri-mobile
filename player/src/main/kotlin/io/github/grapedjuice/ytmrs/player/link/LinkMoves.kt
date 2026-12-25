@@ -5,6 +5,7 @@ import io.github.grapedjuice.ytmrs.link.LinkHandover
 import io.github.grapedjuice.ytmrs.link.LinkIn
 import io.github.grapedjuice.ytmrs.link.LinkQueue
 import io.github.grapedjuice.ytmrs.link.LinkState
+import io.github.grapedjuice.ytmrs.link.LinkView
 import io.github.grapedjuice.ytmrs.link.LinkWire
 import io.github.grapedjuice.ytmrs.player.SavedQueue
 import kotlinx.coroutines.delay
@@ -26,11 +27,20 @@ internal interface LinkHost {
     val songId: String?
     val positionMs: Long
 
+    /** Music may start here without anyone touching the phone: Android lets it, and there is no jam. */
+    val free: Boolean
+
+    /** Explicit songs are not to play here. */
+    val hideExplicit: Boolean
+
     /** What is queued and where it is, or null for nothing. */
     fun queue(): SavedQueue?
 
     /** Puts [queue] in the place of what there is, and plays it if [play]. */
     fun load(queue: SavedQueue, play: Boolean)
+
+    /** Goes to [at] in the song, which may have to load again for it. */
+    fun seek(at: Long)
 
     /** Plays what is loaded, from [at] in the song when given. One that failed is loaded again. */
     fun start(at: Long?)
@@ -51,6 +61,9 @@ internal enum class MoveEnd {
 
     /** The speaker it was to go on to would not play it, and that has been said. */
     NoSpeaker,
+
+    /** The computer asked for it, and it can't be now: nothing was touched. */
+    Stays,
 }
 
 /**
@@ -62,6 +75,7 @@ internal class LinkMoves(
     private val now: () -> Long,
     private val waitMs: Long = LinkHandover.WAIT_MS,
     private val startMs: Long = START_MS,
+    private val rest: suspend (Long) -> Unit = { delay(it) },
 ) {
     /** A computer that was to stop playing [songs] with the command [n], sent through [remote], and has not said yet that it did. */
     private class Owed(val remote: LinkRemote, val n: Long, val songs: Set<String>, val until: Long)
@@ -150,12 +164,14 @@ internal class LinkMoves(
         val theirs = answer as? LinkQueue ?: return MoveEnd.Failed
         val queue = LinkQueues.toPhone(theirs, hideExplicit) ?: return MoveEnd.Failed
         val before = host.queue()
-        host.load(queue, false)
+        val song = queue.items[queue.index].track.id
+        val first = if (speaker == null && theirs.playing) ahead(remote, song, LEAD_MS) else null
+        host.load(if (first != null) queue.copy(positionMs = first) else queue, false)
         val started = when {
             speaker != null -> speaker(theirs.playing)
             // Paused there, it is paused here: nothing to wait for.
             !theirs.playing -> true
-            else -> starts(host, remote, theirs, queue.items[queue.index].track.id)
+            else -> starts(host, remote, theirs, song)
         }
         if (!started) {
             // The computer never stopped. What was here comes back, for later.
@@ -166,6 +182,13 @@ internal class LinkMoves(
         return MoveEnd.Done
     }
 
+    /** The phone was picked on the computer ([LinkIn.Come]): as [toPhone], and the computer is told when that comes to nothing. */
+    suspend fun come(host: LinkHost, remote: LinkRemote): MoveEnd {
+        val end = if (host.free) toPhone(host, remote, host.hideExplicit) else MoveEnd.Stays
+        if (end != MoveEnd.Done) remote.stay()
+        return end
+    }
+
     /**
      * Plays what was loaded once it can, from where the computer has got to with it by then, and
      * waits for it to be heard: false when it can't be, or takes too long. A song that failed is
@@ -173,12 +196,49 @@ internal class LinkMoves(
      * comes to nothing the phone goes on to the next song: not the one that was to move, [song].
      */
     private suspend fun starts(host: LinkHost, remote: LinkRemote, theirs: LinkQueue, song: String): Boolean = withTimeoutOrNull(startMs) {
-        while (!host.ready && !host.failed) delay(POLL_MS)
-        val there = remote.view.playing?.takeIf { it.state.playing && it.state.track?.id == song }
-        host.start(there?.positionAt(now())?.takeIf { it > theirs.pos })
-        while (!host.sounding && !host.failed && host.songId == song) delay(POLL_MS)
+        host.start(meets(host, remote, theirs, song)?.takeIf { it != host.positionMs })
+        while (!host.sounding && !host.failed && host.songId == song) rest(POLL_MS)
         host.sounding && host.songId == song
     } ?: false
+
+    /**
+     * Waits until the phone can go on where the computer is. That plays on while the phone loads,
+     * and going after it means loading again: so the phone has loaded a place [ahead] of it, and
+     * comes in as the computer gets there. Not ready by then, it loads one further on. Returns
+     * where to start instead, or null for where the phone is.
+     */
+    private suspend fun meets(host: LinkHost, remote: LinkRemote, theirs: LinkQueue, song: String): Long? {
+        val from = now()
+        var asked = from
+        var tries = 0
+        while (true) {
+            while (!host.ready && !host.failed) rest(POLL_MS)
+            val there = told(remote, song) ?: return theirs.pos
+            val at = there.positionAt(now())
+            if (host.failed || !there.state.playing || there.state.loading) return at
+            val early = ((host.positionMs - at) / there.state.speed).toLong()
+            if (early in -NEAR_MS..0) return null
+            if (early in 1..MOST_MS) {
+                rest(early.coerceAtMost(POLL_MS))
+                continue
+            }
+            val lead = (now() - asked).coerceIn(LEAD_MS, MOST_MS)
+            val next = ahead(remote, song, lead)
+            // Behind, what it has is still sooner heard than what it would have to load.
+            if (++tries > TRIES || next == null || now() - from + lead > startMs) return at.takeIf { early > 0 }
+            asked = now()
+            host.seek(next)
+        }
+    }
+
+    /** Where the computer will be in [song] in [ms], or null when that is not known or too close to its end. */
+    private fun ahead(remote: LinkRemote, song: String, ms: Long): Long? {
+        val there = told(remote, song) ?: return null
+        return there.positionAt(now() + ms).takeIf { there.state.dur == 0L || it < there.state.dur - END_MS }
+    }
+
+    /** What the computer said of [song], while that is the one there. */
+    private fun told(remote: LinkRemote, song: String): LinkView? = remote.view.playing?.takeIf { it.state.track?.id == song }
 
     private fun refused(m: LinkIn.No): MoveEnd = if (m.code == JAM) MoveEnd.Jam else MoveEnd.Failed
 
@@ -189,6 +249,19 @@ internal class LinkMoves(
         /** How long a song may take to start on the phone. */
         private const val START_MS = 15_000L
         private const val POLL_MS = 50L
+
+        /** How far ahead of the computer the phone loads a song: about as long as that takes, and at most. */
+        private const val LEAD_MS = 2_500L
+        private const val MOST_MS = 5_000L
+
+        /** This late is on time. */
+        private const val NEAR_MS = 250L
+
+        /** How often it loads a place further on before it starts late. */
+        private const val TRIES = 3
+
+        /** A song with less than this left could be over before it is seen to have started. */
+        private const val END_MS = 1_000L
 
         /** How long a computer that is gone may be before what it plays counts as begun there anew. */
         private const val OWED_MS = 5 * 60_000L

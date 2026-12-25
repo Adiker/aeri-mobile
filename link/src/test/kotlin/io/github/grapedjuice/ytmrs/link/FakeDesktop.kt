@@ -27,6 +27,9 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
     private val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
     val address = LinkAddress("127.0.0.1", server.localPort)
 
+    /** How long it takes to greet. */
+    @Volatile var slowMs = 0L
+
     /** The code on the screen, or null for none. */
     @Volatile var code: String? = null
     @Volatile var tries = 0
@@ -84,6 +87,7 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
         val input = DataInputStream(s.getInputStream())
         val out = DataOutputStream(s.getOutputStream())
         val theirs = ByteArray(5).also(input::readFully)
+        Thread.sleep(slowMs)
         out.write(greeting)
         if (!theirs.contentEquals("AERI".toByteArray() + 1)) return s.close()
         val first = read(input)

@@ -12,21 +12,23 @@ import io.github.grapedjuice.ytmrs.link.LinkWire
 import io.github.grapedjuice.ytmrs.player.mayUseLocalNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import kotlin.coroutines.resume
 
 /** A computer that says on the network that it takes phones. */
-data class FoundComputer(val id: String, val name: String, val address: LinkAddress)
+data class FoundComputer(val id: String, val name: String, val addresses: List<LinkAddress>)
 
 /**
  * The computers a search has found, by the names they go by on the network. One that has another
@@ -40,10 +42,12 @@ internal class FoundComputers {
 
     /** [c] was found as [service]. Whether that is news. */
     fun found(service: String, c: FoundComputer): Boolean {
-        if (here[service] == c) return false
+        // What one on two networks says on each names only the address it has there.
+        val before = here[service]?.takeIf { it.id == c.id }?.addresses.orEmpty()
+        if (here[service]?.copy(addresses = c.addresses) == c && before.containsAll(c.addresses)) return false
         // To the end, as the latest.
         here -= service
-        here[service] = c
+        here[service] = c.copy(addresses = (c.addresses + before).distinct().take(LinkAddress.MOST))
         return true
     }
 
@@ -68,9 +72,9 @@ internal class LinkDiscovery(context: Context, scope: CoroutineScope) {
         class Gone(val name: String) : Said
     }
 
-    private fun search(): Flow<List<FoundComputer>> = flow {
-        if (!mayUseLocalNetwork(app)) return@flow
-        val nsd = app.getSystemService(NsdManager::class.java) ?: return@flow
+    private fun search(): Flow<List<FoundComputer>> = channelFlow {
+        if (!mayUseLocalNetwork(app)) return@channelFlow
+        val nsd = app.getSystemService(NsdManager::class.java) ?: return@channelFlow
         val said = Channel<Said>(Channel.UNLIMITED)
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) {}
@@ -93,15 +97,26 @@ internal class LinkDiscovery(context: Context, scope: CoroutineScope) {
             awake?.acquire()
             nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
             val here = FoundComputers()
+            val again = HashMap<String, Job>()
             for (s in said) {
                 val changed = when (s) {
                     is Said.Here -> {
+                        val name = s.service.serviceName
                         val c = resolve(nsd, s.service)?.let(::computer)
-                        c != null && here.found(s.service.serviceName, c)
+                        // Its addresses change, or come one after the other, and nobody says so.
+                        again.remove(name)?.cancel()
+                        again[name] = launch {
+                            delay(AGAIN_MS)
+                            said.trySend(s)
+                        }
+                        c != null && here.found(name, c)
                     }
-                    is Said.Gone -> here.gone(s.name)
+                    is Said.Gone -> {
+                        again.remove(s.name)?.cancel()
+                        here.gone(s.name)
+                    }
                 }
-                if (changed) emit(here.all)
+                if (changed) send(here.all)
             }
         } catch (_: SecurityException) {
             Log.w(TAG, "link: the search is not allowed")
@@ -151,9 +166,10 @@ internal class LinkDiscovery(context: Context, scope: CoroutineScope) {
         val id = text("id")?.takeIf(LinkCrypto::isId) ?: return null
         @Suppress("DEPRECATION")
         val hosts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) s.hostAddresses else listOfNotNull(s.host)
-        val host = hosts.filterIsInstance<Inet4Address>().firstOrNull()?.hostAddress ?: return null
         if (s.port !in 1..65535) return null
-        return FoundComputer(id, LinkWire.name(s.serviceName, "Computer"), LinkAddress(host, s.port))
+        val addresses = LinkAddress.all(hosts.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }, text("a"), s.port)
+        if (addresses.isEmpty()) return null
+        return FoundComputer(id, LinkWire.name(s.serviceName, "Computer"), addresses)
     }
 
     private companion object {
@@ -162,5 +178,8 @@ internal class LinkDiscovery(context: Context, scope: CoroutineScope) {
         const val RESOLVE_MS = 5_000L
         const val RESOLVE_AGAIN_MS = 500L
         const val RESOLVE_TRIES = 3
+
+        /** How long until one that was found is looked at again. */
+        const val AGAIN_MS = 3_000L
     }
 }

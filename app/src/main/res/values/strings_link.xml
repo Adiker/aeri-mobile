@@ -24,6 +24,9 @@
     <string name="link_coming_up">Coming up</string>
 
     <string name="link_unreachable">Couldn\'t reach %1$s. It may be off, on another network, or blocked by its firewall.</string>
+    <!-- After link_unreachable: a VPN is on, and the addresses that were tried. -->
+    <string name="link_vpn">The VPN on this phone may be in the way.</string>
+    <string name="link_tried">Tried %1$s.</string>
     <string name="link_unpaired">%1$s doesn\'t know this phone any more. Pair again?</string>
     <string name="link_not_there">Couldn\'t play on %1$s. Still playing here.</string>
     <string name="link_not_here">Couldn\'t play here. Still playing on %1$s.</string>

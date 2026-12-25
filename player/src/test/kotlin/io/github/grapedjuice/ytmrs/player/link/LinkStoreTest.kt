@@ -15,8 +15,8 @@ class LinkStoreTest {
 
     @Test
     fun `computers come back as they were saved`() {
-        val a = Computer("0123456789abcdef", "STUDIO-PC", LinkAddress("192.168.1.20"), added = 1_766_500_000_000, shareSources = true)
-        val b = Computer("fedcba9876543210", "Laptop", LinkAddress("10.0.2.2", 26600), added = 5)
+        val a = Computer("0123456789abcdef", "STUDIO-PC", listOf(LinkAddress("192.168.1.20")), added = 1_766_500_000_000, shareSources = true)
+        val b = Computer("fedcba9876543210", "Laptop", listOf(LinkAddress("10.0.2.2", 26600), LinkAddress("10.0.2.3", 26600), LinkAddress("192.168.1.4")), added = 5)
         val back = read(LinkStore.write(listOf(Kept(a, key), Kept(b, key.reversedArray()))))
         assertEquals(listOf(a, b), back.map { it.computer })
         assertArrayEquals(key, back[0].key)
@@ -25,14 +25,14 @@ class LinkStoreTest {
 
     @Test
     fun `sharing sources is off unless it was switched on`() {
-        val c = Computer("0123456789abcdef", "PC", LinkAddress("192.168.1.20"))
+        val c = Computer("0123456789abcdef", "PC", listOf(LinkAddress("192.168.1.20")))
         assertFalse(LinkStore.write(listOf(Kept(c, key))).contains("share_sources"))
         assertFalse(read(LinkStore.write(listOf(Kept(c, key)))).single().computer.shareSources)
     }
 
     @Test
     fun `sources are kept the same since both share them, and the rest since it was paired`() {
-        val c = Computer("0123456789abcdef", "PC", LinkAddress("192.168.1.20"), added = 1_000)
+        val c = Computer("0123456789abcdef", "PC", listOf(LinkAddress("192.168.1.20")), added = 1_000)
         assertEquals(1_000, c.since("hidden"))
         // Not shared on either side, on one, and then on both.
         assertEquals(0, c.met(setOf("hidden"), setOf("hidden"), 2_000).sourcesSince)
@@ -54,7 +54,7 @@ class LinkStoreTest {
 
     @Test
     fun `a pairing is never from later than now`() {
-        val c = Computer("0123456789abcdef", "PC", LinkAddress("192.168.1.20"), added = 9_000, shareSources = true, sourcesSince = 9_500)
+        val c = Computer("0123456789abcdef", "PC", listOf(LinkAddress("192.168.1.20")), added = 9_000, shareSources = true, sourcesSince = 9_500)
         assertEquals(c, c.asOf(10_000))
         assertEquals(c.copy(added = 5_000, sourcesSince = 5_000), c.asOf(5_000))
     }
@@ -64,7 +64,7 @@ class LinkStoreTest {
         val good = """{"id":"0123456789abcdef","name":"PC","key":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","host":"192.168.1.20"}"""
         val list = read("""[{"id":"nope"},{"id":"0123456789abcdef","key":"AAEC","host":"192.168.1.20"},$good,7]""")
         assertEquals(listOf("PC"), list.map { it.computer.name })
-        assertEquals(LinkAddress.PORT, list.single().computer.address.port)
+        assertEquals(LinkAddress.PORT, list.single().computer.addresses.single().port)
         assertTrue(read("not json").isEmpty())
         assertTrue(read("{}").isEmpty())
     }

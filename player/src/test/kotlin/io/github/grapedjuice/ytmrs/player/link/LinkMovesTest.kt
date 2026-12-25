@@ -14,9 +14,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,6 +36,8 @@ class LinkMovesTest {
         override var ready: Boolean = true
         override var sounding: Boolean = playing
         override var failed: Boolean = false
+        override var free: Boolean = true
+        override var hideExplicit: Boolean = false
         override var positionMs: Long = queue?.positionMs ?: 0L
         override val songId: String? get() = queue?.let { it.items[it.index].track.id }
         val loaded = ArrayList<Pair<SavedQueue, Boolean>>()
@@ -42,19 +46,28 @@ class LinkMovesTest {
 
         /** Where it was started from: null for where it was loaded. */
         val started = ArrayList<Long?>()
+        val sought = ArrayList<Long>()
         var onStart: () -> Unit = {}
 
         override fun queue(): SavedQueue? = queue
         override fun load(queue: SavedQueue, play: Boolean) {
             this.queue = queue
+            positionMs = queue.positionMs
             playing = play
             sounding = false
             loaded += queue to play
             onLoad()
         }
 
+        override fun seek(at: Long) {
+            positionMs = at
+            sought += at
+            onLoad()
+        }
+
         override fun start(at: Long?) {
             playing = true
+            if (at != null) positionMs = at
             started += at
             onStart()
         }
@@ -70,6 +83,7 @@ class LinkMovesTest {
     private class Computer(val scope: CoroutineScope) {
         val sent = ArrayList<String>()
         var clock = 0L
+        var onTime: () -> Unit = {}
         var answer: (String, Long) -> LinkIn? = { _, _ -> null }
         val remote: LinkRemote = LinkRemote(scope, { clock }, out = { take(it) }) {}
 
@@ -83,17 +97,26 @@ class LinkMovesTest {
 
     private fun saved(at: Int, pos: Long) = SavedQueue(songs.map { SavedItem(it, Origin.Context) }, at, pos)
 
-    private fun linked(block: suspend (Computer, LinkMoves) -> Unit) {
+    private fun linked(made: (Computer) -> LinkMoves = { LinkMoves({ it.clock }, waitMs = 200, startMs = 200) }, block: suspend (Computer, LinkMoves) -> Unit) {
         runBlocking {
             val side = CoroutineScope(coroutineContext + Job())
             try {
                 val pc = Computer(side)
-                block(pc, LinkMoves({ pc.clock }, waitMs = 200, startMs = 200))
+                block(pc, made(pc))
             } finally {
                 side.cancel()
             }
         }
     }
+
+    /** The same, with the clock going on as [LinkMoves] waits, and no time spent. */
+    private fun timed(block: suspend (Computer, LinkMoves) -> Unit) = linked({ pc ->
+        LinkMoves({ pc.clock }, waitMs = 200) {
+            pc.clock += it
+            pc.onTime()
+            yield()
+        }
+    }, block)
 
     @Test
     fun `the phone plays on until the computer does`() = linked { pc, moves ->
@@ -181,24 +204,96 @@ class LinkMovesTest {
         assertEquals(B, phone.songId)
     }
 
-    @Test
-    fun `it starts here where the computer has got to`() = linked { pc, moves ->
+    /**
+     * Moves [B] here from a computer that plays it from 42 s on, with each load of it taking the
+     * next of [loads] ms. [then] is done once the first is through. Returns the phone, and how
+     * far it was from the computer as it started.
+     */
+    private suspend fun arrive(pc: Computer, moves: LinkMoves, vararg loads: Long, speed: Float = 1f, dur: Long = 200_000, then: () -> Unit = {}): Pair<Phone, Long> {
         val phone = Phone(null, playing = false)
-        phone.ready = false
+        val left = ArrayDeque(loads.toList())
+        var done = 0L
+        var off = 0L
         phone.onLoad = {
-            pc.scope.launch {
-                delay(60)
-                pc.clock += 2_300
+            phone.ready = false
+            done = pc.clock + left.removeFirst()
+        }
+        pc.onTime = {
+            if (!phone.ready && pc.clock >= done) {
                 phone.ready = true
+                if (left.size == loads.size - 1) then()
             }
         }
-        phone.onStart = { phone.sounding = true }
+        phone.onStart = {
+            off = phone.positionMs - pc.remote.view.playing!!.positionAt(pc.clock)
+            phone.sounding = true
+        }
         pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
-        pc.remote.hear(LinkIn.State(LinkState(track = songs[1], index = 1, count = 2, playing = true, pos = 42_000, dur = 200_000)))
+        pc.remote.hear(LinkIn.State(LinkState(track = songs[1], index = 1, count = 2, playing = true, pos = 42_000, dur = dur, speed = speed)))
         assertEquals(MoveEnd.Done, moves.toPhone(phone, pc.remote, hideExplicit = false))
-        assertEquals(listOf<Long?>(44_300), phone.started)
-        assertEquals(listOf("take", "pause"), pc.sent)
         assertFalse(phone.loaded.single().second, "not a sound before that")
+        return phone to off
+    }
+
+    @Test
+    fun `it comes in as the computer gets to where it has loaded`() = timed { pc, moves ->
+        val (phone, off) = arrive(pc, moves, 1_400)
+        assertEquals(44_500, phone.loaded.single().first.positionMs)
+        assertEquals(listOf<Long?>(null), phone.started, "going anywhere now would have it load again")
+        assertTrue(phone.sought.isEmpty())
+        assertTrue(abs(off) <= 250, "$off")
+        assertEquals(listOf("take", "pause"), pc.sent)
+    }
+
+    @Test
+    fun `not ready in time it loads further on`() = timed { pc, moves ->
+        val (phone, off) = arrive(pc, moves, 4_000, 3_000)
+        // At 46 s by then, and four more to load.
+        assertTrue(phone.sought.single() in 50_000..50_500, "${phone.sought}")
+        assertEquals(listOf<Long?>(null), phone.started)
+        assertTrue(abs(off) <= 250, "$off")
+    }
+
+    @Test
+    fun `it is never waited for in vain`() = timed { pc, moves ->
+        val (phone, off) = arrive(pc, moves, 6_000, 6_000, 6_000)
+        assertEquals(1, phone.sought.size, "there isn't the time for more")
+        assertEquals(listOf<Long?>(null), phone.started, "late, but it plays at once")
+        assertTrue(off < 0, "$off")
+        assertEquals(listOf("take", "pause"), pc.sent)
+    }
+
+    @Test
+    fun `it meets a computer that plays faster`() = timed { pc, moves ->
+        val (phone, off) = arrive(pc, moves, 1_400, speed = 1.5f)
+        assertEquals(45_750, phone.loaded.single().first.positionMs)
+        assertEquals(listOf<Long?>(null), phone.started)
+        assertTrue(abs(off) <= 375, "$off")
+    }
+
+    @Test
+    fun `paused there while it loads, it goes on from that place`() = timed { pc, moves ->
+        val (phone, off) = arrive(pc, moves, 1_000, then = {
+            pc.remote.hear(LinkIn.State(LinkState(track = songs[1], index = 1, count = 2, playing = false, pos = 43_000, dur = 200_000)))
+        })
+        assertEquals(listOf<Long?>(43_000), phone.started)
+        assertEquals(0, off)
+    }
+
+    @Test
+    fun `with the connection gone it comes in all the same`() = timed { pc, moves ->
+        val (phone, off) = arrive(pc, moves, 1_000, then = { pc.remote.gone() })
+        assertEquals(listOf<Long?>(null), phone.started)
+        assertTrue(abs(off) <= 250, "$off")
+        assertEquals(listOf("take"), pc.sent, "it is told to stop when it is back")
+    }
+
+    @Test
+    fun `at the end of a song there is no place further on`() = timed { pc, moves ->
+        val (phone, _) = arrive(pc, moves, 1_400, dur = 45_000)
+        assertEquals(42_000, phone.loaded.single().first.positionMs)
+        assertEquals(listOf<Long?>(null), phone.started)
+        assertTrue(phone.sought.isEmpty())
     }
 
     @Test
@@ -352,5 +447,33 @@ class LinkMovesTest {
         pc.answer = { _, n -> LinkIn.No(n - 1, "bad") }
         assertNull(moves.give(LinkQueue(songs, 0, 0, playing = true), pc.remote))
         assertEquals(listOf("pause", "give"), pc.sent)
+    }
+
+    @Test
+    fun `picked on the computer the phone takes the music over as when asked here`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 1_000), playing = true)
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
+        phone.onStart = { phone.sounding = true }
+        assertEquals(MoveEnd.Done, moves.come(phone, pc.remote))
+        assertEquals(listOf("take", "pause"), pc.sent)
+        assertEquals(B, phone.songId)
+    }
+
+    @Test
+    fun `picked on the computer while it can't the phone says so and nothing changes`() = linked { pc, moves ->
+        val phone = Phone(saved(0, 1_000), playing = true)
+        phone.free = false
+        assertEquals(MoveEnd.Stays, moves.come(phone, pc.remote))
+        assertEquals(listOf("stay"), pc.sent)
+        assertTrue(phone.playing)
+        assertTrue(phone.loaded.isEmpty())
+        // It may start, but the song won't: the computer never stopped, and hears that it stays.
+        phone.free = true
+        pc.sent.clear()
+        pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 1, 42_000, playing = true)) else null }
+        phone.onStart = { phone.failed = true }
+        assertEquals(MoveEnd.Failed, moves.come(phone, pc.remote))
+        assertEquals(listOf("take", "stay"), pc.sent)
+        assertEquals(A, phone.songId)
     }
 }

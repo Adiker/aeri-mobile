@@ -33,6 +33,10 @@ class LinkWireTest {
         val quiet = assertIs<LinkIn.State>(read("""{"t":"state","track":null,"playing":false,"jam":"guest","volume":7,"repeat":"backwards","pos":-5}""")).state
         assertEquals(LinkState(jam = true), quiet)
         assertNull(read("""{"t":"state","track":null}"""))
+        assertEquals(LinkIn.Come, read("""{"t":"come"}"""))
+        for ((said, speed) in listOf("1.5" to 1.5f, "0.5" to 0.5f, "0" to 1f, "-2" to 1f, "1e9" to 1f, "null" to 1f, "\"fast\"" to 1f)) {
+            assertEquals(speed, assertIs<LinkIn.State>(read("""{"t":"state","playing":true,"speed":$said}""")).state.speed, said)
+        }
     }
 
     @Test

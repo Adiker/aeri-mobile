@@ -120,6 +120,11 @@ internal class LinkRemote(
         }
     }
 
+    /** What it plays can't come here ([LinkIn.Come]). */
+    fun stay() {
+        if (!over) out(LinkWire.stay)
+    }
+
     fun hear(m: LinkIn) {
         val at = now()
         when (m) {

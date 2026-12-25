@@ -44,7 +44,7 @@ data class LinkView(
         const val PATIENCE_MS = 4_000L
 
         private fun positionOf(s: LinkState, at: Long, now: Long): Long {
-            val pos = if (s.playing && !s.loading) s.pos + (now - at).coerceAtLeast(0) else s.pos
+            val pos = if (s.playing && !s.loading) s.pos + ((now - at).coerceAtLeast(0) * s.speed.toDouble()).toLong() else s.pos
             return if (s.dur > 0) pos.coerceAtMost(s.dur) else pos
         }
 
