@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -59,7 +60,7 @@ class LinkSyncTest {
             return true
         }
 
-        override suspend fun holds(stamp: Long) = number >= stamp
+        override suspend fun savedAs(stamp: Long) = SavedAs.of(number, stamp)
         override suspend fun items() = map.toMap()
         override suspend fun data(id: String): JsonElement? = map[id]?.let(::JsonPrimitive)
         override suspend fun take(id: String, data: JsonElement?, first: Boolean): Taken {
@@ -82,15 +83,29 @@ class LinkSyncTest {
 
         /** The ledger as it was saved last. */
         var saved = JsonObject(emptyMap())
+
+        /** Whether it can be saved now. */
+        var room = true
         val sync = LinkSync(ledger, kinds, { clock + ahead }) {
-            saved = ledger.save(without = emptySet())
+            if (room) saved = ledger.save(without = emptySet())
             // Nothing is said to be here that isn't on the disk.
             for (k in kinds) for ((id, at) in ledger.times(k.name, deletions = false)) {
                 assertTrue(id in k.disk, "$id is in the ledger as of $at, and not on the disk")
             }
         }
         val sent = ArrayDeque<JsonObject>()
-        val peer = LinkSync.Peer(names) { sent += it }
+
+        /** Since when things are kept the same with [peer], by the clock here. */
+        var since = 0L
+        var peer = LinkSync.Peer(names, { since }) { sent += it }
+            private set
+
+        /** The next sessions are with [other], where things are kept the same since [at]. */
+        fun with(other: Side, at: Long) {
+            sync.leave(peer)
+            since = at
+            peer = LinkSync.Peer(names, { since }, other.ahead - ahead) { sent += it }
+        }
 
         suspend fun look() = sync.look(names)
     }
@@ -103,7 +118,7 @@ class LinkSyncTest {
             k.map.clear()
             k.map += k.disk
         }
-        return Side(side.kinds, side.ahead, LinkLedger(side.saved))
+        return Side(side.kinds, side.ahead, LinkLedger(side.saved)).also { it.saved = side.saved }
     }
 
     /** A session: both start, and messages go back and forth until neither has more to say. Counts them. */
@@ -280,7 +295,6 @@ class LinkSyncTest {
 
     @Test
     fun settingsOlderThanTheLedgerDeleteAndChangeNothing() {
-        fun sound(eq: String) = Values("sound", deletions = false, settles = true).apply { map["eq"] = eq }
         val (p, d) = hidden().apply { map["s:mine"] = "Mine" } to hidden().apply { map["s:1"] = "One" }
         val (pSound, dSound) = sound("0") to sound("0")
         val (phone, desk) = side(p, pSound) to side(d, dSound)
@@ -310,6 +324,413 @@ class LinkSyncTest {
         clock += 1000
         talk(later, desk)
         assertEquals(setOf("s:mine", "s:2"), d.map.keys)
+    }
+
+    /** Both are paired [now][clock], each by its own clock. */
+    private fun pair(a: Side, b: Side) {
+        a.with(b, clock + a.ahead)
+        b.with(a, clock + b.ahead)
+    }
+
+    private fun sound(eq: String, computer: Boolean = false) = Values("sound", deletions = false, settles = !computer).apply { map["eq"] = eq }
+
+    /** Changes [map] as someone does, and it is looked at. */
+    private fun Side.edit(change: () -> Unit) {
+        clock += MINUTE
+        change()
+        runBlocking { look() }
+    }
+
+    @Test
+    fun whatWasShownAgainBeforeAPhoneWasPairedStaysHiddenOnIt() {
+        // The computer has a phone, and a song is shown again on both.
+        val (a, d) = hidden() to hidden().apply { map += mapOf("s:1" to "One", "s:2" to "Two") }
+        val (first, desk) = side(a) to side(d)
+        pair(first, desk)
+        talk(first, desk)
+        desk.edit { d.map -= "s:1" }
+        talk(first, desk)
+        assertEquals(setOf("s:2"), a.map.keys)
+        // Months later there is another phone, where it is hidden.
+        clock += 60 * DAY
+        val b = hidden().apply { map += mapOf("s:1" to "One", "s:3" to "Three") }
+        val second = side(b)
+        pair(second, desk)
+        talk(second, desk)
+        assertEquals(setOf("s:1", "s:2", "s:3"), b.map.keys)
+        assertEquals(b.map.keys, d.map.keys, "both lists together")
+        // The first phone knows that it was shown again. It is hidden again since, and takes that.
+        desk.with(first, first.since)
+        clock += MINUTE
+        talk(first, desk)
+        assertEquals(b.map.keys, a.map.keys)
+        // Shown again now, it is shown again everywhere.
+        first.edit { a.map -= "s:1" }
+        talk(first, desk)
+        desk.with(second, second.since)
+        talk(second, desk)
+        assertEquals(setOf("s:2", "s:3"), b.map.keys)
+        assertEquals(b.map.keys, d.map.keys)
+    }
+
+    @Test
+    fun onePairedAnewDeletesNothingWhicheverSideHadForgottenTheOther() {
+        for (forgotten in listOf("computer", "phone", "neither")) {
+            val (p, pSound) = hidden().apply { map["s:1"] = "One" } to sound("0")
+            val (d, dSound) = hidden() to sound("0", computer = true)
+            var phone = side(p, pSound)
+            var desk = side(d, dSound)
+            pair(phone, desk)
+            talk(phone, desk)
+            desk.edit { d.map -= "s:1" }
+            phone.edit { pSound.map["eq"] = "1" }
+            talk(phone, desk)
+            assertTrue(p.map.isEmpty())
+            assertEquals("1", dSound.map["eq"])
+            // One of them forgets the other, and with it when things changed: it starts anew.
+            if (forgotten == "computer") desk = Side(desk.kinds)
+            if (forgotten == "phone") phone = Side(phone.kinds)
+            val (mine, other) = if (forgotten == "phone") phone to p else desk to d
+            mine.edit {
+                other.map["s:1"] = "One"
+                dSound.map["eq"] = "0"
+            }
+            clock += DAY
+            pair(phone, desk)
+            talk(phone, desk)
+            assertEquals(setOf("s:1"), p.map.keys, forgotten)
+            assertEquals(setOf("s:1"), d.map.keys, forgotten)
+            assertEquals("0", dSound.map["eq"], "at first the computer's stands, not what was changed later before that ($forgotten)")
+            assertEquals("0", pSound.map["eq"], forgotten)
+            // And it stays so.
+            clock += MINUTE
+            talk(phone, desk)
+            assertEquals(setOf("s:1"), d.map.keys, forgotten)
+            assertEquals(p.map, d.map)
+        }
+    }
+
+    @Test
+    fun aDeletionAnotherPhoneTellsLateIsFromBeforeAsWell() {
+        // The clock of the one that deletes is a little ahead, or behind.
+        for (ahead in listOf(0L, 5 * MINUTE, -5 * MINUTE)) {
+            val (a, d) = hidden().apply { map["s:1"] = "One" } to hidden()
+            val first = Side(listOf(a), ahead)
+            val desk = side(d)
+            pair(first, desk)
+            talk(first, desk)
+            val old = desk.since
+            // Shown again on the first phone while the computer is away.
+            clock += 30 * MINUTE
+            first.edit { a.map -= "s:1" }
+            clock += MINUTE
+            val b = hidden().apply { map["s:1"] = "One" }
+            val second = side(b)
+            pair(second, desk)
+            talk(second, desk)
+            val new = desk.since
+            // Only now does the computer hear of it, and then the second phone is back.
+            clock += 30 * MINUTE
+            desk.with(first, old)
+            talk(first, desk)
+            clock += MINUTE
+            desk.with(second, new)
+            talk(second, desk)
+            assertEquals(setOf("s:1"), b.map.keys, "it was hidden there, and nobody showed it again since ($ahead)")
+            assertEquals(b.map.keys, d.map.keys)
+        }
+    }
+
+    @Test
+    fun aThemeRemovedHereStaysRemovedWhenAnotherComputerHasIt() {
+        val p = Values("themes", deletions = false, settles = true).apply { map += mapOf("ink" to "v1", "sea" to "mine") }
+        val phone = side(p)
+        phone.edit {}
+        phone.edit {
+            p.map -= "ink"
+            p.map["sea"] = "mine, changed"
+        }
+        val d = Values("themes", deletions = false, settles = false).apply { map += mapOf("ink" to "v1", "sea" to "theirs") }
+        clock += DAY
+        val desk = side(d)
+        pair(phone, desk)
+        talk(phone, desk)
+        // Nothing is lost by that: it stays where it is.
+        assertEquals(setOf("sea"), p.map.keys)
+        assertEquals("v1", d.map["ink"])
+        // Of one that both have, neither is the later one: the kind's own rule picks.
+        assertEquals("theirs", p.map["sea"])
+        assertEquals("theirs", d.map["sea"])
+    }
+
+    @Test
+    fun whatIsRestoredDeletesNothingElsewhereAndStands() {
+        val (p, pSound) = hidden().apply { map += mapOf("s:1" to "One", "s:2" to "Two") } to sound("0")
+        val (d, dSound) = hidden() to sound("0", computer = true)
+        val phone = side(p, pSound)
+        val desk = side(d, dSound)
+        pair(phone, desk)
+        talk(phone, desk)
+        val backup = p.map.toMap()
+        // Since the backup one was hidden, one shown again, and the equalizer switched on.
+        phone.edit {
+            p.map += mapOf("s:3" to "Three")
+            p.map -= "s:1"
+            pSound.map["eq"] = "1"
+        }
+        desk.edit { d.map["s:4"] = "Four" }
+        talk(phone, desk)
+        assertEquals(setOf("s:2", "s:3", "s:4"), d.map.keys)
+        // One more goes on the computer, which the phone hasn't heard of.
+        desk.edit { d.map -= "s:2" }
+        for ((k, was) in listOf(p to backup, pSound to mapOf("eq" to "0"))) {
+            k.disk = was
+            k.number = SavedAs.RESTORED
+        }
+        clock += MINUTE
+        val restored = again(phone).also { it.since = phone.since }
+        talk(restored, desk)
+        assertEquals(setOf("s:1", "s:2", "s:3", "s:4"), d.map.keys, "both lists together")
+        assertEquals(d.map.keys, p.map.keys)
+        assertEquals("0", dSound.map["eq"], "someone chose to have it back")
+        assertEquals("0", pSound.map["eq"])
+        assertTrue(p.number < SavedAs.RESTORED && pSound.number < SavedAs.RESTORED)
+        // From then on what is missing was deleted, as ever.
+        clock += MINUTE
+        p.map -= "s:3"
+        p.disk = p.map.toMap()
+        val later = again(restored).also { it.since = phone.since }
+        talk(later, desk)
+        assertEquals(setOf("s:1", "s:2", "s:4"), d.map.keys)
+    }
+
+    @Test
+    fun settingsNewerThanTheLedgerDeleteNothingAndStillCountAsChanged() {
+        val (p, d) = hidden().apply { map += mapOf("s:1" to "One", "s:2" to "Two") } to hidden()
+        val phone = side(p)
+        val desk = side(d)
+        pair(phone, desk)
+        talk(phone, desk)
+        desk.edit { d.map -= "s:1" }
+        talk(phone, desk)
+        // Hidden again, and another shown again. The app is gone between the two writes.
+        phone.room = false
+        phone.edit {
+            p.map["s:1"] = "One"
+            p.map -= "s:2"
+        }
+        clock += MINUTE
+        val restarted = again(phone).also { it.since = phone.since }
+        talk(restarted, desk)
+        assertEquals(setOf("s:1", "s:2"), p.map.keys, "what was hidden again is, and what is missing is in doubt")
+        assertEquals(p.map.keys, d.map.keys)
+    }
+
+    @Test
+    fun sourcesStartAnewOnceTheyAreSharedAgain() {
+        fun sources(vararg ids: String) = Values("sources", deletions = true, settles = true).apply { for (id in ids) map[id] = "" }
+        val (p, d) = sources("a", "b") to sources("b", "c")
+        val phone = side(p)
+        val desk = side(d)
+        pair(phone, desk)
+        talk(phone, desk)
+        assertEquals(setOf("a", "b", "c"), p.map.keys)
+        assertEquals(p.map.keys, d.map.keys)
+        // Not shared any more on the computer: the phone, which still would, notes what goes.
+        runBlocking { desk.sync.forget(setOf("sources")) }
+        assertFalse("sources" in desk.ledger)
+        assertEquals(setOf("stamps"), desk.saved.keys)
+        desk.edit { d.map -= "a" }
+        phone.edit { p.map -= "b" }
+        clock += DAY
+        pair(phone, desk)
+        talk(phone, desk)
+        assertEquals(setOf("a", "b", "c"), p.map.keys)
+        assertEquals(p.map.keys, d.map.keys)
+        phone.edit { p.map -= "b" }
+        talk(phone, desk)
+        assertEquals(setOf("a", "c"), d.map.keys)
+    }
+
+    /** One of the devices of [everythingThatCanHappenLosesNothing]. */
+    private inner class Device(val name: String, val ahead: Long) {
+        val hidden = hidden()
+        val sound = sound("0", computer = name == "computer")
+        var side = Side(listOf(hidden, sound), ahead)
+
+        /** When each song that is hidden was, by the right time. */
+        val since = HashMap<String, Long>()
+        var backup: Map<String, String>? = null
+        var before: Pair<Map<String, String>, Long>? = null
+
+        fun restart() {
+            side = again(side)
+            since.keys.retainAll(hidden.map.keys)
+            for (id in hidden.map.keys) since.putIfAbsent(id, 0)
+            // As the app does when it starts.
+            runBlocking { side.look() }
+        }
+
+        fun hide(id: String) {
+            if (hidden.map.put(id, "Song ${id.drop(2)}") == null) since[id] = clock
+        }
+
+        fun forget() {
+            side = Side(side.kinds, ahead)
+        }
+    }
+
+    /** A phone's pairing with the computer: by the right time, and by both clocks. */
+    private inner class Pairing(val phone: Device, val desk: Device) {
+        val at = clock
+        private val here = clock + phone.ahead
+        private val there = clock + desk.ahead
+        val toDesk = ArrayDeque<JsonObject>()
+        val toPhone = ArrayDeque<JsonObject>()
+        lateinit var ends: List<Pair<Side, LinkSync.Peer>>
+
+        fun open() = runBlocking {
+            toDesk.clear()
+            toPhone.clear()
+            ends = listOf(
+                phone.side to LinkSync.Peer(phone.side.names, { here }, there - here) { toDesk += it },
+                desk.side to LinkSync.Peer(desk.side.names, { there }, here - there) { toPhone += it },
+            )
+            for ((side, peer) in ends) side.sync.join(peer)
+        }
+
+        /** Whether there was something to pass on. */
+        fun pass(): Boolean = runBlocking {
+            val a = toDesk.removeFirstOrNull()?.also { ends[1].first.sync.hear(ends[1].second, LinkWire.read(it)!!) }
+            val b = toPhone.removeFirstOrNull()?.also { ends[0].first.sync.hear(ends[0].second, LinkWire.read(it)!!) }
+            a != null || b != null
+        }
+
+        fun close() = ends.forEach { (side, peer) -> side.sync.leave(peer) }
+    }
+
+    /**
+     * A computer and two phones: things are hidden, shown again, paired, forgotten, lost in a
+     * crash and restored, in any order. In the end those that are paired have the same, and
+     * nothing went from a device in between that nobody showed again since it was paired.
+     */
+    private fun anything(seed: Int, ahead: (Random) -> Long, step: LongRange, losses: Boolean) {
+        val r = Random(seed)
+        val desk = Device("computer", ahead(r))
+        val phones = listOf(Device("phone A", ahead(r)), Device("phone B", ahead(r)))
+        val all = phones + desk
+        val pairs = HashMap<Device, Pairing>()
+        val shown = HashMap<String, Long>()
+        val log = ArrayList<String>()
+
+        fun sync(lines: Collection<Pairing>) {
+            val before = all.associateWith { it.hidden.map.keys.toSet() }
+            lines.forEach { it.open() }
+            var n = 0
+            while (lines.map { it.pass() }.any { it }) check(n++ < 200) { "seed $seed: they never stop: $log" }
+            lines.forEach { it.close() }
+            for (d in all) {
+                val since = lines.filter { it.phone == d || it.desk == d }.minOfOrNull { it.at } ?: continue
+                for (id in before.getValue(d) - d.hidden.map.keys) {
+                    val at = shown[id] ?: 0
+                    val fine = at > since && at >= d.since.getValue(id)
+                    if (losses) assertTrue(fine, "seed $seed: $id went from ${d.name}: $log")
+                    d.since -= id
+                }
+                for (id in d.hidden.map.keys - before.getValue(d)) d.since[id] = all.filter { id in before.getValue(it) }.minOf { it.since.getValue(id) }
+            }
+        }
+
+        for (d in all) for (i in 1..5) if (r.nextBoolean()) d.hidden.map["s:$i"] = "Song $i".also { _ -> d.since["s:$i"] = 0 }
+        repeat(40) {
+            clock += r.nextLong(step.first, step.last)
+            val d = all[r.nextInt(all.size)]
+            val id = "s:${r.nextInt(1, 6)}"
+            fun looked() = runBlocking {
+                val (map, number) = d.hidden.disk to d.hidden.number
+                d.side.look()
+                if (d.hidden.number != number) d.before = map to number
+            }
+            when (val what = r.nextInt(12)) {
+                0, 1, 2 -> {
+                    log += "$id hidden on ${d.name}"
+                    d.hide(id)
+                    looked()
+                }
+                3, 4 -> if (d.hidden.map.remove(id) != null) {
+                    log += "$id shown on ${d.name}"
+                    d.since -= id
+                    shown[id] = clock
+                    looked()
+                }
+                5 -> {
+                    log += "equalizer on ${d.name}"
+                    d.sound.map["eq"] = "${r.nextInt(100)}"
+                    looked()
+                }
+                6 -> {
+                    val phone = phones[r.nextInt(2)]
+                    log += "${phone.name} paired"
+                    pairs[phone] = Pairing(phone, desk)
+                    sync(listOf(pairs.getValue(phone)))
+                }
+                7 -> phones[r.nextInt(2)].let { phone ->
+                    if (pairs.remove(phone) == null) return@let
+                    val by = r.nextInt(3)
+                    log += "${phone.name} forgotten by ${listOf("the computer", "the phone", "both")[by]}"
+                    if (by != 1 && pairs.isEmpty()) desk.forget()
+                    if (by != 0) phone.forget()
+                }
+                8 -> {
+                    log += "${d.name} is gone and back"
+                    d.restart()
+                }
+                9 -> {
+                    log += "${d.name} is gone before its ledger is saved, $id hidden just then"
+                    d.side.room = false
+                    d.hide(id)
+                    looked()
+                    d.restart()
+                }
+                10 -> d.before?.let { (map, number) ->
+                    log += "${d.name} is back with older settings"
+                    d.hidden.disk = map
+                    d.hidden.number = number
+                    d.restart()
+                }
+                else -> if (what == 11 && d.backup != null && r.nextBoolean()) {
+                    log += "${d.name} is restored with ${d.backup!!.keys}"
+                    d.hidden.disk = d.backup!!
+                    d.hidden.number = SavedAs.RESTORED
+                    d.restart()
+                    for (i in d.hidden.map.keys) d.since[i] = clock
+                    looked()
+                } else {
+                    d.backup = d.hidden.map.toMap()
+                }
+            }
+            if (r.nextInt(3) == 0 && pairs.isNotEmpty()) {
+                val some = pairs.values.filter { r.nextInt(3) > 0 }
+                log += "connected: ${some.map { it.phone.name }}"
+                sync(some)
+            }
+        }
+        repeat(3) {
+            clock += step.last
+            sync(pairs.values)
+        }
+        for (phone in pairs.keys) {
+            assertEquals(desk.hidden.map.toSortedMap(), phone.hidden.map.toSortedMap(), "seed $seed, ${phone.name}: $log")
+            assertEquals(desk.sound.map, phone.sound.map, "seed $seed, ${phone.name}: $log")
+        }
+    }
+
+    @Test
+    fun everythingThatCanHappenLosesNothing() {
+        for (seed in 1..400) anything(seed, { 0 }, 1L..30 * MINUTE, losses = true)
+        // Clocks a little apart, and further apart than what happens: then there is no telling what was first.
+        for (seed in 1..400) anything(seed, { it.nextLong(-2 * MINUTE, 2 * MINUTE) }, 5 * MINUTE..30 * MINUTE, losses = true)
+        for (seed in 1..400) anything(seed, { it.nextLong(-4 * MINUTE, 4 * MINUTE) }, 1L..MINUTE, losses = false)
     }
 
     @Test
@@ -566,11 +987,11 @@ class LinkSyncTest {
         assertEquals(emptySet(), l.look("hidden", mapOf("s:1" to "One", "s:2" to "Two"), clock, true))
         assertEquals(setOf("s:2"), l.look("hidden", mapOf("s:1" to "One"), clock, true))
         l.look("sources", mapOf("abc" to "x"), clock, true)
-        l.stamped("sources")
-        assertEquals(listOf(1L, 2L), List(2) { l.stamped("hidden") })
+        l.stamped("sources", now = 5)
+        assertEquals(listOf(5L, 6L, 7L), listOf(5L, 5L, 3L).map { l.stamped("hidden", it) }, "always a later one, whatever the clock says")
         val saved = l.save(without = setOf("sources"))
         assertEquals(setOf("hidden", "stamps"), saved.keys)
-        assertEquals(2L to 0L, LinkLedger(saved).let { it.stamp("hidden") to it.stamp("sources") })
+        assertEquals(7L to 0L, LinkLedger(saved).let { it.stamp("hidden") to it.stamp("sources") })
         assertFalse("stamps" in LinkLedger(saved))
         val back = LinkLedger(JsonObject(mapOf("hidden" to l.save("hidden"))))
         assertEquals(mapOf("s:1" to 0L, "s:2" to -clock), back.times("hidden", true))

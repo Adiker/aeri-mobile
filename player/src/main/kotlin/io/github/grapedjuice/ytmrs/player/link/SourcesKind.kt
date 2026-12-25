@@ -9,6 +9,7 @@ import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkKind
 import io.github.grapedjuice.ytmrs.link.LinkLedger
+import io.github.grapedjuice.ytmrs.link.SavedAs
 import io.github.grapedjuice.ytmrs.link.SyncItem
 import io.github.grapedjuice.ytmrs.link.Taken
 import io.github.grapedjuice.ytmrs.player.sources.SourceList
@@ -134,9 +135,14 @@ internal class SourcesKind(
     }
 
     /** The list is saved as it changes, and an empty one too: with none saved, what was here is lost, not removed. */
-    override suspend fun holds(stamp: Long): Boolean {
+    override suspend fun savedAs(stamp: Long): SavedAs {
         all()
-        return list.asSaved
+        return list.restored ?: if (list.asSaved) SavedAs.Same else SavedAs.Older
+    }
+
+    override suspend fun keep(stamp: Long): Boolean {
+        list.seen()
+        return true
     }
 
     companion object {

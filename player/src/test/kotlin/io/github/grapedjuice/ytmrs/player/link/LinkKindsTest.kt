@@ -11,6 +11,7 @@ import io.github.grapedjuice.ytmrs.link.LinkKind
 import io.github.grapedjuice.ytmrs.link.LinkLedger
 import io.github.grapedjuice.ytmrs.link.LinkSync
 import io.github.grapedjuice.ytmrs.link.LinkWire
+import io.github.grapedjuice.ytmrs.link.SavedAs
 import io.github.grapedjuice.ytmrs.link.SyncItem
 import io.github.grapedjuice.ytmrs.link.Taken
 import io.github.grapedjuice.ytmrs.player.EqSound
@@ -171,12 +172,29 @@ class LinkKindsTest {
         val vault = Vault()
         fun kind(list: SourceList) = SourcesKind(list, { error("not asked") }, {})
         val first = SourceList(vault)
-        assertFalse(kind(first).holds(1))
+        assertEquals(SavedAs.Older, kind(first).savedAs(1))
         assertTrue(first.change { listOf(source(1)) })
-        assertTrue(kind(first).holds(1))
+        assertEquals(SavedAs.Same, kind(first).savedAs(1))
         // An empty list is saved as one.
         assertTrue(first.change { emptyList() })
-        assertTrue(kind(SourceList(vault)).holds(7))
+        assertEquals(SavedAs.Same, kind(SourceList(vault)).savedAs(7))
+    }
+
+    @Test
+    fun `restored sources count as that until the ledger with them is saved`() = runBlocking {
+        val vault = Vault()
+        assertTrue(SourceList(vault).change { listOf(source(1)) })
+        vault.set(SourceList.RESTORED, byteArrayOf(1))
+        fun kind() = SourcesKind(SourceList(vault), { error("not asked") }, {})
+        assertEquals(SavedAs.Restored, kind().savedAs(1))
+        val kind = kind()
+        assertEquals(SavedAs.Restored, kind.savedAs(1))
+        assertTrue(kind.keep(2))
+        // The app may be gone before the ledger is saved, which comes after this.
+        assertEquals(SavedAs.Newer, kind().savedAs(1))
+        assertTrue(kind.keep(3))
+        assertEquals(SavedAs.Same, kind().savedAs(3))
+        assertEquals(Stored.None, vault.get(SourceList.RESTORED))
     }
 
     @Test

@@ -62,6 +62,7 @@
         <item quantity="other">%1$d sources on this phone itself are left out.</item>
     </plurals>
     <string name="link_forget">Forget</string>
+    <string name="link_not_forgotten">Couldn\'t forget %1$s for good, so it will be back the next time Aeri starts.</string>
     <string name="link_forget_ask">Forget %1$s?</string>
     <string name="link_forget_body">This phone won\'t connect to %1$s until you pair them again. What they had in sync stays on both. To take the phone off the computer\'s list, choose Forget there too.</string>
 

@@ -9,6 +9,8 @@ import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.link.SavedAs
+import io.github.grapedjuice.ytmrs.player.sources.SourceList
 import io.github.grapedjuice.ytmrs.player.sources.SourcePrivacy
 import io.github.grapedjuice.ytmrs.player.sources.WaitingSource
 import kotlinx.serialization.json.JsonObject
@@ -107,15 +109,39 @@ class BackupStoreTest {
     private fun empty() = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets())
 
     @Test
-    fun `how new the settings are to a computer stays the phone's own`() {
+    fun `restored settings are not taken for what a computer knows`() {
         val from = Phone(tmp.newFolder(), FakeSettings("hidden" to mapOf("hidden_tracks" to "[1]", "link_stamp" to 90L)), FakeSecrets())
         val to = Phone(tmp.newFolder(), FakeSettings("hidden" to mapOf("hidden_tracks" to "[2]", "link_stamp" to 7L)), FakeSecrets())
         val bytes = zip(from)
         restore(bytes, to)
-        assertEquals(mapOf<String, Any>("hidden_tracks" to "[1]", "link_stamp" to 7L), to.settings.files["hidden"])
+        // What the backup hasn't got was deleted by nobody, and must not go from the computer.
+        assertEquals(mapOf<String, Any>("hidden_tracks" to "[1]", "link_stamp" to SavedAs.RESTORED), to.settings.files["hidden"])
+        // The number it had on the other phone is not in it, and one that never synced needs none.
         val new = empty()
         restore(bytes, new)
         assertEquals(mapOf<String, Any>("hidden_tracks" to "[1]"), new.settings.files["hidden"])
+    }
+
+    @Test
+    fun `what an undone restore brings back is not taken for what a computer knows either`() {
+        val here = Phone(tmp.newFolder(), FakeSettings("hidden" to mapOf("hidden_tracks" to "[2]", "link_stamp" to 7L)), FakeSecrets("sources" to UserSource.write(listOf(open)), "link-ledger" to "{}"))
+        val dir = tmp.newFolder()
+        val signIns = BackupZip.read(ByteArrayInputStream(zip(full(), signIns = true)), dir)
+        val given = here.store.prepare(dir, signIns)
+        val copy = tmp.newFolder()
+        here.store.collect(copy, signIns = false, whole = true)
+        val before = here.store.secretsNow(given.keys)
+        here.store.apply(dir, given)
+        assertTrue(SourceList.RESTORED in here.secrets.all)
+        here.secrets.delete(SourceList.RESTORED)
+        here.settings.write("hidden", mapOf("hidden_tracks" to "[1]", "link_stamp" to 9L))
+        here.store.apply(copy, before)
+        assertEquals(mapOf<String, Any>("hidden_tracks" to "[2]", "link_stamp" to SavedAs.RESTORED), here.settings.files["hidden"])
+        assertTrue(SourceList.RESTORED in here.secrets.all)
+        // No computer knows the sources of a phone that never shared them.
+        val new = empty()
+        restore(zip(full(), signIns = true), new)
+        assertFalse(SourceList.RESTORED in new.secrets.all)
     }
 
     private fun zip(phone: Phone, signIns: Boolean = false): ByteArray {

@@ -31,6 +31,35 @@ class LinkStoreTest {
     }
 
     @Test
+    fun `sources are kept the same since both share them, and the rest since it was paired`() {
+        val c = Computer("0123456789abcdef", "PC", LinkAddress("192.168.1.20"), added = 1_000)
+        assertEquals(1_000, c.since("hidden"))
+        // Not shared on either side, on one, and then on both.
+        assertEquals(0, c.met(setOf("hidden"), setOf("hidden"), 2_000).sourcesSince)
+        assertEquals(0, c.met(setOf("sources"), emptySet(), 2_000).sourcesSince)
+        val on = c.copy(shareSources = true)
+        assertEquals(0, on.met(setOf("hidden"), emptySet(), 2_000).sourcesSince)
+        val both = on.met(setOf("sources"), setOf("sources"), 3_000)
+        assertEquals(3_000, both.since("sources"))
+        assertEquals(1_000, both.since("hidden"))
+        assertEquals(listOf(both), read(LinkStore.write(listOf(Kept(both, key)))).map { it.computer })
+        // It goes on in the next session, also when they are not read here yet.
+        assertEquals(both, both.met(setOf("sources"), setOf("sources"), 4_000))
+        assertEquals(both, both.met(setOf("sources"), emptySet(), 4_000))
+        // Not once the computer had it off: what went there in between says nothing here.
+        val off = both.met(setOf("hidden"), emptySet(), 4_000)
+        assertEquals(5_000, off.met(setOf("sources"), setOf("sources"), 5_000).since("sources"))
+        assertEquals(6_000, both.copy(added = 6_000).since("sources"))
+    }
+
+    @Test
+    fun `a pairing is never from later than now`() {
+        val c = Computer("0123456789abcdef", "PC", LinkAddress("192.168.1.20"), added = 9_000, shareSources = true, sourcesSince = 9_500)
+        assertEquals(c, c.asOf(10_000))
+        assertEquals(c.copy(added = 5_000, sourcesSince = 5_000), c.asOf(5_000))
+    }
+
+    @Test
     fun `what cannot be read is left out, and the rest stays`() {
         val good = """{"id":"0123456789abcdef","name":"PC","key":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","host":"192.168.1.20"}"""
         val list = read("""[{"id":"nope"},{"id":"0123456789abcdef","key":"AAEC","host":"192.168.1.20"},$good,7]""")

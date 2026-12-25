@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
+import io.github.grapedjuice.ytmrs.link.SavedAs
 import io.github.grapedjuice.ytmrs.player.JsonFile
 import io.github.grapedjuice.ytmrs.player.READ_AGAIN_MS
 import io.github.grapedjuice.ytmrs.player.readUntilKnown
@@ -49,6 +50,13 @@ class SourceList internal constructor(
     @Volatile internal var asSaved = false
         private set
 
+    /**
+     * Set when it comes from a backup, for what syncs: [SavedAs.Restored] until that is about to
+     * save what it knows of it ([seen]), and [SavedAs.Newer] until the next time, as it may not get to it.
+     */
+    @Volatile internal var restored: SavedAs? = null
+        private set
+
     private val _waiting = MutableStateFlow<List<WaitingSource>>(emptyList())
 
     /** The sources a backup brought back without their address: not in [list] until it is typed in again. */
@@ -66,6 +74,11 @@ class SourceList internal constructor(
     /** Reads the saved list, a few times when the Keystore fails. What can't be read by then counts as empty. */
     private suspend fun read() {
         if (_ready.value) return
+        restored = when (val mark = vault.get(RESTORED)) {
+            Stored.None -> null
+            Stored.Unreadable -> SavedAs.Restored
+            is Stored.Found -> if (mark.value.firstOrNull() == SEEN) SavedAs.Newer else SavedAs.Restored
+        }
         readUntilKnown(waits) {
             when (val saved = vault.get(NAME)) {
                 Stored.Unreadable -> false
@@ -125,14 +138,27 @@ class SourceList internal constructor(
         }
     }.await()
 
+    /** What syncs saves what it knows of the list. Off the main thread. */
+    internal fun seen() {
+        when (restored) {
+            null -> return
+            SavedAs.Restored -> vault.set(RESTORED, byteArrayOf(SEEN)).also { restored = SavedAs.Newer }
+            else -> vault.delete(RESTORED).also { restored = null }
+        }
+    }
+
     /** Tries to read the saved list again, if that hasn't worked yet: the app came into view. */
     fun retry() {
         if (!_ready.value) scope.launch { lock.withLock { read() } }
     }
 
-    private companion object {
+    internal companion object {
         /** The secret's name in the vault. */
-        const val NAME = "sources"
+        private const val NAME = "sources"
+
+        /** What a restore leaves beside it for [restored]: a 1. */
+        const val RESTORED = "sources-restored"
+        private const val SEEN: Byte = 2
     }
 }
 

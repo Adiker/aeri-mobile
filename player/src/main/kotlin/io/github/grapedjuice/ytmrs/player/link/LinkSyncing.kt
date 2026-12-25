@@ -31,6 +31,7 @@ internal class LinkSyncing(
     private val arrived: (String, Int) -> Unit,
 ) {
     private val kinds by lazy { make { count -> arrived(from, count) } }
+    private val secret by lazy { kinds.filter { it.secret }.mapTo(HashSet()) { it.name } }
     private val turn = Mutex()
 
     // These two are used in a [turn] only.
@@ -77,6 +78,11 @@ internal class LinkSyncing(
         }
     }
 
+    /** The sources are shared with no computer any more: when they changed is of no use to the next one. */
+    suspend fun forgetSecrets() = withContext(disk) {
+        turn.withLock { opened()?.forget(secret) }
+    }
+
     /** No computer is left: when things changed is of no use to the next one, which starts anew. */
     suspend fun forget() = withContext(disk) {
         turn.withLock {
@@ -91,7 +97,6 @@ internal class LinkSyncing(
         var ledger: LinkLedger? = null
         readUntilKnown { store.ledger().also { ledger = it } != null }
         val l = ledger ?: return null
-        val secret = kinds.filter { it.secret }.mapTo(HashSet()) { it.name }
         return LinkSync(l, kinds, System::currentTimeMillis) { changed ->
             if (changed.any { it !in secret }) store.save(l, secret)
             if (changed.any { it in secret }) store.saveSecret(l, secret)

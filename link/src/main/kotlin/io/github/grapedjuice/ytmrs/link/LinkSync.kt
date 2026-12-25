@@ -23,6 +23,34 @@ enum class Taken {
     Later,
 }
 
+/** How what was read at the start stands to the ledger that speaks of it. */
+enum class SavedAs {
+    /** They were saved together. */
+    Same,
+
+    /** It is from before that ledger: the app was gone before it was saved, or it was lost. */
+    Older,
+
+    /** It was saved, and the ledger with it was not. */
+    Newer,
+
+    /** Someone put it in the place of what there was: from a backup. */
+    Restored;
+
+    companion object {
+        /** The number beside what was restored, which no ledger gets to. */
+        const val RESTORED = Long.MAX_VALUE
+
+        /** What was read has the number [number] beside it, and the ledger says [stamp]. */
+        fun of(number: Long, stamp: Long): SavedAs = when {
+            number == RESTORED -> Restored
+            number < stamp -> Older
+            number > stamp -> Newer
+            else -> Same
+        }
+    }
+}
+
 /**
  * One kind of thing that syncs. The app has one for each: the sound's settings, hidden songs
  * and artists, sources, themes. Its calls come one at a time, off the main thread.
@@ -79,8 +107,8 @@ interface LinkKind {
      */
     suspend fun keep(stamp: Long): Boolean = true
 
-    /** Whether what was read at the start is at least as new as what was [keep]t with [stamp]. */
-    suspend fun holds(stamp: Long): Boolean = true
+    /** How what was read at the start stands to what was [keep]t with [stamp]. */
+    suspend fun savedAs(stamp: Long): SavedAs = SavedAs.Same
 }
 
 /**
@@ -105,8 +133,12 @@ class LinkSync(
     /** Those whose ledger is to be saved. */
     private val due = HashSet<String>()
 
-    /** A connected computer: the names of the kinds it shares, and what sends it a message. */
-    class Peer(val shares: Set<String>, val send: (JsonObject) -> Unit)
+    /**
+     * A connected computer: the names of the kinds it shares, since when each is kept the same
+     * with it (by this phone's clock, [LinkLedger.times]), how far its own clock is ahead of
+     * this phone's, and what sends it a message.
+     */
+    class Peer(val shares: Set<String>, val since: (String) -> Long = { 0 }, val ahead: Long = 0, val send: (JsonObject) -> Unit)
 
     /** [peer]'s session is up: it is told what there is of every kind it shares. */
     suspend fun join(peer: Peer) {
@@ -114,13 +146,20 @@ class LinkSync(
         // It gets the whole list below: told of the changes too, it would ask for them twice.
         look(peer.shares, not = peer)
         for (k in kinds.values) {
-            if (k.name in peer.shares) LinkWire.list(k.name, ledger.times(k.name, k.deletions)).forEach(peer.send)
+            if (k.name in peer.shares) LinkWire.list(k.name, ledger.times(k.name, k.deletions, since = peer.since(k.name))).forEach(peer.send)
         }
     }
 
     /** [peer]'s session is over: nothing more is taken from it, not even what is being prepared. From any thread. */
     fun leave(peer: Peer) {
         peers -= peer
+    }
+
+    /** No computer shares the kinds of these [names] any more: what is known of them goes, and the next one starts anew. */
+    fun forget(names: Set<String>) {
+        for (name in names) ledger.forget(name)
+        due -= names
+        save(names)
     }
 
     /** Looks for changes made here since, in the kinds of these [names], and tells the computers. */
@@ -133,7 +172,7 @@ class LinkSync(
             // That there was nothing at the first look is worth remembering too.
             val fresh = k.name !in ledger
             val ids = look(k)
-            if (ids.isEmpty() && !fresh) continue
+            if (ids.isEmpty() && !fresh && k.name !in due) continue
             touched += k.name
             tell(k, ids, not)
         }
@@ -142,28 +181,29 @@ class LinkSync(
 
     private suspend fun look(k: LinkKind): Set<String> {
         val values = k.items()
-        if (k.name !in met) {
-            if (!k.holds(ledger.stamp(k.name))) ledger.older(k.name, values)
-            met += k.name
+        var changed = emptySet<String>()
+        if (met.add(k.name)) {
+            val how = k.savedAs(ledger.stamp(k.name))
+            if (how != SavedAs.Same) due += k.name
+            changed = ledger.settle(k.name, values, how, now())
         }
-        return ledger.look(k.name, values, now(), k.deletions)
+        return changed + ledger.look(k.name, values, now(), k.deletions)
     }
 
     /** Saves the ledger of the kinds [names], and of those it could not be saved for before: after what it says is here. */
     private suspend fun keep(names: Set<String>) {
         due += names
-        if (due.isEmpty() || !due.toList().all { kinds.getValue(it).keep(ledger.stamped(it)) }) return
+        if (due.isEmpty() || !due.toList().all { kinds.getValue(it).keep(ledger.stamped(it, now())) }) return
         save(due.toSet())
         due.clear()
     }
 
     private fun tell(k: LinkKind, ids: Set<String>, not: Peer? = null) {
-        val to = peers.filter { it !== not && k.name in it.shares }
-        if (to.isEmpty()) return
-        val times = ledger.times(k.name, k.deletions, ids)
-        if (times.isEmpty()) return
-        val messages = LinkWire.list(k.name, times)
-        for (p in to) messages.forEach(p.send)
+        for (p in peers) {
+            if (p === not || k.name !in p.shares) continue
+            val times = ledger.times(k.name, k.deletions, ids, p.since(k.name))
+            if (times.isNotEmpty()) LinkWire.list(k.name, times).forEach(p.send)
+        }
     }
 
     /** Handles [m] from [peer] when it is about syncing; a kind it does not share is left alone. */
@@ -171,12 +211,12 @@ class LinkSync(
         when (m) {
             is LinkIn.Items -> {
                 val k = shared(peer, m.kind) ?: return
-                val ids = ledger.wanted(k.name, m.times, now(), k.deletions, k.settles)
+                val ids = ledger.wanted(k.name, m.times, now(), k.deletions, k.settles, peer.since(k.name))
                 if (ids.isNotEmpty()) LinkWire.get(k.name, ids).forEach(peer.send)
             }
             is LinkIn.Get -> {
                 val k = shared(peer, m.kind) ?: return
-                val items = ledger.times(k.name, k.deletions, m.ids.toSet()).map { (id, at) ->
+                val items = ledger.times(k.name, k.deletions, m.ids.toSet(), peer.since(k.name)).map { (id, at) ->
                     // One gone since the last look goes as deleted, where that is said at all.
                     SyncItem(id, abs(at), if (at < 0) null else k.data(id))
                 }
@@ -190,7 +230,8 @@ class LinkSync(
     private fun shared(peer: Peer, kind: String): LinkKind? = kinds[kind]?.takeIf { kind in peer.shares }
 
     private suspend fun take(peer: Peer, k: LinkKind, items: List<SyncItem>) {
-        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now(), gone = it.data == null) }
+        val since = peer.since(k.name)
+        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now(), gone = it.data == null, deletions = k.deletions, since = since) }
         if (due.isEmpty()) return
         k.prepare(due)
         // It may be gone by now, or no longer share this.
@@ -202,6 +243,7 @@ class LinkSync(
     private suspend fun takeNow(peer: Peer, k: LinkKind, items: List<SyncItem>) {
         // Changes made here a moment ago count: they may be later than what came.
         val before = look(k)
+        val since = peer.since(k.name)
         val settled = HashSet<String>()
         val unusable = HashSet<String>()
         val deleted = HashSet<String>()
@@ -210,16 +252,23 @@ class LinkSync(
         val new = HashSet<String>()
         var taken = 0
         for (item in items) {
-            if (!ledger.takes(k.name, item.id, item.at, now(), gone = item.data == null, coming = new.size)) continue
+            if (!ledger.takes(k.name, item.id, item.at, now(), gone = item.data == null, new.size, k.deletions, since)) continue
             // Both had it from before they synced: settled here, with the time it is settled at.
-            val first = item.data != null && ledger.unsettled(k.name, item.id, item.at)
+            val first = item.data != null && ledger.unsettled(k.name, item.id, item.at, since)
             val what = k.take(item.id, item.data, first)
             if (what == Taken.Later) continue
             if (what == Taken.Yes) taken++
             if (item.data == null) deleted += item.id else deleted -= item.id
             // One that can't be used is known about, so it is not asked for again, but nothing is settled.
-            if (what == Taken.Unusable) unusable += item.id else if (first) settled += item.id
-            came[item.id] = if (first && what != Taken.Unusable) now() else item.at
+            if (what == Taken.Unusable) {
+                unusable += item.id
+                came[item.id] = item.at
+            } else {
+                val at = ledger.timeOf(k.name, item.id, item.at, now(), first)
+                // With a time of its own, the computer it came from hears of it too.
+                if (at != item.at) settled += item.id
+                came[item.id] = at
+            }
             if (!ledger.knows(k.name, item.id)) new += item.id
         }
         if (taken > 0 && !k.done()) {
@@ -237,7 +286,8 @@ class LinkSync(
                 unusable += id
                 ledger.bad(k.name, id, at, now())
             } else {
-                ledger.put(k.name, id, value, at, now())
+                // One settled here has its time from here.
+                ledger.put(k.name, id, value, at, now(), if (id in settled) 0 else peer.ahead)
             }
         }
         // Taking one can change another (a list's order, with a new item in it): that is a change made here.

@@ -10,6 +10,9 @@ import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.innertube.str
+import io.github.grapedjuice.ytmrs.link.SavedAs
+import io.github.grapedjuice.ytmrs.player.link.LinkStore
+import io.github.grapedjuice.ytmrs.player.sources.SourceList
 import io.github.grapedjuice.ytmrs.player.sources.SourcePrivacy
 import io.github.grapedjuice.ytmrs.player.sources.WaitingSource
 import io.github.grapedjuice.ytmrs.player.sources.takeOut
@@ -238,6 +241,9 @@ internal class BackupStore(
      * can be run again: what is in place already is no longer in [from]. A copy to go back to
      * (whole) also takes away what was not there when it was made. False when a secret could not
      * be saved.
+     *
+     * What syncs with a computer is marked as restored: what is missing from it was deleted by
+     * nobody, and must not go from the computer.
      */
     fun apply(from: File, given: Map<String, ByteArray>): Boolean {
         val info = json(from, BackupParts.INFO)
@@ -247,7 +253,10 @@ internal class BackupStore(
             val f = File(from, name)
             if (!f.isFile || name == BackupParts.SOURCES) continue
             if (name.startsWith(BackupParts.SETTINGS)) {
-                settings.write(name.removePrefix(BackupParts.SETTINGS).removeSuffix(".json"), SettingsJson.decode(json(from, name)).orEmpty())
+                val file = name.removePrefix(BackupParts.SETTINGS).removeSuffix(".json")
+                val values = SettingsJson.decode(json(from, name)).orEmpty()
+                val syncs = LINK_STAMP in values || LINK_STAMP in settings.read(file)
+                settings.write(file, if (syncs) values + (LINK_STAMP to SavedAs.RESTORED) else values)
                 f.delete()
             } else {
                 move(f, File(home, name))
@@ -261,6 +270,7 @@ internal class BackupStore(
             for (n in filed()) if (n !in parts) File(home, n).delete()
         }
         var kept = true
+        if (SOURCES in given && secrets.get(LinkStore.LEDGER) != Stored.None) secrets.set(SourceList.RESTORED, byteArrayOf(1))
         for ((name, secret) in given) if (secret.isEmpty()) secrets.delete(name) else kept = secrets.set(name, secret) && kept
         return kept
     }

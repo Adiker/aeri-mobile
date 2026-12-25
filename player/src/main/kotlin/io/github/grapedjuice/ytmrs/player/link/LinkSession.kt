@@ -108,6 +108,9 @@ sealed interface LinkNews {
     /** It was picked and has been gone for too long: the phone shows its own player again. */
     data class Lost(override val name: String) : LinkNews
 
+    /** It was forgotten, and that could not be saved: it is back the next time the app starts. */
+    data class NotForgotten(override val name: String) : LinkNews
+
     /** [count] of its audio sources are this phone's now, too. */
     data class Sources(override val name: String, val count: Int) : LinkNews
 }
@@ -218,7 +221,9 @@ class LinkSession internal constructor(
             list
         } ?: return@withLock
         read = true
-        kept = saved
+        val at = System.currentTimeMillis()
+        kept = saved.map { Kept(it.computer.asOf(at), it.key) }
+        if (kept.map { it.computer } != saved.map { it.computer }) withContext(disk) { store.save(kept) }
         _now.value = LinkNow(ready = true, computers = saved.map { ComputerState(it.computer) })
     }
 
@@ -319,20 +324,30 @@ class LinkSession internal constructor(
     /** Forgets the computer [id]: its key goes, and its connection. */
     fun forget(id: String) {
         scope.launch {
-            if (!keep(kept.filter { it.computer.id != id })) Log.w(TAG, "link: forgetting a computer was not saved")
+            val name = kept.firstOrNull { it.computer.id == id }?.computer?.name ?: return@launch
+            if (!keep(kept.filter { it.computer.id != id })) {
+                Log.w(TAG, "link: forgetting a computer was not saved")
+                _news.tryEmit(LinkNews.NotForgotten(name))
+            }
             follow()
-            if (kept.isEmpty()) syncing.forget()
+            forgetTimes()
         }
+    }
+
+    /** When things changed is only kept for as long as there is a computer they are the same with. */
+    private suspend fun forgetTimes() {
+        if (kept.isEmpty()) syncing.forget() else if (kept.none { it.computer.shareSources }) syncing.forgetSecrets()
     }
 
     /** Shares this phone's sources with the computer [id], or stops to. What was sent stays there. */
     fun shareSources(id: String, on: Boolean) {
         val now = kept.firstOrNull { it.computer.id == id }?.computer ?: return
         if (now.shareSources == on) return
-        edit(id) { it.copy(shareSources = on) }
+        edit(id) { it.copy(shareSources = on, sourcesSince = 0) }
         // Each session says at its start what is shared in it.
         lines[id]?.restart()
         follow()
+        if (!on) scope.launch { forgetTimes() }
     }
 
     /** Changes what is kept of the computer [id], at once, and saves it. */
@@ -670,14 +685,17 @@ class LinkSession internal constructor(
             Log.i(TAG, "link: connected to a computer, ${both.sorted()}")
             show { it.copy(on = true, trouble = null, caps = both) }
             followPicked()
-            edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name)) }
+            val now = System.currentTimeMillis()
+            val computer = k.computer.met(c.hello.caps, both, now)
+            edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name), sourcesSince = computer.sourcesSince) }
             val r = LinkRemote(this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }, computer = id) { v -> show { it.copy(remote = v) } }
             remote = r
             r.wantsQueue = _now.value.picked == id
             val inbox = Channel<LinkIn>(INBOX)
             // Syncing may wait for the disk, or for a source to answer; what plays must not wait for it.
             val synced = Channel<LinkIn>(INBOX)
-            launch { syncing.serve(LinkSync.Peer(both - LinkCaps.REMOTE - LinkCaps.PLAY) { c.send(it) }, { state?.computer?.name ?: k.computer.name }, synced) }
+            val peer = LinkSync.Peer(both - LinkCaps.REMOTE - LinkCaps.PLAY, computer::since, ahead = c.hello.now - now) { c.send(it) }
+            launch { syncing.serve(peer, { state?.computer?.name ?: k.computer.name }, synced) }
             launch {
                 val why = c.run { inbox.trySendBlocking(it) }
                 Log.i(TAG, "link: the connection to a computer ended: $why")

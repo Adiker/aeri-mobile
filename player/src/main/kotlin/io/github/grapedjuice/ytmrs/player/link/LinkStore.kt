@@ -10,6 +10,7 @@ import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.link.LinkAddress
+import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkCrypto
 import io.github.grapedjuice.ytmrs.link.LinkLedger
 import io.github.grapedjuice.ytmrs.link.LinkWire
@@ -34,7 +35,31 @@ data class Computer(
     val added: Long = 0,
     /** Share my sources with it: off until switched on. */
     val shareSources: Boolean = false,
-)
+    /** Since when both do, in ms; 0 while they don't. */
+    val sourcesSince: Long = 0,
+) {
+    /**
+     * Since when things of [kind] are kept the same with it. All times are by this phone's own
+     * clock, and only compared with what it noted itself: what was deleted before is no news to it.
+     */
+    fun since(kind: String): Long = if (kind == LinkCaps.SOURCES) maxOf(added, sourcesSince) else added
+
+    /**
+     * As a session with it starts [now], in which it [offers] these: the sources start anew when
+     * they were not shared in the one before. Switched on here, but not read yet, they stay as they were.
+     */
+    fun met(offers: Set<String>, shared: Set<String>, now: Long): Computer = when {
+        LinkCaps.SOURCES in shared -> if (sourcesSince > 0) this else copy(sourcesSince = now)
+        shareSources && LinkCaps.SOURCES in offers -> this
+        else -> copy(sourcesSince = 0)
+    }
+
+    /**
+     * Read back [now]. A time ahead of it is from before this phone's clock was put right: what
+     * changes until then would count as from before the two were paired.
+     */
+    fun asOf(now: Long): Computer = if (added <= now && sourcesSince <= now) this else copy(added = minOf(added, now), sourcesSince = minOf(sourcesSince, now))
+}
 
 /** A paired [computer] with the [key] its sessions are made from, which never leaves this package. */
 internal class Kept(val computer: Computer, val key: ByteArray)
@@ -84,13 +109,15 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
     }
 
     fun saveSecret(ledger: LinkLedger, kinds: Set<String>) {
-        vault.set(LEDGER, JsonObject(kinds.associateWith { ledger.save(it) }).toString().toByteArray())
+        // One that was never looked at, or forgotten, is not there: an empty one would be.
+        val known = kinds.filter { it in ledger }
+        if (known.isEmpty()) vault.delete(LEDGER) else vault.set(LEDGER, JsonObject(known.associateWith { ledger.save(it) }).toString().toByteArray())
     }
 
     companion object {
         /** The secrets' names in the vault. */
         private const val COMPUTERS = "link"
-        private const val LEDGER = "link-ledger"
+        const val LEDGER = "link-ledger"
         private const val PHONE = "phone"
 
         private fun parse(text: ByteArray): JsonElement? = try {
@@ -110,6 +137,7 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
                     put("port", c.address.port)
                     put("added", c.added)
                     if (c.shareSources) put("share_sources", true)
+                    if (c.sourcesSince > 0) put("sources_since", c.sourcesSince)
                 }
             },
         ).toString()
@@ -120,7 +148,8 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
             val key = LinkCrypto.unb64(v["key"].str)?.takeIf { it.size == 32 } ?: return@mapNotNull null
             val host = v["host"].str ?: return@mapNotNull null
             val port = v["port"].long?.toInt()?.takeIf { it in 1..65535 } ?: LinkAddress.PORT
-            Kept(Computer(id, LinkWire.name(v["name"].str, "Computer"), LinkAddress(host, port), v["added"].long ?: 0, v["share_sources"].bool ?: false), key)
+            val name = LinkWire.name(v["name"].str, "Computer")
+            Kept(Computer(id, name, LinkAddress(host, port), v["added"].long ?: 0, v["share_sources"].bool ?: false, v["sources_since"].long ?: 0), key)
         }
     }
 }

@@ -6,6 +6,7 @@ import io.github.grapedjuice.ytmrs.innertube.str
 import io.github.grapedjuice.ytmrs.jam.JamWire
 import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkKind
+import io.github.grapedjuice.ytmrs.link.SavedAs
 import io.github.grapedjuice.ytmrs.link.SyncItem
 import io.github.grapedjuice.ytmrs.link.Taken
 import io.github.grapedjuice.ytmrs.player.EqMath
@@ -37,7 +38,7 @@ internal fun linkKinds(services: YtmServices, arrived: (Int) -> Unit): List<Link
     SoundKind(services.playbackPrefs) { services.soundMemory },
     HiddenKind(
         services.hidden.state, { services.hidden.loaded.await() }, { services.hidden.change(it) },
-        { services.hidden.keep(it) }, { services.hidden.holds(it) },
+        { services.hidden.keep(it) }, { services.hidden.number() },
     ),
     ThemesKind(ThemeSync(services.themes)),
     SourcesKind(services.sources.list, { services.sources.check(it) }, arrived),
@@ -114,7 +115,7 @@ internal class SoundKind(private val playback: PlaybackPrefs, private val memory
         return playback.keep(stamp)
     }
 
-    override suspend fun holds(stamp: Long): Boolean = playback.holds(stamp)
+    override suspend fun savedAs(stamp: Long): SavedAs = SavedAs.of(playback.number(), stamp)
 }
 
 /** Hidden songs (`s:` and the video's id) and artists (`a:` and the channel's). */
@@ -123,7 +124,7 @@ internal class HiddenKind(
     private val loaded: suspend () -> Unit,
     private val change: ((Hidden) -> Hidden) -> Unit,
     private val keep: suspend (Long) -> Boolean = { true },
-    private val holds: suspend (Long) -> Boolean = { true },
+    private val number: suspend () -> Long = { 0 },
 ) : LinkKind {
     override val name = LinkCaps.HIDDEN
     override val deletions = true
@@ -178,7 +179,7 @@ internal class HiddenKind(
     }
 
     override suspend fun keep(stamp: Long): Boolean = keep.invoke(stamp)
-    override suspend fun holds(stamp: Long): Boolean = holds.invoke(stamp)
+    override suspend fun savedAs(stamp: Long): SavedAs = SavedAs.of(number(), stamp)
 }
 
 private const val SONG = "s:"

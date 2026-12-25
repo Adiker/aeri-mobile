@@ -133,5 +133,6 @@ internal fun linkNewsText(ui: Ui, news: LinkNews): String = when (news) {
     is LinkNews.NotPlayed -> ui.string(R.string.link_not_played, news.name)
     is LinkNews.InJam -> ui.string(R.string.link_in_jam, news.name)
     is LinkNews.Lost -> ui.string(R.string.link_lost, news.name)
+    is LinkNews.NotForgotten -> ui.string(R.string.link_not_forgotten, news.name)
     is LinkNews.Sources -> ui.plural(R.plurals.link_sources_added, news.count, news.count, news.name)
 }

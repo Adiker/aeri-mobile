@@ -189,8 +189,8 @@ class HiddenStore(context: Context) {
         prefs.edit().apply { put(_state.value) }.putLong(LINK_STAMP, stamp).commit()
     }
 
-    /** Whether the list that was read had [stamp] beside it, or a later one. */
-    internal suspend fun holds(stamp: Long): Boolean = withContext(disk) { prefs.getLong(LINK_STAMP, 0) >= stamp }
+    /** The number that is beside it. */
+    internal suspend fun number(): Long = withContext(disk) { prefs.getLong(LINK_STAMP, 0) }
 
     /** A new queue of [tracks] plays from [source]: notes whether it is a hidden artist's own list. */
     fun playing(tracks: List<Track>, source: PlaySource?) {
