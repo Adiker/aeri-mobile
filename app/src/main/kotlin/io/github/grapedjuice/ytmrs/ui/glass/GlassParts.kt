@@ -27,6 +27,9 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 @ReadOnlyComposable
 internal fun isGlass(): Boolean = LocalSpec.current.style == LookStyle.Glass
 
+/** How strong the accent is on glass filled with it, a Play button: what stands on it has to read whatever is under it. */
+internal const val FILLED = 0.92f
+
 /** The solid color of Now Playing's glass: its background with the look's own chip on it. */
 internal fun playerTint(t: Tokens): Color = t.npChip.compositeOver(t.npMid)
 
