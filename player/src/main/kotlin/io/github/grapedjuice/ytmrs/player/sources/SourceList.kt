@@ -51,8 +51,9 @@ class SourceList internal constructor(
         private set
 
     /**
-     * Set when it comes from a backup, for what syncs: [SavedAs.Restored] until that is about to
-     * save what it knows of it ([seen]), and [SavedAs.Newer] until the next time, as it may not get to it.
+     * Set when it comes from a backup, or was saved over one that couldn't be read, for what syncs:
+     * [SavedAs.Restored] until that is about to save what it knows of it ([seen]), and
+     * [SavedAs.Newer] until the next time, as it may not get to it.
      */
     @Volatile internal var restored: SavedAs? = null
         private set
@@ -126,7 +127,11 @@ class SourceList internal constructor(
             val new = edit(old).distinctBy { it.url }
             if (new == old) return@withLock true
             _list.value = new
-            val saved = vault.set(NAME, UserSource.write(new).toByteArray())
+            // Over one that is there but can't be read: nobody removed what was in it. Noted before
+            // it is saved, so that it can't be there without the note.
+            val over = !_ready.value
+            val saved = (!over || vault.set(RESTORED, byteArrayOf(1))) && vault.set(NAME, UserSource.write(new).toByteArray())
+            if (saved && over) restored = SavedAs.Restored
             if (saved) asSaved = true
             if (saved) _ready.value = true else _list.value = old
             if (saved) {
@@ -156,7 +161,7 @@ class SourceList internal constructor(
         /** The secret's name in the vault. */
         private const val NAME = "sources"
 
-        /** What a restore leaves beside it for [restored]: a 1. */
+        /** What a restore, or a list saved over an unreadable one, leaves beside it for [restored]: a 1. */
         const val RESTORED = "sources-restored"
         private const val SEEN: Byte = 2
     }

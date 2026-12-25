@@ -132,9 +132,13 @@ class LinkKindsTest {
 
     private class Vault : Credentials {
         private val kept = ConcurrentHashMap<String, ByteArray>()
-        override fun get(name: String): Stored<ByteArray> = kept[name]?.let { Stored.Found(it) } ?: Stored.None
+
+        /** The names of those that are there, but can't be read until they are saved anew. */
+        val damaged: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        override fun get(name: String): Stored<ByteArray> = if (name in damaged) Stored.Unreadable else kept[name]?.let { Stored.Found(it) } ?: Stored.None
         override fun set(name: String, secret: ByteArray): Boolean {
             kept[name] = secret
+            damaged -= name
             return true
         }
 
@@ -246,16 +250,50 @@ class LinkKindsTest {
 
     @Test
     fun `both lists come together, the computer's first`() = runBlocking {
+        val (here, there) = list(source("p"), source("x")) to list(source("x"), source("d"))
+        connect(here, LinkLedger(), there, LinkLedger(), 1_000)
+        assertEquals(listOf("Sx", "Sd", "Sp"), names(here))
+        assertEquals(names(here), names(there))
+    }
+
+    @Test
+    fun `one added over a list that could not be read removes none of the others`() = runBlocking {
+        val vault = Vault()
+        val (here, there) = SourceList(vault) to list(source(1), source(2))
+        val (phone, desk) = LinkLedger() to LinkLedger()
+        connect(here, phone, there, desk, 1_000)
+        connect(SourceList(vault), phone, there, desk, 2_000)
+        assertEquals(listOf("S1", "S2"), names(there))
+        vault.damaged += "sources"
+        // No computer is there as it is added, nor before the app is started again.
+        val lost = SourceList(vault, waits = listOf(1L))
+        assertTrue(lost.change { it + source(3) })
+        assertEquals(SavedAs.Restored, SourcesKind(lost, { error("not asked") }, {}).savedAs(1))
+        val again = SourceList(vault)
+        connect(again, phone, there, desk, 3_000)
+        assertEquals(setOf("S1", "S2", "S3"), names(again).toSet())
+        assertEquals(names(again), names(there))
+        // From then on one that is gone was removed.
+        connect(SourceList(vault), phone, there, desk, 4_000)
+        val last = SourceList(vault)
+        assertTrue(last.change { all -> all.filter { it != source(1) } })
+        connect(last, phone, there, desk, 5_000)
+        assertEquals(setOf("S2", "S3"), names(there).toSet())
+        assertEquals(names(last), names(there))
+    }
+
+    /** The phone, with [here] and what it [knew], is connected with a computer until neither has more to say, both just started. */
+    private suspend fun connect(here: SourceList, knew: LinkLedger, there: SourceList, deskKnew: LinkLedger, now: Long) {
         val asks: suspend (String) -> UserSource = { url -> source(url.substringAfterLast('/')) }
         // The computer never asks about what is from before on both sides.
         class Desk(val kind: SourcesKind) : LinkKind by kind {
             override val settles = false
         }
-        val (here, there) = list(source("p"), source("x")) to list(source("x"), source("d"))
+        for (list in listOf(here, there)) withTimeout(5000) { list.ready.first { it } }
         val sent = List(2) { ArrayDeque<JsonObject>() }
         val names = setOf(LinkCaps.SOURCES)
-        val phone = LinkSync(LinkLedger(), listOf(SourcesKind(here, asks) {}), { 1_000 }, {})
-        val desk = LinkSync(LinkLedger(), listOf(Desk(SourcesKind(there, asks) {})), { 1_000 }, {})
+        val phone = LinkSync(knew, listOf(SourcesKind(here, asks) {}), { now }, {})
+        val desk = LinkSync(deskKnew, listOf(Desk(SourcesKind(there, asks) {})), { now }, {})
         val peers = List(2) { i -> LinkSync.Peer(names) { sent[i] += it } }
         phone.join(peers[0])
         desk.join(peers[1])
@@ -265,8 +303,6 @@ class LinkKindsTest {
             sent[0].removeFirstOrNull()?.let { desk.hear(peers[1], heard(it)) }
             sent[1].removeFirstOrNull()?.let { phone.hear(peers[0], heard(it)) }
         }
-        assertEquals(listOf("Sx", "Sd", "Sp"), names(here))
-        assertEquals(names(here), names(there))
     }
 
     private fun heard(o: JsonObject): LinkIn = LinkWire.read(o)!!
