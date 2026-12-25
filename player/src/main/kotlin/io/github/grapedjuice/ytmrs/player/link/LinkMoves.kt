@@ -39,6 +39,9 @@ internal interface LinkHost {
     /** Puts [queue] in the place of what there is, and plays it if [play]. */
     fun load(queue: SavedQueue, play: Boolean)
 
+    /** [at] in the song is loaded, with enough after it to play on: going there takes no loading. */
+    fun has(at: Long): Boolean
+
     /** Goes to [at] in the song, which may have to load again for it. */
     fun seek(at: Long)
 
@@ -77,16 +80,22 @@ internal class LinkMoves(
     private val startMs: Long = START_MS,
     private val rest: suspend (Long) -> Unit = { delay(it) },
 ) {
-    /** A computer that was to stop playing [songs] with the command [n], sent through [remote], and has not said yet that it did. */
-    private class Owed(val remote: LinkRemote, val n: Long, val songs: Set<String>, val until: Long)
+    /**
+     * A computer that was to stop playing [songs] with the command [n], sent through [remote], and
+     * has not said yet that it did. [moved]: they had moved here, and were heard.
+     */
+    private class Owed(val remote: LinkRemote, val n: Long, val songs: Set<String>, val until: Long, val moved: Boolean)
 
     private var owed: Owed? = null
 
-    /** The music is to play here: the computer stops, now or when it is back. */
-    private fun stop(remote: LinkRemote, queue: LinkQueue) {
-        val n = remote.ask(LinkCmd.Pause)
-        owed = Owed(remote, n, queue.items.mapTo(HashSet()) { it.id }, now() + OWED_MS)
+    /** The music is to play here: the computer stops, now or when it is back. [moved]: it has come from there just now. */
+    private fun stop(remote: LinkRemote, queue: LinkQueue, moved: Boolean) {
+        val n = tell(remote, moved)
+        owed = Owed(remote, n, queue.items.mapTo(HashSet()) { it.id }, now() + OWED_MS, moved)
     }
+
+    /** Has the computer stop, and with [moved] show the phone as the place the music is now. */
+    private fun tell(remote: LinkRemote, moved: Boolean): Long = if (moved) remote.moved() else remote.ask(LinkCmd.Pause)
 
     /**
      * A computer said through [remote] what it plays: [state]. The connection may have gone
@@ -101,7 +110,7 @@ internal class LinkMoves(
             return
         }
         owed = null
-        if (now() < o.until && (state.playing || state.loading) && state.track?.id in o.songs) remote.ask(LinkCmd.Pause)
+        if (now() < o.until && (state.playing || state.loading) && state.track?.id in o.songs) tell(remote, o.moved)
     }
 
     /** Whether [computer] is wanted back, to be told to stop. */
@@ -118,7 +127,7 @@ internal class LinkMoves(
         val mine = LinkQueues.toComputer(host.queue() ?: return MoveEnd.Failed, host.playing)
         val end = give(mine, remote)
         // It may still start later, or have started when the connection went, with the phone playing on.
-        if (mine.playing && (end == null || (end == MoveEnd.Failed && remote.over))) stop(remote, mine)
+        if (mine.playing && (end == null || (end == MoveEnd.Failed && remote.over))) stop(remote, mine, moved = false)
         if (end != MoveEnd.Done) return end ?: MoveEnd.Failed
         if (!mine.playing) return end.also { host.pause() }
         val here = host.positionMs
@@ -165,8 +174,7 @@ internal class LinkMoves(
         val queue = LinkQueues.toPhone(theirs, hideExplicit) ?: return MoveEnd.Failed
         val before = host.queue()
         val song = queue.items[queue.index].track.id
-        val first = if (speaker == null && theirs.playing) ahead(remote, song, LEAD_MS) else null
-        host.load(if (first != null) queue.copy(positionMs = first) else queue, false)
+        host.load(queue, false)
         val started = when {
             speaker != null -> speaker(theirs.playing)
             // Paused there, it is paused here: nothing to wait for.
@@ -178,7 +186,8 @@ internal class LinkMoves(
             if (before != null) host.load(before, false) else host.pause()
             return if (speaker != null) MoveEnd.NoSpeaker else MoveEnd.Failed
         }
-        if (theirs.playing) stop(remote, theirs)
+        // Paused there already, one that shows where the music is hears that it is here.
+        if (theirs.playing) stop(remote, theirs, moved = true) else if (remote.controls) remote.moved()
         return MoveEnd.Done
     }
 
@@ -203,32 +212,42 @@ internal class LinkMoves(
 
     /**
      * Waits until the phone can go on where the computer is. That plays on while the phone loads,
-     * and going after it means loading again: so the phone has loaded a place [ahead] of it, and
-     * comes in as the computer gets there. Not ready by then, it loads one further on. Returns
-     * where to start instead, or null for where the phone is.
+     * so the phone goes after it, inside what is loaded by then ([LinkHost.has]). When that place
+     * is not, it loads one [ahead] of the computer, by as long as it took the last time, and comes
+     * in as the computer gets there. Returns where to start, or null for where the phone is.
      */
     private suspend fun meets(host: LinkHost, remote: LinkRemote, theirs: LinkQueue, song: String): Long? {
         val from = now()
         var asked = from
+        var ready: Long? = null
         var tries = 0
         while (true) {
             while (!host.ready && !host.failed) rest(POLL_MS)
+            val loaded = ready ?: now().also { ready = it }
             val there = told(remote, song) ?: return theirs.pos
-            val at = there.positionAt(now())
+            val at = there.positionAt(now() + JUMP_MS)
             if (!there.state.playing || there.state.loading) return at
+            val lead = (loaded - asked + MARGIN_MS).coerceAtMost(MOST_MS)
             // Refused, it loads once more as it is played, and is heard as soon as it can be.
-            if (host.failed) return ahead(remote, song, LEAD_MS) ?: at
+            if (host.failed) return ahead(remote, song, lead) ?: at
             val early = ((host.positionMs - at) / there.state.speed).toLong()
             if (early in -NEAR_MS..0) return null
             if (early in 1..MOST_MS) {
                 rest(early.coerceAtMost(POLL_MS))
                 continue
             }
-            val lead = (now() - asked).coerceIn(LEAD_MS, MOST_MS)
+            val to = if (there.state.dur > 0) at.coerceAtMost(there.state.dur - END_MS) else at
+            if (host.has(to)) return to
+            // More of it comes in all the time, and mostly faster than it plays.
+            if (to > host.positionMs && now() - loaded < SOON_MS) {
+                rest(POLL_MS)
+                continue
+            }
             val next = ahead(remote, song, lead)
             // Behind, what it has is still sooner heard than what it would have to load.
             if (++tries > TRIES || next == null || now() - from + lead > startMs) return at.takeIf { early > 0 }
             asked = now()
+            ready = null
             host.seek(next)
         }
     }
@@ -250,14 +269,20 @@ internal class LinkMoves(
 
         /** How long a song may take to start on the phone. */
         private const val START_MS = 15_000L
-        private const val POLL_MS = 50L
+        private const val POLL_MS = 20L
 
-        /** How far ahead of the computer the phone loads a song: about as long as that takes, and at most. */
-        private const val LEAD_MS = 2_500L
+        /** From a jump inside what is loaded until it is heard, about. */
+        const val JUMP_MS = 80L
+
+        /** How much further ahead of the computer the phone loads a song than the last time took, and how far at most. */
+        private const val MARGIN_MS = 250L
         private const val MOST_MS = 5_000L
 
+        /** How long a song that has loaded may take to have the computer's place as well. */
+        private const val SOON_MS = 300L
+
         /** This late is on time. */
-        private const val NEAR_MS = 250L
+        private const val NEAR_MS = 150L
 
         /** How often it loads a place further on before it starts late. */
         private const val TRIES = 3

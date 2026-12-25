@@ -146,28 +146,17 @@ class ResolvingMediaSource(
     /** What there is to play: [item], its stream, and how that is read. */
     private class Found(val item: MediaItem, val resolved: Resolved, val reading: FileReading?)
 
-    /** The stream of [song]: as the other player of a crossfade found it, or found now, for that one to have too. */
+    /** The stream of [song]: as it was [found ahead][findAhead], as the other player of a crossfade found it, or found now, for that one to have too. */
     private suspend fun streamOf(song: MediaItem): Resolved {
+        val ahead = services.ahead.take(song.mediaId, owner)
+        // An audio provider that may have it was not asked for the song from its start.
+        if (ahead != null && (!services.audio.mayHave(song.toTrack()) || startsAt(item) > 0)) return ahead
         if (services.playingPrefs.between.value != Between.Crossfade) return find(song)
         services.handoff.take(song.mediaId, owner)?.let { return it }
         return find(song).also { services.handoff.offer(song.mediaId, owner, it) }
     }
 
-    /** The stream of [song]: from an audio provider when there is one that has it, else from YouTube. */
-    private suspend fun find(song: MediaItem): Resolved {
-        val track = song.toTrack()
-        // One played before may still be here, whole: then YouTube is not asked for anything.
-        services.songCache.ready()
-        val online = services.online.value
-        fun kept() = services.songCache.whole(song.mediaId, services.resolver.wantNow(), online)
-        // Offline nobody else has to be asked first.
-        if (!online) kept()?.let { return it }
-        val youtube = suspend { kept() ?: services.resolver.resolve(song.mediaId, uploaded = track.uploaded) }
-        // In a jam everyone plays the same audio.
-        if (services.audio.none || services.jam.active) return youtube()
-        val quality = services.playbackPrefs.streamQuality(services.isMetered())
-        return services.audio.play(AudioRequest(track, AudioRequest.Purpose.Play, quality, startsAt(item)), youtube)
-    }
+    private suspend fun find(song: MediaItem): Resolved = services.findStream(song) { startsAt(item) }
 
     /** What was resolved, for the debug log: no URL in it. */
     private fun Resolved.describe(): String = when (this) {
@@ -328,6 +317,47 @@ internal suspend fun YtmServices.songInstead(item: MediaItem): MediaItem? {
     if (!lists.playSongs.on.value) return null
     return songVersions.of(track, clean = playbackPrefs.hideExplicit.value)?.let { item.asSong(it) }
 }
+
+/**
+ * The stream of [song], which is to start [startsAt] ms in: from an audio provider when there is
+ * one that has it, else from YouTube. Looks into the cache, so not on the main thread.
+ */
+private suspend fun YtmServices.findStream(song: MediaItem, startsAt: suspend () -> Long): Resolved {
+    val track = song.toTrack()
+    // One played before may still be here, whole: then YouTube is not asked for anything.
+    songCache.ready()
+    val connected = online.value
+    fun kept() = songCache.whole(song.mediaId, resolver.wantNow(), connected)
+    // Offline nobody else has to be asked first.
+    if (!connected) kept()?.let { return it }
+    val youtube = suspend { kept() ?: resolver.resolve(song.mediaId, uploaded = track.uploaded) }
+    // In a jam everyone plays the same audio.
+    if (audio.none || jam.active) return youtube()
+    val quality = playbackPrefs.streamQuality(isMetered())
+    return audio.play(AudioRequest(track, AudioRequest.Purpose.Play, quality, startsAt()), youtube)
+}
+
+/**
+ * Finds the stream of [item] before it plays, if it does, so that it starts sooner: the player
+ * that opens it partway has it from [by] ([YtmServices.ahead]). Nothing of the song itself is fetched.
+ */
+internal suspend fun YtmServices.findAhead(item: MediaItem, by: Any) {
+    if (offline.playable(item.mediaId) != null) return
+    try {
+        accountLoaded.await()
+        val song = songInstead(item) ?: item
+        // It will go on partway, and some audio providers leave a song to YouTube then.
+        val found = findStream(song) { 1 }
+        ahead.offer(song.mediaId, by, found, if (found is Resolved.External) StreamHandoff.KEEP_MS else AHEAD_MS)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // It is looked for once more when it plays.
+    }
+}
+
+/** How long YouTube's address of a song that was [found ahead][findAhead] is used: it lives for hours. */
+private const val AHEAD_MS = 60 * 60_000L
 
 /**
  * [base], except that a refused or unresolvable stream is never retried in place: retrying

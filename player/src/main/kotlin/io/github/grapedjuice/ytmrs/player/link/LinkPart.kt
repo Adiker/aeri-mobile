@@ -48,6 +48,17 @@ internal class LinkPart(
 
     override fun queue(): SavedQueue? = queueNow()
     override fun load(queue: SavedQueue, play: Boolean) = putBack(queue, play)
+
+    override fun has(at: Long): Boolean {
+        // What is before its place, the player has let go of.
+        if (at < player.currentPosition) return false
+        val end = player.bufferedPosition
+        if (player.duration in 1..end || end >= at + (ENOUGH_MS * player.playbackParameters.speed).toLong()) return true
+        // Paused, the player sees only once a second how much there is by now. Any message has it look at once, for the next time.
+        if (player.elsewhere == null) player.active.createMessage { _, _ -> }.send()
+        return false
+    }
+
     override fun seek(at: Long) = player.seekTo(at)
     override fun start(at: Long?) {
         if (at != null) player.seekTo(at)
@@ -56,4 +67,9 @@ internal class LinkPart(
     }
 
     override fun pause() = stop()
+
+    private companion object {
+        /** What the player wants loaded before it starts, unless it is told otherwise (DefaultLoadControl). */
+        const val ENOUGH_MS = 1_000L
+    }
 }

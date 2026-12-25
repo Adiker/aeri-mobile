@@ -41,6 +41,7 @@ import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Refused
 import io.github.grapedjuice.ytmrs.innertube.Source
+import io.github.grapedjuice.ytmrs.player.link.LinkAhead
 import io.github.grapedjuice.ytmrs.player.link.LinkControlPart
 import io.github.grapedjuice.ytmrs.player.link.LinkPart
 import io.github.grapedjuice.ytmrs.player.sources.SourcesAhead
@@ -173,6 +174,7 @@ class PlaybackService : MediaLibraryService() {
                     if (services.casting.active) services.casting.stop()
                 }
             },
+            LinkAhead(services.link, services),
             LinkControlPart(applicationContext, services, inForeground = ::inForeground, mayStart = ::mayStart) { session?.player },
         )
         parts.forEach { it.attach(player, scope) }
@@ -678,9 +680,11 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             val refusal = causes.filterIsInstance<NeedsAccount>().firstOrNull()?.refused
+            // Paused only until it goes on where a computer is with it: another address is looked for as if it played.
+            val moving = !player.playWhenReady && services.link.now.value.moving != null
             // Being offline is not the song's fault: stay on it, paused, and play again once
             // the network is back, if it played (or when the person presses play).
-            if (isNetworkError(error, causes) || !online() || !player.playWhenReady) {
+            if (isNetworkError(error, causes) || !online() || !(player.playWhenReady || moving)) {
                 // Paused, nothing is skipped either: Play tries the song again.
                 Log.w(TAG, "playback stopped (offline or paused) on $id")
                 if (index != player.currentMediaItemIndex) player.seekTo(index, 0)
@@ -713,6 +717,8 @@ class PlaybackService : MediaLibraryService() {
                 player.prepare()
                 return
             }
+            // The computer plays on, and nothing is skipped for it here.
+            if (moving) return stopped(index, refusal)
             // A jam guest does not skip ahead of the host: it waits on the song for the host's next word.
             if (services.jam.guest) {
                 Log.w(TAG, "a jam guest's song would not play: waiting for the host")

@@ -5,18 +5,25 @@ package io.github.grapedjuice.ytmrs.player
  * gap should the fade not come off, and the one that takes over. This passes what the first one
  * found out about the song's stream on to the second, so YouTube is asked once. Each find is
  * passed on once at most, and never back to the player it came from: trying again always asks
- * again. Any thread.
+ * again. What is [found ahead][findAhead] of a song that may come from a computer goes to the
+ * player the same way. Any thread.
  */
 internal class StreamHandoff<T : Any>(private val now: () -> Long) {
-    private class Find<T>(val by: Any, val stream: T, val at: Long)
+    private class Find<T>(val by: Any, val stream: T, val until: Long)
 
     private val finds = HashMap<String, Find<T>>()
 
-    /** [by] found the [stream] of the song [id]. */
+    /** [by] found the [stream] of the song [id], which is of use for [keepMs]. */
     @Synchronized
-    fun offer(id: String, by: Any, stream: T) {
-        finds.values.removeAll { now() - it.at > KEEP_MS }
-        finds[id] = Find(by, stream, now())
+    fun offer(id: String, by: Any, stream: T, keepMs: Long = KEEP_MS) {
+        finds.values.removeAll { now() > it.until }
+        finds[id] = Find(by, stream, now() + keepMs)
+    }
+
+    /** Nothing that [by] found is wanted any more. */
+    @Synchronized
+    fun drop(by: Any) {
+        finds.values.removeAll { it.by === by }
     }
 
     /** What another player than [by] found for the song [id] a moment ago, once. */
@@ -25,7 +32,7 @@ internal class StreamHandoff<T : Any>(private val now: () -> Long) {
         val find = finds[id] ?: return null
         if (find.by === by) return null
         finds -= id
-        return find.stream.takeIf { now() - find.at <= KEEP_MS }
+        return find.stream.takeIf { now() <= find.until }
     }
 
     internal companion object {

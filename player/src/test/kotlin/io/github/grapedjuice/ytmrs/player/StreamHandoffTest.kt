@@ -28,4 +28,18 @@ class StreamHandoffTest {
         now += StreamHandoff.KEEP_MS + 1
         assertNull(handoff.take("song", two))
     }
+
+    @Test fun `for as long as it is said to be of use`() {
+        handoff.offer("song", one, "stream", keepMs = 2 * StreamHandoff.KEEP_MS)
+        now += StreamHandoff.KEEP_MS + 1
+        assertEquals("stream", handoff.take("song", two))
+    }
+
+    @Test fun `not once it is dropped`() {
+        handoff.offer("song", one, "stream")
+        handoff.offer("other", two, "stream")
+        handoff.drop(one)
+        assertNull(handoff.take("song", two))
+        assertEquals("stream", handoff.take("other", one))
+    }
 }
