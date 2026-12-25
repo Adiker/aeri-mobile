@@ -45,7 +45,7 @@ class CommentWritingTest {
         val t = Tube(this)
         val d = t.draft
         val made = ArrayList<Made?>()
-        d.watcher = { made += it; true }
+        d.watcher = CommentWatcher { made += it; true }
         assertFalse(d.ready)
         d.write("  \n ")
         assertFalse(d.ready)
@@ -79,7 +79,7 @@ class CommentWritingTest {
             SocketTimeoutException() to R.string.comments_unsure,
         )) {
             val t = Tube(this)
-            t.draft.watcher = { true }
+            t.draft.watcher = CommentWatcher { true }
             t.draft.write("hello")
             t.draft.send("CREATE", me)
             t.answer.completeExceptionally(failure)
@@ -96,7 +96,7 @@ class CommentWritingTest {
     @Test
     fun aRefusedOneStaysAndAHeldOneGoes() = runBlocking {
         val no = Tube(this)
-        no.draft.watcher = { true }
+        no.draft.watcher = CommentWatcher { true }
         no.draft.write("hello")
         no.draft.send("CREATE", me)
         no.answer.complete(PostAnswer.Refused("Keep it friendly"))
@@ -104,7 +104,7 @@ class CommentWritingTest {
         assertEquals("hello", no.draft.shown)
         assertEquals("Keep it friendly", no.draft.note?.words)
         val held = Tube(this)
-        held.draft.watcher = { true }
+        held.draft.watcher = CommentWatcher { true }
         held.draft.write("hello")
         held.draft.send("CREATE", me)
         held.answer.complete(PostAnswer.Held(null))
@@ -136,7 +136,7 @@ class CommentWritingTest {
     @Test
     fun postedButNotInTheListItIsSaid() = runBlocking {
         val t = Tube(this)
-        t.draft.watcher = { false }
+        t.draft.watcher = CommentWatcher { false }
         t.draft.write("hello")
         t.draft.send("CREATE", me)
         t.answer.complete(PostAnswer.Done(comment("n")))
@@ -164,9 +164,44 @@ class CommentWritingTest {
     }
 
     @Test
+    fun aSheetThatIsClosingSeesNothing() = runBlocking {
+        val answers = listOf(
+            PostAnswer.Done(comment("n")) to DraftNote(R.string.comments_posted),
+            PostAnswer.Held(null) to DraftNote(R.string.comments_held),
+            PostAnswer.Refused("No") to DraftNote(R.string.comments_post_failed, "No", bad = true),
+            PostAnswer.Unclear to DraftNote(R.string.comments_unsure, bad = true),
+        )
+        for ((answer, words) in answers) {
+            val t = Tube(this)
+            var up = true
+            var taken = 0
+            t.draft.watcher = CommentWatcher({ up }) { taken++; true }
+            t.draft.write("hello")
+            t.draft.send("CREATE", me)
+            settle()
+            // It still slides away as the answer comes.
+            up = false
+            t.answer.complete(answer)
+            settle()
+            assertEquals(0, taken)
+            assertEquals(listOf(words), t.told)
+            // A failure is said in the field the next time as well.
+            assertEquals(words.takeIf { it.bad }, t.draft.note)
+            val like = DraftNote(R.string.comments_like_failed, bad = true)
+            t.draft.mention(like)
+            assertEquals(like, t.told.last())
+            // One that stays up after all sees again.
+            up = true
+            t.draft.mention(like)
+            assertEquals(like, t.draft.note)
+            assertEquals(2, t.told.size)
+        }
+    }
+
+    @Test
     fun anUnclearAnswerKeepsTheText() = runBlocking {
         val t = Tube(this)
-        t.draft.watcher = { true }
+        t.draft.watcher = CommentWatcher { true }
         t.draft.write("hello")
         t.draft.send("CREATE", me)
         t.answer.complete(PostAnswer.Unclear)
@@ -181,7 +216,7 @@ class CommentWritingTest {
         for (answer in listOf(Result.success(PostAnswer.Done(comment("n"))), Result.failure(UnknownHostException()))) {
             val t = Tube(this)
             val made = ArrayList<Made?>()
-            t.draft.watcher = { made += it; false }
+            t.draft.watcher = CommentWatcher { made += it; false }
             t.draft.answer(to)
             t.draft.write("hi")
             t.draft.send(null, null)

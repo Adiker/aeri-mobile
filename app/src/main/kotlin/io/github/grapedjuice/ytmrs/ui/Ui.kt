@@ -379,6 +379,9 @@ class Ui(
         if (sheet == Sheet.Queue) over = Sheet.Custom else sheet = Sheet.Custom
     }
 
+    /** Whether [custom] is up; not from the moment something closes it, though it still slides away. */
+    internal fun isUp(custom: CustomSheet): Boolean = (sheet == Sheet.Custom || over == Sheet.Custom) && customs.lastOrNull() === custom
+
     /** Closes the top sheet: the one stacked over another first. */
     fun closeSheet() {
         if (over != Sheet.None) over = Sheet.None else sheet = Sheet.None

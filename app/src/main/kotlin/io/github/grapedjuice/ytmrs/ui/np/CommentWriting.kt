@@ -54,6 +54,13 @@ internal data class DraftNote(@param:StringRes val id: Int, val words: String? =
 }
 
 /**
+ * A sheet that shows a song's comments. Only while it is [up] is something seen there: one that is
+ * closing still slides away for a moment. [take] gets what is on YouTube now (null when it can't be
+ * read), and says whether it shows.
+ */
+internal class CommentWatcher(val up: () -> Boolean = { true }, val take: (Made?) -> Boolean)
+
+/**
  * What is being written about one song: a new comment, and answers to the ones there. It is kept
  * while the app runs, so closing the sheet loses nothing, and so sending ends the same way with
  * the sheet closed. One is sent at a time, each only once: what fails stays in the field.
@@ -81,8 +88,11 @@ internal class CommentDraft(
     var note by mutableStateOf<DraftNote?>(null)
         private set
 
-    /** Gets what is on YouTube now (null when it can't be read), for as long as a sheet shows the song's comments, and says whether it shows there. */
-    var watcher: ((Made?) -> Boolean)? = null
+    /** The sheet with the song's comments, until it is gone. */
+    var watcher: CommentWatcher? = null
+
+    /** That sheet, as long as someone sees what is in it. */
+    private val seenBy: CommentWatcher? get() = watcher?.takeIf { it.up() }
 
     /** The comment being answered was read as an account that isn't signed in any more; it goes when what is on its way ended. */
     private var left = false
@@ -160,7 +170,7 @@ internal class CommentDraft(
                 }
                 is PostAnswer.Done -> {
                     sent(to)
-                    val seen = watcher?.invoke(answer.comment?.let { Made(to, it, who) }) ?: false
+                    val seen = seenBy?.take(answer.comment?.let { Made(to, it, who) }) ?: false
                     // Seen in the list, it needs no words.
                     if (!seen) mention(DraftNote(if (to == null) R.string.comments_posted else R.string.comments_reply_posted))
                 }
@@ -181,7 +191,7 @@ internal class CommentDraft(
 
     /** Says [what] over the field where a sheet is open: a toast would cover it, or be under the keyboard. */
     fun mention(what: DraftNote) {
-        if (watcher != null) note = what else tell(what)
+        if (seenBy != null) note = what else tell(what)
     }
 
     /** [what] was there long enough. */
@@ -190,7 +200,7 @@ internal class CommentDraft(
     }
 
     private fun say(what: DraftNote) {
-        if (watcher != null) {
+        if (seenBy != null) {
             note = what
             return
         }

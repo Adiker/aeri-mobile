@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -83,6 +85,7 @@ import io.github.grapedjuice.ytmrs.ui.Failed
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.LoadMoreAtEnd
+import io.github.grapedjuice.ytmrs.ui.LocalSheetUp
 import io.github.grapedjuice.ytmrs.ui.RowBones
 import io.github.grapedjuice.ytmrs.ui.SheetTitle
 import io.github.grapedjuice.ytmrs.ui.Skeleton
@@ -137,8 +140,9 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
         CommentsState({ CommentReader(api, api.who) }, { api.videoOf(track) }, track, listed, scope, model.commentDesk.likes(draft)) { services.accountLoaded.await() }
     }
     val focus = LocalFocusManager.current
+    val up = LocalSheetUp.current
     DisposableEffect(draft, s) {
-        val watcher = { made: Made? ->
+        val watcher = CommentWatcher(up) { made ->
             focus.clearFocus()
             made != null && s.add(made)
         }
@@ -146,6 +150,8 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
         // Opened again meanwhile, another sheet watches it now.
         onDispose { if (draft.watcher === watcher) draft.watcher = null }
     }
+    // What was only there for a moment isn't there the next time.
+    DisposableEffect(draft) { onDispose { draft.note?.takeIf { it.brief }?.let(draft::forget) } }
     // A comment's Reply was tapped: the field gets the keyboard.
     var asked by remember { mutableStateOf(false) }
     var answering by remember(s) { mutableStateOf<Answering?>(null) }
@@ -168,7 +174,7 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
     if (s.sorts) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
             Segmented(listOf(stringResource(R.string.comments_top), stringResource(R.string.comments_newest)), if (s.newest) 1 else 0) {
-                s.sort(it == 1) { draft.mention(DraftNote(R.string.comments_failed, bad = true)) }
+                s.sort(it == 1) { if (up()) draft.mention(DraftNote(R.string.comments_failed, bad = true)) }
             }
         }
     }
@@ -269,13 +275,13 @@ private fun CommentRow(c: Comment, top: Comment, likes: CommentLikes, acts: Comm
         Cover(listOfNotNull(c.avatar?.let { Thumb(it, 88, 88) }), size, Modifier.size(size), CircleShape)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The date goes under a name that leaves no room for it.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     c.author, color = if (c.creator) Ytm.accentText else Ytm.text, style = ownDirection(tight(13.5.sp, FontWeight.Bold)), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).then(if (c.creator) said(c.author + ", " + stringResource(R.string.comments_by_channel)) else Modifier),
+                    modifier = Modifier.align(Alignment.CenterVertically).then(if (c.creator) said(c.author + ", " + stringResource(R.string.comments_by_channel)) else Modifier),
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(c.published, color = Ytm.dim, style = tight(12.5.sp, FontWeight.Normal), maxLines = 1)
+                Text(c.published, color = Ytm.dim, style = tight(12.5.sp, FontWeight.Normal), maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically))
             }
             var all by rememberSaveable(c.id) { mutableStateOf(false) }
             var cut by remember(c.id) { mutableStateOf(false) }
@@ -345,7 +351,9 @@ private fun TextButton(label: String, modifier: Modifier, icon: ImageVector? = n
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(16.dp))
+            // What is drawn of it starts at the edge, not its box; the words after it stay put when it turns.
+            val inside = if (icon == Icons.ChevronDown) 3.3.dp else 5.7.dp
+            Icon(icon, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.width(10.dp).wrapContentWidth(Alignment.Start, unbounded = true).offset(x = -inside).size(16.dp))
             Spacer(Modifier.width(6.dp))
         }
         Text(label, color = Ytm.accentText, style = tight(13.5.sp, FontWeight.Bold))
