@@ -149,7 +149,8 @@ class PlayerController(context: Context) {
         // One still being connected to would only take the music away again.
         if (casting.state.value is CastState.Connecting) casting.stop()
         val c = link.now.value.of(id) ?: return true
-        if (ownPlaying || (c.on && c.remote.playing?.state?.track == null && ownTrack != null)) {
+        // One that shows this phone's song gets it, paused too: it has none of its own to show.
+        if (ownPlaying || (c.on && (c.watches || c.remote.playing?.state?.track == null) && ownTrack != null)) {
             link.playThere(id)
         } else {
             // Paused, it comes back from a speaker without a sound.
@@ -501,7 +502,7 @@ class PlayerController(context: Context) {
         val c = controller ?: return
         if (services.hidden.state.value.isEmpty) return c.seekToNextMediaItem()
         // With only hidden songs to come it stays on this one.
-        when (val to = shown(c, c.currentMediaItemIndex, forward = true)) {
+        when (val to = services.shown(c, c.currentMediaItemIndex, forward = true)) {
             C.INDEX_UNSET -> {}
             c.nextMediaItemIndex -> c.seekToNextMediaItem()
             else -> c.seekTo(to, 0)
@@ -514,7 +515,7 @@ class PlayerController(context: Context) {
         if (guest) return services.jam.request(io.github.grapedjuice.ytmrs.jam.Cmd.Prev)
         val c = controller ?: return
         if (services.hidden.state.value.isEmpty) return c.seekToPreviousMediaItem()
-        val to = shown(c, c.currentMediaItemIndex, forward = false)
+        val to = services.shown(c, c.currentMediaItemIndex, forward = false)
         if (to != C.INDEX_UNSET) c.seekTo(to, 0)
     }
 
@@ -528,49 +529,14 @@ class PlayerController(context: Context) {
             if (n != 0) services.jam.request(if (n > 0) io.github.grapedjuice.ytmrs.jam.Cmd.Skip else io.github.grapedjuice.ytmrs.jam.Cmd.Prev)
             return
         }
-        val c = controller ?: return
-        if (n == 0 || c.mediaItemCount == 0) return
-        var i = c.currentMediaItemIndex
-        if (n > 0) {
-            repeat(n) {
-                val nx = shown(c, i, forward = true)
-                if (nx != C.INDEX_UNSET) i = nx
-            }
-            if (i != c.currentMediaItemIndex) c.seekTo(i, 0)
-        } else {
-            var k = -n
-            if (c.currentPosition > RESTART_MS) k--
-            repeat(k) {
-                val pv = shown(c, i, forward = false)
-                if (pv != C.INDEX_UNSET) i = pv
-            }
-            c.seekTo(i, 0)
-        }
-        if (!c.isPlaying) c.play()
-    }
-
-    /** The song Next or Previous goes to from list index [from], past hidden ones; [C.INDEX_UNSET] when there is none. */
-    private fun shown(c: Player, from: Int, forward: Boolean): Int {
-        val timeline = c.currentTimeline
-        if (timeline.isEmpty) return C.INDEX_UNSET
-        val repeat = if (c.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
-        val room = services.jam.state.value.code
-        val to = SkipRules.past(from, c.mediaItemCount, { i ->
-            val n = if (forward) timeline.getNextWindowIndex(i, repeat, c.shuffleModeEnabled) else timeline.getPreviousWindowIndex(i, repeat, c.shuffleModeEnabled)
-            if (n == C.INDEX_UNSET) -1 else n
-        }) { services.hidden.skips(c.getMediaItemAt(it), room) }
-        return if (to < 0) C.INDEX_UNSET else to
+        services.jumpBy(controller ?: return, n)
     }
 
     /** Plays the queue item at list [index]. */
     fun skipTo(index: Int) {
         if (away.on) return away.skipTo(index)
         if (guest) return guestJump(index)
-        val c = controller ?: return
-        if (index !in 0 until c.mediaItemCount) return
-        services.hidden.picked = c.getMediaItemAt(index).mediaId
-        c.seekTo(index, 0)
-        c.play()
+        services.skipTo(controller ?: return, index)
     }
 
     fun seekTo(positionMs: Long) {
@@ -584,13 +550,7 @@ class PlayerController(context: Context) {
         if (away.on) return away.togglePlayPause()
         if (guest) return services.jam.guestToggle()
         val c = controller ?: return
-        if (!Util.shouldShowPlayButton(c)) {
-            c.pause()
-        } else {
-            if (c.playbackState == Player.STATE_IDLE) c.prepare()
-            if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
-            c.play()
-        }
+        if (!Util.shouldShowPlayButton(c)) c.pause() else c.playOn()
     }
 
     fun toggleShuffle() {
@@ -856,7 +816,6 @@ class PlayerController(context: Context) {
     }
 
     private companion object {
-        const val RESTART_MS = 3000L
         const val TAG = "aeri"
         const val CONNECT_WAIT_MS = 10_000L
         const val RESTORE_WAIT_MS = 4_000L

@@ -29,7 +29,7 @@ class LinkWireTest {
             ),
         ).state
         assertEquals("dQw4w9WgXcQ", s.track?.id)
-        assertEquals(LinkState(s.track, 3, 41, true, false, 61250, 214000, true, false, LinkRepeat.All, true, 0.85f, false, 17, 4), s)
+        assertEquals(LinkState(s.track, 3, 41, true, false, 61250, 214000, true, false, LinkRepeat.All, true, 0.85f, false, false, 17, 4), s)
         val quiet = assertIs<LinkIn.State>(read("""{"t":"state","track":null,"playing":false,"jam":"guest","volume":7,"repeat":"backwards","pos":-5}""")).state
         assertEquals(LinkState(jam = true), quiet)
         assertNull(read("""{"t":"state","track":null}"""))
@@ -71,6 +71,90 @@ class LinkWireTest {
         assertEquals("""{"t":"cmd","n":4,"k":"repeat","value":"one"}""", text(LinkCmd.Repeat(LinkRepeat.One)))
         assertEquals("""{"t":"cmd","n":4,"k":"move","from":7,"to":4,"id":"dQw4w9WgXcQ"}""", text(LinkCmd.Move(7, 4, "dQw4w9WgXcQ")))
         assertTrue(text(LinkCmd.Add(song(1), true)).endsWith(""","next":true}"""))
+    }
+
+    @Test
+    fun theComputersCommandsAreTheOnesTheComputerTakes() {
+        val all = listOf(
+            LinkCmd.Play, LinkCmd.Pause, LinkCmd.Moved, LinkCmd.Next, LinkCmd.Prev, LinkCmd.Shuffle, LinkCmd.Seek(61_250), LinkCmd.Volume(0.35f),
+            LinkCmd.Like(true), LinkCmd.Dislike(false), LinkCmd.Repeat(LinkRepeat.One), LinkCmd.Jump(3, "dQw4w9WgXcQ"), LinkCmd.Remove(0, "dQw4w9WgXcQ"),
+            LinkCmd.Move(7, 4, "dQw4w9WgXcQ"), LinkCmd.Add(Track("dQw4w9WgXcQ", "Never"), true),
+        )
+        for (c in all) assertEquals(LinkIn.Cmd(4, c), LinkWire.read(LinkWire.cmd(4, c)))
+        assertEquals("""{"t":"cmd","n":4,"k":"pause","moved":true}""", LinkWire.cmd(4, LinkCmd.Moved).toString())
+        assertEquals(LinkIn.Cmd(4, LinkCmd.Pause), read("""{"t":"cmd","n":4,"k":"pause","moved":false}"""))
+        assertEquals(LinkIn.Watch(true), read("""{"t":"watch","on":true}"""))
+        assertEquals(LinkIn.Take(9), read("""{"t":"take","n":9}"""))
+        assertEquals(LinkIn.AskQueue, read("""{"t":"queue"}"""))
+    }
+
+    @Test
+    fun nonsenseIsTurnedDownByItsNumber() {
+        val wrong = listOf(
+            """"k":"dance"""", """"k":7""", """"index":1""", """"k":"seek"""", """"k":"seek","pos":-1""", """"k":"seek","pos":"5"""", """"k":"seek","pos":1.5""",
+            """"k":"volume","value":1.01""", """"k":"volume","value":-0.1""", """"k":"volume","value":"1"""", """"k":"like"""", """"k":"like","value":1""",
+            """"k":"repeat","value":"backwards"""", """"k":"jump","index":-1,"id":"dQw4w9WgXcQ"""", """"k":"jump","index":99999999999,"id":"dQw4w9WgXcQ"""",
+            """"k":"jump","index":1,"id":"../../etc"""", """"k":"remove","index":1""", """"k":"move","from":1,"id":"dQw4w9WgXcQ"""", """"k":"add","track":{"id":"nope"}""",
+        )
+        for (w in wrong) assertEquals(LinkIn.Bad(4), read("""{"t":"cmd","n":4,$w}"""), w)
+        for (n in listOf(""""n":0,""", """"n":-3,""", """"n":"4",""", "")) assertNull(read("""{"t":"cmd",$n"k":"play"}"""), n)
+        assertNull(read("""{"t":"take"}"""))
+        assertNull(read("""{"t":"watch","on":"yes"}"""))
+        assertEquals(LinkIn.Cmd(4, LinkCmd.Seek(7 * 24 * 3_600_000L)), read("""{"t":"cmd","n":4,"k":"seek","pos":99999999999999}"""))
+    }
+
+    @Test
+    fun aQueueToPlayHereIsWholeOrNotPlayed() {
+        fun give(items: String = "{},$rick,$rick", rest: String = """"index":2,"pos":10,"playing":true,"repeat":"all"""") = read("""{"t":"give","n":5,"items":[$items],$rest}""")
+        val q = assertIs<LinkIn.Play>(give()).queue
+        assertEquals(LinkQueue(q.items, 1, 10, true, LinkRepeat.All), q)
+        assertEquals(2, q.items.size)
+        for (rest in listOf(
+            """"index":0,"pos":0,"playing":true,"repeat":"off"""", """"index":3,"pos":0,"playing":true,"repeat":"off"""", """"index":1,"pos":-1,"playing":true,"repeat":"off"""",
+            """"index":1,"pos":0,"repeat":"off"""", """"index":1,"pos":0,"playing":true""", """"index":1,"pos":0,"playing":true,"repeat":"off","order":"no"""",
+        )) assertEquals(LinkIn.Bad(5), give(rest = rest), rest)
+        assertIs<LinkIn.Play>(give(List(1000) { rick }.joinToString(",")))
+        assertEquals(LinkIn.Bad(5), give(List(1001) { rick }.joinToString(",")))
+        val order = List(1001) { "\"dQw4w9WgXcQ\"" }.joinToString(",")
+        assertEquals(LinkIn.Bad(5), give(rest = """"index":1,"pos":0,"playing":true,"repeat":"off","order":[$order]"""))
+    }
+
+    @Test
+    fun thePhonesStateIsReadAsTheComputersIs() {
+        val s = LinkState(Track("dQw4w9WgXcQ", "Never"), 3, 41, true, false, 61250, 214000, true, false, LinkRepeat.All, true, 0.35f, true, true, 17, 4, 1.25f)
+        assertEquals(s, assertIs<LinkIn.State>(LinkWire.read(LinkWire.state(s))).state)
+        assertTrue(LinkWire.state(s).toString().contains(""""volume":0.35,"jam":"host","""))
+        val guest = LinkWire.state(s.copy(host = false, speed = 1f, volume = 3f)).toString()
+        assertTrue(guest.contains(""""volume":1.0,"jam":"guest","""))
+        assertTrue("speed" !in guest)
+        // The computer drops a state with a song it can't have, or a place past the end.
+        val file = LinkWire.state(s.copy(track = Track("content://media/1", "A file")))
+        assertTrue(file.toString().startsWith("""{"t":"state","track":null,"index":3,"count":41,"playing":true,"""))
+        assertTrue(LinkWire.state(LinkState(index = 5)).toString().contains(""""index":0,"count":0,"""))
+        val endless = LinkWire.state(s.copy(index = 200_000, count = 300_000))
+        assertEquals(99_999, endless.number("index"))
+        assertEquals(100_000, endless.number("count"))
+        assertEquals("""{"t":"tick","pos":0}""", LinkWire.tick(-4).toString())
+        assertEquals("""{"t":"no","n":3,"code":"jam"}""", LinkWire.no(3, "jam").toString())
+    }
+
+    @Test
+    fun thePhonesQueueKeepsItsPlacesAndTheLimit() {
+        val q = LinkWire.queue(17, 40, listOf(song(1), Track("content://media/1", "A file"), song(2)))
+        assertEquals(3, (q["items"] as JsonArray).size)
+        assertEquals(40, q.number("first"))
+        assertTrue(LinkWire.queue(17, 0, List(551) { song(it, "é".repeat(3000)) }).toString().toByteArray().size <= LinkWire.MAX)
+        val given = assertNotNull(LinkWire.answer(8, LinkQueue(listOf(song(1)), 0, 5, true)))
+        assertEquals(8, given.number("re"))
+        assertTrue("n" !in given, "the computer takes one with a number for a question")
+    }
+
+    @Test
+    fun controlNeedsTheOthersItIsMadeOf() {
+        val all = LinkCaps.FEATURES
+        assertEquals(all, LinkCaps.both(all, all + LinkCaps.SOUND))
+        assertEquals(setOf(LinkCaps.REMOTE), LinkCaps.both(all, setOf(LinkCaps.REMOTE, LinkCaps.CONTROL)))
+        assertEquals(setOf(LinkCaps.REMOTE, LinkCaps.PLAY), LinkCaps.both(all, setOf(LinkCaps.REMOTE, LinkCaps.PLAY)))
     }
 
     @Test

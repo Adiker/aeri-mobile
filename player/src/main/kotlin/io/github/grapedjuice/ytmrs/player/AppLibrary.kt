@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
  * it in [YtmServices.libraryOf]. Called on the main thread.
  */
 interface AppLibrary {
-    /** Ticks when [isLiked] may answer differently. */
+    /** Ticks when [isLiked] or [isDisliked] may answer differently. */
     val likeChanges: Flow<*>
 
     /** Whether the song [id] is liked: on the account while signed in, else on the phone. */
@@ -17,6 +17,12 @@ interface AppLibrary {
 
     /** Likes [track], or takes the like back. [isLiked] says so at once; a change the account refuses is undone. */
     fun setLiked(track: Track, on: Boolean)
+
+    /** Whether the song [id] is disliked, as far as is known here. */
+    fun isDisliked(id: String): Boolean
+
+    /** Dislikes [track], or takes the dislike back, as [setLiked]. [saved] hears that it is kept. */
+    fun setDisliked(track: Track, on: Boolean, saved: () -> Unit)
 
     /** Finds out from the account whether [id] is liked, when nothing here knows yet. */
     fun lookUpLike(id: String)

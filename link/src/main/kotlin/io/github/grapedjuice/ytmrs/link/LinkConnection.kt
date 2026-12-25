@@ -306,12 +306,15 @@ class LinkConnection private constructor(
     keys: SessionKeys,
     private val timing: Timing,
 ) {
-    /** How long a side may stay silent, before it says something and before it counts as gone. */
-    class Timing(val pingMs: Long = 20_000, val deadMs: Int = 45_000)
+    /** How long a side may stay silent, before it says something and before it counts as gone. [clock] is in ms, and goes on while the phone sleeps. */
+    class Timing(val pingMs: Long = 20_000, val deadMs: Int = 45_000, val clock: () -> Long = { System.nanoTime() / 1_000_000 })
 
     private val writes = BlockCipher(keys.toDesktop)
     private val reads = BlockCipher(keys.toPhone)
     private val out = Channel<JsonObject>(Channel.UNLIMITED)
+
+    /** When it last sent something. */
+    @Volatile private var wrote = timing.clock()
 
     /** What the computer said about itself. */
     lateinit var hello: LinkHello
@@ -324,6 +327,7 @@ class LinkConnection private constructor(
     private fun writeNow(o: JsonObject) {
         output.write(writes.seal(LinkWire.frame(o)))
         output.flush()
+        wrote = timing.clock()
     }
 
     private fun fill() {
@@ -393,7 +397,12 @@ class LinkConnection private constructor(
                 try {
                     // No limit: it goes on until the connection ends.
                     guarded<Unit>(socket, Long.MAX_VALUE) {
-                        while (true) readNow()?.let(onMessage)
+                        while (true) {
+                            val m = readNow()
+                            // The writer's own timer stands still while the phone sleeps with its music paused; a message wakes it for a moment.
+                            if (timing.clock() - wrote >= timing.pingMs) send(LinkWire.ping)
+                            m?.let(onMessage)
+                        }
                     }
                 } finally {
                     writer.cancel()

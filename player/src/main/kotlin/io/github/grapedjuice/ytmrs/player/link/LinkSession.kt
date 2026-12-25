@@ -53,6 +53,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import java.io.IOException
 import java.net.Socket
 import kotlin.math.roundToInt
@@ -72,6 +73,8 @@ data class ComputerState(
     val caps: Set<String> = emptySet(),
     /** What it plays. For the one picked it stays as it last was while the connection is gone. */
     val remote: RemoteView = RemoteView(),
+    /** It shows and controls what this phone plays. */
+    val watches: Boolean = false,
 )
 
 /** What the app shows about Aeri Link. */
@@ -83,7 +86,12 @@ data class LinkNow(
     val picked: String? = null,
     /** The computer the music is on its way to, or from. */
     val moving: String? = null,
+    /** The app is in view. */
+    val front: Boolean = false,
 ) {
+    /** The phone is in someone's hands, or a computer shows what it plays: music may be about to move. */
+    val near: Boolean get() = front || computers.any { it.watches }
+
     fun of(id: String?): ComputerState? = computers.firstOrNull { it.computer.id == id }
 
     /** The picked computer. */
@@ -122,6 +130,8 @@ sealed interface LinkNews {
  * the home network and encrypted. It is up while the app is in view, on Wi-Fi or a cable, with a
  * computer paired; it goes a minute after the app does, and at once with the Wi-Fi. It comes up
  * for as long when something is started outside the app while a computer is picked ([reach]).
+ * While a computer shows and controls what the phone plays, it stays up for as long as Android
+ * leaves the app its network: while music plays, and about ten minutes after it was paused.
  * Otherwise nothing runs: no search, no socket, no network watch. Lives in the services,
  * outliving the screen; everything here runs on the main thread, and the work of a connection
  * off it.
@@ -174,6 +184,7 @@ class LinkSession internal constructor(
     fun inFront(on: Boolean) {
         if (!available) return
         views = (views + if (on) 1 else -1).coerceAtLeast(0)
+        _now.update { it.copy(front = front) }
         followPicked()
         if (front == !on) return
         sleep?.cancel()
@@ -198,6 +209,13 @@ class LinkSession internal constructor(
             awake = false
             follow()
         }
+    }
+
+    /** Up for another while, with the app away too. */
+    private fun stayAwake() {
+        if (front) return
+        awake = true
+        linger()
     }
 
     /** Tries to connect again now, to the computers that are not: a list of them is being looked at. */
@@ -226,7 +244,7 @@ class LinkSession internal constructor(
         val at = System.currentTimeMillis()
         kept = saved.map { Kept(it.computer.asOf(at), it.key) }
         if (kept.map { it.computer } != saved.map { it.computer }) withContext(disk) { store.save(kept) }
-        _now.value = LinkNow(ready = true, computers = saved.map { ComputerState(it.computer) })
+        _now.value = LinkNow(ready = true, computers = saved.map { ComputerState(it.computer) }, front = front)
     }
 
     private var watching = false
@@ -247,7 +265,8 @@ class LinkSession internal constructor(
 
     /** Starts and ends what the moment asks for. */
     private fun follow() {
-        val wanted = awake && kept.isNotEmpty()
+        val held = _now.value.computers.any { it.watches } && controls?.up == true
+        val wanted = (awake || held) && kept.isNotEmpty()
         if (wanted != watching) watchNetworks(wanted)
         // What is changed here is noted even while the app is away: its time counts.
         syncing.follow(kept.flatMapTo(HashSet()) { syncing.offers(it.computer.shareSources) })
@@ -427,7 +446,25 @@ class LinkSession internal constructor(
         // Silent at the end of its queue or for a call, the phone would still go on by itself later.
         if (id != null) host?.let { if (!it.playing) it.pause() }
         followPicked()
+        tell()
     }
+
+    /** The phone's player, for computers that control it, while the playback service is up. */
+    internal var controls: LinkControls? = null
+        set(v) {
+            field?.follow(null)
+            field = v
+            followControls()
+        }
+
+    /** The phone's player is listened to only while a computer hears what it plays. */
+    private fun followControls() {
+        controls?.follow(if (lines.values.any { it.answers != null }) ::tell else null)
+        tell()
+    }
+
+    /** What plays here may be something else now, or somewhere else. */
+    private fun tell() = lines.values.forEach { it.answers?.changed() }
 
     /**
      * Something is started outside the app while a computer is picked: connects to that, with the
@@ -436,10 +473,7 @@ class LinkSession internal constructor(
      */
     internal suspend fun reach(): Boolean {
         if (_now.value.chosen == null) return false
-        if (!front) {
-            awake = true
-            linger()
-        }
+        stayAwake()
         // Until it says what it plays, there is no telling whether it has anything to go on with.
         fun heard() = remote?.view?.playing != null
         if (!heard() && homeNetwork() != null) {
@@ -553,6 +587,7 @@ class LinkSession internal constructor(
                 if (end == MoveEnd.Failed) _news.tryEmit(failed(name))
             } finally {
                 _now.update { it.copy(moving = null) }
+                tell()
             }
         }
     }
@@ -583,6 +618,34 @@ class LinkSession internal constructor(
         /** While it is connected: what it plays, and asking it for things. */
         var remote: LinkRemote? = null
             private set
+
+        /** While it is connected and can control the phone. */
+        var answers: LinkAnswers? = null
+            private set
+
+        /** It was lost while it controlled the phone: until when it is wanted back at once. */
+        private var missedUntil = 0L
+
+        /** The place of the music, for this computer. */
+        private val place = object : LinkPlace {
+            override val there: Boolean get() = _now.value.picked == id
+            override val elsewhere: Boolean get() = _now.value.picked.let { it != null && it != id }
+            override val moving: Boolean get() = _now.value.moving != null
+
+            override fun toHere() = pick(null)
+
+            override fun toThere() {
+                pick(id)
+                sent = true
+            }
+
+            override fun watched(on: Boolean) {
+                val was = state?.watches == true
+                show { it.copy(watches = on) }
+                if (was && !on) stayAwake()
+                this@LinkSession.follow()
+            }
+        }
 
         private val state: ComputerState? get() = _now.value.of(id)
 
@@ -639,7 +702,7 @@ class LinkSession internal constructor(
                 val was = once(on, look)
                 if (was && SystemClock.elapsedRealtime() - since > STEADY_MS) tries = 0
                 // One that says it does not know this phone will say so again.
-                val used = _now.value.picked == id || moves.waitsFor(id)
+                val used = _now.value.picked == id || moves.waitsFor(id) || SystemClock.elapsedRealtime() < missedUntil
                 val wait = if (state?.trouble == LinkFail.Unpaired) null else LinkRetries.after(tries, used)
                 val asked = woken(wait)
                 look = asked || LinkRetries.looks(tries)
@@ -681,10 +744,17 @@ class LinkSession internal constructor(
                 c.close()
                 remote?.gone()
                 remote = null
+                answers = null
+                // Not when it was let go because the service has left the foreground.
+                if (state?.watches == true && watching) {
+                    missedUntil = SystemClock.elapsedRealtime() + LINGER_MS
+                    stayAwake()
+                }
                 // The picked one's song stays in view, standing still.
                 val at = SystemClock.elapsedRealtime()
-                show { it.copy(on = false, caps = emptySet(), remote = if (_now.value.picked == id) it.remote.held(at) else RemoteView()) }
+                show { it.copy(on = false, caps = emptySet(), watches = false, remote = if (_now.value.picked == id) it.remote.held(at) else RemoteView()) }
                 followPicked()
+                followControls()
             }
             return true
         }
@@ -711,10 +781,10 @@ class LinkSession internal constructor(
         /** Connects to it at one of [addresses]: they are kept, the one that worked first. */
         private suspend fun open(on: Network, addresses: List<LinkAddress>): LinkConnection {
             val k = kept.firstOrNull { it.computer.id == id } ?: throw LinkException(LinkFail.Unreachable)
-            offered = setOf(LinkCaps.REMOTE, LinkCaps.PLAY, LinkCaps.COME, LinkCaps.SPEED) + syncing.offers(k.computer.shareSources)
+            offered = LinkCaps.FEATURES + syncing.offers(k.computer.shareSources)
             val hello = LinkHello("mobile", version, phoneName(), System.currentTimeMillis(), offered)
             val at = ordered(on, addresses, k.computer.addresses.firstOrNull())
-            val c = reaching { LinkConnection.open(sockets(on), at, phoneId(), Paired(id, k.computer.name, k.key), hello = hello) }
+            val c = reaching { LinkConnection.open(sockets(on), at, phoneId(), Paired(id, k.computer.name, k.key), LinkConnection.Timing(clock = SystemClock::elapsedRealtime), hello) }
             edit(id) { it.copy(addresses = (listOf(c.address) + addresses).distinct()) }
             return c
         }
@@ -722,20 +792,31 @@ class LinkSession internal constructor(
         /** Runs the session until it ends. */
         private suspend fun serve(c: LinkConnection) = coroutineScope {
             val k = kept.firstOrNull { it.computer.id == id } ?: return@coroutineScope
-            val both = c.hello.caps intersect offered
+            val both = LinkCaps.both(c.hello.caps, offered)
             Log.i(TAG, "link: connected to a computer, ${both.sorted()}")
             show { it.copy(on = true, trouble = null, caps = both) }
             followPicked()
             val now = System.currentTimeMillis()
             val computer = k.computer.met(c.hello.caps, both, now)
             edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name), sourcesSince = computer.sourcesSince) }
-            val r = LinkRemote(this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }, computer = id) { v -> show { it.copy(remote = v) } }
+            val a = if (LinkCaps.CONTROL in both) LinkAnswers(SystemClock::elapsedRealtime, { controls }, place) { c.send(it) } else null
+            val r = LinkRemote(
+                this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }, computer = id, controls = a != null,
+                here = {
+                    pick(null)
+                    a?.arrived()
+                },
+            ) { v -> show { it.copy(remote = v) } }
             remote = r
+            answers = a
+            followControls()
             r.wantsQueue = _now.value.picked == id
             val inbox = Channel<LinkIn>(INBOX)
             // Syncing may wait for the disk, or for a source to answer; what plays must not wait for it.
             val synced = Channel<LinkIn>(INBOX)
-            val peer = LinkSync.Peer(both - setOf(LinkCaps.REMOTE, LinkCaps.PLAY, LinkCaps.COME, LinkCaps.SPEED), computer::since, ahead = c.hello.now - now) { c.send(it) }
+            val peer = LinkSync.Peer(both - LinkCaps.FEATURES, computer::since, ahead = c.hello.now - now) { c.send(it) }
+            // Not at once: a queue that is still being changed would be told half done.
+            if (a != null) launch(Dispatchers.Main) { a.run() }
             launch { syncing.serve(peer, { state?.computer?.name ?: k.computer.name }, synced) }
             launch {
                 val why = c.run { inbox.trySendBlocking(it) }
@@ -745,7 +826,15 @@ class LinkSession internal constructor(
             try {
                 for (m in inbox) {
                     if (m is LinkIn.No && m.code == LinkMoves.JAM) _news.tryEmit(LinkNews.InJam(state?.computer?.name ?: k.computer.name))
-                    if (m is LinkIn.Items || m is LinkIn.Get || m is LinkIn.Put) synced.send(m) else r.hear(m)
+                    when (m) {
+                        is LinkIn.Items, is LinkIn.Get, is LinkIn.Put -> synced.send(m)
+                        is LinkIn.Ask -> {
+                            a?.hear(m)
+                            // However many it asks for, the screen gets its turn.
+                            yield()
+                        }
+                        else -> r.hear(m)
+                    }
                     if (m is LinkIn.State) moves.heard(r, m.state)
                     if (m is LinkIn.Come) come(id, r)
                 }

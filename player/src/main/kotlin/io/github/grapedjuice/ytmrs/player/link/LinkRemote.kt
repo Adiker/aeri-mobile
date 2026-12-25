@@ -44,6 +44,10 @@ internal class LinkRemote(
     private val out: (JsonObject) -> Unit,
     /** The computer's id. */
     val computer: String = "",
+    /** The computer shows and controls what plays here, too. */
+    val controls: Boolean = false,
+    /** The phone is the place again, and the computer is told what it plays. */
+    private val here: () -> Unit = {},
     private val changed: (RemoteView) -> Unit,
 ) {
     private var n = 0L
@@ -99,6 +103,16 @@ internal class LinkRemote(
             }
         }
         return n
+    }
+
+    /**
+     * The music plays here now, or is here paused: the computer stops, and shows the phone as the
+     * place when it can. It hears what that plays first, so it has the song to show.
+     */
+    fun moved(): Long {
+        if (!controls) return ask(LinkCmd.Pause)
+        here()
+        return ask(LinkCmd.Moved)
     }
 
     /** Sets the volume; a slider asks for many a second, and only some of them are sent. */

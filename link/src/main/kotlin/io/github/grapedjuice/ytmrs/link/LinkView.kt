@@ -51,7 +51,7 @@ data class LinkView(
         /** What [s] looks like once [cmd] is done. A change of song is only known by the computer: until it says, the old one shows. */
         private fun after(s: LinkState, cmd: LinkCmd): LinkState = when (cmd) {
             LinkCmd.Play -> s.copy(playing = true)
-            LinkCmd.Pause -> s.copy(playing = false, loading = false)
+            LinkCmd.Pause, LinkCmd.Moved -> s.copy(playing = false, loading = false)
             is LinkCmd.Seek -> s.copy(pos = cmd.pos.coerceAtLeast(0))
             is LinkCmd.Volume -> s.copy(volume = cmd.value.coerceIn(0f, 1f))
             is LinkCmd.Like -> s.copy(liked = cmd.on, disliked = s.disliked && !cmd.on)

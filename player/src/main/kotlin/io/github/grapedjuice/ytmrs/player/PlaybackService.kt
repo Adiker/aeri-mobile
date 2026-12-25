@@ -41,6 +41,7 @@ import com.google.common.util.concurrent.SettableFuture
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Refused
 import io.github.grapedjuice.ytmrs.innertube.Source
+import io.github.grapedjuice.ytmrs.player.link.LinkControlPart
 import io.github.grapedjuice.ytmrs.player.link.LinkPart
 import io.github.grapedjuice.ytmrs.player.sources.SourcesAhead
 import kotlinx.coroutines.CoroutineScope
@@ -172,6 +173,7 @@ class PlaybackService : MediaLibraryService() {
                     if (services.casting.active) services.casting.stop()
                 }
             },
+            LinkControlPart(applicationContext, services, inForeground = ::inForeground, mayStart = ::mayStart) { session?.player },
         )
         parts.forEach { it.attach(player, scope) }
         store = QueueStore { java.io.File(filesDir, "queue.json") }
@@ -245,8 +247,10 @@ class PlaybackService : MediaLibraryService() {
      * Whether music may start here by itself. From Android 12 on the system stops a service that
      * begins to play while the app is away, unless it was playing (or paused a moment ago) already.
      */
-    private fun mayStart(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    private fun mayStart(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || inForeground()
+
+    /** The app is in view, or this service is in the foreground. */
+    private fun inForeground(): Boolean {
         val app = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
         return app.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
     }

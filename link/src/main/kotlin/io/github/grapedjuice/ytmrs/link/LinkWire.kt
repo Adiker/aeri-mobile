@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.link
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.double
+import io.github.grapedjuice.ytmrs.innertube.isNull
 import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.shown
@@ -12,6 +13,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,11 +31,23 @@ object LinkCaps {
     /** The phone counts by [LinkState.speed]. The computer puts one that does not right again and again. */
     const val SPEED = "speed"
 
+    /** Each shows and controls what the other plays, not only the phone the computer. Of no use without [REMOTE] and [PLAY]. */
+    const val CONTROL = "control"
+
+    /** Those that are no kind that syncs. */
+    val FEATURES = setOf(REMOTE, PLAY, COME, SPEED, CONTROL)
+
     // What syncs: the name of each is its kind's as well.
     const val SOUND = "sound"
     const val HIDDEN = "hidden"
     const val SOURCES = "sources"
     const val THEMES = "themes"
+
+    /** What two sides that list [a] and [b] do together. */
+    fun both(a: Set<String>, b: Set<String>): Set<String> {
+        val both = a intersect b
+        return if (REMOTE in both && PLAY in both) both else both - CONTROL
+    }
 }
 
 /** Who a side says it is, first thing in a session. */
@@ -43,11 +57,12 @@ enum class LinkRepeat(val wire: String) {
     Off("off"), All("all"), One("one");
 
     companion object {
-        fun of(wire: String?): LinkRepeat = entries.firstOrNull { it.wire == wire } ?: Off
+        fun of(wire: String?): LinkRepeat = known(wire) ?: Off
+        fun known(wire: String?): LinkRepeat? = entries.firstOrNull { it.wire == wire }
     }
 }
 
-/** What the computer plays, as it says. [pos] is where it was when it was sent. */
+/** What the computer plays, as it says, or this phone. [pos] is where it was when it was sent. */
 data class LinkState(
     val track: Track? = null,
     /** The song's place in the whole queue, and how many songs that has. */
@@ -66,6 +81,8 @@ data class LinkState(
     val volume: Float = 1f,
     /** It is in a jam, as its host or a guest. */
     val jam: Boolean = false,
+    /** Its host. */
+    val host: Boolean = false,
     /** Changes whenever the queue does. */
     val queue: Long = 0,
     /** The last command it has dealt with. */
@@ -74,10 +91,13 @@ data class LinkState(
     val speed: Float = 1f,
 )
 
-/** What the phone asks the computer to do. */
+/** What the phone asks the computer to do, or the computer the phone. */
 sealed interface LinkCmd {
     data object Play : LinkCmd
     data object Pause : LinkCmd
+
+    /** Pause: the music plays on at the one that says so, which is to be shown as the place. */
+    data object Moved : LinkCmd
     data object Next : LinkCmd
     data object Prev : LinkCmd
     data object Shuffle : LinkCmd
@@ -129,6 +149,25 @@ sealed interface LinkIn {
     data class Get(val kind: String, val ids: List<String>) : LinkIn
     data class Put(val kind: String, val items: List<SyncItem>) : LinkIn
     data object Ping : LinkIn
+
+    /** The computer controls what this phone plays ([LinkCaps.CONTROL]). [n] is its own number for what it asks, which the answer names. */
+    sealed interface Ask : LinkIn
+
+    /** Whether it shows what the phone plays. */
+    data class Watch(val on: Boolean) : Ask
+    data class Cmd(val n: Long, val cmd: LinkCmd) : Ask
+
+    /** To be told the phone's queue. */
+    data object AskQueue : Ask
+
+    /** What the phone plays is to go on there. */
+    data class Take(val n: Long) : Ask
+
+    /** The phone is to play [queue]. */
+    data class Play(val n: Long, val queue: LinkQueue) : Ask
+
+    /** Something is wrong in it, or this phone doesn't know it. */
+    data class Bad(val n: Long) : Ask
 }
 
 /**
@@ -152,6 +191,14 @@ object LinkWire {
 
     /** The most ids in one `list` or `get`. */
     const val IDS = 5000
+
+    /** The most songs in a queue the computer gives, the furthest place in a song it may name, and the most songs it takes a whole queue to have. */
+    private const val SONGS = 1000
+    private const val POS_MAX = 7 * 24 * 3_600_000L
+    private const val COUNT_MAX = 100_000
+
+    /** How fast a computer can play. */
+    private val SPEEDS = 0.5..2.0
 
     private const val NAME_MAX = 40
     private const val TITLE_MAX = 200
@@ -202,6 +249,10 @@ object LinkWire {
         when (cmd) {
             LinkCmd.Play -> put("k", "play")
             LinkCmd.Pause -> put("k", "pause")
+            LinkCmd.Moved -> {
+                put("k", "pause")
+                put("moved", true)
+            }
             LinkCmd.Next -> put("k", "next")
             LinkCmd.Prev -> put("k", "prev")
             LinkCmd.Shuffle -> put("k", "shuffle")
@@ -211,8 +262,7 @@ object LinkWire {
             }
             is LinkCmd.Volume -> {
                 put("k", "volume")
-                // To a hundredth, as a decimal: a float's own digits would go on past it.
-                put("value", Math.round(cmd.value.coerceIn(0f, 1f) * 100) / 100.0)
+                put("value", hundredths(cmd.value.coerceIn(0f, 1f)))
             }
             is LinkCmd.Like -> {
                 put("k", "like")
@@ -250,6 +300,59 @@ object LinkWire {
         }
     }
 
+    /** To a hundredth, as a decimal: a float's own digits would go on past it. */
+    private fun hundredths(v: Float): Double = Math.round(v * 100) / 100.0
+
+    /** What the phone plays. A song only it has is none to the computer. */
+    fun state(s: LinkState): JsonObject = message("state") {
+        val count = s.count.coerceIn(0, COUNT_MAX)
+        val track = s.track?.takeIf { JamWire.isVideoId(it.id) && s.index in 0 until count }
+        put("track", track?.let(JamWire::encodeTrack) ?: JsonNull)
+        put("index", s.index.coerceIn(0, (count - 1).coerceAtLeast(0)))
+        put("count", count)
+        put("playing", s.playing)
+        put("loading", s.loading)
+        put("pos", s.pos.coerceAtLeast(0))
+        put("dur", s.dur.coerceAtLeast(0))
+        put("liked", s.liked)
+        put("disliked", s.disliked)
+        put("repeat", s.repeat.wire)
+        put("shuffle", s.shuffle)
+        put("volume", hundredths(s.volume.coerceIn(0f, 1f)))
+        put("jam", if (!s.jam) JsonNull else JsonPrimitive(if (s.host) "host" else "guest"))
+        put("queue", s.queue)
+        put("cmd", s.cmd)
+        if (s.speed != 1f) put("speed", hundredths(s.speed).coerceIn(SPEEDS))
+    }
+
+    fun tick(pos: Long): JsonObject = message("tick") { put("pos", pos.coerceAtLeast(0)) }
+
+    /** [n], the computer's number for it, is done. */
+    fun ok(n: Long): JsonObject = message("ok") { put("n", n) }
+
+    /** [n] is not, and why. */
+    fun no(n: Long, code: String): JsonObject = message("no") {
+        put("n", n)
+        put("code", code)
+    }
+
+    /** The phone's queue, numbered [version], from place [first] on: as many of [songs] as fit in one message. */
+    fun queue(version: Long, first: Int, songs: List<Track>): JsonObject {
+        val items = ArrayList<JsonElement>()
+        var size = 0
+        for (t in songs) {
+            val o = JamWire.encodeTrack(t)
+            size += o.toString().toByteArray().size + 1
+            if (size > MAX - ROOM) break
+            items += o
+        }
+        return message("queue") {
+            put("queue", version)
+            put("first", first)
+            put("items", JsonArray(items))
+        }
+    }
+
     /** Asks for what the computer plays, to play it here. */
     fun take(n: Long): JsonObject = message("take") { put("n", n) }
 
@@ -260,10 +363,15 @@ object LinkWire {
      * Hands [q] over, cut to what goes across ([window]). Songs that are not on YouTube stay
      * here; null when the one to play is such a song, or there is none.
      */
-    fun give(n: Long, q: LinkQueue): JsonObject? {
+    fun give(n: Long, q: LinkQueue): JsonObject? = give("n", n, q)
+
+    /** As [give], in answer to the computer's `take` numbered [re]. */
+    fun answer(re: Long, q: LinkQueue): JsonObject? = give("re", re, q)
+
+    private fun give(key: String, n: Long, q: LinkQueue): JsonObject? {
         var w = window(q) ?: return null
         while (true) {
-            val m = giveOf(n, w)
+            val m = giveOf(key, n, w)
             if (m.toString().toByteArray().size <= MAX) return m
             // Songs with very long texts: fewer of them, from the end.
             val keep = w.index + 1 + (w.items.size - w.index - 1) / 2
@@ -272,8 +380,8 @@ object LinkWire {
         }
     }
 
-    private fun giveOf(n: Long, q: LinkQueue): JsonObject = message("give") {
-        put("n", n)
+    private fun giveOf(key: String, n: Long, q: LinkQueue): JsonObject = message("give") {
+        put(key, n)
         put("items", JsonArray(q.items.map(JamWire::encodeTrack)))
         put("index", q.index)
         put("pos", q.pos.coerceAtLeast(0))
@@ -364,7 +472,7 @@ object LinkWire {
         )
         "state" -> state(o)?.let { LinkIn.State(it) }
         "tick" -> o["pos"].long?.takeIf { it >= 0 }?.let { LinkIn.Tick(it) }
-        "queue" -> {
+        "queue" -> if ("items" !in o) LinkIn.AskQueue else {
             val first = o["first"].index
             val version = o["queue"].long
             val songs = o["items"] as? JsonArray
@@ -374,7 +482,10 @@ object LinkWire {
         "ok" -> o["n"].long?.let { LinkIn.Ok(it) }
         "come" -> LinkIn.Come
         "no" -> LinkIn.No(o["n"].long, o["code"].str.orEmpty())
-        "give" -> give(o)
+        "give" -> if (o["n"].long == null) given(o) else ask(o) { play(o) }?.let { (n, q) -> if (q == null) LinkIn.Bad(n) else LinkIn.Play(n, q) }
+        "take" -> ask(o) {}?.let { (n) -> LinkIn.Take(n) }
+        "cmd" -> ask(o) { command(o) }?.let { (n, cmd) -> if (cmd == null) LinkIn.Bad(n) else LinkIn.Cmd(n, cmd) }
+        "watch" -> o["on"].bool?.let { LinkIn.Watch(it) }
         "list" -> {
             val kind = o["kind"].str
             val times = o["items"] as? JsonObject
@@ -387,6 +498,42 @@ object LinkWire {
     }
 
     private val JsonElement?.index: Int? get() = long?.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
+
+    /** What [read] makes of [o], with the number it is answered by; null without one. */
+    private fun <T> ask(o: JsonObject, read: () -> T): Pair<Long, T>? = o["n"].long?.takeIf { it > 0 }?.let { it to read() }
+
+    private val JsonElement?.pos: Long? get() = long?.takeIf { it >= 0 }?.coerceAtMost(POS_MAX)
+    private val JsonElement?.id: String? get() = str?.takeIf(JamWire::isVideoId)
+
+    /** A command to the phone; null for one with anything wrong in it. */
+    private fun command(o: JsonObject): LinkCmd? {
+        val value = o["value"]
+        return when (o["k"].str) {
+            "play" -> LinkCmd.Play
+            "pause" -> if (o["moved"].bool == true) LinkCmd.Moved else LinkCmd.Pause
+            "next" -> LinkCmd.Next
+            "prev" -> LinkCmd.Prev
+            "shuffle" -> LinkCmd.Shuffle
+            "seek" -> LinkCmd.Seek(o["pos"].pos ?: return null)
+            "volume" -> LinkCmd.Volume(value.double?.takeIf { it in 0.0..1.0 }?.toFloat() ?: return null)
+            "like" -> LinkCmd.Like(value.bool ?: return null)
+            "dislike" -> LinkCmd.Dislike(value.bool ?: return null)
+            "repeat" -> LinkCmd.Repeat(LinkRepeat.known(value.str) ?: return null)
+            "jump" -> LinkCmd.Jump(o["index"].index ?: return null, o["id"].id ?: return null)
+            "remove" -> LinkCmd.Remove(o["index"].index ?: return null, o["id"].id ?: return null)
+            "move" -> LinkCmd.Move(o["from"].index ?: return null, o["to"].index ?: return null, o["id"].id ?: return null)
+            "add" -> LinkCmd.Add(JamWire.decodeTrack(o["track"]) ?: return null, o["next"].bool ?: false)
+            else -> null
+        }
+    }
+
+    /** A queue the phone is to play; null for one with anything wrong in it. */
+    private fun play(o: JsonObject): LinkQueue? {
+        val order = o["order"]
+        val whole = o["items"].items.size <= SONGS && (order.isNull || (order is JsonArray && order.size <= SONGS)) &&
+            o["pos"].pos != null && o["playing"].bool != null && LinkRepeat.known(o["repeat"].str) != null
+        return if (whole) handed(o, SONGS) else null
+    }
 
     private fun state(o: JsonObject): LinkState? = LinkState(
         track = JamWire.decodeTrack(o["track"]),
@@ -402,28 +549,27 @@ object LinkWire {
         shuffle = o["shuffle"].bool ?: false,
         volume = o["volume"].double?.toFloat()?.coerceIn(0f, 1f) ?: 1f,
         jam = o["jam"].str != null,
+        host = o["jam"].str == "host",
         queue = o["queue"].long ?: 0,
         cmd = o["cmd"].long ?: 0,
         speed = o["speed"].double?.toFloat()?.takeIf { it in 0.1f..10f } ?: 1f,
     )
 
-    private fun give(o: JsonObject): LinkIn.Give? {
-        val re = o["re"].long ?: return null
-        val all = (o["items"] as? JsonArray ?: return null).take(BEFORE + AFTER + 1).map(JamWire::decodeTrack)
+    private fun given(o: JsonObject): LinkIn.Give? = o["re"].long?.let { re -> handed(o, BEFORE + AFTER + 1)?.let { LinkIn.Give(re, it) } }
+
+    private fun handed(o: JsonObject, most: Int): LinkQueue? {
+        val all = (o["items"] as? JsonArray ?: return null).take(most).map(JamWire::decodeTrack)
         val at = o["index"].index ?: return null
         if (all.getOrNull(at) == null) return null
         // A song it can't read is left out, and the one to play keeps its place among the rest.
-        return LinkIn.Give(
-            re,
-            LinkQueue(
-                items = all.filterNotNull(),
-                index = all.subList(0, at).count { it != null },
-                pos = o["pos"].long?.coerceAtLeast(0) ?: 0,
-                playing = o["playing"].bool ?: false,
-                repeat = LinkRepeat.of(o["repeat"].str),
-                order = (o["order"] as? JsonArray)?.mapNotNull { it.str },
-                title = o["title"].str?.let { shown(it, TITLE_MAX) }?.ifEmpty { null },
-            ),
+        return LinkQueue(
+            items = all.filterNotNull(),
+            index = all.subList(0, at).count { it != null },
+            pos = o["pos"].pos ?: 0,
+            playing = o["playing"].bool ?: false,
+            repeat = LinkRepeat.of(o["repeat"].str),
+            order = (o["order"] as? JsonArray)?.mapNotNull { it.str },
+            title = o["title"].str?.let { shown(it, TITLE_MAX) }?.ifEmpty { null },
         )
     }
 

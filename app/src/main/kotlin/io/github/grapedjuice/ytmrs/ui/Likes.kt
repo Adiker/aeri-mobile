@@ -69,7 +69,7 @@ class Likes private constructor(context: Context) : AppLibrary {
 
     private val signedIn: Boolean get() = services.api.account != null
 
-    override val likeChanges: Flow<*> = combine(local.liked, onAccount, account) { phone, there, n -> Triple(phone, there, n) }
+    override val likeChanges: Flow<*> = combine(local.liked, onAccount, local.disliked, dislikedOnAccount, account) { phone, there, not, notThere, n -> listOf(phone, there, not, notThere, n) }
 
     override val likedListChanges: Flow<*> = merge(local.liked, taken)
 
@@ -123,6 +123,42 @@ class Likes private constructor(context: Context) : AppLibrary {
             } catch (e: Exception) {
                 set(t.id, !on)
                 if (wasDisliked) dislikedOnAccount.update { it + t.id }
+                onError(AppModel.messageFor(e))
+            }
+        }
+    }
+
+    override fun isDisliked(id: String): Boolean = id in (if (signedIn) dislikedOnAccount.value else local.disliked.value)
+
+    override fun setDisliked(track: Track, on: Boolean, saved: () -> Unit) {
+        scope.launch {
+            services.accountLoaded.await()
+            if (signedIn) {
+                dislikeOnAccount(track, on, {}, saved)
+            } else {
+                local.loaded.await()
+                if (isDisliked(track.id) != on) local.toggleDislike(track.id)
+                saved()
+            }
+        }
+    }
+
+    /** Dislikes [t] on the account, or takes that back. [onError] hears that it refused, and all is as before. */
+    fun dislikeOnAccount(t: Track, on: Boolean, onError: (Int) -> Unit, saved: () -> Unit) {
+        val wasLiked = t.id in onAccount.value
+        val wasDisliked = t.id in dislikedOnAccount.value
+        settled += t.id
+        if (on) set(t.id, false)
+        dislikedOnAccount.update { if (on) it + t.id else it - t.id }
+        scope.launch {
+            try {
+                writing.withLock { withContext(Dispatchers.IO) { if (on) services.api.dislike(t.id) else services.api.setLike(t.id, false) } }
+                saved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                set(t.id, wasLiked)
+                dislikedOnAccount.update { if (wasDisliked) it + t.id else it - t.id }
                 onError(AppModel.messageFor(e))
             }
         }

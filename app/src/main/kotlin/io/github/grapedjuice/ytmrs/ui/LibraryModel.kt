@@ -263,25 +263,8 @@ class LibraryModel(
     fun toggleDislike(t: Track, onError: (Int) -> Unit, saved: () -> Unit = {}): Boolean {
         if (!account.signedIn) return local.toggleDislike(t.id).also { saved() }
         val on = t.id !in remoteDisliked.value
-        val wasLiked = t.id in remoteLiked.value
-        setRemote(t.id, liked = if (on) false else null, disliked = on)
-        scope.launch {
-            try {
-                io { if (on) api.dislike(t.id) else api.setLike(t.id, false) }
-                saved()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                setRemote(t.id, liked = wasLiked, disliked = !on)
-                onError(AppModel.messageFor(e))
-            }
-        }
+        likes.dislikeOnAccount(t, on, onError, saved)
         return on
-    }
-
-    private fun setRemote(id: String, liked: Boolean?, disliked: Boolean?) {
-        liked?.let { remoteLiked.value = if (it) remoteLiked.value + id else remoteLiked.value - id }
-        disliked?.let { remoteDisliked.value = if (it) remoteDisliked.value + id else remoteDisliked.value - id }
     }
 
     // ------------------------------------------------------------------ playlists

@@ -8,6 +8,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -284,6 +285,23 @@ class LinkConnectionTest {
         s.next("ping")
         assertEquals(LinkFail.Lost, run.await())
         assertTrue(s.awaitGone())
+    }
+
+    @Test
+    fun aPhoneThatSleptAnswersAMessageWithAPing() = test { d ->
+        val clock = java.util.concurrent.atomic.AtomicLong()
+        // Its own timer never comes round.
+        val link = d.open(d.pairUp(), LinkConnection.Timing(pingMs = 60_000, clock = clock::get))
+        val s = d.session()
+        val got = LinkedBlockingQueue<LinkIn>()
+        val run = async { link.run { got.put(it) } }
+        s.send("""{"t":"come"}""")
+        assertEquals(LinkIn.Come, withContext(Dispatchers.IO) { got.take() })
+        clock.set(60_000)
+        s.send("""{"t":"ping"}""")
+        s.next("ping")
+        link.close()
+        run.await()
     }
 
     @Test

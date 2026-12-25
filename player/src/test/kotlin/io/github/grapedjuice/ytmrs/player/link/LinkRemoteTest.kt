@@ -58,6 +58,19 @@ class LinkRemoteTest {
     }
 
     @Test
+    fun `the computer hears what plays here before it is told that it does`() = remote { plain ->
+        plain.moved()
+        assertEquals(listOf("pause"), what())
+        assertTrue("moved" !in sent.last())
+        val order = ArrayList<String>()
+        val r = LinkRemote(CoroutineScope(Job()), { clock }, out = { order += it.toString() }, controls = true, here = { order += "state" }) {}
+        r.hear(state(7))
+        val n = r.moved()
+        assertEquals(listOf("state", """{"t":"cmd","n":$n,"k":"pause","moved":true}"""), order)
+        assertFalse(r.view.playing!!.state.playing)
+    }
+
+    @Test
     fun `a moved song shows at once, a refused one goes back`() = remote { r ->
         r.wantsQueue = true
         r.hear(state(7))
