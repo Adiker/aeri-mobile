@@ -325,8 +325,9 @@ internal fun LyricsSync.label(): Int = when (this) {
     LyricsSync.None -> R.string.sync_none
 }
 
+/** An icon to tap; a [tonal] one stands on a filled circle. */
 @Composable
-internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: androidx.compose.ui.unit.Dp, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: androidx.compose.ui.unit.Dp, enabled: Boolean = true, tonal: Boolean = false, onClick: () -> Unit) {
     // Drawn [size] wide; taps land in a 48 box around it, and the press shows on the drawn circle.
     val press = remember { MutableInteractionSource() }
     Box(
@@ -335,8 +336,9 @@ internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = if (enabled) PText else pText(0.38f), modifier = Modifier.size(24.dp))
+        val back = if (tonal) Modifier.background(Ytm.chipSelBg) else Modifier
+        Box(Modifier.size(size).clip(CircleShape).then(back).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = if (!enabled) pText(0.38f) else if (tonal) Ytm.chipSelFg else PText, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -621,6 +623,6 @@ internal fun LyricsBottomBar(ui: Ui, state: PlayerState) {
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) { CompactSeek(state, ui) }
         Spacer(Modifier.width(8.dp))
-        LyricsIcon(Icons.SkipForward, stringResource(R.string.next), 40.dp, enabled = state.hasNext) { player.next() }
+        LyricsIcon(Icons.SkipForward, stringResource(R.string.next), 40.dp, enabled = state.hasNext, tonal = LocalSpec.current.style == LookStyle.Material) { player.next() }
     }
 }
