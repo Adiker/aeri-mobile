@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.glass.glassPress
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.material.drawSquiggle
 import io.github.grapedjuice.ytmrs.ui.material.rememberSquiggle
 import kotlinx.coroutines.launch
@@ -98,15 +100,15 @@ import kotlin.math.abs
 /** How large the mini player's cover is. */
 internal val MINI_COVER = 44.dp
 
-/** The mini player's bar with nothing on it: its shadow and its color. [height] is the mini player's. */
+/** The mini player's bar with nothing on it: its shadow and its color. [height] is the mini player's. Of glass, it goes along with the player ([io.github.grapedjuice.ytmrs.ui.glass.GlassMini]) and only its shadow is here. */
 @Composable
 internal fun MiniBar(height: Dp) {
     val shape = Ytm.corners.bar(24)
+    val glass = isGlass()
     Box(
         Modifier.fillMaxWidth().height(height)
             .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
-            .clip(shape)
-            .tokenBackground(Ytm.theme) { it.miniBg },
+            .then(if (glass) Modifier else Modifier.clip(shape).tokenBackground(Ytm.theme) { it.miniBg }),
     )
 }
 
@@ -180,6 +182,8 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
     val seen by remember(ui) { derivedStateOf { ui.np.value < 0.5f } }
     val wave = if (LocalSpec.current.style == LookStyle.Material) rememberSquiggle(moving = state.isPlaying && seen) else null
 
+    val glass = isGlass()
+
     // 60 tall, taller only when large text needs it (its lines are never cut).
     Box(
         Modifier.fillMaxWidth().heightIn(min = 60.dp)
@@ -247,10 +251,11 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                 val moves = ui.npFade.value == 1f
                 val left = if (moves) lineAlpha(ui.np.value) else 1f
                 if (left == 0f) return@drawWithContent
-                val inset = 16.dp.toPx()
-                val h = 2.dp.toPx()
+                // On glass, whose ends are round, it is a little thicker and lies in the bar.
+                val inset = (if (glass) 28.dp else 16.dp).toPx()
+                val h = (if (glass) 3.dp else 2.dp).toPx()
                 val w = size.width - 2 * inset
-                val top = size.height - h + if (moves) geo.lineDrop else 0f
+                val top = size.height - h - (if (glass) 3.dp.toPx() else 0f) + if (moves) geo.lineDrop else 0f
                 val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
                 if (wave != null) {
                     if (!empty) drawSquiggle(
@@ -259,11 +264,11 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                     )
                     return@drawWithContent
                 }
-                val r = CornerRadius(1.dp.toPx())
+                val r = CornerRadius(h / 2f)
                 drawRoundRect(theme.color { it.ov2 }, Offset(inset, top), Size(w, h), r, alpha = left)
                 // From the side the seek bar starts at.
                 val from = if (rtl) inset + w * (1f - fraction) else inset
-                if (fraction > 0f) drawRoundRect(theme.color { it.accent }, Offset(from, top), Size(w * fraction, h), r, alpha = left)
+                if (fraction > 0f) drawRoundRect(theme.color { if (glass) it.accentText else it.accent }, Offset(from, top), Size(w * fraction, h), r, alpha = left)
             },
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -333,7 +338,7 @@ private fun MiniLike(state: PlayerState, song: QueueItem?, id: String?, ui: Ui) 
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).glassPress(press).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
             Icon(
                 if (liked) Icons.HeartFilled else Icons.Heart, contentDescription = null,
                 tint = if (!enabled) Ytm.text.copy(alpha = 0.38f) else if (liked) Ytm.accentText else Ytm.text,

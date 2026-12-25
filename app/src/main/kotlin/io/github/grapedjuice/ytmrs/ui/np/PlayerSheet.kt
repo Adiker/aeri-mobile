@@ -75,6 +75,10 @@ import io.github.grapedjuice.ytmrs.ui.MiniPlayer
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.axisDrags
+import io.github.grapedjuice.ytmrs.ui.glass.GLASS_GONE
+import io.github.grapedjuice.ytmrs.ui.glass.GlassMini
+import io.github.grapedjuice.ytmrs.ui.glass.glassFilled
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -186,6 +190,9 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
     val flying by remember(ui) { derivedStateOf { ui.np.value > 0f } }
     val wordsThere by remember(ui) { derivedStateOf { ui.np.value < WORDS_GONE || ui.npFade.value < 1f } }
     val outline = remember(geo) { PlayerOutline(geo) }
+    // In the Liquid Glass look the bar is glass, which turns into the solid color as it opens ([GlassMini]) and has a line of its own.
+    val glass = isGlass()
+    val solidFrom = if (glass) GLASS_GONE else 0f
     Box(
         Modifier.fillMaxSize().onSizeChanged { geo.screen = it }
             // The cut is the shape: the rest of the screen neither shows it nor gives it touches.
@@ -196,18 +203,19 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
             .drawWithContent {
                 val p = ui.np.value
                 // Solid all the way, under everything: the page never shines through.
-                if (p > 0f && p < 1f) drawRect(theme.color { it.miniBg }.compositeOver(theme.color { it.bg }))
+                if (p > 0f && p >= solidFrom && p < 1f) drawRect(theme.color { it.miniBg }.compositeOver(theme.color { it.bg }))
                 drawContent()
                 // The bar's own line too, so it is the same one before and after. It fades with the bar's words where Now Playing fades in place.
                 val fade = ui.npFade.value
                 if (geo.ready) {
-                    if (p < 1f) drawEdge(geo.frame(), theme.color { it.line }, edgeAlpha(p)) else if (fade < 1f) drawEdge(geo.frame(0f), theme.color { it.line }, 1f - fade)
+                    if (p < 1f) drawEdge(geo.frame(), theme.color { it.line }, edgeAlpha(p) * if (glass) glassFilled(p) else 1f) else if (fade < 1f && !glass) drawEdge(geo.frame(0f), theme.color { it.line }, 1f - fade)
                 }
             }
             // The drag before what keeps the touch from the buttons: it has to see it first.
             .pointerInput(ui, geo) { playerDrags(ui, geo) { loaded } }
             .pointerInput(ui) { catchWhole { ui.playerCaught } },
     ) {
+        if (glass) GlassMini(ui, geo)
         val swipe = if (there) remember { CoverSwipe(ui.player, scope, state.artworkUri) } else null
         if (swipe != null) {
             PlacedWhile({ npThere }) { NowPlayingLayer(ui, state, queue, geo, swipe, awake) }

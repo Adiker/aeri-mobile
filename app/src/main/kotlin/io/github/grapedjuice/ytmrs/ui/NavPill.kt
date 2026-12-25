@@ -4,6 +4,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.max
+import io.github.grapedjuice.ytmrs.ui.glass.GlassNavPill
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.material.MaterialNav
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
@@ -71,6 +73,7 @@ internal val navItems = listOf(
 @Composable
 internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
     if (LocalSpec.current.style == LookStyle.Material) return MaterialNav(selected, modifier, onSelect)
+    if (isGlass()) return GlassNavPill(selected, modifier, onSelect)
     val theme = Ytm.theme
     val pos = remember { Animatable(selected.ordinal.toFloat()) }
     val navMotion = LocalMotion.current
@@ -145,7 +148,7 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
 }
 
 @Composable
-private fun RowScope.NavTab(
+internal fun RowScope.NavTab(
     index: Int,
     item: NavItem,
     on: Boolean,

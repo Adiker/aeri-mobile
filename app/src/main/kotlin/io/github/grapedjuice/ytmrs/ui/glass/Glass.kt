@@ -130,6 +130,10 @@ internal fun Modifier.glass(
     )
 }
 
+/** The way glass gives under a finger, for something that is no glass itself: a button on a glass bar. As it is in the other looks. */
+@Composable
+internal fun Modifier.glassPress(source: InteractionSource): Modifier = if (isGlass()) graphicsLayer(pressLayer(source)) else this
+
 /** How small something of glass gets under a finger. */
 private const val SUNK = 0.9f
 

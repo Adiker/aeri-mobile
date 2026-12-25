@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.grapedjuice.ytmrs.ui.glass.glassPress
 import io.github.grapedjuice.ytmrs.ui.material.playShape
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.graphicsLayer
@@ -469,7 +470,7 @@ fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, size: Dp = 44.dp, ico
             }
             return@Box
         }
-        Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).glassPress(press).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
             PlayPauseGlyph(playing, if (enabled) Ytm.text else Ytm.text.copy(alpha = 0.38f), iconSize)
         }
     }

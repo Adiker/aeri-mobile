@@ -71,12 +71,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.min
+import io.github.grapedjuice.ytmrs.ui.glass.DOCK_VEIL
 import io.github.grapedjuice.ytmrs.ui.glass.GlassBehind
 import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
 import io.github.grapedjuice.ytmrs.ui.glass.GlassPage
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlass
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlassBehind
+import io.github.grapedjuice.ytmrs.ui.glass.TOP_VEIL
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayers
 import io.github.grapedjuice.ytmrs.ui.np.PlacedWhile
 import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
@@ -433,9 +436,9 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock ([DockFade]), or what stands in its place. */
-internal fun Modifier.dockFade(theme: Theme): Modifier = drawBehind {
-    val fade = theme.color { it.fade }
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it only gets quieter. */
+internal fun Modifier.dockFade(theme: Theme, glass: Boolean): Modifier = drawBehind {
+    val fade = theme.color { it.fade }.let { if (glass) it.copy(alpha = DOCK_VEIL) else it }
     val full = min((DOCK_FADE + 30.dp).toPx(), size.height)
     // One flat color from there on; it begins a pixel early, so that no line is between the two as they move.
     val flat = ceil(full)
@@ -454,9 +457,10 @@ private fun BoxScope.StatusWash(list: LazyListState?, theme: Theme) {
     val shown by animateFloatAsState(if (scrolled) 1f else 0f, motion.fadeTween(220, ColorEase), label = "wash")
     if (shown == 0f) return
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val veil = if (isGlass()) TOP_VEIL else 1f
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
-            .graphicsLayer { alpha = shown }
+            .graphicsLayer { alpha = shown * veil }
             .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
     )
 }

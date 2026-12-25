@@ -69,6 +69,9 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlaySource
+import io.github.grapedjuice.ytmrs.ui.glass.glass
+import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -269,16 +272,22 @@ internal fun PickBar(
     val shape = Ytm.corners.bar(24)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         // The page fades out behind the bar, as it does behind the dock.
-        Box(Modifier.fillMaxWidth().height(dockHeight() + DOCK_FADE).graphicsLayer { alpha = seen }.dockFade(theme))
+        Box(Modifier.fillMaxWidth().height(dockHeight() + DOCK_FADE).graphicsLayer { alpha = seen }.dockFade(theme, isGlass()))
         Column(
             Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).widthIn(max = 480.dp).fillMaxWidth()
                 .graphicsLayer {
                     alpha = seen
                     translationY = (1f - up) * size.height
                 }
-                .dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
                 .then(if (on) Modifier.blockPointers() else Modifier)
-                .clip(shape).tokenBackground(theme) { it.miniBg }.border(1.dp, Ytm.line, shape)
+                .then(
+                    if (isGlass()) {
+                        Modifier.glass(shape, source = glassOverPage()) { it.miniBg }
+                    } else {
+                        Modifier.dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
+                            .clip(shape).tokenBackground(theme) { it.miniBg }.border(1.dp, Ytm.line, shape)
+                    },
+                )
                 .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
         ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 
 /**
  * Fades the page out behind the dock, however tall that measures (large text makes it taller): gone from the
@@ -29,7 +30,7 @@ internal fun BoxScope.DockFade() {
                 alpha = 1f - away
                 if (!motion.still) translationY = ui.dockHide.value * DOCK_DROP.toPx()
             }
-            .dockFade(Ytm.theme),
+            .dockFade(Ytm.theme, isGlass()),
     )
 }
 

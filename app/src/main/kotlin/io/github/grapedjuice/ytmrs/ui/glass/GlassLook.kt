@@ -27,6 +27,13 @@ internal fun glassSpec(look: Look, tone: Tone): ThemeSpec = ThemeSpec(
 /** How solid a toast is: it lies over anything, and has to be read at once. */
 internal const val TOAST = 0.72f
 
+/**
+ * How much the page fades where it runs under the dock and under the status bar. Glass is there to show
+ * the page, so it only gets quieter there, enough for the clock and for the bars to stand out.
+ */
+internal const val DOCK_VEIL = 0.5f
+internal const val TOP_VEIL = 0.6f
+
 /** How strong the accent is in the drop on the selected tab, at most. */
 private const val DROP = 0.34f
 
