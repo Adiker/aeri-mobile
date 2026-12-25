@@ -48,6 +48,9 @@ internal enum class GlassKind(val blur: Dp, val rim: Dp, val bend: Dp, val tint:
     /** Small round buttons and pills with an icon or a title. */
     Button(4.dp, 10.dp, 16.dp, 0.45f),
 
+    /** Now Playing's buttons. What is under them is smooth already, so they only bend it: there are many, and they move with the player. */
+    Player(0.dp, 10.dp, 16.dp, 0.45f),
+
     /** Sheets and menus: more text on it, quieter text too. */
     Sheet(20.dp, 22.dp, 32.dp, 0.76f),
 }
@@ -168,7 +171,7 @@ internal fun pressLayer(source: InteractionSource): GraphicsLayerScope.() -> Uni
             }
         }
     }
-    return remember {
+    return remember<GraphicsLayerScope.() -> Unit> {
         {
             scaleX = scale.value
             scaleY = scale.value

@@ -41,9 +41,9 @@ internal fun playerTint(t: Tokens): Color = t.npChip.compositeOver(t.npMid)
 internal fun Modifier.playerGlass(
     shape: CornerBasedShape,
     press: InteractionSource? = null,
-    strength: Float = GlassKind.Button.tint,
+    strength: Float = GlassKind.Player.tint,
     tint: (Tokens) -> Color = ::playerTint,
-): Modifier = glass(shape, GlassKind.Button, strength = strength, press = press, tint = tint).pressShown(press)
+): Modifier = glass(shape, GlassKind.Player, strength = strength, press = press, tint = tint).pressShown(press)
 
 /**
  * What a button, a chip or a field is that goes along with a page or lies on a sheet: a clear pane in

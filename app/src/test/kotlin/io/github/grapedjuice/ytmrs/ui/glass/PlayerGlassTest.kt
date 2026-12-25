@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerGlassTest {
-    private val covers = buildList {
+    private val covers: List<CoverColors?> = buildList {
         add(null)
         add(CoverColors(Color(0xFF4A4A4E), Color(0xFFECEAEE), neutral = true))
         for (h in 0 until 360 step 30) for (l in listOf(0.2f, 0.75f)) add(CoverColors(Palette.hslColor(h.toFloat(), 0.6f, l), Palette.hslColor(h + 20f, 0.9f, 0.6f), brightness = l))
@@ -30,7 +30,7 @@ class PlayerGlassTest {
 
     @Test
     fun `small words read on the player's glass whatever is under it`() = each { name, t ->
-        val worst = GlassInk.worst(playerTint(t), GlassKind.Button.tint)
+        val worst = GlassInk.worst(playerTint(t), GlassKind.Player.tint)
         val ratio = Palette.contrast(t.npText.compositeOver(worst), worst)
         assertTrue("$name: $ratio", ratio >= 4.5)
     }
