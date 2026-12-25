@@ -37,6 +37,9 @@ class ApiError(val status: Int, val msg: String) : IOException(if (msg.isEmpty()
 /** A signed-in request without a session, or cookies YouTube does not see as signed in. */
 class NotSignedIn : IOException("not signed in")
 
+/** A request that only one account may make, when another one (or none) is signed in by now. Nothing was sent. */
+class OtherAccount : IOException("another account is signed in")
+
 /** Google has signed the session out (password change, "sign out everywhere", or a copy it took for stolen). */
 class Revoked : IOException("Google signed this session out")
 
@@ -148,16 +151,23 @@ class InnerTube(
     private suspend fun callOnlyOnce(endpoint: String, body: JsonObject): JsonObject =
         callAs(endpoint, body, null, account ?: throw NotSignedIn(), once = true)
 
-    /** [callSignedIn] for what others get to read: one request, never another one, not even when YouTube turned it down. */
-    internal suspend fun callSignedInOnce(endpoint: String, body: JsonObject): JsonObject =
-        callOnce(endpoint, body, null, fresh = false, account ?: throw NotSignedIn(), once = true)
+    /** [callSignedIn], but only as [who]: with another account signed in by then, nothing is sent and it fails with [OtherAccount]. */
+    internal suspend fun callAsWho(who: Who, endpoint: String, body: JsonObject): JsonObject =
+        callAs(endpoint, body, null, account ?: throw NotSignedIn(), who = who)
+
+    /**
+     * [callAsWho] with one try, not another one even when YouTube turned it down. [once] also keeps
+     * the connection from sending it again, for what others get to read.
+     */
+    internal suspend fun tryAsWho(who: Who, endpoint: String, body: JsonObject, once: Boolean): JsonObject =
+        callOnce(endpoint, body, null, fresh = false, account ?: throw NotSignedIn(), once, who)
 
     /** Like [call], but as nobody: what the app looks up by itself leaves no trace in the account. */
     suspend fun callSignedOut(endpoint: String, body: JsonObject, hl: String? = null): JsonObject = callAs(endpoint, body, hl, null)
 
-    private suspend fun callAs(endpoint: String, body: JsonObject, hl: String?, session: Session?, once: Boolean = false): JsonObject {
+    private suspend fun callAs(endpoint: String, body: JsonObject, hl: String?, session: Session?, once: Boolean = false, who: Who? = null): JsonObject {
         try {
-            return callOnce(endpoint, body, hl, fresh = false, session, once)
+            return callOnce(endpoint, body, hl, fresh = false, session, once, who)
         } catch (e: IOException) {
             if (!retryable(e, once)) throw e
             var last: IOException = e
@@ -166,7 +176,7 @@ class InnerTube(
                 val fresh = (last as? ApiError)?.status == 400 || i == RETRY_WAITS.lastIndex
                 delay(wait + clock() % 300)
                 try {
-                    return callOnce(endpoint, body, hl, fresh && session == null, session, once)
+                    return callOnce(endpoint, body, hl, fresh && session == null, session, once, who)
                 } catch (e: IOException) {
                     if (!retryable(e, once)) throw e
                     last = e
@@ -176,11 +186,14 @@ class InnerTube(
         }
     }
 
-    private suspend fun callOnce(endpoint: String, body: JsonObject, hl: String?, fresh: Boolean, asked: Session?, once: Boolean): JsonObject {
+    private suspend fun callOnce(endpoint: String, body: JsonObject, hl: String?, fresh: Boolean, asked: Session?, once: Boolean, who: Who? = null): JsonObject {
         val w0 = web(fresh)
         if (unavailable) throw Unavailable()
         // The current cookies (another request may have taken new ones since), as the channel asked for.
-        val session = asked?.let { a -> account?.takeIf { it.sessionIndex == a.sessionIndex }?.copy(pageId = a.pageId) ?: a }
+        // Someone else may have signed in since: never with theirs.
+        val now = account
+        if (who != null && now?.who != who) throw OtherAccount()
+        val session = if (who != null) now else asked?.let { a -> now?.takeIf { it.sessionIndex == a.sessionIndex && it.maySignInAs(a) }?.copy(pageId = a.pageId) ?: a }
         // Signed in, the account's own visitor ID, as the site sends.
         val w = session?.visitorData?.let { w0.copy(visitorData = it) } ?: w0
         val loc = locale
@@ -220,7 +233,7 @@ class InnerTube(
             .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON_TYPE).let { if (once) OneShot(it) else it })
             .build()
         http.newCall(req).await(15_000).use { resp ->
-            if (session != null) keep(resp.headers("Set-Cookie"))
+            if (session != null) keep(resp.headers("Set-Cookie"), session)
             val text = resp.body.wholeText()
             if (!resp.isSuccessful) {
                 val msg = runCatching { json.parseToJsonElement(text)["error"]["message"].str }.getOrNull()
@@ -236,11 +249,12 @@ class InnerTube(
         for ((k, v) in session.headers(origin, clock() / 1000)) b.header(k, v)
     }
 
-    /** Takes in the cookies Google replaced while answering, and has the session saved. */
-    private fun keep(setCookies: List<String>) {
+    /** Takes in the cookies Google replaced while answering [from], and has the session saved. They don't go to another account. */
+    private fun keep(setCookies: List<String>, from: Session) {
         if (setCookies.isEmpty()) return
         synchronized(this) {
             val cur = account ?: return
+            if (cur.who.account != from.who.account) return
             val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
             val next = cur.updated(setCookies, year) ?: return
             account = next
@@ -295,7 +309,7 @@ class InnerTube(
         http.newCall(req).await(15_000).use { resp ->
             if (resp.code == 401) throw Revoked()
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
-            keep(resp.headers("Set-Cookie"))
+            keep(resp.headers("Set-Cookie"), s)
         }
     }
 
@@ -333,7 +347,7 @@ class InnerTube(
             .apply { sign(this, session, ORIGIN) }
             .build()
         http.newCall(req).await(15_000).use { resp ->
-            keep(resp.headers("Set-Cookie"))
+            keep(resp.headers("Set-Cookie"), session)
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
         }
     }
@@ -368,7 +382,7 @@ class InnerTube(
             .post(json.encodeToString(JsonObject.serializer(), body).toRequestBody(JSON_TYPE))
             .build()
         http.newCall(req).await(15_000).use { resp ->
-            keep(resp.headers("Set-Cookie"))
+            keep(resp.headers("Set-Cookie"), session)
             val text = resp.body.wholeText()
             if (!resp.isSuccessful) throw ApiError(resp.code, "")
             val logo = json.parseToJsonElement(text)["topbar"]["desktopTopbarRenderer"]["logo"]["topbarLogoRenderer"]

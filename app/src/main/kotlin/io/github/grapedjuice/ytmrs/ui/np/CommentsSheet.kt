@@ -28,7 +28,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,9 +62,13 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.SignInActivity
 import io.github.grapedjuice.ytmrs.innertube.Comment
+import io.github.grapedjuice.ytmrs.innertube.CommentReader
 import io.github.grapedjuice.ytmrs.innertube.TextTimes
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.Who
+import io.github.grapedjuice.ytmrs.innertube.videoOf
+import io.github.grapedjuice.ytmrs.innertube.who
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.AccountState
 import io.github.grapedjuice.ytmrs.ui.AppModel
@@ -118,29 +121,33 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
     val account by model.account.state.collectAsState()
     // As someone else the list is another one: what can be done with it is the account's.
     val epoch by model.account.epoch.collectAsState()
-    val s = remember(track.id, epoch) {
+    val s = remember(track.id, epoch, model.commentDesk.outdated) {
         val services = model.services
-        CommentsState(services.api, track, ui.player.state.value.takeIf { it.mediaId == track.id }?.listedId, scope, model.commentDesk.likes()) { services.accountLoaded.await() }
+        val api = services.api
+        val listed = ui.player.state.value.takeIf { it.mediaId == track.id }?.listedId
+        CommentsState({ CommentReader(api, api.who) }, { api.videoOf(track) }, track, listed, scope, model.commentDesk.likes()) { services.accountLoaded.await() }
     }
     val draft = remember(track.id) { model.commentDesk.draft(track.id) }
     val focus = LocalFocusManager.current
     DisposableEffect(draft, s) {
-        val watcher = { to: ReplyTo?, made: Comment? ->
-            if (made != null) s.add(to, made)
+        val watcher = { made: Made? ->
             focus.clearFocus()
+            made != null && s.add(made)
         }
         draft.watcher = watcher
         // Opened again meanwhile, another sheet watches it now.
         onDispose { if (draft.watcher === watcher) draft.watcher = null }
     }
-    var asked by remember { mutableIntStateOf(0) }
+    // A comment's Reply was tapped: the field gets the keyboard.
+    var asked by remember { mutableStateOf(false) }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
     val acts = CommentActs(
         signedIn = account is AccountState.SignedIn,
-        like = { c -> if (account is AccountState.SignedIn) s.likes.toggle(c) else ui.toast(ui.string(R.string.comments_sign_in_like), R.string.sign_in, signIn) },
+        who = s.who,
+        like = { c -> if (account is AccountState.SignedIn) s.who?.let { s.likes.toggle(c, it) } else ui.toast(ui.string(R.string.comments_sign_in_like), R.string.sign_in, signIn) },
         reply = { to ->
             draft.answer(to)
-            asked++
+            asked = true
         },
     )
     Column(drag.fillMaxWidth()) {
@@ -170,14 +177,14 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
         }
     }
     if ((s.load as? Load.Ready)?.value == true) {
-        CommentComposer(model, account, draft, s.create, asked, signIn)
+        CommentComposer(model, account, draft, s, asked, onAsked = { asked = false }, onSignIn = signIn)
     } else {
         Spacer(Modifier.navigationBarsPadding())
     }
 }
 
 /** What a tap on a comment's buttons does. */
-private class CommentActs(val signedIn: Boolean, val like: (Comment) -> Unit, val reply: (ReplyTo) -> Unit)
+private class CommentActs(val signedIn: Boolean, val who: Who?, val like: (Comment) -> Unit, val reply: (ReplyTo) -> Unit)
 
 @Composable
 private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?, acts: CommentActs) {
@@ -239,7 +246,7 @@ private fun CommentRow(c: Comment, top: Comment, likes: CommentLikes, acts: Comm
                 onTextLayout = { if (!all) cut = it.hasVisualOverflow }, modifier = Modifier.padding(top = 4.dp),
             )
             if (cut && !all) TextButton(stringResource(R.string.comments_read_more), Modifier) { all = true }
-            Foot(c, likes, acts, c.replyIn(top)?.takeIf { acts.signedIn })
+            Foot(c, likes, acts, c.replyIn(top, acts.who)?.takeIf { acts.signedIn })
             if (onReplies != null) {
                 val label = if (c.replies.isEmpty()) stringResource(R.string.comments_replies) else counted(R.plurals.n_replies, c.replies)
                 TextButton(label, Modifier, if (open) Icons.ChevronDown else Icons.ChevronRight, onReplies)

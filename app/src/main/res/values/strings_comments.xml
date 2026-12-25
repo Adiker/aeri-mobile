@@ -21,6 +21,7 @@
     <string name="comments_send_reply">Send reply</string>
     <string name="comments_sign_in">Sign in to comment</string>
     <string name="comments_cant">You can\'t comment here</string>
+    <string name="comments_again">YouTube didn\'t load this with your account. Try again</string>
     <string name="comments_posted">Comment posted</string>
     <string name="comments_reply_posted">Reply posted</string>
     <string name="comments_held">YouTube has your comment but isn\'t showing it yet.</string>

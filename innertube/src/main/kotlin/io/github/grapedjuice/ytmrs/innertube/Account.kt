@@ -33,6 +33,12 @@ data class Session(
         return hash.take(8).joinToString("") { "%02x".format(it) }
     }
 
+    /** The account and channel this acts as. */
+    val who: Who get() = Who(user ?: sha1Hex("$sessionIndex ${cookieValue(SESSION_COOKIE)}"), pageId)
+
+    /** Whether this and [other] can be the same Google account: not when both know theirs, and they differ. */
+    internal fun maySignInAs(other: Session): Boolean = user == null || other.user == null || user == other.user
+
     /** A cookie's value, or null when the session has no such cookie. */
     fun cookieValue(name: String): String? = cookie.split(';').firstNotNullOfOrNull { kv ->
         val t = kv.trim()
@@ -169,6 +175,15 @@ data class Session(
         fun sha1Hex(s: String): String =
             MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
+}
+
+/**
+ * An account and the channel it acts as, to tell whether it is still the one signed in. [account]
+ * is its ID, or a hash that stands for the session where that isn't known.
+ */
+data class Who(val account: String, val pageId: String?) {
+    /** For logs: never the IDs. */
+    override fun toString(): String = "Who(channel=${pageId != null})"
 }
 
 /** The signed-in account as its account menu shows it (a brand channel's, when acting as one). */

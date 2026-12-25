@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -8,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.io.IOException
+import java.io.InterruptedIOException
 
 /** A comment on a song or video, or a reply to one. */
 data class Comment(
@@ -26,7 +28,7 @@ data class Comment(
     val creator: Boolean = false,
     /** The channel gave it a heart. */
     val hearted: Boolean = false,
-    /** Loads its replies ([commentsMore]). */
+    /** Loads its replies ([CommentSource.more]). */
     val repliesToken: String? = null,
     /** The account likes it. */
     val liked: Boolean = false,
@@ -52,9 +54,11 @@ data class CommentPage(
     val newest: String? = null,
     /** Writes a new comment ([postComment]); on the first page, null where the account can't, and signed out. */
     val create: String? = null,
+    /** The account it was read as; null when it was read signed out. */
+    val who: Who? = null,
 ) {
     /** Nothing at all was in the answer, not even that there are no comments. */
-    internal val blank: Boolean get() = comments.isEmpty() && next == null && count == null
+    internal val blank: Boolean get() = comments.isEmpty() && next == null && count == null && create == null
 }
 
 /** What became of a comment or a reply that was sent. */
@@ -65,58 +69,109 @@ sealed interface PostAnswer {
     /** YouTube took it but doesn't show it, which may be until someone reviewed it; [words] are YouTube's own. */
     data class Held(val words: String?) : PostAnswer
 
-    /** YouTube didn't take it, or didn't say that it did; [words] are YouTube's own. */
+    /** YouTube didn't take it; [words] are YouTube's own. */
     data class Refused(val words: String?) : PostAnswer
+
+    /** The answer doesn't tell: it may be on YouTube. */
+    data object Unclear : PostAnswer
+}
+
+/** The account and channel signed in now; null signed out. */
+val InnerTube.who: Who? get() = account?.who
+
+/** Where one list of comments is read from. */
+interface CommentSource {
+    /** The account it is read as, and the only one that may act on what is read; null signed out. */
+    val who: Who?
+
+    /** The first comments on [videoId], the top ones first; null when comments are turned off there. */
+    suspend fun first(videoId: String): CommentPage?
+
+    /** The comments behind [token]: a further page, another order, or a comment's [replies]. */
+    suspend fun more(token: String, replies: Boolean = false): CommentPage
 }
 
 /**
- * The first comments on [videoId], the top ones first; null when comments are turned off there.
- * Read as the account when there is one, since only then YouTube says how to like, answer and
- * write them. What the account doesn't get is read signed out.
+ * Reads comments as the account [who], since only then YouTube says how to like, answer and write
+ * them. When the account doesn't get the first page, it is read signed out, and so is everything
+ * after it. A later page it doesn't get is the only one read so. [CommentPage.who] says which it was.
  */
-suspend fun InnerTube.comments(videoId: String): CommentPage? {
-    val ask = buildJsonObject { put("videoId", videoId) }
-    val own = asAccount {
-        CommentParse.firstToken(callSignedIn("next", ask))?.let { CommentParse.page(callSignedIn("next", CommentParse.behind(it))) }
+class CommentReader(private val api: InnerTube, override val who: Who?) : CommentSource {
+    /** The account didn't get the first page. */
+    @Volatile private var refused = false
+
+    override suspend fun first(videoId: String): CommentPage? {
+        val ask = buildJsonObject { put("videoId", videoId) }
+        // Without a token it may be that comments are off: signed out it shows.
+        val own = asAccount(onRefused = { refused = true }) { who ->
+            CommentParse.firstToken(read(who, ask))?.let { CommentParse.page(read(who, CommentParse.behind(it))) }
+        }
+        if (own?.blank == false) return own
+        if (own != null) refused = true
+        val token = CommentParse.firstToken(api.callSignedOut("next", ask)) ?: return null
+        refused = true
+        return CommentParse.page(api.callSignedOut("next", CommentParse.behind(token)))
     }
-    if (own != null) return own
-    val token = CommentParse.firstToken(callSignedOut("next", ask)) ?: return null
-    return CommentParse.page(callSignedOut("next", CommentParse.behind(token)))
-}
 
-/** The comments behind [token]: a further page, another order, or a comment's [replies]. Read as [comments] is. */
-suspend fun InnerTube.commentsMore(token: String, replies: Boolean = false): CommentPage {
-    val ask = CommentParse.behind(token)
-    return asAccount { CommentParse.page(callSignedIn("next", ask), replies) } ?: CommentParse.page(callSignedOut("next", ask), replies)
-}
-
-/** What [ask] gets as the account; null without one, when YouTube refuses it, and when nothing is in the answer. */
-private suspend fun InnerTube.asAccount(ask: suspend () -> CommentPage?): CommentPage? {
-    if (account == null) return null
-    val page = try {
-        ask()
-    } catch (_: ApiError) {
-        null
-    } catch (_: NotSignedIn) {
-        null
-    } catch (_: IllegalArgumentException) {
-        // Not JSON, or not the JSON it should be.
-        null
+    override suspend fun more(token: String, replies: Boolean): CommentPage {
+        val ask = CommentParse.behind(token)
+        // One with nothing in it is the end, not a refusal.
+        return asAccount { who -> CommentParse.page(read(who, ask, later = true), replies) }
+            ?: CommentParse.page(api.callSignedOut("next", ask), replies)
     }
-    return page?.takeUnless { it.blank }
+
+    /**
+     * Asks as [who], and once more after a timeout. A [later] page is also asked for once more when
+     * YouTube turned it down, which it often takes back: the list has the account's comments already.
+     */
+    private suspend fun read(who: Who, ask: JsonObject, later: Boolean = false): JsonObject {
+        suspend fun once() = api.tryAsWho(who, "next", ask, once = false)
+        val v = try {
+            once()
+        } catch (e: IOException) {
+            val again = e is InterruptedIOException || (later && e is ApiError && (e.status == 400 || e.status == 403 || e.status == 429))
+            if (!again) throw e
+            delay(AGAIN_MS)
+            once()
+        }
+        // Cookies that don't sign in any more get what anyone gets.
+        if (AccountParse.loggedOut(v)) throw NotSignedIn()
+        return v
+    }
+
+    /** What [ask] gets as the account; null without one, when it gets no page, and when YouTube refuses it, now ([onRefused]) or on the first page. */
+    private suspend fun asAccount(onRefused: () -> Unit = {}, ask: suspend (Who) -> CommentPage?): CommentPage? {
+        val by = who?.takeUnless { refused } ?: return null
+        try {
+            return ask(by)?.copy(who = by)
+        } catch (_: ApiError) {
+        } catch (_: NotSignedIn) {
+        } catch (_: IllegalArgumentException) {
+            // Not JSON, or not the JSON it should be.
+        }
+        onRefused()
+        return null
+    }
+
+    private companion object {
+        const val AGAIN_MS = 500L
+    }
 }
 
-/** Writes [text] under the video [params] came from ([CommentPage.create]). Sent one time, whatever happens. */
-suspend fun InnerTube.postComment(params: String, text: String): PostAnswer =
-    CommentParse.posted(callSignedInOnce("comment/create_comment", CommentParse.commentBody(params, text)))
+/**
+ * Writes [text] under the video [params] came from ([CommentPage.create]). Sent one time, whatever
+ * happens, and only as [who], the account that got them: fails with [OtherAccount] otherwise.
+ */
+suspend fun InnerTube.postComment(params: String, text: String, who: Who): PostAnswer =
+    CommentParse.posted(tryAsWho(who, "comment/create_comment", CommentParse.commentBody(params, text), once = true))
 
-/** Answers the comment [params] came from ([Comment.replyParams]). Sent one time, whatever happens. */
-suspend fun InnerTube.postReply(params: String, text: String): PostAnswer =
-    CommentParse.posted(callSignedInOnce("comment/create_comment_reply", CommentParse.replyBody(params, text)))
+/** Answers the comment [params] came from ([Comment.replyParams]). Sent as [postComment] is. */
+suspend fun InnerTube.postReply(params: String, text: String, who: Who): PostAnswer =
+    CommentParse.posted(tryAsWho(who, "comment/create_comment_reply", CommentParse.replyBody(params, text), once = true))
 
-/** Does [action], a comment's [Comment.like] or [Comment.unlike]. Throws when YouTube turns it down. */
-suspend fun InnerTube.likeComment(action: String) {
-    val v = callSignedIn("comment/perform_comment_action", CommentParse.actionBody(action))
+/** Does [action], a comment's [Comment.like] or [Comment.unlike], only as [who], the account that got it. Throws when YouTube turns it down. */
+suspend fun InnerTube.likeComment(action: String, who: Who) {
+    val v = callAsWho(who, "comment/perform_comment_action", CommentParse.actionBody(action))
     if (CommentParse.refused(v)) throw IOException("YouTube turned the like down")
 }
 
@@ -146,17 +201,20 @@ internal object CommentParse {
 
     /** Reads the answer to a comment or a reply: the new one comes back under `actions`, as the lists have them. */
     fun posted(v: JsonElement?): PostAnswer {
-        val statuses = statuses(v)
-        if (statuses.any { !it.contains("SUCCEEDED") }) return PostAnswer.Refused(said(v))
-        val made = v["actions"].items.flatMap { (it as? JsonObject)?.values.orEmpty() }
-            .flatMap { a -> a["contents"].let { c -> c.items.ifEmpty { listOfNotNull(c.takeIf { it is JsonObject }) } } }
-        if (made.isNotEmpty()) {
+        val created = v["actions"].items.flatMap { a -> listOf(a["createCommentAction"], a["createCommentReplyAction"]) }.filter { !it.isNull }
+        if (created.isNotEmpty()) {
+            val made = created.flatMap { a -> a["contents"].let { c -> c.items.ifEmpty { listOfNotNull(c.takeIf { it is JsonObject }) } } }
             val out = ArrayList<Comment>()
             read(made, entities(v), reply = true, out)
             return PostAnswer.Done(out.firstOrNull())
         }
-        // Without the comment only a clear yes counts: a dialog, or nothing at all, is no success.
-        return if (statuses.isNotEmpty()) PostAnswer.Held(said(v)) else PostAnswer.Refused(said(v))
+        val statuses = statuses(v)
+        return when {
+            statuses.any { !it.contains("SUCCEEDED") } -> PostAnswer.Refused(said(v))
+            statuses.isNotEmpty() -> PostAnswer.Held(said(v))
+            // Only a status says yes or no: a dialog alone, or nothing at all, doesn't.
+            else -> PostAnswer.Unclear
+        }
     }
 
     /** Whether the answer to an action says no: with a status, or with a message where the status should be. */
@@ -170,8 +228,9 @@ internal object CommentParse {
 
     private fun popup(v: JsonElement?): JsonElement? = AccountParse.findKey(v, "openPopupAction")["popup"]
 
-    /** What YouTube says in the dialog or message it answered with. */
+    /** What YouTube says about it: beside the status, or in the dialog or message it answered with. */
     private fun said(v: JsonElement?): String? {
+        words(v["actionResult"]["feedbackText"])?.let { return it }
         val popup = popup(v) ?: return null
         return listOf("dialogMessages", "responseText", "message", "title").firstNotNullOfOrNull { words(AccountParse.findKey(popup, it)) }
     }

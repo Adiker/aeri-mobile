@@ -71,10 +71,11 @@ private const val FIELD_LINES = 5
 /**
  * The bottom of the comments, over the keyboard or the gesture bar: the field [draft] is written
  * in, a way to sign in ([onSignIn]) signed out, or a word that nothing can be written here, when
- * YouTube gave no [create]. [asked] counts the taps on a comment's Reply: each brings up the keyboard.
+ * YouTube gave the account no way to. With [asked] the field takes the keyboard, once: [onAsked]
+ * says that it did.
  */
 @Composable
-internal fun CommentComposer(model: AppModel, account: AccountState, draft: CommentDraft, create: String?, asked: Int, onSignIn: () -> Unit) {
+internal fun CommentComposer(model: AppModel, account: AccountState, draft: CommentDraft, s: CommentsState, asked: Boolean, onAsked: () -> Unit, onSignIn: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
         Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(bottom = 8.dp)) {
@@ -90,13 +91,14 @@ internal fun CommentComposer(model: AppModel, account: AccountState, draft: Comm
                 }
                 is AccountState.SignedIn -> {
                     draft.note?.let { Note(it) }
-                    if (create == null && draft.replyTo == null) {
+                    if (s.refused) Again(s.renewing, s::again)
+                    if (s.cant && draft.replyTo == null) {
                         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
                             Text(stringResource(R.string.comments_cant), color = Ytm.dim, fontSize = 14.5.sp)
                         }
                     } else {
                         draft.replyTo?.let { ReplyLine(it, onCancel = draft::leaveReply) }
-                        Field(model, account, draft, create, asked)
+                        Field(model, account, draft, s, asked, onAsked)
                     }
                 }
             }
@@ -115,6 +117,21 @@ private fun Note(note: DraftNote) {
     )
 }
 
+/** Comments came signed out, so nothing can be done with them: one line that asks for them as the account again. */
+@Composable
+private fun Again(busy: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.comments_again), color = Ytm.dim, fontSize = 13.sp, lineHeight = 1.35.em, modifier = Modifier.weight(1f))
+        if (busy) {
+            Spacer(Modifier.width(10.dp))
+            BusyRing(Ytm.dim)
+        }
+    }
+}
+
 /** Who is being answered, and a cross to write a new comment instead. */
 @Composable
 private fun ReplyLine(to: ReplyTo, onCancel: () -> Unit) {
@@ -128,14 +145,15 @@ private fun ReplyLine(to: ReplyTo, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun Field(model: AppModel, account: AccountState.SignedIn, draft: CommentDraft, create: String?, asked: Int) {
+private fun Field(model: AppModel, account: AccountState.SignedIn, draft: CommentDraft, s: CommentsState, asked: Boolean, onAsked: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(asked) {
-        if (asked == 0) return@LaunchedEffect
+        if (!asked) return@LaunchedEffect
         focus.requestFocus()
         // Back may have put it away with the cursor still in the field.
         keyboard?.show()
+        onAsked()
     }
     val reply = draft.replyTo != null
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -170,9 +188,9 @@ private fun Field(model: AppModel, account: AccountState.SignedIn, draft: Commen
             }
         }
         val label = stringResource(if (reply) R.string.comments_send_reply else R.string.comments_send)
-        val on = draft.ready
+        val on = draft.ready && (reply || s.create != null)
         Box(
-            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).clickable(enabled = on, role = Role.Button) { draft.send(create) }.semantics { contentDescription = label },
+            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).clickable(enabled = on, role = Role.Button) { draft.send(s.create, s.who) }.semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) Ytm.accent else Ytm.surface2), contentAlignment = Alignment.Center) {

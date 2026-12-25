@@ -4,7 +4,9 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.ApiError
 import io.github.grapedjuice.ytmrs.innertube.Comment
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.OtherAccount
 import io.github.grapedjuice.ytmrs.innertube.PostAnswer
+import io.github.grapedjuice.ytmrs.innertube.Who
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,8 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class CommentWritingTest {
+    private val me = Who("me", null)
+
     private fun comment(id: String, liked: Boolean = false, replyParams: String? = "P-$id") = Comment(
         id, author = "@$id", avatar = null, published = "", text = "", likes = "3", replies = "",
         liked = liked, likesLiked = "4", like = "like-$id", unlike = "unlike-$id", replyParams = replyParams,
@@ -28,9 +32,10 @@ class CommentWritingTest {
     /** A YouTube that answers when it is told to. */
     private class Tube(scope: CoroutineScope) {
         val sent = ArrayList<Triple<String, String, Boolean>>()
+        val by = ArrayList<Who>()
         val told = ArrayList<DraftNote>()
         var answer = CompletableDeferred<PostAnswer>()
-        val draft = CommentDraft(scope, { params, text, reply -> sent += Triple(params, text, reply); answer.await() }) { told += it }
+        val draft = CommentDraft(scope, { params, text, reply, who -> sent += Triple(params, text, reply); by += who; answer.await() }) { told += it }
     }
 
     private suspend fun settle() = repeat(5) { yield() }
@@ -39,17 +44,17 @@ class CommentWritingTest {
     fun aCommentIsSentOnceAndLeavesTheFieldOnceItIsThere() = runBlocking {
         val t = Tube(this)
         val d = t.draft
-        val made = ArrayList<Pair<ReplyTo?, Comment?>>()
-        d.watcher = { to, c -> made += to to c }
+        val made = ArrayList<Made?>()
+        d.watcher = { made += it; true }
         assertFalse(d.ready)
         d.write("  \n ")
         assertFalse(d.ready)
         d.write(" hello ")
         // A double tap.
-        d.send("CREATE")
-        d.send("CREATE")
+        d.send("CREATE", me)
+        d.send("CREATE", me)
         settle()
-        d.send("CREATE")
+        d.send("CREATE", me)
         assertEquals(listOf(Triple("CREATE", "hello", false)), t.sent)
         assertTrue(d.sending && !d.ready)
         // What is on its way can't be changed.
@@ -59,7 +64,7 @@ class CommentWritingTest {
         settle()
         assertEquals("", d.shown)
         assertFalse(d.sending)
-        assertEquals(listOf(null to comment("n")), made)
+        assertEquals(listOf(Made(null, comment("n"), me)), made)
         assertNull(d.note)
         assertTrue(t.told.isEmpty())
     }
@@ -69,13 +74,14 @@ class CommentWritingTest {
         for ((failure, words) in listOf(
             UnknownHostException() to R.string.comments_post_failed,
             ApiError(403, "") to R.string.comments_post_failed,
+            OtherAccount() to R.string.comments_post_failed,
             ApiError(500, "") to R.string.comments_unsure,
             SocketTimeoutException() to R.string.comments_unsure,
         )) {
             val t = Tube(this)
-            t.draft.watcher = { _, _ -> }
+            t.draft.watcher = { true }
             t.draft.write("hello")
-            t.draft.send("CREATE")
+            t.draft.send("CREATE", me)
             t.answer.completeExceptionally(failure)
             settle()
             assertEquals(1, t.sent.size)
@@ -90,17 +96,17 @@ class CommentWritingTest {
     @Test
     fun aRefusedOneStaysAndAHeldOneGoes() = runBlocking {
         val no = Tube(this)
-        no.draft.watcher = { _, _ -> }
+        no.draft.watcher = { true }
         no.draft.write("hello")
-        no.draft.send("CREATE")
+        no.draft.send("CREATE", me)
         no.answer.complete(PostAnswer.Refused("Keep it friendly"))
         settle()
         assertEquals("hello", no.draft.shown)
         assertEquals("Keep it friendly", no.draft.note?.words)
         val held = Tube(this)
-        held.draft.watcher = { _, _ -> }
+        held.draft.watcher = { true }
         held.draft.write("hello")
-        held.draft.send("CREATE")
+        held.draft.send("CREATE", me)
         held.answer.complete(PostAnswer.Held(null))
         settle()
         assertEquals("", held.draft.shown)
@@ -111,14 +117,14 @@ class CommentWritingTest {
     fun withTheSheetClosedItSaysHowItWent() = runBlocking {
         val t = Tube(this)
         t.draft.write("hello")
-        t.draft.send("CREATE")
+        t.draft.send("CREATE", me)
         t.answer.complete(PostAnswer.Done(comment("n")))
         settle()
         assertEquals(listOf(DraftNote(R.string.comments_posted)), t.told)
         assertNull(t.draft.note)
         t.answer = CompletableDeferred()
         t.draft.write("again")
-        t.draft.send("CREATE")
+        t.draft.send("CREATE", me)
         t.answer.completeExceptionally(UnknownHostException())
         settle()
         assertEquals(DraftNote(R.string.comments_post_failed, bad = true), t.told.last())
@@ -128,10 +134,87 @@ class CommentWritingTest {
     }
 
     @Test
+    fun postedButNotInTheListItIsSaid() = runBlocking {
+        val t = Tube(this)
+        t.draft.watcher = { false }
+        t.draft.write("hello")
+        t.draft.send("CREATE", me)
+        t.answer.complete(PostAnswer.Done(comment("n")))
+        settle()
+        assertEquals(listOf(DraftNote(R.string.comments_posted)), t.told)
+        t.draft.answer(comment("a").replyIn(comment("a"), me)!!)
+        t.draft.write("hi")
+        t.draft.send("CREATE", me)
+        settle()
+        assertEquals(DraftNote(R.string.comments_reply_posted), t.told.last())
+    }
+
+    @Test
+    fun anUnclearAnswerKeepsTheText() = runBlocking {
+        val t = Tube(this)
+        t.draft.watcher = { true }
+        t.draft.write("hello")
+        t.draft.send("CREATE", me)
+        t.answer.complete(PostAnswer.Unclear)
+        settle()
+        assertEquals("hello", t.draft.shown)
+        assertEquals(DraftNote(R.string.comments_unsure, bad = true), t.draft.note)
+    }
+
+    @Test
+    fun aSwitchedAccountEndsTheReplyOnceItIsThrough() = runBlocking {
+        val to = comment("a").replyIn(comment("a"), me)!!
+        for (answer in listOf(Result.success(PostAnswer.Done(comment("n"))), Result.failure(UnknownHostException()))) {
+            val t = Tube(this)
+            val made = ArrayList<Made?>()
+            t.draft.watcher = { made += it; false }
+            t.draft.answer(to)
+            t.draft.write("hi")
+            t.draft.send(null, null)
+            settle()
+            t.draft.otherAccount()
+            assertEquals(to, t.draft.replyTo)
+            if (answer.isSuccess) t.answer.complete(answer.getOrThrow()) else t.answer.completeExceptionally(answer.exceptionOrNull()!!)
+            settle()
+            // It was sent as the one who wrote it, and says so to the list.
+            assertEquals(listOf(me), t.by)
+            assertNull(t.draft.replyTo)
+            assertFalse(t.draft.sending)
+            assertEquals(if (answer.isSuccess) listOf(Made(to, comment("n"), me)) else emptyList<Made>(), made)
+            t.draft.answer(to)
+            assertEquals(if (answer.isSuccess) "" else "hi", t.draft.shown)
+        }
+        // With nothing on its way it goes at once.
+        val t = Tube(this)
+        t.draft.answer(to)
+        t.draft.otherAccount()
+        assertNull(t.draft.replyTo)
+    }
+
+    @Test
+    fun queuedLikesGoOutAsTheOneWhoTapped() = runBlocking {
+        val by = ArrayList<Who>()
+        val gate = CompletableDeferred<Unit>()
+        var failures = 0
+        val likes = CommentLikes(this, { _, who -> if (by.isNotEmpty()) throw OtherAccount(); by += who; gate.await() }) { failures++ }
+        val c = comment("a")
+        likes.toggle(c, me)
+        settle()
+        likes.toggle(c, me)
+        gate.complete(Unit)
+        settle()
+        // The second one was not sent: what YouTube has shows again.
+        assertEquals(listOf(me), by)
+        assertTrue(likes.liked(c))
+        assertEquals(1, failures)
+    }
+
+    @Test
     fun whereNothingCanBeWrittenNothingIsSent() = runBlocking {
         val t = Tube(this)
         t.draft.write("hello")
-        t.draft.send(null)
+        t.draft.send(null, me)
+        t.draft.send("CREATE", null)
         settle()
         assertTrue(t.sent.isEmpty() && !t.draft.sending)
     }
@@ -139,11 +222,12 @@ class CommentWritingTest {
     @Test
     fun aReplyToAReplyGoesToItsThreadByName() = runBlocking {
         val top = comment("a")
-        val to = comment("b").replyIn(top)!!
-        assertEquals(ReplyTo("b", "a", "@b", "P-b", "@b "), to)
-        assertEquals(ReplyTo("a", "a", "@a", "P-a"), top.replyIn(top))
-        assertEquals("P-a", comment("b", replyParams = null).replyIn(top)?.params)
-        assertNull(comment("b", replyParams = null).replyIn(comment("a", replyParams = null)))
+        val to = comment("b").replyIn(top, me)!!
+        assertEquals(ReplyTo("b", "a", "@b", "P-b", me, "@b "), to)
+        assertEquals(ReplyTo("a", "a", "@a", "P-a", me), top.replyIn(top, me))
+        assertEquals("P-a", comment("b", replyParams = null).replyIn(top, me)?.params)
+        assertNull(comment("b").replyIn(top, null))
+        assertNull(comment("b", replyParams = null).replyIn(comment("a", replyParams = null), me))
 
         val t = Tube(this)
         val d = t.draft
@@ -154,13 +238,13 @@ class CommentWritingTest {
         assertFalse(d.ready)
         d.write("@b yes")
         // Another comment's answer, or none, doesn't lose it.
-        d.answer(top.replyIn(top)!!)
+        d.answer(top.replyIn(top, me)!!)
         assertEquals("", d.shown)
         d.leaveReply()
         assertEquals("a new one", d.shown)
         d.answer(to)
         assertEquals("@b yes", d.shown)
-        d.send("CREATE")
+        d.send("CREATE", me)
         d.leaveReply()
         assertEquals(to, d.replyTo)
         t.answer.complete(PostAnswer.Done(null))
@@ -191,10 +275,10 @@ class CommentWritingTest {
         val sent = ArrayList<String>()
         var gate = CompletableDeferred<Unit>()
         var failures = 0
-        val likes = CommentLikes(this, { sent += it; gate.await() }) { failures++ }
+        val likes = CommentLikes(this, { action, _ -> sent += action; gate.await() }) { failures++ }
         val c = comment("a")
         assertEquals("3", likes.count(c))
-        likes.toggle(c)
+        likes.toggle(c, me)
         assertTrue(likes.liked(c))
         assertEquals("4", likes.count(c))
         settle()
@@ -205,7 +289,7 @@ class CommentWritingTest {
         assertEquals(listOf("like-a"), sent)
         // It can be tried again.
         gate = CompletableDeferred(Unit)
-        likes.toggle(c)
+        likes.toggle(c, me)
         settle()
         assertTrue(likes.liked(c))
         assertEquals(listOf("like-a", "like-a"), sent)
@@ -215,13 +299,13 @@ class CommentWritingTest {
     fun quickTapsEndWhereTheLastOneSaid() = runBlocking {
         val sent = ArrayList<String>()
         val gate = CompletableDeferred<Unit>()
-        val likes = CommentLikes(this, { sent += it; gate.await() }) {}
+        val likes = CommentLikes(this, { action, _ -> sent += action; gate.await() }) {}
         val c = comment("a", liked = true)
-        likes.toggle(c)
+        likes.toggle(c, me)
         settle()
-        likes.toggle(c)
-        likes.toggle(c)
-        likes.toggle(c)
+        likes.toggle(c, me)
+        likes.toggle(c, me)
+        likes.toggle(c, me)
         assertEquals(listOf("unlike-a"), sent)
         gate.complete(Unit)
         settle()
@@ -231,9 +315,9 @@ class CommentWritingTest {
 
     @Test
     fun aLikeTheAccountCantGiveDoesNothing() = runBlocking {
-        val likes = CommentLikes(this, { error("nothing to send") }) {}
+        val likes = CommentLikes(this, { _, _ -> error("nothing to send") }) {}
         val c = comment("a").copy(like = null)
-        likes.toggle(c)
+        likes.toggle(c, me)
         settle()
         assertFalse(likes.can(c) || likes.liked(c))
     }

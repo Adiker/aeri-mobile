@@ -8,11 +8,9 @@ import androidx.compose.runtime.setValue
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Comment
 import io.github.grapedjuice.ytmrs.innertube.CommentPage
-import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.CommentSource
 import io.github.grapedjuice.ytmrs.innertube.Track
-import io.github.grapedjuice.ytmrs.innertube.comments
-import io.github.grapedjuice.ytmrs.innertube.commentsMore
-import io.github.grapedjuice.ytmrs.innertube.videoOf
+import io.github.grapedjuice.ytmrs.innertube.Who
 import io.github.grapedjuice.ytmrs.ui.Load
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 
 /** The replies under one comment, while they show. */
@@ -27,15 +27,18 @@ internal data class Replies(val list: List<Comment> = emptyList(), val next: Str
 
 /**
  * The comments of [song], as far as they are loaded. [listed] is the music video it plays for, when
- * it does. The first ones are asked for once [ready] returns: when it is known who is signed in.
+ * it does, and [video] looks for one when it doesn't. The first ones are asked for once [ready]
+ * returns, when it is known who is signed in: then [source] is made, to read them as that account.
  */
 @Stable
 internal class CommentsState(
-    private val api: InnerTube,
+    private val source: () -> CommentSource,
+    private val video: suspend () -> Track?,
     private val song: Track,
     private val listed: String?,
     private val scope: CoroutineScope,
     val likes: CommentLikes,
+    private val io: CoroutineContext = Dispatchers.IO,
     private val ready: suspend () -> Unit = {},
 ) {
     /** Ready with false: comments are turned off. */
@@ -62,6 +65,18 @@ internal class CommentsState(
     /** Writes a new one here; null where the account can't, and signed out. */
     var create by mutableStateOf<String?>(null)
         private set
+    /** The account they are read as, the only one that may like, answer and write here; null signed out. */
+    var who by mutableStateOf<Who?>(null)
+        private set
+    /** Some were read signed out, as YouTube didn't give them to the account: [again] may. */
+    var refused by mutableStateOf(false)
+        private set
+    /** YouTube gave the account the comments, and no way to write one. */
+    var cant by mutableStateOf(false)
+        private set
+    /** The list is being read anew, and takes in nothing until then. */
+    var renewing by mutableStateOf(false)
+        private set
     /** The one the list is to go to: a comment just written, or the one just answered. */
     var goTo by mutableStateOf<String?>(null)
         private set
@@ -72,73 +87,121 @@ internal class CommentsState(
 
     private var orders: Pair<String?, String?> = null to null
     private var job: Job? = null
+    private var from: CommentSource? = null
+
+    /** Written while the list was being read: they go in once it is there. */
+    private var waiting = emptyList<Made>()
 
     init {
         start()
     }
 
     /** Loads the first comments, from the beginning. */
-    fun start() {
+    fun start() = read(quiet = false)
+
+    /** Asks for them as the account once more. What shows stays until they come, and when they don't. */
+    fun again() {
+        if (!renewing) read(quiet = true)
+    }
+
+    private fun read(quiet: Boolean) {
         job?.cancel()
-        load = Load.Loading
+        if (quiet) busy = true else load = Load.Loading
+        renewing = true
         job = scope.launch {
-            val page = try {
+            try {
                 ready()
-                first()
+                val reader = source()
+                val found = first(reader)
+                if (!quiet || found?.page?.who != null) show(reader, found)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                load = Load.Failed(R.string.comments_failed)
-                return@launch
+                if (!quiet) load = Load.Failed(R.string.comments_failed)
             }
-            if (page != null) {
-                count = page.count
-                create = page.create
-                orders = page.top to page.newest
-                sorts = page.top != null && page.newest != null && page.comments.isNotEmpty()
-                list = page.comments
-                next = page.next
-            }
-            load = Load.Ready(page != null)
+            renewed()
         }
     }
 
-    private suspend fun <T> io(ask: suspend () -> T): T = withContext(Dispatchers.IO) { ask() }
+    private fun show(reader: CommentSource, found: First?) {
+        val page = found?.page
+        from = reader
+        who = reader.who
+        refused = false
+        page?.let(::noteSignedOut)
+        cant = page?.who != null && page.create == null
+        count = page?.count
+        create = page?.create
+        orders = page?.top to page?.newest
+        sorts = page?.top != null && page.newest != null && page.comments.isNotEmpty()
+        newest = false
+        replies.clear()
+        list = page?.comments.orEmpty()
+        next = page?.next
+        failed = false
+        ofVideo = found?.ofVideo == true
+        timesFit = found?.timesFit != false
+        load = Load.Ready(page != null)
+    }
+
+    /** Notes when [page] came signed out, though there is an account: nothing can be done with its comments. */
+    private fun noteSignedOut(page: CommentPage) {
+        if (page.who == null && who != null) refused = true
+    }
+
+    /** The list was read anew, or couldn't be: what was written meanwhile goes in. */
+    private fun renewed() {
+        renewing = false
+        busy = false
+        if (!there) return
+        val made = waiting
+        waiting = emptyList()
+        for (m in made) place(m, read = true)
+    }
+
+    /** A list that can take a new comment shows. */
+    private val there: Boolean get() = !renewing && (load as? Load.Ready)?.value == true
+
+    private suspend fun <T> away(ask: suspend () -> T): T = withContext(io) { ask() }
+
+    /** The first page; [ofVideo] when it is the music video's, and [timesFit] when its times are the song's too. */
+    private class First(val page: CommentPage, val ofVideo: Boolean, val timesFit: Boolean)
 
     /** The song's own, or its music video's when it has none: most songs are talked about there. */
-    private suspend fun first(): CommentPage? {
-        var found: CommentPage? = null
+    private suspend fun first(reader: CommentSource): First? {
+        var found: First? = null
         for (id in listOfNotNull(listed, song.id).distinct()) {
-            val page = io { api.comments(id) } ?: continue
+            val page = away { reader.first(id) } ?: continue
             if (found != null && page.comments.isEmpty()) continue
-            found = page
-            // A new one goes there too, so this is said of an empty list as well.
-            ofVideo = id != song.id
-            timesFit = id == song.id
-            if (page.comments.isNotEmpty()) return page
+            // A new one goes there too, so the video is told of with an empty list as well.
+            found = First(page, ofVideo = id != song.id, timesFit = id == song.id)
+            if (page.comments.isNotEmpty()) return found
         }
-        val video = io { api.videoOf(song) } ?: return found
-        val page = io { api.comments(video.id) } ?: return found
+        val clip = away { video() } ?: return found
+        val page = away { reader.first(clip.id) } ?: return found
         if (page.comments.isEmpty() && found != null) return found
-        ofVideo = true
-        val a = video.duration
+        val a = clip.duration
         val b = song.duration
-        timesFit = a != null && b != null && abs(a - b) <= SAME_LENGTH_S
-        return page
+        return First(page, ofVideo = true, timesFit = a != null && b != null && abs(a - b) <= SAME_LENGTH_S)
     }
 
     /** Shows the newest first, or the top ones; [onFail] when they can't be loaded, and the list stays as it was. */
     fun sort(newest: Boolean, onFail: () -> Unit) {
         if (newest == this.newest) return
         val token = (if (newest) orders.second else orders.first) ?: return
+        val from = from ?: return
         val was = this.newest
         this.newest = newest
         job?.cancel()
+        renewing = true
         busy = true
         failed = false
         job = scope.launch {
             try {
-                val page = io { api.commentsMore(token) }
+                val page = away { from.more(token) }
+                // There are some: none in this order means that it didn't come.
+                if (page.comments.isEmpty()) throw IOException("no comments")
+                noteSignedOut(page)
                 replies.clear()
                 list = page.comments
                 next = page.next
@@ -148,19 +211,21 @@ internal class CommentsState(
                 this@CommentsState.newest = was
                 onFail()
             }
-            busy = false
+            renewed()
         }
     }
 
     /** The next page, under the last one. */
     fun more() {
         val token = next ?: return
+        val from = from ?: return
         if (busy) return
         busy = true
         failed = false
         job = scope.launch {
             try {
-                val page = io { api.commentsMore(token) }
+                val page = away { from.more(token) }
+                noteSignedOut(page)
                 val here = list.mapTo(HashSet()) { it.id }
                 val fresh = page.comments.filter { it.id !in here }
                 list = list + fresh
@@ -188,12 +253,13 @@ internal class CommentsState(
         replies[id]?.takeIf { !it.busy }?.let { loadReplies(id, it) }
     }
 
-    private fun loadReplies(id: String, from: Replies) {
-        val token = from.next ?: return
-        replies[id] = from.copy(busy = true, failed = false)
+    private fun loadReplies(id: String, so: Replies) {
+        val token = so.next ?: return
+        val from = from ?: return
+        replies[id] = so.copy(busy = true, failed = false)
         scope.launch {
             val page = try {
-                io { api.commentsMore(token, replies = true) }
+                away { from.more(token, replies = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -204,6 +270,7 @@ internal class CommentsState(
             replies[id] = if (page == null) {
                 now.copy(busy = false, failed = true)
             } else {
+                noteSignedOut(page)
                 val here = now.list.mapTo(HashSet()) { it.id }
                 val fresh = page.comments.filter { it.id !in here }
                 now.copy(list = now.list + fresh, next = page.next.takeIf { fresh.isNotEmpty() }, busy = false, failed = false)
@@ -211,25 +278,39 @@ internal class CommentsState(
         }
     }
 
-    /** Puts [made], which was just written, on top of the list, or of the replies it is one of ([to]), which open. */
-    fun add(to: ReplyTo?, made: Comment) {
-        if (to == null) {
-            list = listOf(made) + list.filter { it.id != made.id }
-            goTo = made.id
-            return
+    /**
+     * Takes in [made], which was just written, and says whether it shows now: on top of the list, or
+     * of the replies it is one of, which open. While the list is being read it waits for that.
+     */
+    fun add(made: Made): Boolean {
+        if (there) return place(made, read = false)
+        waiting = waiting + made
+        return false
+    }
+
+    /** Puts [made] where it belongs; false without a place for it. After a [read] YouTube may have it in there already, and in its counts. */
+    private fun place(made: Made, read: Boolean): Boolean {
+        // Another account's, from before it was switched.
+        if (made.who != who) return false
+        val id = made.to?.thread
+        if (id == null) {
+            list = list.withMade(made.comment)
+            goTo = made.comment.id
+            return true
         }
-        val top = list.firstOrNull { it.id == to.thread } ?: return
-        list = list.map { if (it.id == top.id) it.copy(replies = oneMore(it.replies)) else it }
-        val now = replies[top.id]
+        val top = list.firstOrNull { it.id == id } ?: return false
+        if (!read || top.replies.isEmpty()) list = list.map { if (it.id == id) it.copy(replies = oneMore(it.replies)) else it }
+        val now = replies[id]
         if (now != null) {
-            replies[top.id] = now.copy(list = listOf(made) + now.list.filter { it.id != made.id }, open = true)
+            replies[id] = now.copy(list = now.list.withMade(made.comment), open = true)
         } else {
-            val first = Replies(listOf(made), next = top.repliesToken)
-            replies[top.id] = first
+            val first = Replies(listOf(made.comment), next = top.repliesToken)
+            replies[id] = first
             // The ones that were there already come in under it.
-            loadReplies(top.id, first)
+            loadReplies(id, first)
         }
-        goTo = top.id
+        goTo = id
+        return true
     }
 
     /** Where in the list, with the open replies in it, [goTo] stands; null when it isn't there. */
@@ -250,6 +331,9 @@ internal class CommentsState(
     }
 
     internal companion object {
+        /** These with [made] on top, or as they are when it is among them already. */
+        fun List<Comment>.withMade(made: Comment): List<Comment> = if (any { it.id == made.id }) this else listOf(made) + this
+
         /** [count], as YouTube writes it, and one more; a rounded one ("1.2K") stays. */
         fun oneMore(count: String): String = if (count.isEmpty()) "1" else count.toIntOrNull()?.takeIf { it < 999 }?.let { "${it + 1}" } ?: count
 
