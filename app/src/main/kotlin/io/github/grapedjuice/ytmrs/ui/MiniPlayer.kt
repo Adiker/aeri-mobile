@@ -25,6 +25,7 @@ import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.glass.glassPress
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.material.ToggleBox
 import io.github.grapedjuice.ytmrs.ui.material.drawSquiggle
 import io.github.grapedjuice.ytmrs.ui.material.rememberSquiggle
 import kotlinx.coroutines.launch
@@ -308,6 +309,7 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
 /**
  * Likes the song [id] that the mini player shows, whose place in the queue is [song]: filled and in
  * the accent when it is liked. It pulses once when tapped, up to 118% and back over 220 ms.
+ * In the Material You look a liked one stands on a tonal box.
  */
 @Composable
 private fun MiniLike(state: PlayerState, song: QueueItem?, id: String?, ui: Ui) {
@@ -338,7 +340,7 @@ private fun MiniLike(state: PlayerState, song: QueueItem?, id: String?, ui: Ui) 
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(44.dp).glassPress(press).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        val heart = @Composable {
             Icon(
                 if (liked) Icons.HeartFilled else Icons.Heart, contentDescription = null,
                 tint = if (!enabled) Ytm.text.copy(alpha = 0.38f) else if (liked) Ytm.accentText else Ytm.text,
@@ -347,6 +349,11 @@ private fun MiniLike(state: PlayerState, song: QueueItem?, id: String?, ui: Ui) 
                     scaleY = pulse.value
                 },
             )
+        }
+        if (LocalSpec.current.style == LookStyle.Material) {
+            ToggleBox(liked && enabled, press) { heart() }
+        } else {
+            Box(Modifier.size(44.dp).glassPress(press).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) { heart() }
         }
     }
 }
