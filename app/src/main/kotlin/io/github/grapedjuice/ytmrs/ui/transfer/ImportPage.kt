@@ -78,6 +78,7 @@ import io.github.grapedjuice.ytmrs.ui.settings.Divider
 import io.github.grapedjuice.ytmrs.ui.settings.Group
 import io.github.grapedjuice.ytmrs.ui.settings.NavRow
 import io.github.grapedjuice.ytmrs.ui.settings.Note
+import io.github.grapedjuice.ytmrs.ui.settings.Panel
 import io.github.grapedjuice.ytmrs.ui.settings.Radio
 import io.github.grapedjuice.ytmrs.ui.settings.pick
 import io.github.grapedjuice.ytmrs.ui.statusTop
@@ -287,7 +288,7 @@ private fun LazyListScope.done(ui: Ui, importer: Importer, s: ImportState) {
 /** One list and the playlist it became; a very long one became several. */
 @Composable
 private fun Made(ui: Ui, l: ListInfo) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface)) {
+    Panel(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
         val count = pluralString(R.plurals.import_found_of, l.songs, number(l.found), number(l.songs))
         if (l.made.isEmpty()) {
             Column(Modifier.padding(14.dp)) {

@@ -57,7 +57,9 @@ import io.github.grapedjuice.ytmrs.ui.EmptyPage
 import io.github.grapedjuice.ytmrs.ui.GlassHeader
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalContentFilter
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.NoSongs
 import io.github.grapedjuice.ytmrs.ui.PageTitle
 import io.github.grapedjuice.ytmrs.ui.PillButton
@@ -70,6 +72,9 @@ import io.github.grapedjuice.ytmrs.ui.arrive
 import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.linkedText
+import io.github.grapedjuice.ytmrs.ui.lookSpacing
+import io.github.grapedjuice.ytmrs.ui.lookWeight
+import io.github.grapedjuice.ytmrs.ui.material.MaterialPanel
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
 import io.github.grapedjuice.ytmrs.ui.pluralString
 import io.github.grapedjuice.ytmrs.ui.rememberArrival
@@ -160,7 +165,9 @@ private fun flip(open: String, list: String): String = if (list in open) open.re
 /** A rounded box as the settings groups have, for one part of the page. */
 @Composable
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
+    val placed = modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialPanel(placed, content)
+    Column(placed.fillMaxWidth().clip(Ytm.corners.panel(24)).background(Ytm.surface), content = content)
 }
 
 @Composable
@@ -172,7 +179,7 @@ private fun RecapCard(year: Int, ui: Ui) = Panel {
 @Composable
 private fun Summary(s: ListenStats, words: StatsWords) = Panel {
     Column(Modifier.padding(14.dp)) {
-        Text(words.time(s.heardMs), color = Ytm.text, fontSize = 34.sp, lineHeight = 1.1.em, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em)
+        Text(words.time(s.heardMs), color = Ytm.text, fontSize = 34.sp, lineHeight = 1.1.em, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.035).em))
         val aDay = if (s.to > s.from) stringResource(R.string.stats_a_day, words.time(s.perDayMs)) else null
         Text(listOfNotNull(words.range(s.from, s.to), aDay).joinToString(" · "), color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em, modifier = Modifier.padding(top = 4.dp))
         words.change(s)?.let { Text(it, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em) }
@@ -231,7 +238,7 @@ private fun InsightRow(w: InsightWords, ui: Ui) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(w.title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
+            Text(w.title, color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.SemiBold)))
             Text(w.text, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
         }
     }
@@ -292,7 +299,7 @@ private fun TopRow(thumbs: List<Thumb>, round: Boolean, title: String, line: Str
         Cover(thumbs, 48.dp, Modifier.size(48.dp), if (round) CircleShape else Ytm.corners.thumb(12))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.SemiBold)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, color = Ytm.dim, style = tight(13.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

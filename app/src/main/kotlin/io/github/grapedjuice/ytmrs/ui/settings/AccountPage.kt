@@ -33,7 +33,9 @@ import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Avatar
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LineBones
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.PanelBones
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
@@ -103,7 +105,8 @@ internal fun AccountCard(model: AppModel, onClick: () -> Unit) {
     val s = state as? AccountState.SignedIn
     Row(
         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp).fillMaxWidth().clip(Ytm.corners.panel(24))
-            .background(Brush.linearGradient(listOf(Ytm.accentSoft, Ytm.surface))).clickable(onClick = onClick).padding(16.dp),
+            // Material's cards are of one color.
+            .background(Brush.linearGradient(listOf(Ytm.accentSoft, if (LocalSpec.current.style == LookStyle.Material) Ytm.accentSoft else Ytm.surface))).clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(model, 44.dp)
