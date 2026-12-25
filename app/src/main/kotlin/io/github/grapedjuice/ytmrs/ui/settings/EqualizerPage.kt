@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -51,12 +53,18 @@ import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.Icons
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.RememberSong
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.GlassBandKnob
+import io.github.grapedjuice.ytmrs.ui.glass.KnobOnTrack
+import io.github.grapedjuice.ytmrs.ui.glass.holdsKnob
+import io.github.grapedjuice.ytmrs.ui.glass.rememberKnobMotion
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlin.math.abs
 import kotlin.math.pow
@@ -223,6 +231,20 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
     val accent = Ytm.accent
     val line = Ytm.ov2
     val ring = Ytm.surface
+    val knob = if (LocalSpec.current.style == LookStyle.Glass) rememberKnobMotion(upright = true) else null
+    // Where the knob is on a line [height] tall.
+    fun Density.knobAt(height: Float): Float = height / 2f - db / EqMath.MAX_DB * (height / 2f - BAND_PAD.toPx())
+    val drawn = Modifier.drawBehind {
+        val pad = BAND_PAD.toPx()
+        val x = size.width / 2f
+        val mid = size.height / 2f
+        val y = knobAt(size.height)
+        drawLine(line, Offset(x, pad), Offset(x, size.height - pad), 4.dp.toPx(), StrokeCap.Round)
+        if (db != 0f) drawLine(accent, Offset(x, mid), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+        if (knob != null) return@drawBehind
+        drawCircle(ring, 9.5.dp.toPx(), Offset(x, y))
+        drawCircle(accent, 7.5.dp.toPx(), Offset(x, y))
+    }
     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.height(VALUE_H), contentAlignment = Alignment.Center) {
             Text(dbShort(db), color = if (db != 0f) Ytm.text else Ytm.faint, style = tight(10.5.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
@@ -266,17 +288,10 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
                         if (dragging) put(last, true)
                     }
                 }
-                .drawBehind {
-                    val pad = BAND_PAD.toPx()
-                    val x = size.width / 2f
-                    val mid = size.height / 2f
-                    val y = mid - db / EqMath.MAX_DB * (mid - pad)
-                    drawLine(line, Offset(x, pad), Offset(x, size.height - pad), 4.dp.toPx(), StrokeCap.Round)
-                    if (db != 0f) drawLine(accent, Offset(x, mid), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
-                    drawCircle(ring, 9.5.dp.toPx(), Offset(x, y))
-                    drawCircle(accent, 7.5.dp.toPx(), Offset(x, y))
-                },
-        )
+                .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else drawn),
+        ) {
+            if (knob != null) KnobOnTrack(knob, GlassBandKnob, Color.White, drawn) { room -> Offset(room.width / 2f, knobAt(room.height)) }
+        }
         Box(Modifier.height(LABEL_H), contentAlignment = Alignment.Center) {
             Text(BAND_LABELS[i], color = Ytm.dim, style = tight(10.5.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
         }

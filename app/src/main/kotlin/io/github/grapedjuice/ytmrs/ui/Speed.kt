@@ -45,6 +45,10 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.Tempo
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.glass.GlassLineKnob
+import io.github.grapedjuice.ytmrs.ui.glass.KnobOnTrack
+import io.github.grapedjuice.ytmrs.ui.glass.holdsKnob
+import io.github.grapedjuice.ytmrs.ui.glass.rememberKnobMotion
 import io.github.grapedjuice.ytmrs.ui.settings.Toggle
 import kotlin.math.roundToInt
 
@@ -63,6 +67,18 @@ internal fun LineSlider(
     val steps = ((to - from) / step).roundToInt()
     val rtl = rightToLeft()
     fun at(x: Float, width: Float, pad: Float): Float = from + (Sideways.at(x, width, pad, rtl) * steps).roundToInt() * step
+    val knob = if (LocalSpec.current.style == LookStyle.Glass) rememberKnobMotion() else null
+    val drawn = Modifier.drawBehind {
+        val pad = 12.dp.toPx()
+        val y = size.height / 2f
+        fun x(v: Float) = Sideways.x((v - from) / (to - from), size.width, pad, rtl)
+        val h = 6.dp.toPx()
+        drawRoundRect(line, Offset(pad, y - h / 2f), Size(size.width - 2f * pad, h), CornerRadius(h / 2f))
+        if (value != normal) drawLine(accent, Offset(x(normal), y), Offset(x(value), y), h, StrokeCap.Round)
+        if (knob != null) return@drawBehind
+        drawCircle(ring, 12.dp.toPx(), Offset(x(value), y))
+        drawCircle(accent, 9.5.dp.toPx(), Offset(x(value), y))
+    }
     Box(
         modifier.fillMaxWidth().height(40.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .semantics {
@@ -85,17 +101,14 @@ internal fun LineSlider(
                     change.consume()
                 }
             }
-            .drawBehind {
-                val pad = 12.dp.toPx()
-                val y = size.height / 2f
-                fun x(v: Float) = Sideways.x((v - from) / (to - from), size.width, pad, rtl)
-                val h = 6.dp.toPx()
-                drawRoundRect(line, Offset(pad, y - h / 2f), Size(size.width - 2f * pad, h), CornerRadius(h / 2f))
-                if (value != normal) drawLine(accent, Offset(x(normal), y), Offset(x(value), y), h, StrokeCap.Round)
-                drawCircle(ring, 12.dp.toPx(), Offset(x(value), y))
-                drawCircle(accent, 9.5.dp.toPx(), Offset(x(value), y))
-            },
-    )
+            .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else drawn),
+    ) {
+        if (knob != null) {
+            KnobOnTrack(knob, GlassLineKnob, Color.White, drawn) { room ->
+                Offset(Sideways.x((value - from) / (to - from), room.width, 12.dp.toPx(), rtl), room.height / 2f)
+            }
+        }
+    }
 }
 
 /** Minus, the value, plus, and the line under them: the speed's, the transpose's and the reverb's control. */
