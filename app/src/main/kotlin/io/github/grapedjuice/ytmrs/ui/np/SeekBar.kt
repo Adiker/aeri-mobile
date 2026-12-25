@@ -78,9 +78,16 @@ import java.util.Locale
 import kotlin.math.abs
 import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.SeekLook
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.GlassSeekBar
+import io.github.grapedjuice.ytmrs.ui.glass.GlassSeekKnob
+import io.github.grapedjuice.ytmrs.ui.glass.KnobOnTrack
+import io.github.grapedjuice.ytmrs.ui.glass.holdsKnob
+import io.github.grapedjuice.ytmrs.ui.glass.rememberKnobMotion
 import io.github.grapedjuice.ytmrs.ui.leftToRight
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.playsElsewhere
@@ -184,7 +191,10 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         }
     }
     val touchScale by animateFloatAsState(if (touching) 1.4f else 1f, motion.moveTween(180), label = "seekTouch")
-    val look = SeekLook()
+    // The Liquid Glass look has a slim bar, and its own knob on it.
+    val glass = LocalSpec.current.style == LookStyle.Glass
+    val look = if (glass) GlassSeekBar else SeekLook()
+    val knob = if (glass) rememberKnobMotion() else null
     val accent = Ytm.accent
 
     fun fraction(): Float = when {
@@ -199,6 +209,18 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     val canSeek = liveDuration > 0 && state.mediaId != null
     // The song runs the way the language does, as the times under it do.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val bar = Modifier.drawWithSeek(
+        fraction = ::fraction,
+        loaded = { if (duration > 0 && !held) (loaded.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f },
+        frame = { frame },
+        touch = { touchScale },
+        accent = accent,
+        knob = PText,
+        track = Ytm.npTrack,
+        more = Ytm.npText.copy(alpha = 0.24f),
+        look = look,
+        dot = !glass,
+    )
     Column {
         Box(
             Modifier.fillMaxWidth().height(32.dp)
@@ -240,18 +262,15 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                         }
                     }
                 }
-                .drawWithSeek(
-                    fraction = ::fraction,
-                    loaded = { if (duration > 0 && !held) (loaded.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f },
-                    frame = { frame },
-                    touch = { touchScale },
-                    accent = accent,
-                    knob = PText,
-                    track = Ytm.npTrack,
-                    more = Ytm.npText.copy(alpha = 0.24f),
-                    look = look,
-                ),
+                .then(if (knob != null) Modifier.holdsKnob(knob, canSeek) else bar),
         ) {
+            if (knob != null) {
+                // Its own knob, of glass under a finger, where the drawn one would be.
+                KnobOnTrack(knob, GlassSeekKnob, PText, bar) { room ->
+                    frame
+                    Offset(SeekWay.knob(fraction(), room.width, seekKnobRadius(look, touchScale) * density, rtl), room.height / 2f)
+                }
+            }
             if (touching) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val x = (seekFrac * maxWidth.value - 22f).coerceIn(-6f, maxWidth.value - 40f)
@@ -445,6 +464,10 @@ private fun Modifier.tapLine(label: String, onClick: () -> Unit): Modifier = lay
     .clickable(interactionSource = null, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
     .padding(top = 4.dp, bottom = 10.dp)
 
+/** The knob's radius in dp, with the bar [touch] times as thick as at rest: it is a dot 8 wider than the bar is tall and grows by 8 under a finger. */
+private fun seekKnobRadius(look: SeekLook, touch: Float): Float =
+    (look.height + 8f + ((touch - 1f) / 0.4f * 8f).coerceAtLeast(0f)) / 2f
+
 private fun Modifier.drawWithSeek(
     fraction: () -> Float,
     /** How much of the song has loaded, 0 to 1. */
@@ -458,6 +481,8 @@ private fun Modifier.drawWithSeek(
     /** Over the [track], where the song has loaded. */
     more: Color,
     look: SeekLook,
+    /** Whether the knob is drawn here, too. */
+    dot: Boolean = true,
 ): Modifier = drawBehind {
         frame()
         val f = fraction()
@@ -466,8 +491,7 @@ private fun Modifier.drawWithSeek(
         val cy = size.height / 2f
         val w = size.width
         val s = touch()
-        // The knob is a dot 8 wider than the bar is tall; it grows by 8 under a finger.
-        val r = (look.height + 8f + ((s - 1f) / 0.4f * 8f).coerceAtLeast(0f)) / 2f * dp
+        val r = seekKnobRadius(look, s) * dp
         val rtl = layoutDirection == LayoutDirection.Rtl
         val x = SeekWay.knob(f, w, r, rtl)
         val barH = look.height * dp * s
@@ -485,6 +509,7 @@ private fun Modifier.drawWithSeek(
                 drawRoundRect(accent, Offset(0f, barTop), Size(w, barH), round)
             }
         }
+        if (!dot) return@drawBehind
         // Its shadow (0 2 8 at .35) keeps its edge on a pale bar.
         drawIntoCanvas { canvas ->
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
