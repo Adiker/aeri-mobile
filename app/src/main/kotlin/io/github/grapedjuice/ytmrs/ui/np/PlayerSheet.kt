@@ -71,6 +71,8 @@ import io.github.grapedjuice.ytmrs.ui.Axis
 import io.github.grapedjuice.ytmrs.ui.CoverStage
 import io.github.grapedjuice.ytmrs.ui.CoverSwipe
 import io.github.grapedjuice.ytmrs.ui.DOCK_DROP
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.MiniPlayer
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -193,6 +195,8 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
     // In the Liquid Glass look the bar is glass, which turns into the solid color as it opens ([GlassMini]) and has a line of its own.
     val glass = isGlass()
     val solidFrom = if (glass) GLASS_GONE else 0f
+    // Material tells the bar from the page by its color alone.
+    val lined = LocalSpec.current.style != LookStyle.Material
     Box(
         Modifier.fillMaxSize().onSizeChanged { geo.screen = it }
             // The cut is the shape: the rest of the screen neither shows it nor gives it touches.
@@ -207,7 +211,7 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
                 drawContent()
                 // The bar's own line too, so it is the same one before and after. It fades with the bar's words where Now Playing fades in place.
                 val fade = ui.npFade.value
-                if (geo.ready) {
+                if (geo.ready && lined) {
                     if (p < 1f) drawEdge(geo.frame(), theme.color { it.line }, edgeAlpha(p) * if (glass) glassFilled(p) else 1f) else if (fade < 1f && !glass) drawEdge(geo.frame(0f), theme.color { it.line }, 1f - fade)
                 }
             }

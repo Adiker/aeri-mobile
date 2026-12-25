@@ -81,6 +81,8 @@ import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.ShelfKind
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.ui.material.MaterialHeader
+import io.github.grapedjuice.ytmrs.ui.material.MaterialTopButton
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -121,6 +123,7 @@ fun statusTop(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadd
 /** A round 44 button with a 40 glass disc under its icon, for the floating page header. */
 @Composable
 fun GlassButton(icon: ImageVector, description: String, onClick: () -> Unit, glassAlpha: () -> Float = { 1f }) {
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialTopButton(icon, description, onClick, glassAlpha)
     val glass = Ytm.glass
     val line = Ytm.line2
     // Drawn 44, taps land in 48; the press shows on the drawn circle.
@@ -154,6 +157,7 @@ internal fun State<Float>.shows(): Boolean {
  */
 @Composable
 fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, onBack: () -> Unit, onMore: (() -> Unit)?, float: Boolean = true, cover: (@Composable (Modifier) -> Unit)? = null) {
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialHeader(title, scrolled, collapsed, onBack, onMore, float, cover)
     val motion = LocalMotion.current
     val theme = Ytm.theme
     val wash by animateFloatAsState(if (scrolled) 1f else 0f, motion.fadeTween(220, ColorEase), label = "wash")
@@ -217,7 +221,7 @@ private fun Modifier.wrapLine(): Modifier = this.then(Modifier.padding(vertical 
 /**
  * The floating Play: once the page's own Play has scrolled under the header, a 48 circle in
  * the page's accent docks 10 above the mini player, at its right. [beside]: something else
- * floats next to it, so toasts sit higher for that too.
+ * floats next to it, so toasts sit higher for that too. In the Material You look it is a rounded box.
  */
 @Composable
 fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean = false, onClick: () -> Unit) {
@@ -229,6 +233,7 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean =
     DisposableEffect(Unit) { onDispose { ui.floatingPlay = false } }
     if (!a.shows() && !shown) return
     val theme = Ytm.theme
+    val shape = if (LocalSpec.current.style == LookStyle.Material) Ytm.corners.button(16) else CircleShape
     Box(
         Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = dockHeight() + 10.dp).size(48.dp)
             .graphicsLayer {
@@ -240,8 +245,8 @@ fun BoxScope.FloatingPlay(shown: Boolean, description: String, beside: Boolean =
                 scaleX = s
                 scaleY = s
             }
-            .dropShadow(CircleShape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
-            .clip(CircleShape).tokenBackground(theme) { it.accent }
+            .dropShadow(shape, Shadow(radius = 24.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
+            .clip(shape).tokenBackground(theme) { it.accent }
             .then(if (shown) Modifier.blockPointers().clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

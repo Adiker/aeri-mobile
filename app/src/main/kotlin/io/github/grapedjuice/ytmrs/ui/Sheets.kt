@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -199,7 +200,8 @@ internal fun toastTimeoutMs(context: Context, hasAction: Boolean): Long {
 /**
  * The toast: fades and rises in over 250 ms, stays 4.1 s (longer when the accessibility
  * settings ask for it, see [toastTimeoutMs]), fades out over 400 ms. Screen readers announce
- * it as it appears. [bottom] is how far above the screen's bottom edge it sits.
+ * it as it appears. [bottom] is how far above the screen's bottom edge it sits. In the Material You
+ * look it has the colors and the small corners of a snackbar.
  */
 @Composable
 fun ToastHost(ui: Ui, bottom: Dp) {
@@ -213,6 +215,9 @@ fun ToastHost(ui: Ui, bottom: Dp) {
         shown.animateTo(0f, motion.fadeTween(400, Settle))
         ui.dismissToast(t.id)
     }
+    val material = LocalSpec.current.style == LookStyle.Material
+    val colors = MaterialTheme.colorScheme
+    val shape = Ytm.corners.panel(if (material) 5 else 16)
     val bottomAnim by animateFloatAsState(bottom.value, motion.moveTween(300), label = "toastBottom")
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Row(
@@ -224,16 +229,16 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                     scaleX = s
                     scaleY = s
                 }
-                .dropShadow(Ytm.corners.panel(16), Shadow(radius = 24.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 8.dp)))
+                .dropShadow(shape, Shadow(radius = 24.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, 8.dp)))
                 .blockPointers()
-                .clip(Ytm.corners.panel(16))
-                .background(Ytm.toastBg)
+                .clip(shape)
+                .background(if (material) colors.inverseSurface else Ytm.toastBg)
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                t.text, color = Ytm.toastText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                t.text, color = if (material) colors.inverseOnSurface else Ytm.toastText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
             )
             val act = t.act
@@ -249,7 +254,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(t.label), color = Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(t.label), color = if (material) colors.inversePrimary else Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

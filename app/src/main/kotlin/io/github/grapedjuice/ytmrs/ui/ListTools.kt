@@ -270,6 +270,8 @@ internal fun PickBar(
     }
     val theme = Ytm.theme
     val shape = Ytm.corners.bar(24)
+    // Material tells the bar from the page by its color alone.
+    val edge = if (LocalSpec.current.style == LookStyle.Material) Modifier else Modifier.border(1.dp, Ytm.line, shape)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         // The page fades out behind the bar, as it does behind the dock.
         Box(Modifier.fillMaxWidth().height(dockHeight() + DOCK_FADE).graphicsLayer { alpha = seen }.dockFade(theme, isGlass()))
@@ -285,7 +287,7 @@ internal fun PickBar(
                         Modifier.glass(shape, source = glassOverPage()) { it.miniBg }
                     } else {
                         Modifier.dropShadow(shape, Shadow(radius = 30.dp, spread = (-14).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
-                            .clip(shape).tokenBackground(theme) { it.miniBg }.border(1.dp, Ytm.line, shape)
+                            .clip(shape).tokenBackground(theme) { it.miniBg }.then(edge)
                     },
                 )
                 .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
