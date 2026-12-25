@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,9 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +57,7 @@ import io.github.grapedjuice.ytmrs.ui.PlaceIcons
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.fittingSize
 import io.github.grapedjuice.ytmrs.ui.openPlayOn
 import io.github.grapedjuice.ytmrs.ui.playsElsewhere
 import io.github.grapedjuice.ytmrs.ui.rememberOutputName
@@ -83,6 +87,8 @@ internal class NpButton(
     val badge: Int = 0,
     val enabled: Boolean = true,
     val words: String? = null,
+    /** The [label] is a device's own name, which may be long: that is cut before the row's other labels get too small. */
+    val named: Boolean = false,
     /** What a tap does, for screen readers, where the [label] is a name. */
     val tap: String? = null,
     /** What the first steps know it as. */
@@ -113,7 +119,7 @@ internal val outputAction = NpAction { scene ->
     val output = rememberOutputName()
     NpButton(
         if (away != null) PlaceIcons.Cast else Icons.Headphones, away ?: output ?: stringResource(R.string.this_phone),
-        on = away != null || output != null, tap = stringResource(R.string.play_on),
+        on = away != null || output != null, named = away != null || output != null, tap = stringResource(R.string.play_on),
     ) { ui.openPlayOn() }
 }
 
@@ -183,13 +189,38 @@ internal enum class Running(@param:StringRes val words: Int) {
 internal fun running(sleep: Boolean, jam: Boolean, ownSound: Boolean, empty: Boolean, away: Boolean): List<Running> =
     if (empty || away) emptyList() else listOfNotNull(Running.Sleep.takeIf { sleep }, Running.Jam.takeIf { jam }, Running.Sound.takeIf { ownSound })
 
+/** Between the row's columns, and at the sides in each. */
+private val COLUMN_GAP = 6.dp
+private val COLUMN_PAD = 4.dp
+
+/**
+ * The one size, in sp, of all the row's labels: as large as [fits] lets every one of them be. The
+ * [names] of devices count only while that shrinks the others a little; past that they are cut.
+ */
+internal fun labelSize(words: List<String>, names: List<String>, fits: (text: String, size: Float) -> Boolean): Float {
+    val all = words + names
+    val size = fittingSize(most = 11.5f, least = 10f) { s -> all.all { fits(it, s) } }
+    if (all.all { fits(it, size) }) return size
+    return fittingSize(most = 11.5f, least = 7f) { s -> words.all { fits(it, s) } }
+}
+
 /** The row under the transport: [rowActions] in equal columns. */
 @Composable
 internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = false) {
     val scene = remember(ui, queue, empty, away) { NpScene(ui, queue, empty, away) }
     val buttons = rowActions.mapNotNull { it.button(scene) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (b in buttons) ActionButton(b)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // What a label has of its column, a pixel less for rounding.
+        val room = with(density) { (constraints.maxWidth - COLUMN_GAP.roundToPx() * (buttons.size - 1)) / buttons.size - COLUMN_PAD.roundToPx() * 2 - 1 }
+        val (names, words) = buttons.partition { it.named }.let { (n, w) -> n.map { it.label } to w.map { it.label } }
+        val size = remember(names, words, room, measurer) {
+            labelSize(words, names) { text, s -> measurer.measure(text, tight(s.sp, FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width <= room }
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
+            for (b in buttons) ActionButton(b, size)
+        }
     }
 }
 
@@ -220,7 +251,7 @@ private fun MenuWords(words: String) {
 }
 
 @Composable
-private fun RowScope.ActionButton(b: NpButton) {
+private fun RowScope.ActionButton(b: NpButton, size: Float) {
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -233,7 +264,7 @@ private fun RowScope.ActionButton(b: NpButton) {
             .clip(Ytm.corners.panel(16))
             .background(PChip.copy(alpha = PChip.alpha * bg))
             .clickable(source, indication = null, enabled = b.enabled, onClickLabel = b.tap, role = Role.Button, onClick = b.onClick)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = COLUMN_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -250,10 +281,6 @@ private fun RowScope.ActionButton(b: NpButton) {
             }
         }
         Spacer(Modifier.height(3.dp))
-        // A long name (a headset's) or large text shrinks a little to fit before it is cut.
-        androidx.compose.foundation.text.BasicText(
-            b.label, style = tight(11.5.sp, FontWeight.SemiBold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
-        )
+        Text(b.label, color = color, style = tight(size.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

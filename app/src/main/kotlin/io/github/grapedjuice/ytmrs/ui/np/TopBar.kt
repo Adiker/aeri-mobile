@@ -160,7 +160,8 @@ private fun PlayerIcon(
         Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
             Box {
                 Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.4f), modifier = Modifier.size(iconSize))
-                if (dot != null) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = 1.dp).size(7.dp).clip(CircleShape).background(Ytm.accent))
+                // Up and out from the icon, so that it is a badge also where the accent is as white as the icon.
+                if (dot != null) Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-3).dp).size(7.dp).clip(CircleShape).background(Ytm.accentText))
             }
         }
     }

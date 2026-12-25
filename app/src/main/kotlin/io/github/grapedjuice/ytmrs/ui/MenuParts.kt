@@ -8,6 +8,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,8 +54,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -151,6 +155,13 @@ internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** The largest size from [most] down to [least], in half steps, that [fits]; [least] when none does. */
+internal fun fittingSize(most: Float, least: Float, fits: (Float) -> Boolean): Float {
+    var size = most
+    while (size > least && !fits(size)) size -= 0.5f
+    return size.coerceAtLeast(least)
+}
+
 /** The round buttons on top of a menu, in equal columns. */
 @Composable
 internal fun MenuTop(content: @Composable RowScope.() -> Unit) {
@@ -182,10 +193,21 @@ internal fun MenuRound(icon: ImageVector, label: String, enabled: Boolean = true
         ) {
             Icon(icon, contentDescription = null, tint = lerp(Ytm.text, Ytm.accentText, light), modifier = Modifier.size(23.dp))
         }
-        Text(
-            label, color = Ytm.text, fontSize = 12.5.sp, lineHeight = 1.2.em, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp, top = 6.dp, end = 3.dp).clearAndSetSemantics {},
-        )
+        val style = LocalTextStyle.current.merge(fontSize = 12.5.sp, lineHeight = 1.2.em, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints(Modifier.padding(start = 3.dp, top = 6.dp, end = 3.dp).clearAndSetSemantics {}, contentAlignment = Alignment.TopCenter) {
+            // Two lines, and none of them ends inside a word: large text shrinks for that.
+            val room = constraints.maxWidth
+            val size = remember(label, style, room, measurer) {
+                val words = label.split(' ')
+                fittingSize(most = 12.5f, least = 7f) { s ->
+                    val sized = style.copy(fontSize = s.sp)
+                    words.all { measurer.measure(it, sized, softWrap = false, maxLines = 1).size.width < room } &&
+                        !measurer.measure(label, sized, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+                }
+            }
+            Text(label, color = Ytm.text, style = style.copy(fontSize = size.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
