@@ -116,7 +116,8 @@ private fun ThemePage(model: AppModel) {
     val look = LocalLook.current
     Column {
         Group(stringResource(R.string.grp_look)) {
-            Looks(look) { prefs.use(it) }
+            // Not the one in use again: that would only take away the accent and background picked for it.
+            Looks(look) { if (it != look.style) prefs.use(it) }
             Text(
                 stringResource(look.style.detail), color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.4.em, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
