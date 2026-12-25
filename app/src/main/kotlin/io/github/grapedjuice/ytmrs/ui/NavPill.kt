@@ -4,6 +4,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.max
+import io.github.grapedjuice.ytmrs.ui.material.MaterialNav
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -53,9 +54,9 @@ import io.github.grapedjuice.ytmrs.R
 import kotlin.math.abs
 import kotlin.math.floor
 
-private class NavItem(val tab: Tab, val icon: ImageVector, val label: Int)
+internal class NavItem(val tab: Tab, val icon: ImageVector, val label: Int)
 
-private val navItems = listOf(
+internal val navItems = listOf(
     NavItem(Tab.Home, Icons.Home, R.string.nav_home),
     NavItem(Tab.Search, Icons.Search, R.string.nav_search),
     NavItem(Tab.Library, Icons.Library, R.string.nav_library),
@@ -69,6 +70,7 @@ private val navItems = listOf(
  */
 @Composable
 internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialNav(selected, modifier, onSelect)
     val theme = Ytm.theme
     val pos = remember { Animatable(selected.ordinal.toFloat()) }
     val navMotion = LocalMotion.current

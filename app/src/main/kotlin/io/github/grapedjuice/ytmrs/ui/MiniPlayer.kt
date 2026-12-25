@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.BoxScope
@@ -22,6 +23,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import io.github.grapedjuice.ytmrs.player.QueueItem
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.material.drawSquiggle
+import io.github.grapedjuice.ytmrs.ui.material.rememberSquiggle
 import kotlinx.coroutines.launch
 import kotlin.math.sign
 import androidx.compose.animation.core.Animatable
@@ -173,6 +176,9 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
     val haptics = LocalHapticFeedback.current
     val steps = LocalFirstSteps.current
     val queueNow by rememberUpdatedState(queue)
+    // The Material You look has a wave for the line, that runs only while it can be seen.
+    val seen by remember(ui) { derivedStateOf { ui.np.value < 0.5f } }
+    val wave = if (LocalSpec.current.style == LookStyle.Material) rememberSquiggle(moving = state.isPlaying && seen) else null
 
     // 60 tall, taller only when large text needs it (its lines are never cut).
     Box(
@@ -245,9 +251,16 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                 val h = 2.dp.toPx()
                 val w = size.width - 2 * inset
                 val top = size.height - h + if (moves) geo.lineDrop else 0f
+                val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                if (wave != null) {
+                    if (!empty) drawSquiggle(
+                        wave, y = top - 2.dp.toPx(), inset = 24.dp.toPx(), stroke = h, share = fraction, loaded = 0f,
+                        played = theme.color { it.accent }, track = theme.color { it.ov2 }, alpha = left,
+                    )
+                    return@drawWithContent
+                }
                 val r = CornerRadius(1.dp.toPx())
                 drawRoundRect(theme.color { it.ov2 }, Offset(inset, top), Size(w, h), r, alpha = left)
-                val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
                 // From the side the seek bar starts at.
                 val from = if (rtl) inset + w * (1f - fraction) else inset
                 if (fraction > 0f) drawRoundRect(theme.color { it.accent }, Offset(from, top), Size(w * fraction, h), r, alpha = left)

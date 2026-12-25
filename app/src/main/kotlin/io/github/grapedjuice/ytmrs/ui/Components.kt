@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.grapedjuice.ytmrs.ui.material.playShape
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
@@ -458,6 +459,16 @@ fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, size: Dp = 44.dp, ico
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        if (LocalSpec.current.style == LookStyle.Material) {
+            // Filled, as Material has the one button of a bar that matters most.
+            Box(
+                Modifier.size(size - 4.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }.clip(playShape(playing)).background(Ytm.accent).indication(press, LocalIndication.current),
+                contentAlignment = Alignment.Center,
+            ) {
+                PlayPauseGlyph(playing, Ytm.onAccent, iconSize - 4.dp, solid = true)
+            }
+            return@Box
+        }
         Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
             PlayPauseGlyph(playing, if (enabled) Ytm.text else Ytm.text.copy(alpha = 0.38f), iconSize)
         }

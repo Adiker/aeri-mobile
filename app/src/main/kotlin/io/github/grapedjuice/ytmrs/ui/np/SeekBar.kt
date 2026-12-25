@@ -73,8 +73,6 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.SoundInfo
 import io.github.grapedjuice.ytmrs.player.SoundOrigin
 import io.github.grapedjuice.ytmrs.player.YtmServices
-import io.github.grapedjuice.ytmrs.ui.LocalSpec
-import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.material.rememberSquiggle
 import io.github.grapedjuice.ytmrs.ui.material.seekSquiggle
 import kotlinx.coroutines.delay
