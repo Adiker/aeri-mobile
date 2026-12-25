@@ -128,9 +128,10 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Content, R.string.youtube_links, "share url link music.youtube.com"),
 
     // Theme
-    SettingEntry(SettingsPage.Theme, R.string.look_mode, "dark light system black amoled night day"),
-    SettingEntry(SettingsPage.Theme, R.string.color_source, "accent album art cover dynamic colors"),
-    SettingEntry(SettingsPage.Theme, R.string.color_theme, "accent colors source", under = R.string.color_source, or = R.string.color_source),
+    SettingEntry(SettingsPage.Theme, R.string.look_mode, "dark light system black amoled night day", or = R.string.grp_look),
+    SettingEntry(SettingsPage.Theme, R.string.color_source, "accent album art cover wallpaper material you dynamic colors"),
+    SettingEntry(SettingsPage.Theme, R.string.color_aeri, "default accent colors source", under = R.string.color_source, or = R.string.color_source),
+    SettingEntry(SettingsPage.Theme, R.string.color_wallpaper, "material you monet dynamic colors accent source", under = R.string.color_source, or = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_cover, "accent cover dynamic colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_fixed, "pick own accent colors source", under = R.string.color_source),
 

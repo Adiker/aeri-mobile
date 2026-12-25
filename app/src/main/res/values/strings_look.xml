@@ -5,7 +5,7 @@
     <string name="look_aeri">Aeri</string>
     <string name="look_aeri_detail">Pure black with a red accent</string>
     <string name="look_material">Material You</string>
-    <string name="look_material_detail">Colors from your wallpaper</string>
+    <string name="look_material_detail">Android\'s own design, in colors that match your phone</string>
     <string name="look_glass">Liquid Glass</string>
     <string name="look_glass_detail">Clear glass over the album art\'s colors</string>
     <string name="grp_colors">Colors</string>
@@ -17,8 +17,11 @@
     <string name="look_mode_black">Black</string>
     <string name="color_source">Color source</string>
     <string name="color_source_detail">Where the accent color comes from.</string>
-    <string name="color_theme">The theme\'s own</string>
-    <string name="color_theme_detail">The color %1$s is made with</string>
+    <string name="color_source_no_wallpaper">Where the accent color comes from. Wallpaper colors need Android 12 or later.</string>
+    <string name="color_aeri">Aeri red</string>
+    <string name="color_aeri_detail">The red Aeri comes with</string>
+    <string name="color_wallpaper">Wallpaper</string>
+    <string name="color_wallpaper_detail">Matches your phone\'s wallpaper</string>
     <string name="color_cover">Album art</string>
     <string name="color_cover_detail">Changes with every song</string>
     <string name="color_fixed">Fixed accent</string>
