@@ -37,10 +37,10 @@ internal fun GlassMini(ui: Ui, geo: PlayerGeometry) {
     val shown by remember(ui, geo) { derivedStateOf { geo.ready && (ui.np.value < GLASS_GONE || ui.npFade.value < 1f) } }
     // Now Playing fading out in place (Reduce motion) uncovers it at rest.
     val open = remember(ui) { { if (ui.npFade.value < 1f) 0f else ui.np.value } }
-    val shape = remember(open, geo) { RoundedCornerShape(FrameCorner { geo.frame(open()).corner }) }
+    val shape = remember(open, geo, geo.barCorner) { RoundedCornerShape(FrameCorner { geo.frame(open()).corner }) }
     Box(
         Modifier
-            .layout { m, _ ->
+            .layout { m, c ->
                 if (!shown) {
                     layout(0, 0) {}
                 } else {
@@ -48,10 +48,11 @@ internal fun GlassMini(ui: Ui, geo: PlayerGeometry) {
                     val left = floor(f.left).toInt()
                     val top = floor(f.top).toInt()
                     val p = m.measure(Constraints.fixed((ceil(f.right).toInt() - left).coerceAtLeast(0), (ceil(f.bottom).toInt() - top).coerceAtLeast(0)))
-                    layout(p.width, p.height) { p.place(left, top) }
+                    // As large as the screen: a smaller one would begin at the right in a language that runs from there.
+                    layout(c.maxWidth, c.maxHeight) { p.place(left, top) }
                 }
             }
-            .glass(shape, shadow = false) { it.miniBg }
+            .glass(shape, shadow = false, light = { 1f - glassFilled(open()) }) { it.miniBg }
             .drawBehind {
                 val a = glassFilled(open())
                 if (a > 0f) drawRect(theme.color { it.miniBg }.compositeOver(theme.color { it.bg }), alpha = a)

@@ -83,7 +83,8 @@ private const val SOLID = 0.96f
  *     Box(Modifier.size(44.dp).glass(CircleShape, GlassKind.Button, press = source).clickable(source, indication = null) { … })
  *
  * Never glass on glass: a button on a glass bar is only a wash. With [press] it gives way under a finger
- * and springs back; with Reduce motion it stays as it is. [tint] is a solid color of the look. For one
+ * and springs back; with Reduce motion it stays as it is. [light] is how much of the light along the edge
+ * shows, asked as it is drawn. [tint] is a solid color of the look. For one
  * filled with the accent, make [strength] 0.85 or more, so that what stands on it reads.
  */
 @Composable
@@ -93,6 +94,7 @@ internal fun Modifier.glass(
     source: Backdrop? = LocalGlass.current,
     strength: Float = kind.tint,
     shadow: Boolean = true,
+    light: () -> Float = { 1f },
     press: InteractionSource? = null,
     tint: (Tokens) -> Color = { it.menu },
 ): Modifier {
@@ -118,7 +120,7 @@ internal fun Modifier.glass(
             // Not wider than half of a small thing: the two sides of the rim would meet.
             if (bends && size.isSpecified) lens(minOf(kind.rim.toPx(), size.minDimension / 2f), kind.bend.toPx())
         },
-        highlight = { if (dark) Highlight.Default.copy(alpha = 0.7f) else Highlight.Default },
+        highlight = { Highlight.Default.copy(alpha = (if (dark) 0.7f else 1f) * light()) },
         shadow = if (shadow) ({ Shadow(radius = 20.dp, offset = DpOffset(0.dp, 6.dp), color = under) }) else null,
         layerBlock = sink,
         // Something solid under it all, for a moment in which nothing is kept yet.
