@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -379,7 +380,7 @@ fun Loading(modifier: Modifier = Modifier, rows: Int = 6) = Skeleton(modifier.pa
 fun BusyRing(color: Color, size: Dp = 16.dp, stroke: Dp = 2.dp) {
     val motion = LocalMotion.current
     val label = stringResource(R.string.loading)
-    if (LocalSpec.current.style == LookStyle.Material) return MaterialRing(color, size, stroke, Modifier.semantics { contentDescription = label })
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialRing(color, size, stroke, Modifier.clearAndSetSemantics { contentDescription = label })
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "busy")
     val a by t.animateFloat(
         0f, 360f,

@@ -36,6 +36,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -182,7 +183,7 @@ internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, ref
             ) {
                 if (style == LookStyle.Material) {
                     val words = stringResource(R.string.loading)
-                    MaterialPull(busy, { pull.at.coerceIn(0f, 1f) }, Modifier.semantics {
+                    MaterialPull(busy, { pull.at.coerceIn(0f, 1f) }, Modifier.clearAndSetSemantics {
                         if (busy) {
                             contentDescription = words
                             liveRegion = LiveRegionMode.Polite
