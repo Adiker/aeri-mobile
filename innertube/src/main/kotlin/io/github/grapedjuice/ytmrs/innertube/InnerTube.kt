@@ -148,6 +148,10 @@ class InnerTube(
     private suspend fun callOnlyOnce(endpoint: String, body: JsonObject): JsonObject =
         callAs(endpoint, body, null, account ?: throw NotSignedIn(), once = true)
 
+    /** [callSignedIn] for what others get to read: one request, never another one, not even when YouTube turned it down. */
+    internal suspend fun callSignedInOnce(endpoint: String, body: JsonObject): JsonObject =
+        callOnce(endpoint, body, null, fresh = false, account ?: throw NotSignedIn(), once = true)
+
     /** Like [call], but as nobody: what the app looks up by itself leaves no trace in the account. */
     suspend fun callSignedOut(endpoint: String, body: JsonObject, hl: String? = null): JsonObject = callAs(endpoint, body, hl, null)
 
