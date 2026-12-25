@@ -19,9 +19,6 @@ import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.HiddenArtist
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.sources.SourceList
-import io.github.grapedjuice.ytmrs.player.themes.ThemeSync
-import io.github.grapedjuice.ytmrs.player.themes.Themes
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -36,14 +33,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 class LinkKindsTest {
-    @get:Rule
-    val temp = TemporaryFolder()
-
     private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
 
     /** What one message of [items] comes to: what each was taken as. */
@@ -101,31 +93,6 @@ class LinkKindsTest {
         assertEquals("Kept", state.value.titles[song])
         assertEquals(HiddenArtist("One", "UC1"), state.value.artists["UC1"])
         assertEquals(before["s:$song"], kind.items()["s:$song"])
-    }
-
-    // ------------------------------------------------------------------ themes
-
-    private fun theme(id: String, name: String, version: Int? = null) =
-        """{ "id": "$id", "name": "$name"${if (version == null) "" else ", \"source\": \"Aeri themes: https://themes.aerimusic.app/theme/$id v$version\""} }"""
-
-    private fun file(theme: String) = JsonObject(mapOf("file" to JsonPrimitive(theme)))
-
-    @Test
-    fun `at first the higher version of a theme stands`() = runBlocking {
-        val themes = Themes { File(temp.root, "themes") }
-        val kind = ThemesKind(ThemeSync(themes))
-        themes.put(theme("test-one", "Mine", 3))
-        themes.put(theme("test-two", "Mine"))
-        assertEquals(file(theme("test-one", "Mine", 3)), kind.data("test-one"))
-        val taken = kind.message(
-            SyncItem("test-one", 0, file(theme("test-one", "Theirs", 2))),
-            SyncItem("test-two", 0, file(theme("test-two", "Theirs"))),
-            first = true,
-        )
-        assertEquals(listOf(Taken.Own, Taken.Yes), taken)
-        assertEquals(mapOf("test-one" to "Mine", "test-two" to "Theirs"), themes.list().associate { it.id to it.name })
-        assertEquals(listOf(Taken.Unusable), kind.message(SyncItem("test-one", 9, file(theme("test-two", "Another one's id")))))
-        assertEquals(listOf(Taken.Unusable), kind.message(SyncItem("test-one", 9, json("""{"file":7}"""))))
     }
 
     // ------------------------------------------------------------------ sources

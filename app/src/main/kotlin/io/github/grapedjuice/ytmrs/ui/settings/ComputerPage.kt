@@ -174,7 +174,6 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
 private val KINDS = listOf(
     LinkCaps.SOUND to R.string.link_kind_sound,
     LinkCaps.HIDDEN to R.string.link_kind_hidden,
-    LinkCaps.THEMES to R.string.link_kind_themes,
     LinkCaps.SOURCES to R.string.link_kind_sources,
 )
 

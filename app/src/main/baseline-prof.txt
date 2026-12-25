@@ -4,7 +4,7 @@
 #
 # H: compile it. S: it runs as the app starts. P: it runs after that.
 
-# The app: every screen, the player, the lyrics, the themes.
+# The app: every screen, the player, the lyrics, the looks.
 HSPLio/github/grapedjuice/ytmrs/**->**(**)**
 Lio/github/grapedjuice/ytmrs/**;
 

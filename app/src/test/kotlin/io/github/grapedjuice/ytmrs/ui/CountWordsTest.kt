@@ -38,7 +38,7 @@ class CountWordsTest {
 
     @Test
     fun aNumberBeforeAWordForManyIsNeverOne() {
-        val many = Regex("""%(\d\$)?[ds] (\w+ )?(plays|songs|artists|albums|playlists|episodes|days|nights|weeks|months|years|times|lines|themes|sources|seconds|minutes|hours|subscribers|views|people|files|headphones)\b""")
+        val many = Regex("""%(\d\$)?[ds] (\w+ )?(plays|songs|artists|albums|playlists|episodes|days|nights|weeks|months|years|times|lines|sources|seconds|minutes|hours|subscribers|views|people|files|headphones)\b""")
         val found = strings.filterValues { many.containsMatchIn(it) }.keys
         assertEquals("A number that can be 1 needs a plural", emptySet<String>(), found - NEVER_ONE)
     }
@@ -46,8 +46,6 @@ class CountWordsTest {
     private companion object {
         /** What is said there starts at two or more. */
         val NEVER_ONE = setOf(
-            // A single theme is said by its name.
-            "themes_updated", "themes_update_title",
             // Out of several.
             "lyrics_picked", "lyrics_pick_full",
             "go_ahead_secs", "go_back_secs",

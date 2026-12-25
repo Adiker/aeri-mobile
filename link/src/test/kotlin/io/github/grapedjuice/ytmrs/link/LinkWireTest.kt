@@ -198,7 +198,7 @@ class LinkWireTest {
     @Test
     fun putsAreSplit() {
         val big = JsonPrimitive("x".repeat(400_000))
-        val parts = LinkWire.put("themes", List(5) { SyncItem("t$it", 5, big) } + SyncItem("huge", 5, JsonPrimitive("x".repeat(LinkWire.MAX))) + SyncItem("gone", 9, null))
+        val parts = LinkWire.put("notes", List(5) { SyncItem("t$it", 5, big) } + SyncItem("huge", 5, JsonPrimitive("x".repeat(LinkWire.MAX))) + SyncItem("gone", 9, null))
         assertTrue(parts.all { it.toString().length <= LinkWire.MAX })
         val back = parts.flatMap { assertIs<LinkIn.Put>(LinkWire.read(it)).items }
         assertEquals(listOf("t0", "t1", "t2", "t3", "t4", "gone"), back.map { it.id })

@@ -53,7 +53,7 @@ enum class SavedAs {
 
 /**
  * One kind of thing that syncs. The app has one for each: the sound's settings, hidden songs
- * and artists, sources, themes. Its calls come one at a time, off the main thread.
+ * and artists, sources. Its calls come one at a time, off the main thread.
  */
 interface LinkKind {
     /** Its name on the wire, which is also the capability's. */

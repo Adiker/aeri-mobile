@@ -99,9 +99,7 @@ class BackupStoreTest {
         File(home, "queue.json").writeText("{}")
         File(home, "lyrics").mkdirs()
         File(home, "lyrics/abc_-1.json.gz").writeText("words")
-        File(home, "themes").mkdirs()
-        File(home, "themes/minimal.json").writeText("{}")
-        File(home, "themes/minimal.json.part").writeText("{")
+        File(home, "lyrics/abc_-1.json.gz.part").writeText("wo")
         log.finish(play("p1", 1_000))
         log.finish(play("p2", 2_000))
     }
@@ -176,8 +174,7 @@ class BackupStoreTest {
         assertEquals(old.log.read().plays, new.log.read().plays)
         for (f in listOf("likes.json", "playlists.json", "history.json", "play_counts.json", "recognized.json")) assertEquals(TrackJson.read(old.file(f)!!), TrackJson.read(new.file(f)!!), f)
         assertEquals("words", new.file("lyrics/abc_-1.json.gz"))
-        assertEquals("{}", new.file("themes/minimal.json"))
-        assertNull(new.file("themes/minimal.json.part"))
+        assertNull(new.file("lyrics/abc_-1.json.gz.part"))
         // What belongs to the phone stays with it.
         assertNull(new.settings.files["updates"])
         assertNull(new.settings.files["casting"])
@@ -331,7 +328,6 @@ class BackupStoreTest {
         assertEquals(emptyMap(), here.settings.files["playback"])
         assertNull(here.file("playlists.json"))
         assertNull(here.file("lyrics/abc_-1.json.gz"))
-        assertNull(here.file("themes/minimal.json"))
         assertNull(here.file("sources_waiting.json"))
         assertEquals(json("h1"), here.file("likes.json"))
         assertEquals(listOf("h1"), here.log.read().plays.map { it.song.id })
@@ -446,7 +442,7 @@ class BackupStoreTest {
             made(
                 "backup.json" to """{"app":"aeri-android","format":1,"parts":["settings/playback.json","settings/look.json","settings/motion.json"]}""",
                 "settings/playback.json" to """{"quality":{"text":"high"},"eq":{"int":1},"listenedAt":{"int":5},"eqGains":{"texts":["0"]},"tempo":{"bool":true},"later":{"int":9}}""",
-                "settings/look.json" to """{"theme":{"bool":true}}""",
+                "settings/look.json" to """{"style":{"bool":true}}""",
                 "settings/motion.json" to """{"durationScale":{"float":1e99},"effects":{"int":1}}""",
             ),
             new,
@@ -463,6 +459,27 @@ class BackupStoreTest {
         val new = empty()
         assertEquals(1, restore(bytes, new).liked)
         assertNull(new.file("moods.json"))
+    }
+
+    /** Backups from when the app had installed themes: those are passed over, and the ones on a phone stay as they are. */
+    @Test
+    fun aBackupWithInstalledThemesIsRestoredWithoutThem() {
+        val bytes = made(
+            "backup.json" to """{"app":"aeri-android","format":1,"parts":["settings/look.json","settings/theme_site.json","likes.json","themes/minimal.json"]}""",
+            "settings/look.json" to """{"theme":{"text":"minimal"},"rounding":{"text":"Round"}}""",
+            "settings/theme_site.json" to """{"seen":{"text":"{}"}}""",
+            "likes.json" to json("l1"),
+            "themes/minimal.json" to "{}",
+        )
+        val new = empty()
+        File(new.home, "themes").mkdirs()
+        File(new.home, "themes/mine.json").writeText("{}")
+        assertEquals(1, restore(bytes, new).liked)
+        assertEquals("Round", new.settings.files["look"]?.get("rounding"))
+        assertNull(new.settings.files["theme_site"])
+        assertNull(new.file("themes/minimal.json"))
+        assertEquals("{}", new.file("themes/mine.json"))
+        assertFalse(names(zip(new)).any { it.startsWith("themes/") })
     }
 
     @Test

@@ -29,61 +29,6 @@
     <string name="accent_blue">Blue accent</string>
     <string name="accent_purple">Purple accent</string>
     <string name="accent_pink">Pink accent</string>
-    <string name="grp_themes">Themes</string>
-    <string name="themes_note">The same theme files as Aeri on a computer. In light and black mode a theme keeps its corners, type and accent, and leaves its page colors out.</string>
-
-    <string name="browse_themes">Browse themes</string>
-    <string name="browse_themes_detail">What people share, the most downloaded first</string>
-    <string name="import_theme">Import theme file</string>
-    <string name="import_theme_detail">A .json from your computer or a friend</string>
-    <string name="grp_installed">Installed</string>
-    <string name="theme_by">by %1$s</string>
-    <string name="theme_more">More for %1$s</string>
-
-    <!-- Themes from the theme site, and what came of getting one -->
-    <string name="search_themes">Search themes</string>
-    <string name="grp_top_themes">Top themes from the community</string>
-    <string name="grp_found_themes">Found</string>
-    <string name="grp_theme_site">On the web</string>
-    <string name="open_theme_site">Open the theme site</string>
-    <string name="open_theme_site_detail">Pictures, ratings, and making your own</string>
-    <string name="theme_no_browser">No app on this phone opens web pages.</string>
-    <string name="show_more_themes">Show more</string>
-    <string name="themes_none">No themes there yet</string>
-    <string name="themes_no_match">No theme matches that.</string>
-    <plurals name="theme_downloads">
-        <item quantity="one">%1$s download</item>
-        <item quantity="other">%1$s downloads</item>
-    </plurals>
-    <string name="theme_use">Use</string>
-    <string name="theme_in_use">In use</string>
-    <string name="theme_applied">Theme %1$s applied</string>
-    <string name="theme_installed">Installed %1$s</string>
-    <string name="theme_removed">Removed %1$s</string>
-    <string name="theme_remove_failed">Couldn\'t remove %1$s</string>
-    <string name="theme_included">%1$s is already included</string>
-    <string name="theme_site_unreachable">Couldn\'t reach the theme site. Check your connection and try again.</string>
-    <string name="theme_not_found">That theme wasn\'t found. It may have been removed.</string>
-    <string name="theme_invalid">That isn\'t a valid theme file.</string>
-    <string name="theme_not_saved">Couldn\'t save the theme.</string>
-    <string name="theme_install">Install this theme?</string>
-    <string name="theme_install_body">Aeri will download the theme \u201C%1$s\u201D from the theme site and switch to it.</string>
-    <string name="theme_install_replaces">It replaces your installed theme %1$s, which has the same ID.</string>
-    <string name="theme_install_do">Install</string>
-    <string name="theme_switch">Switch theme?</string>
-    <string name="theme_switch_body">Switch to the built-in theme %1$s?</string>
-    <string name="theme_switch_do">Switch</string>
-    <string name="theme_update">Update</string>
-    <string name="theme_update_all">Update all</string>
-    <string name="theme_update_out">Update available</string>
-    <string name="theme_updated">%1$s is up to date</string>
-    <string name="themes_updated">%1$d themes are up to date</string>
-    <string name="theme_update_failed">Couldn\'t update %1$s. %2$s</string>
-    <string name="theme_update_title">Update %1$s?</string>
-    <string name="theme_update_body">A new version of this theme is out. Your settings stay as they are.</string>
-    <string name="theme_whats_new">What\'s new: %1$s</string>
-    <string name="themes_update_title">Update %1$d themes?</string>
-    <string name="themes_update_body">New versions of these themes are out. Your settings stay as they are.</string>
 
     <!-- Settings > Appearance -->
     <string name="set_appearance">Appearance</string>
@@ -100,7 +45,7 @@
     <string name="text_standard">Standard</string>
     <string name="text_large">Large</string>
     <string name="grp_background">Background</string>
-    <string name="background_theme">The theme\'s own</string>
+    <string name="background_theme">The look\'s own</string>
     <string name="background_theme_detail">What %1$s comes with</string>
     <string name="background_fade">Soft color</string>
     <string name="background_fade_detail">A little of the cover\'s color at the top</string>
@@ -111,13 +56,13 @@
     <string name="background_lights">Moving lights</string>
     <string name="background_lights_detail">The cover\'s colors, drifting while music plays</string>
     <string name="theme_motion">Theme motion</string>
-    <string name="theme_motion_detail">While music plays, the blurred cover flows and records spin. Not in battery saver, or with Reduce motion on.</string>
-    <string name="theme_motion_none">For themes with a blurred cover that flows, or a record that spins</string>
+    <string name="theme_motion_detail">While music plays, the blurred cover flows. Not in battery saver, or with Reduce motion on.</string>
+    <string name="theme_motion_none">For the blurred cover, which is one of the backgrounds above</string>
     <string name="theme_motion_old">The blurred cover needs Android 13 or later to move.</string>
     <string name="grp_covers">Covers</string>
     <string name="dim_bright">Dim bright covers</string>
     <string name="dim_bright_detail">Darkens the background when the album art is bright, so the lyrics and titles over it stay easy to read. Dark covers are left as they are.</string>
     <string name="dim_bright_light">In light mode bright covers are easy to read over already.</string>
     <string name="hide_covers">Hide covers</string>
-    <string name="hide_covers_detail">Shows a plain tile in place of every cover. Colors then come from the theme instead of the song.</string>
+    <string name="hide_covers_detail">Shows a plain tile in place of every cover. Colors then come from the look instead of the song.</string>
 </resources>

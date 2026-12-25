@@ -20,7 +20,7 @@
     <string name="backup_auto_failed">The last backup didn\'t work. %1$s</string>
 
     <!-- The sheet before a backup is saved -->
-    <string name="backup_what">It has your settings, equalizer presets, themes, playlists and liked songs kept on this phone, hidden songs and artists, listening history and your sources. Downloads and your YouTube Music library are not in it.</string>
+    <string name="backup_what">It has your settings, equalizer presets, playlists and liked songs kept on this phone, hidden songs and artists, listening history and your sources. Downloads and your YouTube Music library are not in it.</string>
     <string name="backup_sign_ins">Include sign-ins and private addresses</string>
     <string name="backup_sign_ins_detail">Your Google, Last.fm and ListenBrainz sign-ins, and the full addresses of your sources</string>
     <string name="backup_sign_ins_warning">Anyone who gets this file can use your accounts. The file isn\'t locked, so keep it somewhere only you can open.</string>

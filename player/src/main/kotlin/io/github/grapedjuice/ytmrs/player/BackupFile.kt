@@ -7,7 +7,6 @@ import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
 import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.str
-import io.github.grapedjuice.ytmrs.player.themes.ThemeFile
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -77,10 +76,8 @@ internal object BackupParts {
     /** One for each of the app's settings files. */
     const val SETTINGS = "settings/"
 
-    /** The user's own lyrics, a file for each song, and the installed themes, each a file: as they are in the app's folder. */
+    /** The user's own lyrics, a file for each song: as they are in the app's folder. */
     const val LYRICS = "lyrics"
-    const val THEMES = "themes"
-    val FOLDERS = listOf(LYRICS, THEMES)
     const val LIKES = "likes.json"
     const val PLAYLISTS = "playlists.json"
     const val RECENT = "history.json"
@@ -102,8 +99,11 @@ internal object BackupParts {
     /** The files taken from the app's folder as they are. */
     val FILES = listOf(LIKES, PLAYLISTS, RECENT, COUNTS, PLAYS, SOUNDS, RESUME, RECOGNIZED, WAITING)
 
-    /** The settings files that stay with the phone: what it has downloaded, where its own backups go, which phone it is to a computer, and the speakers around it. */
-    private val STAY = setOf("updates", "backup", "link", "casting")
+    /**
+     * The settings files that stay with the phone: what it has downloaded, where its own backups go, which phone it is to a computer,
+     * and the speakers around it. "theme_site" is an older version's, and nothing reads it any more.
+     */
+    private val STAY = setOf("updates", "backup", "link", "casting", "theme_site")
     private val SETTINGS_NAME = Regex("[a-z][A-Za-z_]{0,40}")
     private val LYRICS_NAME = Regex("[A-Za-z0-9_-]{1,40}\\.json\\.gz")
 
@@ -116,15 +116,8 @@ internal object BackupParts {
     /** Whether the setting [key] stays with the phone: a secret, or the number that says how new its own settings are. */
     fun secretKey(key: String): Boolean = key == LINK_STAMP || SECRET_KEY.containsMatchIn(key)
 
-    /** Whether [name] (`lyrics/<id>.json.gz`) is a file of one of the [FOLDERS]. */
-    fun filed(name: String): Boolean {
-        val file = name.substringAfter('/', "")
-        return when (name.substringBefore('/')) {
-            LYRICS -> LYRICS_NAME.matches(file)
-            THEMES -> file.endsWith(".json") && ThemeFile.validId(file.removeSuffix(".json"))
-            else -> false
-        }
-    }
+    /** Whether [name] (`lyrics/<id>.json.gz`) is a song's added lyrics. */
+    fun filed(name: String): Boolean = name.startsWith("$LYRICS/") && LYRICS_NAME.matches(name.removePrefix("$LYRICS/"))
 
     /** Whether a zip's entry [name] is one of a backup's: nothing else is ever unpacked. */
     fun known(name: String): Boolean = name == INFO || name == SOURCES || name in FILES || filed(name) ||
@@ -132,7 +125,7 @@ internal object BackupParts {
 
     /**
      * The parts that [info], a backup.json, names. One this version doesn't know is left out: it is
-     * a later version's, or a path made up to reach the app's other files.
+     * another version's, or a path made up to reach the app's other files.
      */
     fun named(info: JsonElement?): List<String> = info["parts"].items.mapNotNull { it.str }.filter { it == SIGN_INS || known(it) }
 }
@@ -200,7 +193,7 @@ internal object BackupZip {
                     val target = when {
                         name == BackupParts.SIGN_INS -> ByteArrayOutputStream()
                         BackupParts.known(name) -> File(into, name).also { it.parentFile?.mkdirs() }.outputStream()
-                        // Something a later version adds: left out, not refused.
+                        // Something of another version's: left out, not refused.
                         else -> Nowhere
                     }
                     target.use { out ->

@@ -19,10 +19,6 @@ import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import io.github.grapedjuice.ytmrs.player.link.linkKinds
 import io.github.grapedjuice.ytmrs.player.releases.Releases
 import io.github.grapedjuice.ytmrs.player.sources.Sources
-import io.github.grapedjuice.ytmrs.player.themes.ThemeNotesOnDisk
-import io.github.grapedjuice.ytmrs.player.themes.ThemeSite
-import io.github.grapedjuice.ytmrs.player.themes.ThemeStore
-import io.github.grapedjuice.ytmrs.player.themes.Themes
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -87,12 +83,6 @@ class YtmServices private constructor(context: Context) {
 
     /** New releases from the artists the account follows. */
     val releases: Releases by lazy { Releases(context, this) }
-
-    /** The installed themes. */
-    val themes: Themes = Themes { File(context.filesDir, "themes") }
-
-    /** The theme site's list, and themes from it. */
-    val themeStore: ThemeStore by lazy { ThemeStore(ThemeSite(http, "Aeri/${build.version}"), themes, ThemeNotesOnDisk(context)) }
 
     /** Songs downloaded for offline play. */
     val offline: Offline = Offline(context, this)

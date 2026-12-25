@@ -30,5 +30,4 @@
     <string name="change_settings">Change settings</string>
     <string name="artist_empty">Nothing here yet</string>
     <string name="artist_empty_line">There are no songs or albums on this page.</string>
-    <string name="themes_failed">Couldn\'t load the themes</string>
 </resources>

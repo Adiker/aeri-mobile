@@ -17,9 +17,6 @@ import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.PlaybackPrefs
 import io.github.grapedjuice.ytmrs.player.SoundMemory
 import io.github.grapedjuice.ytmrs.player.YtmServices
-import io.github.grapedjuice.ytmrs.player.themes.ThemeException
-import io.github.grapedjuice.ytmrs.player.themes.ThemeFile
-import io.github.grapedjuice.ytmrs.player.themes.ThemeSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +37,6 @@ internal fun linkKinds(services: YtmServices, arrived: (Int) -> Unit): List<Link
         services.hidden.state, { services.hidden.loaded.await() }, { services.hidden.change(it) },
         { services.hidden.keep(it) }, { services.hidden.number() },
     ),
-    ThemesKind(ThemeSync(services.themes)),
     SourcesKind(services.sources.list, { services.sources.check(it) }, arrived),
 )
 
@@ -213,36 +209,3 @@ internal fun Hidden.taking(items: Map<String, JsonElement?>): Hidden {
 }
 
 private fun text(v: JsonElement?): String = shown(v.str.orEmpty(), TEXT_MAX)
-
-/**
- * The installed themes. One that comes is checked as any other and only added, never put to
- * use; one removed on one side stays on the other.
- */
-internal class ThemesKind(private val themes: ThemeSync) : LinkKind {
-    override val name = LinkCaps.THEMES
-    override val deletions = false
-    override val settles = true
-    override val changes: Flow<Any?> = themes.changes
-
-    override suspend fun items(): Map<String, String> = themes.list().associate { it.id to it.file }
-
-    override suspend fun data(id: String): JsonElement? = themes.get(id)?.let { theme -> buildJsonObject { put("file", theme.file) } }
-
-    override suspend fun take(id: String, data: JsonElement?, first: Boolean): Taken {
-        val file = data["file"].str ?: return Taken.Unusable
-        // Both had one: the theme site's higher version stands, else the computer's.
-        if (first) {
-            val mine = themes.get(id)?.let { version(it.file) }
-            val theirs = version(file)
-            if (mine != null && theirs != null && mine > theirs) return Taken.Own
-        }
-        return if (themes.put(id, file)) Taken.Yes else Taken.Unusable
-    }
-
-    /** The theme site's number for [file], if it is from there. */
-    private fun version(file: String): Long? = try {
-        ThemeFile.parse(file).siteVersion
-    } catch (_: ThemeException) {
-        null
-    }
-}

@@ -147,8 +147,8 @@ internal class BackupStore(
         return given?.takeIf { it.isNotEmpty() }
     }
 
-    /** The added lyrics and the installed themes, by their places in the app's folder. */
-    private fun filed(): List<String> = BackupParts.FOLDERS.flatMap { folder -> File(home, folder).list().orEmpty().sorted().map { "$folder/$it" } }.filter(BackupParts::filed)
+    /** The added lyrics, by their places in the app's folder. */
+    private fun filed(): List<String> = File(home, BackupParts.LYRICS).list().orEmpty().sorted().map { "${BackupParts.LYRICS}/$it" }.filter(BackupParts::filed)
 
     /** The secret [name], null when there is none. */
     private fun secret(name: String): ByteArray? = when (val s = secrets.get(name)) {
@@ -197,8 +197,8 @@ internal class BackupStore(
 
     /**
      * Makes the backup unpacked in [from] into what the phone will have after it. Its settings,
-     * liked songs and playlists stand in for the phone's; plays, songs played lately, sources,
-     * added lyrics and themes join the ones here. Done ahead, so that [apply] has little to do. Hands back
+     * liked songs and playlists stand in for the phone's; plays, songs played lately, sources
+     * and added lyrics join the ones here. Done ahead, so that [apply] has little to do. Hands back
      * the secrets to set.
      */
     fun prepare(from: File, signIns: JsonObject?): Map<String, ByteArray> {

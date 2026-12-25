@@ -45,7 +45,7 @@ internal object SettingsKinds {
         "library_view" to keys(Kind.Text to "chip", Kind.Switch to "grid"),
         "lists" to keys(Kind.Switch to "hide_videos hide_shorts dim_disliked play_songs"),
         "look" to keys(
-            Kind.Text to "mode style theme accent rounding text background",
+            Kind.Text to "mode style accent rounding text background",
             Kind.Switch to "theme_motion dim_bright hide_covers",
         ),
         "lyrics" to keys(
@@ -78,7 +78,6 @@ internal object SettingsKinds {
             Kind.Number to "balance",
         ),
         "sources" to keys(Kind.Switch to "downloads mobile_data"),
-        "theme_site" to keys(Kind.Time to "checked_at", Kind.Text to "seen"),
     )
 
     private fun keys(vararg of: Pair<Kind, String>): Map<String, Kind> = of.flatMap { (kind, names) -> names.split(' ').map { it to kind } }.toMap()

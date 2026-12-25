@@ -198,11 +198,32 @@ class LinkSyncTest {
 
     @Test
     fun aKindMayKeepThePhonesOwnAndTellTheDesktop() {
-        val p = Values("themes", deletions = false, settles = true, keepsOwn = true).apply { map["ink"] = "v3" }
-        val d = Values("themes", deletions = false, settles = false).apply { map["ink"] = "v2" }
+        val p = Values("notes", deletions = false, settles = true, keepsOwn = true).apply { map["ink"] = "v3" }
+        val d = Values("notes", deletions = false, settles = false).apply { map["ink"] = "v2" }
         talk(side(p), side(d))
         assertEquals("v3", p.map["ink"])
         assertEquals("v3", d.map["ink"])
+    }
+
+    /** Once it had it, and its ledger still says so. */
+    @Test
+    fun aKindThePhoneNoLongerHasIsLeftAsItIsOnBothSides() {
+        val p = hidden()
+        val had = Values("notes", deletions = false, settles = true).apply { map["ink"] = "v1" }
+        val before = side(p, had)
+        val d = hidden().apply { map["s:1"] = "One" }
+        val notes = Values("notes", deletions = false, settles = false).apply { map["sea"] = "v1" }
+        val desk = side(d, notes)
+        talk(before, desk)
+        assertEquals(setOf("ink", "sea"), had.map.keys)
+        val phone = Side(listOf(p), before.ahead, LinkLedger(before.saved))
+        clock += 1000
+        d.map["s:2"] = "Two"
+        notes.map["sky"] = "v1"
+        talk(phone, desk)
+        assertEquals(setOf("s:1", "s:2"), p.map.keys)
+        assertEquals(setOf("ink", "sea", "sky"), notes.map.keys)
+        assertEquals(setOf("ink", "sea"), had.map.keys)
     }
 
     @Test
@@ -225,8 +246,8 @@ class LinkSyncTest {
         talk(phone, desk)
         assertEquals("quiet", d.map["normalize"])
         // One the phone has none of: not taken, not told as deleted, and tried again once it changes.
-        val pt = Values("themes", deletions = false, settles = true, refuses = "broken")
-        val dt = Values("themes", deletions = false, settles = false).apply { map["x"] = "broken" }
+        val pt = Values("notes", deletions = false, settles = true, refuses = "broken")
+        val dt = Values("notes", deletions = false, settles = false).apply { map["x"] = "broken" }
         val (a, b) = side(pt) to side(dt)
         talk(a, b)
         clock += 1000
@@ -442,15 +463,15 @@ class LinkSyncTest {
     }
 
     @Test
-    fun aThemeRemovedHereStaysRemovedWhenAnotherComputerHasIt() {
-        val p = Values("themes", deletions = false, settles = true).apply { map += mapOf("ink" to "v1", "sea" to "mine") }
+    fun oneRemovedHereStaysRemovedWhenAnotherComputerHasIt() {
+        val p = Values("notes", deletions = false, settles = true).apply { map += mapOf("ink" to "v1", "sea" to "mine") }
         val phone = side(p)
         phone.edit {}
         phone.edit {
             p.map -= "ink"
             p.map["sea"] = "mine, changed"
         }
-        val d = Values("themes", deletions = false, settles = false).apply { map += mapOf("ink" to "v1", "sea" to "theirs") }
+        val d = Values("notes", deletions = false, settles = false).apply { map += mapOf("ink" to "v1", "sea" to "theirs") }
         clock += DAY
         val desk = side(d)
         pair(phone, desk)
@@ -762,8 +783,8 @@ class LinkSyncTest {
 
     @Test
     fun withoutDeletionsOneRemovedHereStaysThereAndDoesNotComeBack() {
-        val p = Values("themes", deletions = false, settles = true).apply { map["ink"] = "v1" }
-        val d = Values("themes", deletions = false, settles = false)
+        val p = Values("notes", deletions = false, settles = true).apply { map["ink"] = "v1" }
+        val d = Values("notes", deletions = false, settles = false)
         val (phone, desk) = side(p) to side(d)
         talk(phone, desk)
         assertEquals("v1", d.map["ink"])
