@@ -185,7 +185,7 @@ internal fun toastTimeoutMs(recommended: Long, hasAction: Boolean, a11yOn: Boole
     if (hasAction && a11yOn) maxOf(recommended, TOAST_ACTION_A11Y_MS) else recommended
 
 /** [toastTimeoutMs] for this device's accessibility settings. */
-private fun toastTimeoutMs(context: Context, hasAction: Boolean): Long {
+internal fun toastTimeoutMs(context: Context, hasAction: Boolean): Long {
     val am = context.getSystemService(AccessibilityManager::class.java) ?: return TOAST_MS
     val recommended = if (Build.VERSION.SDK_INT >= 29) {
         val flags = AccessibilityManager.FLAG_CONTENT_TEXT or (if (hasAction) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)

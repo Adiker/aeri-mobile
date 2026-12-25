@@ -111,6 +111,61 @@ class CommentsStateTest {
     }
 
     @Test
+    fun anotherOrderStartsAtItsTopOnceItsCommentsAreIn() = runBlocking {
+        val t = Tube(me, this)
+        t.first.complete(page(comment("a")))
+        settle()
+        val before = t.state.reading
+        t.state.sort(newest = true) {}
+        settle()
+        // The one before still shows, where it was.
+        assertEquals(before, t.state.reading)
+        assertEquals(listOf("a"), t.state.ids)
+        t.pages["NEW"]!!.complete(page(comment("b")).copy(next = "NEXT"))
+        settle()
+        assertEquals(before + 1, t.state.reading)
+        assertEquals(listOf("b"), t.state.ids)
+        // A further page, or one that doesn't come, leaves the place alone.
+        t.pages["NEXT"] = CompletableDeferred(page(comment("c")))
+        t.state.more()
+        settle()
+        t.pages["TOP"] = CompletableDeferred<CommentPage>().apply { completeExceptionally(IOException()) }
+        t.state.sort(newest = false) {}
+        settle()
+        assertEquals(listOf("b", "c"), t.state.ids)
+        assertEquals(before + 1, t.state.reading)
+    }
+
+    @Test
+    fun theCountTakesInWhatIsPosted() = runBlocking {
+        val t = Tube(me, this)
+        settle()
+        t.state.add(Made(null, comment("n"), me))
+        t.state.add(Made(null, comment("m"), me))
+        // YouTube has one of them already, and counted it.
+        t.first.complete(page(comment("n"), comment("a")).copy(count = "48 Comments"))
+        settle()
+        assertEquals("49 Comments", t.state.count)
+        t.state.add(Made(null, comment("o"), me))
+        assertEquals("50 Comments", t.state.count)
+    }
+
+    @Test
+    fun findsAnOpenReplyInTheList() = runBlocking {
+        val t = Tube(me, this)
+        t.first.complete(page(comment("a", token = "R"), comment("b")))
+        settle()
+        t.pages["R"] = CompletableDeferred(CommentPage(listOf(comment("x"), comment("y")), null, who = me))
+        t.state.toggleReplies(t.state.list.first())
+        settle()
+        assertEquals(0, t.state.placeOf("a"))
+        assertEquals(2, t.state.placeOf("a", "y"))
+        assertEquals(3, t.state.placeOf("b"))
+        assertNull(t.state.placeOf("a", "gone"))
+        assertNull(t.state.placeOf("gone"))
+    }
+
+    @Test
     fun oneOfAnotherAccountStaysOut() = runBlocking {
         val t = Tube(me, this)
         settle()

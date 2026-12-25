@@ -141,12 +141,26 @@ class CommentWritingTest {
         t.draft.send("CREATE", me)
         t.answer.complete(PostAnswer.Done(comment("n")))
         settle()
-        assertEquals(listOf(DraftNote(R.string.comments_posted)), t.told)
+        // Over the field while the sheet is open, not in a toast behind the keyboard.
+        val posted = t.draft.note!!
+        assertEquals(DraftNote(R.string.comments_posted), posted)
+        assertTrue(posted.brief)
         t.draft.answer(comment("a").replyIn(comment("a"), me)!!)
         t.draft.write("hi")
         t.draft.send("CREATE", me)
         settle()
-        assertEquals(DraftNote(R.string.comments_reply_posted), t.told.last())
+        assertEquals(DraftNote(R.string.comments_reply_posted), t.draft.note)
+        assertTrue(t.told.isEmpty())
+        // The one before has gone already.
+        t.draft.forget(posted)
+        assertEquals(DraftNote(R.string.comments_reply_posted), t.draft.note)
+        t.draft.forget(t.draft.note!!)
+        assertNull(t.draft.note)
+        // With the sheet closed it is a toast, and isn't there the next time.
+        t.draft.watcher = null
+        t.draft.mention(DraftNote(R.string.comments_like_failed, bad = true))
+        assertEquals(listOf(DraftNote(R.string.comments_like_failed, bad = true)), t.told)
+        assertNull(t.draft.note)
     }
 
     @Test
@@ -328,5 +342,23 @@ class CommentWritingTest {
         assertEquals("12", CommentsState.oneMore("11"))
         assertEquals("999", CommentsState.oneMore("999"))
         assertEquals("1.2K", CommentsState.oneMore("1.2K"))
+    }
+
+    @Test
+    fun theCountOverTheListGoesUpWhereItIsExact() {
+        for ((count, more) in listOf(
+            "48 Comments" to "49 Comments",
+            "0 Comments" to "1 Comment",
+            "1 Comment" to "2 Comments",
+            "999 Comments" to "1,000 Comments",
+            "1,204 Comments" to "1,205 Comments",
+            "1,234,999 Comments" to "1,235,000 Comments",
+            "1.204 Kommentare" to "1.205 Kommentare",
+            "1\u202f204 commentaires" to "1\u202f205 commentaires",
+            "48" to "49",
+        )) assertEquals(more, CommentsState.oneMoreInAll(count))
+        for (count in listOf("1.2K Comments", "12K Comments", "1,2 Tsd. Kommentare", "12 mil comentarios", "3 k commentaires", "1.2\u4e07", "Comments")) {
+            assertEquals(count, CommentsState.oneMoreInAll(count))
+        }
     }
 }

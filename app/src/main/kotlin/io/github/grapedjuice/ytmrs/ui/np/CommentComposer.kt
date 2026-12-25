@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -61,7 +64,9 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.icon
 import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.toastTimeoutMs
 import io.github.grapedjuice.ytmrs.ui.uiFont
+import kotlinx.coroutines.delay
 
 private val SendIcon = icon("comment_send", "M12 19V5", "M5 12l7-7 7 7")
 
@@ -79,6 +84,7 @@ internal fun CommentComposer(model: AppModel, account: AccountState, draft: Comm
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
         Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(bottom = 8.dp)) {
+            CommentNote(draft)
             when (account) {
                 AccountState.Loading -> Unit
                 AccountState.SignedOut -> Row(
@@ -90,7 +96,6 @@ internal fun CommentComposer(model: AppModel, account: AccountState, draft: Comm
                     Text(stringResource(R.string.comments_sign_in), color = Ytm.dim, style = tight(14.5.sp, FontWeight.SemiBold))
                 }
                 is AccountState.SignedIn -> {
-                    draft.note?.let { Note(it) }
                     if (s.refused) Again(s.renewing, s::again)
                     if (s.cant && draft.replyTo == null) {
                         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
@@ -108,12 +113,19 @@ internal fun CommentComposer(model: AppModel, account: AccountState, draft: Comm
     BackHandler(enabled = draft.replyTo != null && !draft.sending, onBack = draft::leaveReply)
 }
 
-/** How the last one went. */
+/** How the last one went, or what else there is to say here. */
 @Composable
-private fun Note(note: DraftNote) {
+internal fun CommentNote(draft: CommentDraft) {
+    val note = draft.note ?: return
+    val context = LocalContext.current
+    LaunchedEffect(note) {
+        if (!note.brief) return@LaunchedEffect
+        delay(toastTimeoutMs(context, hasAction = false))
+        draft.forget(note)
+    }
     Text(
         note.words ?: stringResource(note.id), color = if (note.bad) Ytm.error else Ytm.dim, fontSize = 13.sp, lineHeight = 1.35.em, maxLines = 4, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        style = ownDirection(LocalTextStyle.current), modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
@@ -132,12 +144,15 @@ private fun Again(busy: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** [style] for what people wrote: it reads the way its own words do, whichever way the phone's language does. */
+internal fun ownDirection(style: TextStyle): TextStyle = style.copy(textDirection = TextDirection.Content)
+
 /** Who is being answered, and a cross to write a new comment instead. */
 @Composable
 private fun ReplyLine(to: ReplyTo, onCancel: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            stringResource(R.string.comments_replying_to, to.author), color = Ytm.dim, style = tight(13.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            stringResource(R.string.comments_replying_to, to.author), color = Ytm.dim, style = ownDirection(tight(13.sp, FontWeight.Medium)), maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         IconButton(Icons.Close, stringResource(R.string.comments_reply_cancel), onCancel, size = 32.dp, iconSize = 16.dp)
@@ -173,7 +188,7 @@ private fun Field(model: AppModel, account: AccountState.SignedIn, draft: Commen
                 draft.write(it.text)
             },
             maxLines = FIELD_LINES,
-            textStyle = TextStyle(fontFamily = uiFont, color = if (draft.sending) Ytm.dim else Ytm.text, fontSize = 15.sp, lineHeight = 1.35.em),
+            textStyle = TextStyle(fontFamily = uiFont, color = if (draft.sending) Ytm.dim else Ytm.text, fontSize = 15.sp, lineHeight = 1.35.em, textDirection = TextDirection.Content),
             cursorBrush = SolidColor(Ytm.accent),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             // The hint is drawn, not part of the field: TalkBack hears it this way.

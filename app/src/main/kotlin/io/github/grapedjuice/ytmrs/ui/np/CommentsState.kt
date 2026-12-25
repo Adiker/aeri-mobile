@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui.np
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -47,6 +48,9 @@ internal class CommentsState(
     var count by mutableStateOf<String?>(null)
         private set
     var list by mutableStateOf<List<Comment>>(emptyList())
+        private set
+    /** Counts the lists read from the beginning, in either order: each one starts at its top. */
+    var reading by mutableIntStateOf(0)
         private set
     var next by mutableStateOf<String?>(null)
         private set
@@ -119,7 +123,7 @@ internal class CommentsState(
             } catch (_: Exception) {
                 if (!quiet) load = Load.Failed(R.string.comments_failed)
             }
-            renewed()
+            renewed(countRead = true)
         }
     }
 
@@ -137,6 +141,7 @@ internal class CommentsState(
         newest = false
         replies.clear()
         list = page?.comments.orEmpty()
+        reading++
         next = page?.next
         failed = false
         ofVideo = found?.ofVideo == true
@@ -149,14 +154,14 @@ internal class CommentsState(
         if (page.who == null && who != null) refused = true
     }
 
-    /** The list was read anew, or couldn't be: what was written meanwhile goes in. */
-    private fun renewed() {
+    /** The list was read anew, or couldn't be: what was written meanwhile goes in. With [countRead] the count in all came with it. */
+    private fun renewed(countRead: Boolean) {
         renewing = false
         busy = false
         if (!there) return
         val made = waiting
         waiting = emptyList()
-        for (m in made) place(m, read = true)
+        for (m in made) place(m, read = true, countRead)
     }
 
     /** A list that can take a new comment shows. */
@@ -204,6 +209,7 @@ internal class CommentsState(
                 noteSignedOut(page)
                 replies.clear()
                 list = page.comments
+                reading++
                 next = page.next
             } catch (e: CancellationException) {
                 throw e
@@ -211,7 +217,7 @@ internal class CommentsState(
                 this@CommentsState.newest = was
                 onFail()
             }
-            renewed()
+            renewed(countRead = false)
         }
     }
 
@@ -289,11 +295,12 @@ internal class CommentsState(
     }
 
     /** Puts [made] where it belongs; false without a place for it. After a [read] YouTube may have it in there already, and in its counts. */
-    private fun place(made: Made, read: Boolean): Boolean {
+    private fun place(made: Made, read: Boolean, countRead: Boolean = false): Boolean {
         // Another account's, from before it was switched.
         if (made.who != who) return false
         val id = made.to?.thread
         if (id == null) {
+            if (!countRead || list.none { it.id == made.comment.id }) count = count?.let { oneMoreInAll(it) }
             list = list.withMade(made.comment)
             goTo = made.comment.id
             return true
@@ -313,13 +320,17 @@ internal class CommentsState(
         return true
     }
 
-    /** Where in the list, with the open replies in it, [goTo] stands; null when it isn't there. */
-    fun placeToGo(): Int? {
+    /** Where in the list [goTo] stands; null when it isn't there. */
+    fun placeToGo(): Int? = goTo?.let { placeOf(it) }
+
+    /** Where in the list, with the open replies in it, the comment [id] in [thread] stands; null when it isn't there. */
+    fun placeOf(thread: String, id: String = thread): Int? {
         var at = 0
         for (c in list) {
-            if (c.id == goTo) return at
+            if (c.id == thread && id == thread) return at
             at++
             val r = replies[c.id]?.takeIf { it.open } ?: continue
+            if (c.id == thread) return r.list.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { at + it }
             at += r.list.size
             if (r.busy || r.failed || r.next != null) at++
         }
@@ -336,6 +347,23 @@ internal class CommentsState(
 
         /** [count], as YouTube writes it, and one more; a rounded one ("1.2K") stays. */
         fun oneMore(count: String): String = if (count.isEmpty()) "1" else count.toIntOrNull()?.takeIf { it < 999 }?.let { "${it + 1}" } ?: count
+
+        // One word may follow, with a space: "12K", "1.2 Tsd. …" and "12 mil …" are rounded.
+        private val inAll = Regex("(\\d{1,3}(?:([,.\u00a0\u202f\u2019])\\d{3}(?:\\2\\d{3})*)?|\\d+)([ \u00a0]\\p{L}+)?")
+
+        /** [count] as it stands over the list ("1,204 Comments") and one more, where it is an exact number; any other stays. */
+        fun oneMoreInAll(count: String): String {
+            val m = inAll.matchEntire(count.trim()) ?: return count
+            val (number, mark, word) = m.destructured
+            val n = number.filter { it.isDigit() }.toLongOrNull()?.plus(1) ?: return count
+            val between = mark.ifEmpty { if (word.endsWith("Comments")) "," else "" }
+            val words = when (word.trim()) {
+                "Comment" -> " Comments"
+                "Comments" -> if (n == 1L) " Comment" else word
+                else -> word
+            }
+            return n.toString().reversed().chunked(3).joinToString(between.reversed()).reversed() + words
+        }
 
         /** A video this close in length to its song runs along with it. */
         const val SAME_LENGTH_S = 2

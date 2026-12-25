@@ -45,7 +45,13 @@ internal fun Comment.replyIn(top: Comment, who: Who?): ReplyTo? {
 }
 
 /** Something to say about what was sent: [words] are YouTube's own, in place of the text [id]. */
-internal data class DraftNote(@param:StringRes val id: Int, val words: String? = null, val bad: Boolean = false)
+internal data class DraftNote(@param:StringRes val id: Int, val words: String? = null, val bad: Boolean = false) {
+    /** It is about something that is over: it goes after a moment, as a toast does. */
+    val brief: Boolean get() = when (id) {
+        R.string.comments_posted, R.string.comments_reply_posted, R.string.comments_like_failed, R.string.comments_failed -> true
+        else -> false
+    }
+}
 
 /**
  * What is being written about one song: a new comment, and answers to the ones there. It is kept
@@ -156,7 +162,7 @@ internal class CommentDraft(
                     sent(to)
                     val seen = watcher?.invoke(answer.comment?.let { Made(to, it, who) }) ?: false
                     // Seen in the list, it needs no words.
-                    if (!seen) tell(DraftNote(if (to == null) R.string.comments_posted else R.string.comments_reply_posted))
+                    if (!seen) mention(DraftNote(if (to == null) R.string.comments_posted else R.string.comments_reply_posted))
                 }
             }
         }
@@ -171,6 +177,16 @@ internal class CommentDraft(
         }
         answers = answers - to.id
         if (replyTo?.id == to.id) replyTo = null
+    }
+
+    /** Says [what] over the field where a sheet is open: a toast would cover it, or be under the keyboard. */
+    fun mention(what: DraftNote) {
+        if (watcher != null) note = what else tell(what)
+    }
+
+    /** [what] was there long enough. */
+    fun forget(what: DraftNote) {
+        if (note === what) note = null
     }
 
     private fun say(what: DraftNote) {
@@ -260,8 +276,9 @@ internal class CommentDesk(private val api: InnerTube, private val scope: Corout
         return drafts.getOrPut(song) { CommentDraft(scope, ::post, tell) }
     }
 
-    fun likes(): CommentLikes =
-        CommentLikes(scope, { action, who -> ask { api.likeComment(action, who) } }) { tell(DraftNote(R.string.comments_like_failed, bad = true)) }
+    /** The likes in one list; [draft]'s sheet says when one fails. */
+    fun likes(draft: CommentDraft): CommentLikes =
+        CommentLikes(scope, { action, who -> ask { api.likeComment(action, who) } }) { draft.mention(DraftNote(R.string.comments_like_failed, bad = true)) }
 
     private suspend fun post(params: String, text: String, reply: Boolean, who: Who): PostAnswer =
         ask { if (reply) api.postReply(params, text, who) else api.postComment(params, text, who) }

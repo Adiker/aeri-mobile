@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui.np
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,18 +11,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +92,7 @@ import io.github.grapedjuice.ytmrs.ui.icon
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
 import io.github.grapedjuice.ytmrs.ui.tight
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The icons only the comments use. */
 private object CommentIcons {
@@ -108,6 +113,9 @@ internal val commentsAction = NpAction { scene ->
 /** Lines of a comment before "Read more". */
 private const val LINES = 6
 
+/** What a press shows around the words it is on. */
+private val ROOM = 8.dp
+
 /** How far replies stand in, and what is left of a comment's picture there. */
 private val INDENT = 44.dp
 
@@ -121,13 +129,13 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
     val account by model.account.state.collectAsState()
     // As someone else the list is another one: what can be done with it is the account's.
     val epoch by model.account.epoch.collectAsState()
+    val draft = remember(track.id) { model.commentDesk.draft(track.id) }
     val s = remember(track.id, epoch, model.commentDesk.outdated) {
         val services = model.services
         val api = services.api
         val listed = ui.player.state.value.takeIf { it.mediaId == track.id }?.listedId
-        CommentsState({ CommentReader(api, api.who) }, { api.videoOf(track) }, track, listed, scope, model.commentDesk.likes()) { services.accountLoaded.await() }
+        CommentsState({ CommentReader(api, api.who) }, { api.videoOf(track) }, track, listed, scope, model.commentDesk.likes(draft)) { services.accountLoaded.await() }
     }
-    val draft = remember(track.id) { model.commentDesk.draft(track.id) }
     val focus = LocalFocusManager.current
     DisposableEffect(draft, s) {
         val watcher = { made: Made? ->
@@ -140,6 +148,7 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
     }
     // A comment's Reply was tapped: the field gets the keyboard.
     var asked by remember { mutableStateOf(false) }
+    var answering by remember(s) { mutableStateOf<Answering?>(null) }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
     val acts = CommentActs(
         signedIn = account is AccountState.SignedIn,
@@ -148,6 +157,7 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
         reply = { to ->
             draft.answer(to)
             asked = true
+            answering = Answering(to)
         },
     )
     Column(drag.fillMaxWidth()) {
@@ -158,7 +168,7 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
     if (s.sorts) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
             Segmented(listOf(stringResource(R.string.comments_top), stringResource(R.string.comments_newest)), if (s.newest) 1 else 0) {
-                s.sort(it == 1) { ui.toast(ui.string(R.string.comments_failed)) }
+                s.sort(it == 1) { draft.mention(DraftNote(R.string.comments_failed, bad = true)) }
             }
         }
     }
@@ -172,24 +182,40 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
             } else {
                 // Its times are for the song it was opened for.
                 val seek: ((Int) -> Unit)? = if (s.timesFit && player.mediaId == track.id) { sec -> ui.player.seekTo(sec * 1000L) } else null
-                Comments(s, track.duration, seek, acts)
+                Comments(s, track.duration, seek, acts, answering)
             }
         }
     }
     if ((s.load as? Load.Ready)?.value == true) {
         CommentComposer(model, account, draft, s, asked, onAsked = { asked = false }, onSignIn = signIn)
     } else {
-        Spacer(Modifier.navigationBarsPadding())
+        Column(Modifier.navigationBarsPadding()) {
+            CommentNote(draft)
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 
 /** What a tap on a comment's buttons does. */
 private class CommentActs(val signedIn: Boolean, val who: Who?, val like: (Comment) -> Unit, val reply: (ReplyTo) -> Unit)
 
+/** A tap on a comment's Reply; each one is another, of the same comment too. */
+private class Answering(val to: ReplyTo)
+
+/** The longest the keyboard takes to come up. */
+private const val KEYBOARD_MS = 1500L
+
 @Composable
-private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?, acts: CommentActs) {
-    // Another order starts at its top.
-    val list = remember(s, s.newest) { LazyListState() }
+private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?, acts: CommentActs, answering: Answering?) {
+    // Another order starts at its top, from when its comments are in: until then the ones before stay where they are.
+    val list = remember(s, s.reading) { LazyListState() }
+    // The list gets shorter as the keyboard comes up: the comment being answered stays in it.
+    LaunchedEffect(answering) {
+        val to = answering?.to ?: return@LaunchedEffect
+        withTimeoutOrNull(KEYBOARD_MS) {
+            snapshotFlow { list.layoutInfo.viewportSize.height }.collect { s.placeOf(to.thread, to.id)?.let { list.show(it) } }
+        }
+    }
     // What was just written is above what shows, or in a thread that may be out of sight.
     LaunchedEffect(s, s.goTo) {
         if (s.goTo == null) return@LaunchedEffect
@@ -210,7 +236,7 @@ private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?, act
                 item(key = "${c.id}/busy") { Box(Modifier.padding(start = 16.dp + INDENT, top = 14.dp, bottom = 14.dp)) { BusyRing(Ytm.dim) } }
             } else if (r.failed || r.next != null) {
                 item(key = "${c.id}/more") {
-                    TextButton(stringResource(if (r.failed) R.string.retry else R.string.comments_more_replies), Modifier.padding(start = 4.dp + INDENT)) { s.moreReplies(c.id) }
+                    TextButton(stringResource(if (r.failed) R.string.retry else R.string.comments_more_replies), Modifier.padding(start = 8.dp + INDENT)) { s.moreReplies(c.id) }
                 }
             }
         }
@@ -220,6 +246,18 @@ private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?, act
             item(key = "busy") { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { BusyRing(Ytm.dim) } }
         }
     }
+}
+
+/** Moves up what is there until the end of item [index] shows; one that is out of sight comes to the top. */
+private suspend fun LazyListState.show(index: Int) {
+    val info = layoutInfo
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+    if (item == null) {
+        scrollToItem(index)
+        return
+    }
+    val under = item.offset + item.size - (info.viewportEndOffset - info.afterContentPadding)
+    if (under > 0) scrollBy(under.toFloat())
 }
 
 /** One comment: [top] itself, or a reply in its thread. With [onReplies] a button under it opens its replies, or puts them away ([open]). */
@@ -233,7 +271,7 @@ private fun CommentRow(c: Comment, top: Comment, likes: CommentLikes, acts: Comm
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    c.author, color = if (c.creator) Ytm.accentText else Ytm.text, style = tight(13.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    c.author, color = if (c.creator) Ytm.accentText else Ytm.text, style = ownDirection(tight(13.5.sp, FontWeight.Bold)), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).then(if (c.creator) said(c.author + ", " + stringResource(R.string.comments_by_channel)) else Modifier),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -243,13 +281,13 @@ private fun CommentRow(c: Comment, top: Comment, likes: CommentLikes, acts: Comm
             var cut by remember(c.id) { mutableStateOf(false) }
             Text(
                 timed(c.text, length, seek), color = Ytm.text, fontSize = 14.5.sp, lineHeight = 1.38.em, maxLines = if (all) Int.MAX_VALUE else LINES, overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (!all) cut = it.hasVisualOverflow }, modifier = Modifier.padding(top = 4.dp),
+                onTextLayout = { if (!all) cut = it.hasVisualOverflow }, style = ownDirection(LocalTextStyle.current), modifier = Modifier.padding(top = 4.dp),
             )
-            if (cut && !all) TextButton(stringResource(R.string.comments_read_more), Modifier) { all = true }
+            if (cut && !all) TextButton(stringResource(R.string.comments_read_more), Modifier.offset(x = -ROOM)) { all = true }
             Foot(c, likes, acts, c.replyIn(top, acts.who)?.takeIf { acts.signedIn })
             if (onReplies != null) {
                 val label = if (c.replies.isEmpty()) stringResource(R.string.comments_replies) else counted(R.plurals.n_replies, c.replies)
-                TextButton(label, Modifier, if (open) Icons.ChevronDown else Icons.ChevronRight, onReplies)
+                TextButton(label, Modifier.offset(x = -ROOM), if (open) Icons.ChevronDown else Icons.ChevronRight, onReplies)
             }
         }
     }
@@ -257,11 +295,12 @@ private fun CommentRow(c: Comment, top: Comment, likes: CommentLikes, acts: Comm
 
 /**
  * The thumb, which likes it, with how many do, a button to answer it as [to], and a heart when the
- * channel gave it one. Drawn 36 tall; taps land in 48.
+ * channel gave it one. Drawn 36 tall; taps land in 48. A press shows with [ROOM] around what it
+ * is on, which still starts where the comment's text does.
  */
 @Composable
 private fun Foot(c: Comment, likes: CommentLikes, acts: CommentActs, to: ReplyTo?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.offset(x = -ROOM), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val liked = likes.liked(c)
         val count = likes.count(c)
         val many = if (count.isEmpty()) null else counted(R.plurals.comments_likes, count)
@@ -270,15 +309,15 @@ private fun Foot(c: Comment, likes: CommentLikes, acts: CommentActs, to: ReplyTo
             val label = listOfNotNull(stringResource(R.string.comments_like), many).joinToString(", ")
             Box(
                 Modifier.heightIn(min = 36.dp).minTouchTarget().clip(Ytm.corners.panel(8))
-                    .toggleable(liked, role = Role.Checkbox) { acts.like(c) }.semantics { contentDescription = label },
-                contentAlignment = Alignment.CenterStart,
-            ) { LikeCount(count, liked, Modifier.clearAndSetSemantics {}.widthIn(min = 48.dp).padding(end = 8.dp)) }
+                    .toggleable(liked, role = Role.Checkbox) { acts.like(c) }.semantics { contentDescription = label }.padding(horizontal = ROOM),
+                contentAlignment = Alignment.Center,
+            ) { LikeCount(count, liked, Modifier.clearAndSetSemantics {}) }
         } else if (many != null) {
-            LikeCount(count, liked, Modifier.heightIn(min = 36.dp).padding(end = 8.dp).then(said(many)))
+            LikeCount(count, liked, Modifier.heightIn(min = 36.dp).padding(horizontal = ROOM).then(said(many)))
         }
         if (to != null) {
             Box(
-                Modifier.heightIn(min = 36.dp).minTouchTarget().clip(Ytm.corners.panel(8)).clickable(role = Role.Button) { acts.reply(to) }.padding(horizontal = 8.dp),
+                Modifier.heightIn(min = 36.dp).minTouchTarget().clip(Ytm.corners.panel(8)).clickable(role = Role.Button) { acts.reply(to) }.padding(horizontal = ROOM),
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(R.string.comments_reply), color = Ytm.dim, style = tight(12.5.sp, FontWeight.Bold), maxLines = 1) }
         }
@@ -298,11 +337,11 @@ private fun LikeCount(count: String, on: Boolean, modifier: Modifier) {
     }
 }
 
-/** Words to tap, as tall as a finger needs. */
+/** Words to tap, with [ROOM] on both sides. Drawn 30 tall; taps land in 48. */
 @Composable
 private fun TextButton(label: String, modifier: Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
-        modifier.clip(Ytm.corners.panel(8)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(end = 12.dp),
+        modifier.heightIn(min = 30.dp).minTouchTarget().clip(Ytm.corners.panel(8)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = ROOM),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
