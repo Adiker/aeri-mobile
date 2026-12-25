@@ -27,6 +27,7 @@ import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Palette
 import io.github.grapedjuice.ytmrs.ui.ThemeSpec
 import io.github.grapedjuice.ytmrs.ui.Tone
+import java.util.WeakHashMap
 
 /** Material's press feedback, everywhere in its look. */
 internal val MaterialPress: IndicationNodeFactory by lazy { ripple() }
@@ -90,8 +91,13 @@ private fun makeScheme(seed: Int, light: Boolean, gray: Boolean): ColorScheme {
     )
 }
 
+/** The black one of each scheme in use. A scheme only equals itself, so another one for every song would be new colors for the whole app. */
+private val blacks = WeakHashMap<ColorScheme, ColorScheme>()
+
 /** A dark scheme on pure black: the page has no light at all, and what stands on it is close to none. */
-internal fun ColorScheme.onBlack(): ColorScheme {
+internal fun ColorScheme.onBlack(): ColorScheme = synchronized(blacks) { blacks.getOrPut(this) { blackened() } }
+
+private fun ColorScheme.blackened(): ColorScheme {
     fun near(c: Color, much: Float) = Palette.mix(Color.Black, c, much)
     return copy(
         background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black,
