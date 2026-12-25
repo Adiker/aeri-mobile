@@ -651,12 +651,15 @@ object Ytm {
     val accentText @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.accentText }
     val onAccent @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.onAccent }
     val accentSoft @Composable @ReadOnlyComposable get() = LocalTheme.current.color { it.accentSoft }
+    val navSel @Composable @ReadOnlyComposable get() = t.navSel
     val navSelFg @Composable @ReadOnlyComposable get() = t.navSelFg
+    val navFgDim @Composable @ReadOnlyComposable get() = t.navFgDim
     val line @Composable @ReadOnlyComposable get() = t.line
     val placeholder @Composable @ReadOnlyComposable get() = t.placeholder
     val menu @Composable @ReadOnlyComposable get() = t.menu
     val line2 @Composable @ReadOnlyComposable get() = t.line2
     val ov2 @Composable @ReadOnlyComposable get() = t.ov2
+    val chipBg @Composable @ReadOnlyComposable get() = t.chipBg
     val chipSelBg @Composable @ReadOnlyComposable get() = t.chipSelBg
     val chipSelFg @Composable @ReadOnlyComposable get() = t.chipSelFg
     val npText @Composable @ReadOnlyComposable get() = t.npText
