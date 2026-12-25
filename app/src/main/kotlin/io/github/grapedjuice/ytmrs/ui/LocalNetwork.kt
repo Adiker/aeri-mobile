@@ -26,8 +26,7 @@ import io.github.grapedjuice.ytmrs.player.mayUseLocalNetwork
 class LocalNetwork(val allowed: Boolean, val ask: () -> Unit)
 
 /**
- * The local network's permission, for a page that needs it (computers, speakers, a source at
- * home). Before Android 17 it is always allowed. [LocalNetwork.ask] shows Android's window, or
+ * The local network's permission, for a page that needs it (speakers, a source at home). Before Android 17 it is always allowed. [LocalNetwork.ask] shows Android's window, or
  * the app's page in Android's settings once Android no longer shows one; the page says first
  * what it is for. Follows a change made in Android's settings.
  */

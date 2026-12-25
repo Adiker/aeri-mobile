@@ -6,45 +6,47 @@ import io.github.grapedjuice.ytmrs.innertube.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.onTimeout
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.DataInputStream
 import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Why there is no connection; the app puts these in its own words. */
 enum class LinkFail {
-    /** Nothing answers there: off, on another network, or blocked by its firewall. */
+    /** The phone has no internet. */
+    Offline,
+
+    /** The server can't be reached, or has a problem. */
     Unreachable,
 
-    /** The computer says it does not know this phone. It is not proven, so the pairing stays. */
+    /** The server is there and the computer isn't: it is off, or Aeri isn't open on it. The connection waits for it. */
+    Away,
+
+    /** The computer says it does not know this phone, or the server does. It is not proven, so the pairing stays. */
     Unpaired,
 
-    /** No code is on its screen. */
+    /** No computer shows the code typed: mistyped, or it has run out. */
     NoCode,
 
-    /** Its code was tried too often. */
+    /** Codes were tried too often. */
     Tries,
 
     /** The code typed is not the one it shows. */
     WrongCode,
 
-    /** It has too many connections. */
+    /** There is no place left, or the server heard too much from this phone. It is not to be tried again at once. */
     Busy,
+
+    /** The server speaks another version than this app. */
+    Outdated,
 
     /** What answers is not the computer that was paired, or does not keep to the protocol. */
     NotProven,
@@ -58,26 +60,24 @@ enum class LinkFail {
 
 class LinkException(val why: LinkFail) : IOException(why.name)
 
-/** A computer this phone is paired with: [key] is what every session's keys are made from. */
-class Paired(val id: String, val name: String, val key: ByteArray)
-
-/** Makes the socket a connection goes over, not connected yet: the app binds it to the Wi-Fi. */
-fun interface SocketMaker {
-    fun make(): Socket
-}
+/**
+ * A computer this phone is paired with: [key] is what every session's keys are made from, and
+ * the server lets the phone into the computer's [room] by its [phoneKey].
+ */
+class Paired(val id: String, val name: String, val key: ByteArray, val room: String, val phoneKey: String)
 
 /**
- * Runs [block], which waits on [socket], and closes the socket when that takes over [limitMs] or
- * the caller is cancelled: a socket's calls only end that way.
+ * Runs [block], which waits on [stream], and closes the stream when that takes over [limitMs] or
+ * the caller is cancelled: a stream's calls only end that way.
  */
-private suspend fun <T> guarded(socket: Socket, limitMs: Long, block: () -> T): T = coroutineScope {
+private suspend fun <T> guarded(stream: LinkStream, limitMs: Long, block: () -> T): T = coroutineScope {
     val done = AtomicBoolean()
-    // At once, before [block] waits: cancelled before it ran, it would leave the socket open for good.
+    // At once, before [block] waits: cancelled before it ran, it would leave the stream open for good.
     val dog = launch(start = CoroutineStart.UNDISPATCHED) {
         try {
             delay(limitMs)
         } finally {
-            if (!done.get()) socket.drop()
+            if (!done.get()) stream.close()
         }
     }
     try {
@@ -87,34 +87,20 @@ private suspend fun <T> guarded(socket: Socket, limitMs: Long, block: () -> T): 
     }
 }
 
-private fun Socket.drop() {
-    try {
-        close()
-    } catch (_: IOException) {
-    }
-}
-
 /** The connection before its keys are made: the greeting, then small plain messages. */
-private class PlainWire(private val socket: Socket) {
-    val input: InputStream = socket.getInputStream()
-    val output: OutputStream = socket.getOutputStream()
-
+private class PlainWire(private val stream: LinkStream) {
     fun greet() {
-        output.write(LinkWire.MAGIC)
-        output.flush()
+        stream.output.write(LinkWire.MAGIC)
         val theirs = ByteArray(LinkWire.MAGIC.size)
-        DataInputStream(input).readFully(theirs)
+        DataInputStream(stream.input).readFully(theirs)
         if (!theirs.contentEquals(LinkWire.MAGIC)) throw LinkException(LinkFail.NotProven)
     }
 
-    fun send(o: JsonObject) {
-        output.write(LinkWire.frame(o))
-        output.flush()
-    }
+    fun send(o: JsonObject) = stream.output.write(LinkWire.frame(o))
 
     /** The next message, which must be a [type]; a `no` in its place says why there will be none. */
     fun read(type: String): JsonObject {
-        val data = DataInputStream(input)
+        val data = DataInputStream(stream.input)
         val size = data.readInt()
         if (size !in 2..LinkWire.PLAIN_MAX) throw LinkException(LinkFail.NotProven)
         val o = LinkWire.parse(ByteArray(size).also(data::readFully)) ?: throw LinkException(LinkFail.NotProven)
@@ -133,65 +119,51 @@ private class PlainWire(private val socket: Socket) {
     }
 }
 
-/** How long connecting to an address may take, and then the whole handshake. */
-private const val CONNECT_MS = 5_000
+/** How long the whole handshake may take. */
 private const val HANDSHAKE_MS = 10_000L
 
-/** Connects, greets and runs [block]; the socket is closed when that fails or it is not to [keep], and every failure is a [LinkException]. */
-private suspend fun <T> handshake(sockets: SocketMaker, address: LinkAddress, keep: Boolean, block: (Socket, PlainWire) -> T): T = withContext(Dispatchers.IO) {
-    val socket = try {
-        sockets.make()
-    } catch (_: IOException) {
-        throw LinkException(LinkFail.Unreachable)
-    }
+/** Greets and runs [block]; the stream is closed when that fails or it is not to [keep], and every failure is a [LinkException]. */
+private suspend fun <T> handshake(stream: LinkStream, keep: Boolean, block: (PlainWire) -> T): T = withContext(Dispatchers.IO) {
     var ok = false
-    var connected = false
     try {
-        guarded(socket, CONNECT_MS + 1_000L) {
-            // An address, never a name: nothing is looked up.
-            socket.connect(InetSocketAddress(address.host, address.port), CONNECT_MS)
-            socket.tcpNoDelay = true
-        }
-        connected = true
-        guarded(socket, HANDSHAKE_MS) {
-            val wire = PlainWire(socket)
+        guarded(stream, HANDSHAKE_MS) {
+            val wire = PlainWire(stream)
             wire.greet()
-            block(socket, wire)
+            block(wire)
         }.also { ok = keep }
     } catch (e: LinkException) {
         throw e
     } catch (_: IOException) {
-        // Cancelled, the socket was closed for it: that is what is told, not a failure.
+        // Cancelled, the stream was closed for it: that is what is told, not a failure.
         coroutineContext.ensureActive()
-        throw LinkException(if (connected) LinkFail.Lost else LinkFail.Unreachable)
-    } catch (_: SecurityException) {
-        // No permission for the local network.
-        throw LinkException(LinkFail.Unreachable)
-    } catch (_: IllegalArgumentException) {
-        throw LinkException(LinkFail.Unreachable)
+        throw LinkException(LinkFail.Lost)
     } finally {
-        if (!ok) socket.drop()
+        if (!ok) stream.close()
     }
 }
 
 object LinkPairing {
     /**
-     * Pairs with the computer at [address], which shows [code]. The phone proves nothing before
+     * Pairs with the computer that shows [code], over [server]. The phone proves nothing before
      * the computer has, and hangs up when the code is wrong.
      */
-    suspend fun pair(sockets: SocketMaker, address: LinkAddress, phoneId: String, phoneName: String, code: String): Paired {
+    suspend fun pair(server: LinkServer, phoneId: String, phoneName: String, code: LinkCode): Paired {
         // Before connecting: it is what takes longest on a slow phone, and the handshake's time runs.
-        val server = withContext(Dispatchers.Default) { PairServer(code) }
+        val half = withContext(Dispatchers.Default) { PairServer(code.secret) }
         // This connection ends with the pairing; the first session is a new one.
-        return handshake(sockets, address, keep = false) { _, wire ->
+        return server.pair(code) { socket -> pair(socket.next() ?: throw LinkException(LinkFail.NoCode), half, phoneId, phoneName) }
+    }
+
+    private suspend fun pair(stream: LinkStream, half: PairServer, phoneId: String, phoneName: String): Paired =
+        handshake(stream, keep = false) { wire ->
             wire.send(
                 buildJsonObject {
                     put("t", "pair")
                     put("v", LinkWire.VERSION)
                     put("id", phoneId)
                     put("name", phoneName)
-                    put("salt", LinkCrypto.b64(server.salt))
-                    put("B", LinkCrypto.b64(server.public))
+                    put("salt", LinkCrypto.b64(half.salt))
+                    put("B", LinkCrypto.b64(half.public))
                 },
             )
             val answer = wire.read("pair")
@@ -199,7 +171,7 @@ object LinkPairing {
             val a = LinkCrypto.unb64(answer["A"].str)
             val m1 = LinkCrypto.unb64(answer["M1"].str)
             if (answer["v"].long != LinkWire.VERSION || id == null || a == null || m1 == null) throw LinkException(LinkFail.NotProven)
-            val proven = server.prove(a, m1) ?: throw LinkException(LinkFail.WrongCode)
+            val proven = half.prove(a, m1) ?: throw LinkException(LinkFail.WrongCode)
             wire.send(
                 buildJsonObject {
                     put("t", "pair")
@@ -207,10 +179,15 @@ object LinkPairing {
                 },
             )
             // Only once the computer says it has saved the phone is it a pairing.
-            if (wire.read("pair")["ok"].bool != true) throw LinkException(LinkFail.NotProven)
-            Paired(id, LinkWire.name(answer["name"].str, "Computer"), LinkCrypto.pairKey(proven.key, phoneId, id)).also { proven.key.fill(0) }
+            val last = wire.read("pair")
+            val key = LinkCrypto.pairKey(proven.key, phoneId, id).also { proven.key.fill(0) }
+            val sealed = LinkCrypto.unb64(last["sealed"].str)
+            val keys = sealed?.let { LinkCrypto.openPaired(key, it) }?.let(LinkWire::parse)
+            val room = keys?.get("room").str?.takeIf(LinkCrypto::isServerKey)
+            val phoneKey = keys?.get("phone_key").str?.takeIf(LinkCrypto::isServerKey)
+            if (last["ok"].bool != true || room == null || phoneKey == null) throw LinkException(LinkFail.NotProven)
+            Paired(id, LinkWire.name(answer["name"].str, "Computer"), key, room, phoneKey)
         }
-    }
 }
 
 /**
@@ -218,15 +195,9 @@ object LinkPairing {
  * are, then [run] until it closes. Whoever opened it closes it if [run] never comes to be called.
  */
 class LinkConnection private constructor(
-    private val socket: Socket,
-    private val input: InputStream,
-    private val output: OutputStream,
+    private val stream: LinkStream,
     keys: SessionKeys,
-    private val timing: Timing,
 ) {
-    /** How long a side may stay silent, before it says something and before it counts as gone. */
-    class Timing(val pingMs: Long = 20_000, val deadMs: Int = 45_000)
-
     private val writes = BlockCipher(keys.toDesktop)
     private val reads = BlockCipher(keys.toPhone)
     private val out = Channel<JsonObject>(Channel.UNLIMITED)
@@ -239,13 +210,10 @@ class LinkConnection private constructor(
     private var plain = ByteArray(0)
     private var at = 0
 
-    private fun writeNow(o: JsonObject) {
-        output.write(writes.seal(LinkWire.frame(o)))
-        output.flush()
-    }
+    private fun writeNow(o: JsonObject) = stream.output.write(writes.seal(LinkWire.frame(o)))
 
     private fun fill() {
-        val data = DataInputStream(input)
+        val data = DataInputStream(stream.input)
         val header = ByteArray(2).also(data::readFully)
         val size = (header[0].toInt() and 255) or ((header[1].toInt() and 255) shl 8)
         if (size !in 1..BlockCipher.BLOCK) throw LinkException(LinkFail.NotProven)
@@ -281,36 +249,30 @@ class LinkConnection private constructor(
     }
 
     /** Ends the session, if [run] has not. */
-    fun close() = socket.drop()
+    fun close() = stream.close()
 
     /**
      * Hands each message to [onMessage], in order and on one thread, and sends what [send] was
-     * given, until the connection ends: why it did. Cancelling ends it too.
+     * given, until the connection ends: why it did. Cancelling ends it too. It may be quiet for
+     * as long as it likes: whether both are still there is for the server to say.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun run(onMessage: (LinkIn) -> Unit): LinkFail = withContext(Dispatchers.IO) {
         try {
-            socket.soTimeout = timing.deadMs
             coroutineScope {
                 val writer = launch {
-                    while (true) {
-                        // One or the other: a message taken as the time ran out would be lost with a plain timeout.
-                        val o = select<JsonObject> {
-                            out.onReceive { it }
-                            onTimeout(timing.pingMs) { LinkWire.ping }
-                        }
+                    for (o in out) {
                         try {
                             writeNow(o)
                         } catch (_: IOException) {
                             // The reader hears of it too, and ends the session.
-                            socket.drop()
+                            stream.close()
                             return@launch
                         }
                     }
                 }
                 try {
                     // No limit: it goes on until the connection ends.
-                    guarded<Unit>(socket, Long.MAX_VALUE) {
+                    guarded<Unit>(stream, Long.MAX_VALUE) {
                         while (true) readNow()?.let(onMessage)
                     }
                 } finally {
@@ -327,27 +289,20 @@ class LinkConnection private constructor(
             LinkFail.Lost
         } finally {
             out.close()
-            socket.drop()
+            stream.close()
         }
     }
 
     companion object {
         /**
-         * Opens a session with [computer] at [address] and says [hello]. It is up once the
+         * Opens a session with [computer] on [stream] and says [hello]. It is up once the
          * computer's own hello has opened: only who holds the pairing's key can have sent that.
          */
-        suspend fun open(
-            sockets: SocketMaker,
-            address: LinkAddress,
-            phoneId: String,
-            computer: Paired,
-            timing: Timing = Timing(),
-            hello: LinkHello,
-        ): LinkConnection {
+        suspend fun open(stream: LinkStream, phoneId: String, computer: Paired, hello: LinkHello): LinkConnection {
             val once = withContext(Dispatchers.Default) { OneTime() }
             var made: LinkConnection? = null
             return try {
-                handshake(sockets, address, keep = true) { socket, wire -> greet(socket, wire, phoneId, computer, once, timing, hello).also { made = it } }
+                handshake(stream, keep = true) { wire -> greet(stream, wire, phoneId, computer, once, hello).also { made = it } }
             } catch (e: CancellationException) {
                 // Cancelled just as it was up: nobody would ever close it.
                 made?.close()
@@ -355,7 +310,7 @@ class LinkConnection private constructor(
             }
         }
 
-        private fun greet(socket: Socket, wire: PlainWire, phoneId: String, computer: Paired, once: OneTime, timing: Timing, hello: LinkHello): LinkConnection {
+        private fun greet(stream: LinkStream, wire: PlainWire, phoneId: String, computer: Paired, once: OneTime, hello: LinkHello): LinkConnection {
             val mine = LinkCrypto.random(NONCE)
             wire.send(
                 buildJsonObject {
@@ -373,7 +328,7 @@ class LinkConnection private constructor(
             val dh = once.agree(e) ?: throw LinkException(LinkFail.NotProven)
             val keys = LinkCrypto.sessionKeys(computer.key, dh, mine, theirs, once.public, e)
             dh.fill(0)
-            val c = LinkConnection(socket, wire.input, wire.output, keys, timing)
+            val c = LinkConnection(stream, keys)
             c.writeNow(LinkWire.hello(hello))
             c.hello = (c.readNow() as? LinkIn.Hello)?.hello ?: throw LinkException(LinkFail.NotProven)
             return c

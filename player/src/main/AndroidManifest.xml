@@ -9,8 +9,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The daily looks for new releases and for updates, and the weekly backup, stay set up when the phone restarts. Nothing starts at boot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Aeri on a computer on the same network: finding it, and from Android 17 on reaching it, as with speakers and sources there. -->
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- From Android 17 on: speakers, TVs and sources on the same network. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- The app updates itself from its GitHub releases; from Android 12 on without asking again each time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

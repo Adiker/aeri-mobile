@@ -90,9 +90,6 @@ internal class LinkMoves(
         if (now() < o.until && (state.playing || state.loading) && state.track?.id in o.songs) remote.ask(LinkCmd.Pause)
     }
 
-    /** Whether [computer] is wanted back, to be told to stop. */
-    fun waitsFor(computer: String): Boolean = owed?.let { it.remote.computer == computer && now() < it.until } ?: false
-
     /** Nothing is owed by a computer the music moves to or from anew. */
     private fun anew(remote: LinkRemote) {
         if (owed?.remote?.computer == remote.computer) owed = null

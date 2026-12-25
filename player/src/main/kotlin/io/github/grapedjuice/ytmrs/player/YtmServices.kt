@@ -208,7 +208,7 @@ class YtmServices private constructor(context: Context) {
     val casting: Casting by lazy { Casting(context, this) }
 
     /** Aeri on the computers this phone is paired with. */
-    val link: LinkSession = LinkSession(context, SecretVault(context), build.version) { linkKinds(this, it) }
+    val link: LinkSession = LinkSession(context, SecretVault(context), build.version, http) { linkKinds(this, it) }
 
     // Above the block below: what that block sets up can ask for it from another thread.
     private val connectivity by lazy { context.getSystemService(android.net.ConnectivityManager::class.java) }

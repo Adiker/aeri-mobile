@@ -170,11 +170,11 @@ internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Uni
 
 /** A service's name and what it does or who it is connected as, with its button beside them. */
 @Composable
-internal fun Service(title: String, detail: String, button: @Composable () -> Unit) {
+internal fun Service(title: String, detail: String?, button: @Composable () -> Unit) {
     Row(Modifier.found(title).fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
-            Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
+            if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em)
         }
         button()
     }

@@ -5,13 +5,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.long
+import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.math.BigInteger
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -24,10 +22,17 @@ import kotlin.concurrent.thread
  * (but for the group, the hash and HKDF, which the test vectors hold to outside numbers).
  */
 class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String = "STUDIO-PC") : AutoCloseable {
-    private val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
-    val address = LinkAddress("127.0.0.1", server.localPort)
+    /** Between the phone and this computer. */
+    val server = FakeServer { s ->
+        try {
+            serve(s)
+        } catch (e: IOException) {
+            problems += e.toString()
+            s.close()
+        }
+    }
 
-    /** The code on the screen, or null for none. */
+    /** The second half of the code on the screen, or null for none. */
     @Volatile var code: String? = null
     @Volatile var tries = 0
     @Volatile var usedUp = false
@@ -43,48 +48,27 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
     @Volatile var wrongKey = false
     @Volatile var sayHello = true
 
-    /** What it says once the phone is saved; null hangs up. */
-    @Volatile var saved: String? = """{"t":"pair","ok":true}"""
+    /** What it says once the phone is saved, with what it seals for it in the place of `$`; null hangs up. */
+    @Volatile var saved: String? = """{"t":"pair","ok":true,"sealed":"$"}"""
+    @Volatile var secrets = """{"room":"$ROOM","phone_key":"$PHONE_KEY","later":1}"""
 
     /** Sessions that came up, oldest first. */
     val sessions = LinkedBlockingQueue<Session>()
     val problems = LinkedBlockingQueue<String>()
 
-    init {
-        thread(isDaemon = true) {
-            while (!server.isClosed) {
-                val s = try {
-                    server.accept()
-                } catch (_: IOException) {
-                    break
-                }
-                thread(isDaemon = true) {
-                    try {
-                        serve(s)
-                    } catch (e: IOException) {
-                        problems += e.toString()
-                        s.close()
-                    }
-                }
-            }
-        }
-    }
-
-    override fun close() {
-        server.close()
-        sessions.forEach { it.socket.close() }
-    }
+    override fun close() = server.phones.forEach { it.cancel() }
 
     fun session(): Session = checkNotNull(sessions.poll(10, TimeUnit.SECONDS)) { "no session: $problems" }
 
     private fun h(vararg p: ByteArray) = LinkCrypto.hash(*p)
     private fun n(b: ByteArray) = BigInteger(1, b)
 
-    private fun serve(s: Socket) {
-        val input = DataInputStream(s.getInputStream())
-        val out = DataOutputStream(s.getOutputStream())
+    private fun serve(s: FakeServer.Stream) {
+        val input = DataInputStream(s.input)
+        val out = DataOutputStream(BufferedOutputStream(s.output, FakeServer.CHUNK))
         val theirs = ByteArray(5).also(input::readFully)
         out.write(greeting)
+        out.flush()
         if (!theirs.contentEquals("AERI".toByteArray() + 1)) return s.close()
         val first = read(input)
         when (first.text("t")) {
@@ -134,11 +118,13 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
         if (!LinkCrypto.unb64(proof.text("M2")).contentEquals(h(LinkCrypto.bytes(aPub), m1, key))) return
         tries--
         val phone = m.text("id")!!
-        phones[phone] = LinkCrypto.hkdf(key, (phone + id).toByteArray(), "aeri-link pair".toByteArray())
-        saved?.let { write(out, it) }
+        val pairKey = LinkCrypto.hkdf(key, (phone + id).toByteArray(), "aeri-link pair".toByteArray())
+        phones[phone] = pairKey
+        val once = LinkCrypto.hkdf(pairKey, ByteArray(64), "aeri-link paired".toByteArray())
+        saved?.let { write(out, it.replace("$", LinkCrypto.b64(BlockCipher(once).seal(secrets.toByteArray())))) }
     }
 
-    private fun open(m: JsonObject, s: Socket, input: DataInputStream, out: DataOutputStream) {
+    private fun open(m: JsonObject, s: FakeServer.Stream, input: DataInputStream, out: DataOutputStream) {
         val pairKey = phones[m.text("id")]
         if (pairKey == null) {
             write(out, """{"t":"no","code":"unpaired"}""")
@@ -160,8 +146,13 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
         sessions += session
     }
 
+    companion object {
+        const val ROOM = "5cec305524b1667afd967069ec44395b"
+        const val PHONE_KEY = "0123456789abcdef0123456789abcdef"
+    }
+
     /** One session, seen from the computer. */
-    class Session(val socket: Socket, private val input: DataInputStream, private val out: DataOutputStream, writeKey: ByteArray, readKey: ByteArray) {
+    class Session(val stream: FakeServer.Stream, private val input: DataInputStream, private val out: DataOutputStream, writeKey: ByteArray, readKey: ByteArray) {
         private val writeKey = SecretKeySpec(writeKey, "ChaCha20")
         private val readKey = SecretKeySpec(readKey, "ChaCha20")
         private var written = 0L

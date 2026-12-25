@@ -1,19 +1,28 @@
 package io.github.grapedjuice.ytmrs.player.link
 
-/** How long to wait before trying to connect to a computer again. */
-internal object LinkRetries {
-    private val WAITS = longArrayOf(1_000, 2_000, 5_000, 10_000)
+import io.github.grapedjuice.ytmrs.link.LinkFail
+import kotlin.random.Random
 
-    /** The wait between tries for the computer in use, once the first ones came to nothing. */
-    private const val LATER = 30_000L
+/** How long to wait before connecting to the server again. */
+internal object LinkRetries {
+    private const val FIRST_MS = 1_000L
+    private const val MOST_MS = 60_000L
+
+    /** A connection that lasted this long was a good one: the waits start over. */
+    const val HELD_MS = 60_000L
 
     /**
-     * The wait in ms after [tries] in a row that came to nothing. Null then: a computer that is
-     * off is left alone until something changes (its list is looked at, the app comes back into
-     * view, the network changes), but the one in use ([used]) is tried on and on.
+     * The wait in ms after [tries] in a row that came to nothing, the last because of [why]: a
+     * second, then twice as long each time up to a minute, and a quarter more or less so that not
+     * everyone comes back at once. Null when trying again would change nothing: then something
+     * has to happen first (the app comes into view, the network changes, someone asks for it).
      */
-    fun after(tries: Int, used: Boolean): Long? = WAITS.getOrNull(tries) ?: LATER.takeIf { used }
-
-    /** Whether the try that comes after [tries] looks for the computer on the network too: the late ones do, as it may have a new address. */
-    fun looks(tries: Int): Boolean = tries >= WAITS.size
+    fun after(tries: Int, why: LinkFail?, random: Random = Random): Long? {
+        val wait = when (why) {
+            LinkFail.Unpaired, LinkFail.Outdated -> return null
+            LinkFail.Busy -> MOST_MS
+            else -> minOf(MOST_MS, FIRST_MS shl tries.coerceIn(0, 6))
+        }
+        return wait * random.nextLong(75, 126) / 100
+    }
 }

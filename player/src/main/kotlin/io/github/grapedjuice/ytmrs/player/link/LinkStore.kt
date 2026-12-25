@@ -9,11 +9,13 @@ import io.github.grapedjuice.ytmrs.innertube.long
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.str
-import io.github.grapedjuice.ytmrs.link.LinkAddress
 import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkCrypto
 import io.github.grapedjuice.ytmrs.link.LinkLedger
+import io.github.grapedjuice.ytmrs.link.LinkServer
 import io.github.grapedjuice.ytmrs.link.LinkWire
+import io.github.grapedjuice.ytmrs.link.Paired
+import io.github.grapedjuice.ytmrs.player.BuildConfig
 import io.github.grapedjuice.ytmrs.player.JsonFile
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -29,8 +31,6 @@ import java.io.File
 data class Computer(
     val id: String,
     val name: String,
-    /** Where it last was. */
-    val address: LinkAddress,
     /** When it was paired, in ms. */
     val added: Long = 0,
     /** Share my sources with it: off until switched on. */
@@ -61,8 +61,10 @@ data class Computer(
     fun asOf(now: Long): Computer = if (added <= now && sourcesSince <= now) this else copy(added = minOf(added, now), sourcesSince = minOf(sourcesSince, now))
 }
 
-/** A paired [computer] with the [key] its sessions are made from, which never leaves this package. */
-internal class Kept(val computer: Computer, val key: ByteArray)
+/** A paired [computer] with what is secret of its [pairing], which never leaves this package. */
+internal class Kept(val computer: Computer, val pairing: Paired) {
+    fun with(computer: Computer) = Kept(computer, pairing)
+}
 
 /**
  * What Aeri Link keeps: the paired computers with the secrets, this phone's own id, and when
@@ -86,6 +88,14 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
         val prefs = app.getSharedPreferences("link", Context.MODE_PRIVATE)
         prefs.getString(PHONE, null)?.takeIf(LinkCrypto::isId)?.let { return it }
         return LinkCrypto.newId().also { prefs.edit(commit = true) { putString(PHONE, it) } }
+    }
+
+    /** The server the phone connects through: always Aeri's own, but in a debug build that was told another ([useServer]). */
+    fun server(): String =
+        (if (BuildConfig.DEBUG) app.getSharedPreferences("link", Context.MODE_PRIVATE).getString(SERVER, null) else null) ?: LinkServer.URL
+
+    fun useServer(url: String?) {
+        if (BuildConfig.DEBUG) app.getSharedPreferences("link", Context.MODE_PRIVATE).edit(commit = true) { putString(SERVER, url) }
     }
 
     /** Null when the secret part of it cannot be read just now. */
@@ -119,6 +129,7 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
         private const val COMPUTERS = "link"
         const val LEDGER = "link-ledger"
         private const val PHONE = "phone"
+        private const val SERVER = "server"
 
         private fun parse(text: ByteArray): JsonElement? = try {
             Json.parseToJsonElement(text.decodeToString())
@@ -132,9 +143,9 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
                 buildJsonObject {
                     put("id", c.id)
                     put("name", c.name)
-                    put("key", LinkCrypto.b64(k.key))
-                    put("host", c.address.host)
-                    put("port", c.address.port)
+                    put("key", LinkCrypto.b64(k.pairing.key))
+                    put("room", k.pairing.room)
+                    put("phone_key", k.pairing.phoneKey)
                     put("added", c.added)
                     if (c.shareSources) put("share_sources", true)
                     if (c.sourcesSince > 0) put("sources_since", c.sourcesSince)
@@ -146,10 +157,10 @@ internal class LinkStore(context: Context, private val vault: Credentials) {
         internal fun read(text: ByteArray): List<Kept> = parse(text).items.mapNotNull { v ->
             val id = v["id"].str?.takeIf(LinkCrypto::isId) ?: return@mapNotNull null
             val key = LinkCrypto.unb64(v["key"].str)?.takeIf { it.size == 32 } ?: return@mapNotNull null
-            val host = v["host"].str ?: return@mapNotNull null
-            val port = v["port"].long?.toInt()?.takeIf { it in 1..65535 } ?: LinkAddress.PORT
+            val room = v["room"].str?.takeIf(LinkCrypto::isServerKey) ?: return@mapNotNull null
+            val phoneKey = v["phone_key"].str?.takeIf(LinkCrypto::isServerKey) ?: return@mapNotNull null
             val name = LinkWire.name(v["name"].str, "Computer")
-            Kept(Computer(id, name, LinkAddress(host, port), v["added"].long ?: 0, v["share_sources"].bool ?: false, v["sources_since"].long ?: 0), key)
+            Kept(Computer(id, name, v["added"].long ?: 0, v["share_sources"].bool ?: false, v["sources_since"].long ?: 0), Paired(id, name, key, room, phoneKey))
         }
     }
 }

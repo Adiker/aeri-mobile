@@ -155,7 +155,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Connections, R.string.lastfm, "scrobble scrobbling lastfm"),
     SettingEntry(SettingsPage.Connections, R.string.listenbrainz, "scrobble scrobbling token"),
     SettingEntry(SettingsPage.Computer, R.string.link_page, "aeri link desktop pc mac pair remote control sync forget unpair", on = SettingsPage.Connections, shown = ::hasLink),
-    SettingEntry(SettingsPage.Computer, R.string.link_pair, "aeri link desktop pc mac connect code address", shown = ::hasLink),
+    SettingEntry(SettingsPage.Computer, R.string.link_pair, "aeri link desktop pc mac connect code", shown = ::hasLink),
     SettingEntry(SettingsPage.Computer, R.string.find_share_sources, "aeri link desktop pc sync sources", or = R.string.link_pair, shown = ::hasLink),
 
     // Storage
