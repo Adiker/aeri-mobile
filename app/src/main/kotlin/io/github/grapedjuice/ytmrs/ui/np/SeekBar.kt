@@ -78,6 +78,7 @@ import java.util.Locale
 import kotlin.math.abs
 import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.SeekLook
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.leftToRight
@@ -183,6 +184,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         }
     }
     val touchScale by animateFloatAsState(if (touching) 1.4f else 1f, motion.moveTween(180), label = "seekTouch")
+    val look = SeekLook()
     val accent = Ytm.accent
 
     fun fraction(): Float = when {
@@ -247,6 +249,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                     knob = PText,
                     track = Ytm.npTrack,
                     more = Ytm.npText.copy(alpha = 0.24f),
+                    look = look,
                 ),
         ) {
             if (touching) {
@@ -454,6 +457,7 @@ private fun Modifier.drawWithSeek(
     track: Color,
     /** Over the [track], where the song has loaded. */
     more: Color,
+    look: SeekLook,
 ): Modifier = drawBehind {
         frame()
         val f = fraction()
@@ -463,12 +467,12 @@ private fun Modifier.drawWithSeek(
         val w = size.width
         val s = touch()
         // The knob is a dot 8 wider than the bar is tall; it grows by 8 under a finger.
-        val r = (20f + ((s - 1f) / 0.4f * 8f).coerceAtLeast(0f)) / 2f * dp
+        val r = (look.height + 8f + ((s - 1f) / 0.4f * 8f).coerceAtLeast(0f)) / 2f * dp
         val rtl = layoutDirection == LayoutDirection.Rtl
         val x = SeekWay.knob(f, w, r, rtl)
-        val barH = 12f * dp * s
+        val barH = look.height * dp * s
         val barTop = cy - barH / 2
-        val round = CornerRadius(6f * dp * s)
+        val round = CornerRadius(look.radius * dp * s)
         // The unplayed track from the knob to the end, and on it the part that has loaded.
         clipRect(if (rtl) 0f else x, 0f, if (rtl) x else w, size.height) {
             drawRoundRect(track, Offset(0f, barTop), Size(w, barH), round)

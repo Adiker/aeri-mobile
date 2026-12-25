@@ -54,7 +54,7 @@ internal fun materialTokens(cover: CoverColors?, spec: ThemeSpec): Tokens {
     val npTop = if (player == BackdropKind.Fade || player == BackdropKind.Accent) tinted else still
     val npLow = if (player == BackdropKind.Accent) npTop else if (player == BackdropKind.Fade) s.surface else still
     // Darker over the blurred cover, as in the design.
-    fun over(down: Float) = if (player == BackdropKind.Cover && !light) Color.Black.copy(alpha = spec.shade.first + (spec.shade.second - spec.shade.first) * down) else none
+    fun over(down: Float) = if (player == BackdropKind.Cover && !light) Palette.coverShade(down) else none
     val t = Tokens(
         bg = s.surface, bgTop = top, surface = s.surfaceContainerHigh, surface2 = s.surfaceContainerHighest,
         menu = s.surfaceContainerLow, search = s.surfaceContainerHigh,

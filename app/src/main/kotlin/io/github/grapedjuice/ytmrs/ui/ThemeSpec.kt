@@ -85,6 +85,10 @@ data class Corners(
         if (k == 1f) this else Corners(card * k, cover * k, thumb * k, panel * k, sheet * k, bar * k, button * k)
 }
 
+/** The bar of the seek bar, on Now Playing and under the lyrics; sizes in dp. A look that draws it another size hands over its own. */
+@Immutable
+data class SeekLook(val height: Float = 12f, val radius: Float = 6f)
+
 /**
  * How the app looks, but for the playing cover: what [Palette.tokens] makes the colors with, and
  * the shapes the screens ask for. As it is here, it is the app's own design; a look or a choice in

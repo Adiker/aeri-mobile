@@ -135,6 +135,9 @@ object Palette {
     /** How strong the accent is at the top of the pages, for [BackdropKind.Accent]. */
     private const val WASH = 0.18f
 
+    /** How dark Now Playing is over the blurred cover, so far [down] the screen (0 to 1). */
+    internal fun coverShade(down: Float): Color = Color.Black.copy(alpha = 0.18f + 0.24f * down)
+
     /** The tokens for one color (a mood's), used as both seed and accent. */
     fun tokensFor(color: Color, spec: ThemeSpec = ThemeSpec()): Tokens = tokens(CoverColors(color, color), spec)
 
@@ -205,7 +208,7 @@ object Palette {
         // How dark Now Playing is over its lights ([design]), or over the blurred cover, so far [down] the screen.
         fun over(design: Float, down: Float) = when (playerKind) {
             BackdropKind.Lights -> shade(design)
-            BackdropKind.Cover -> Color.Black.copy(alpha = 0.18f + 0.24f * down)
+            BackdropKind.Cover -> coverShade(down)
             else -> Color.Transparent
         }
         return Tokens(
