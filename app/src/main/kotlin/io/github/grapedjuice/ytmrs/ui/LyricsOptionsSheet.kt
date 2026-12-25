@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -342,7 +344,12 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun <T> Segmented(choices: List<Pair<String, T>>, value: T, enabled: Boolean = true, onPick: (T) -> Unit) {
     if (LocalSpec.current.style != LookStyle.Aeri) {
-        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.38f }) {
+        // Off, it is one thing to a screen reader, which says so.
+        val off = if (enabled) Modifier else Modifier.clearAndSetSemantics {
+            contentDescription = choices.joinToString { it.first }
+            disabled()
+        }
+        Box(Modifier.fillMaxWidth().then(off).graphicsLayer { alpha = if (enabled) 1f else 0.38f }) {
             LookSegmented(choices.map { it.first }, choices.indexOfFirst { it.second == value }.coerceAtLeast(0)) { if (enabled) onPick(choices[it].second) }
             if (!enabled) Box(Modifier.matchParentSize().blockPointers())
         }
