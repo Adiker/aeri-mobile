@@ -1,0 +1,240 @@
+package io.github.grapedjuice.ytmrs.ui.np
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.ApiError
+import io.github.grapedjuice.ytmrs.innertube.Comment
+import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.NotSignedIn
+import io.github.grapedjuice.ytmrs.innertube.PostAnswer
+import io.github.grapedjuice.ytmrs.innertube.Unavailable
+import io.github.grapedjuice.ytmrs.innertube.likeComment
+import io.github.grapedjuice.ytmrs.innertube.postComment
+import io.github.grapedjuice.ytmrs.innertube.postReply
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.ConnectException
+import java.net.UnknownHostException
+
+/**
+ * The comment [id] being answered: [thread] is the top-level one it stands under (itself, for one
+ * of those), [params] what YouTube wants with the answer, and [mention] what the answer starts with.
+ */
+internal data class ReplyTo(val id: String, val thread: String, val author: String, val params: String, val mention: String = "")
+
+/** Answering [this], in the thread of [top]; null where the account can't. YouTube has two levels, so a reply is answered in its thread, by name. */
+internal fun Comment.replyIn(top: Comment): ReplyTo? {
+    val params = replyParams ?: top.replyParams ?: return null
+    return ReplyTo(id, top.id, author, params, if (id == top.id || author.isBlank()) "" else "$author ")
+}
+
+/** Something to say about what was sent: [words] are YouTube's own, in place of the text [id]. */
+internal data class DraftNote(@param:StringRes val id: Int, val words: String? = null, val bad: Boolean = false)
+
+/**
+ * What is being written about one song: a new comment, and answers to the ones there. It is kept
+ * while the app runs, so closing the sheet loses nothing, and so sending ends the same way with
+ * the sheet closed. One is sent at a time, each only once: what fails stays in the field.
+ * [post] gets the params, the text and whether it is a reply; [tell] says how it went when no sheet does.
+ */
+@Stable
+internal class CommentDraft(
+    private val scope: CoroutineScope,
+    private val post: suspend (params: String, text: String, reply: Boolean) -> PostAnswer,
+    private val tell: (DraftNote) -> Unit,
+) {
+    private var text by mutableStateOf("")
+
+    /** The answers begun, by the comment they are to. */
+    private var answers by mutableStateOf<Map<String, String>>(emptyMap())
+
+    /** The comment being answered; null while a new one is written. */
+    var replyTo by mutableStateOf<ReplyTo?>(null)
+        private set
+    var sending by mutableStateOf(false)
+        private set
+
+    /** How the last one went, until something is typed. */
+    var note by mutableStateOf<DraftNote?>(null)
+        private set
+
+    /** Gets what is on YouTube now, for as long as a sheet shows the song's comments. */
+    var watcher: ((ReplyTo?, Comment?) -> Unit)? = null
+
+    /** What stands in the field. */
+    val shown: String get() = replyTo?.let { answers[it.id] ?: it.mention } ?: text
+
+    /** There is something to send: more than the name an answer starts with. */
+    val ready: Boolean get() = !sending && shown.trim().removePrefix(replyTo?.mention.orEmpty().trim()).isNotBlank()
+
+    /** Nothing here is worth keeping. */
+    val blank: Boolean get() = !sending && text.isBlank() && answers.isEmpty()
+
+    /** The field's text changed. What is on its way stays as it was sent. */
+    fun write(value: String) {
+        if (sending || value == shown) return
+        note = null
+        val to = replyTo
+        if (to == null) text = value else answers = answers + (to.id to value)
+    }
+
+    /** The field is for an answer to [to] now; one begun before is still there. */
+    fun answer(to: ReplyTo) {
+        if (sending) return
+        if (to.id != replyTo?.id) note = null
+        replyTo = to
+    }
+
+    /** Back to writing a new comment. */
+    fun leaveReply() {
+        if (sending) return
+        replyTo = null
+        note = null
+    }
+
+    /** Sends what is in the field, a new comment with [create]. Nothing happens while one is on its way. */
+    fun send(create: String?) {
+        val to = replyTo
+        val params = (if (to != null) to.params else create) ?: return
+        if (!ready) return
+        val words = shown.trim()
+        sending = true
+        note = null
+        scope.launch {
+            val answer = try {
+                post(params, words, to != null)
+            } catch (e: CancellationException) {
+                sending = false
+                throw e
+            } catch (e: Exception) {
+                sending = false
+                say(DraftNote(if (neverArrived(e)) failed(to) else R.string.comments_unsure, bad = true))
+                return@launch
+            }
+            sending = false
+            when (answer) {
+                is PostAnswer.Refused -> say(DraftNote(failed(to), answer.words, bad = true))
+                is PostAnswer.Held -> {
+                    sent(to)
+                    say(DraftNote(R.string.comments_held, answer.words))
+                }
+                is PostAnswer.Done -> {
+                    sent(to)
+                    val made = answer.comment
+                    watcher?.invoke(to, made)
+                    // Seen in the list, it needs no words.
+                    if (made == null || watcher == null) say(DraftNote(if (to == null) R.string.comments_posted else R.string.comments_reply_posted))
+                }
+            }
+        }
+    }
+
+    private fun failed(to: ReplyTo?): Int = if (to == null) R.string.comments_post_failed else R.string.comments_reply_failed
+
+    private fun sent(to: ReplyTo?) {
+        if (to == null) {
+            text = ""
+            return
+        }
+        answers = answers - to.id
+        if (replyTo?.id == to.id) replyTo = null
+    }
+
+    private fun say(what: DraftNote) {
+        if (watcher != null) {
+            note = what
+            return
+        }
+        // Still in the field the next time, a failure is said there as well.
+        note = what.takeIf { it.bad }
+        tell(what)
+    }
+
+    internal companion object {
+        /** Whether what failed with [e] is surely not on YouTube. After a timeout, say, it may be. */
+        fun neverArrived(e: Exception): Boolean = when (e) {
+            is UnknownHostException, is ConnectException, is NotSignedIn, is Unavailable -> true
+            is ApiError -> e.status < 500
+            else -> false
+        }
+    }
+}
+
+/**
+ * The account's likes in one list of comments. A tap shows at once and is taken back when YouTube
+ * doesn't take it. A comment has one request on its way at most: taps meanwhile only change what
+ * it is to end up as, which is sent after it if it is still another. [act] does a like or unlike.
+ */
+@Stable
+internal class CommentLikes(private val scope: CoroutineScope, private val act: suspend (String) -> Unit, private val failed: () -> Unit) {
+    private var shown by mutableStateOf<Map<String, Boolean>>(emptyMap())
+
+    /** What YouTube has, where it was changed here. */
+    private val known = HashMap<String, Boolean>()
+    private val busy = HashSet<String>()
+
+    fun liked(c: Comment): Boolean = shown[c.id] ?: c.liked
+
+    /** How many like it, in YouTube's words; empty for none. */
+    fun count(c: Comment): String = if (liked(c)) c.likesLiked.ifEmpty { c.likes } else c.likes
+
+    /** Whether the account can change it. */
+    fun can(c: Comment): Boolean = (if (liked(c)) c.unlike else c.like) != null
+
+    fun toggle(c: Comment) {
+        if (!can(c)) return
+        shown = shown + (c.id to !liked(c))
+        if (!busy.add(c.id)) return
+        scope.launch {
+            var has = known[c.id] ?: c.liked
+            try {
+                while (true) {
+                    val want = shown[c.id] ?: has
+                    if (want == has) break
+                    val action = (if (want) c.like else c.unlike) ?: break
+                    act(action)
+                    has = want
+                    known[c.id] = has
+                }
+                busy.remove(c.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                busy.remove(c.id)
+                shown = shown + (c.id to has)
+                failed()
+            }
+        }
+    }
+}
+
+/** Every song's [CommentDraft], and the requests they and the likes make. [epoch] counts up when who is signed in changes. */
+internal class CommentDesk(private val api: InnerTube, private val scope: CoroutineScope, epoch: StateFlow<Int>, private val tell: (DraftNote) -> Unit) {
+    private val drafts = HashMap<String, CommentDraft>()
+
+    init {
+        // Another account answers with params of its own; what was typed waits for the comment to be picked again.
+        scope.launch { epoch.drop(1).collect { for (d in drafts.values) d.leaveReply() } }
+    }
+
+    fun draft(song: String): CommentDraft {
+        drafts.values.removeAll { it.blank && it.watcher == null }
+        return drafts.getOrPut(song) { CommentDraft(scope, ::post, tell) }
+    }
+
+    fun likes(): CommentLikes =
+        CommentLikes(scope, { action -> withContext(Dispatchers.IO) { api.likeComment(action) } }) { tell(DraftNote(R.string.comments_like_failed, bad = true)) }
+
+    private suspend fun post(params: String, text: String, reply: Boolean): PostAnswer = withContext(Dispatchers.IO) {
+        if (reply) api.postReply(params, text) else api.postComment(params, text)
+    }
+}

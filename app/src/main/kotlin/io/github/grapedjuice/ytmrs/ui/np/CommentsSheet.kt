@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui.np
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,18 +11,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,13 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -51,12 +61,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.SignInActivity
 import io.github.grapedjuice.ytmrs.innertube.Comment
 import io.github.grapedjuice.ytmrs.innertube.TextTimes
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
-import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.AccountState
+import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.EmptyPage
@@ -70,14 +82,16 @@ import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.icon
+import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
-import io.github.grapedjuice.ytmrs.ui.sheetBottom
 import io.github.grapedjuice.ytmrs.ui.tight
 
 /** The icons only the comments use. */
 private object CommentIcons {
     val Bubble = icon("comments", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z")
-    val ThumbsUp = icon("thumbs_up", "M7 10v12", "M15 5.88L14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88z")
+    private const val THUMB = "M15 5.88L14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88z"
+    val ThumbsUp = icon("thumbs_up", "M7 10v12", THUMB)
+    val ThumbsUpFilled = icon("thumbs_up_filled", THUMB, fills = listOf(THUMB))
 }
 
 /** What people say about the song that plays. An upload has no comments. */
@@ -94,13 +108,41 @@ private const val LINES = 6
 /** How far replies stand in, and what is left of a comment's picture there. */
 private val INDENT = 44.dp
 
-/** The comments of [track], the top or the newest first, with their replies under them. */
+/** The comments of [track], the top or the newest first, with their replies under them, and a field to write one in. */
 @Composable
 private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
-    val api = YtmServices.get(LocalContext.current).api
+    val context = LocalContext.current
+    val model = AppModel.get(context)
     val scope = rememberCoroutineScope()
     val player by ui.player.state.collectAsState()
-    val s = remember(track.id) { CommentsState(api, track, ui.player.state.value.takeIf { it.mediaId == track.id }?.listedId, scope) }
+    val account by model.account.state.collectAsState()
+    // As someone else the list is another one: what can be done with it is the account's.
+    val epoch by model.account.epoch.collectAsState()
+    val s = remember(track.id, epoch) {
+        val services = model.services
+        CommentsState(services.api, track, ui.player.state.value.takeIf { it.mediaId == track.id }?.listedId, scope, model.commentDesk.likes()) { services.accountLoaded.await() }
+    }
+    val draft = remember(track.id) { model.commentDesk.draft(track.id) }
+    val focus = LocalFocusManager.current
+    DisposableEffect(draft, s) {
+        val watcher = { to: ReplyTo?, made: Comment? ->
+            if (made != null) s.add(to, made)
+            focus.clearFocus()
+        }
+        draft.watcher = watcher
+        // Opened again meanwhile, another sheet watches it now.
+        onDispose { if (draft.watcher === watcher) draft.watcher = null }
+    }
+    var asked by remember { mutableIntStateOf(0) }
+    val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
+    val acts = CommentActs(
+        signedIn = account is AccountState.SignedIn,
+        like = { c -> if (account is AccountState.SignedIn) s.likes.toggle(c) else ui.toast(ui.string(R.string.comments_sign_in_like), R.string.sign_in, signIn) },
+        reply = { to ->
+            draft.answer(to)
+            asked++
+        },
+    )
     Column(drag.fillMaxWidth()) {
         SheetTitle(stringResource(R.string.comments))
         val line = listOfNotNull(s.count, if (s.ofVideo) stringResource(R.string.comments_of_video) else null).joinToString(" • ")
@@ -123,22 +165,40 @@ private fun ColumnScope.CommentsSheet(ui: Ui, track: Track, drag: Modifier) {
             } else {
                 // Its times are for the song it was opened for.
                 val seek: ((Int) -> Unit)? = if (s.timesFit && player.mediaId == track.id) { sec -> ui.player.seekTo(sec * 1000L) } else null
-                Comments(s, track.duration, seek)
+                Comments(s, track.duration, seek, acts)
             }
         }
     }
+    if ((s.load as? Load.Ready)?.value == true) {
+        CommentComposer(model, account, draft, s.create, asked, signIn)
+    } else {
+        Spacer(Modifier.navigationBarsPadding())
+    }
 }
 
+/** What a tap on a comment's buttons does. */
+private class CommentActs(val signedIn: Boolean, val like: (Comment) -> Unit, val reply: (ReplyTo) -> Unit)
+
 @Composable
-private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?) {
+private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?, acts: CommentActs) {
     // Another order starts at its top.
-    val list = remember(s.newest) { LazyListState() }
+    val list = remember(s, s.newest) { LazyListState() }
+    // What was just written is above what shows, or in a thread that may be out of sight.
+    LaunchedEffect(s, s.goTo) {
+        if (s.goTo == null) return@LaunchedEffect
+        s.placeToGo()?.let { list.scrollToItem(it) }
+        s.wentThere()
+    }
     LoadMoreAtEnd(list, s.next != null && !s.busy && !s.failed, s::more)
-    LazyColumn(state = list, contentPadding = PaddingValues(bottom = sheetBottom())) {
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
         for (c in s.list) {
-            item(key = c.id, contentType = "comment") { CommentRow(c, 0.dp, length, seek, s.replies[c.id]?.open == true) { s.toggleReplies(c) } }
+            item(key = c.id, contentType = "comment") {
+                // One without replies has them once it was answered here.
+                val more: (() -> Unit)? = if (c.repliesToken != null || s.replies[c.id] != null) ({ s.toggleReplies(c) }) else null
+                CommentRow(c, c, s.likes, acts, length, seek, s.replies[c.id]?.open == true, more)
+            }
             val r = s.replies[c.id]?.takeIf { it.open } ?: continue
-            items(r.list, key = { "${c.id}/${it.id}" }, contentType = { "comment" }) { CommentRow(it, INDENT, length, seek, false, null) }
+            items(r.list, key = { "${c.id}/${it.id}" }, contentType = { "comment" }) { CommentRow(it, c, s.likes, acts, length, seek, false, null) }
             if (r.busy) {
                 item(key = "${c.id}/busy") { Box(Modifier.padding(start = 16.dp + INDENT, top = 14.dp, bottom = 14.dp)) { BusyRing(Ytm.dim) } }
             } else if (r.failed || r.next != null) {
@@ -155,9 +215,10 @@ private fun Comments(s: CommentsState, length: Int?, seek: ((Int) -> Unit)?) {
     }
 }
 
-/** One comment. With [onReplies] a button under it opens its replies, or puts them away ([open]). */
+/** One comment: [top] itself, or a reply in its thread. With [onReplies] a button under it opens its replies, or puts them away ([open]). */
 @Composable
-private fun CommentRow(c: Comment, indent: Dp, length: Int?, seek: ((Int) -> Unit)?, open: Boolean, onReplies: (() -> Unit)?) {
+private fun CommentRow(c: Comment, top: Comment, likes: CommentLikes, acts: CommentActs, length: Int?, seek: ((Int) -> Unit)?, open: Boolean, onReplies: (() -> Unit)?) {
+    val indent: Dp = if (c.id == top.id) 0.dp else INDENT
     Row(Modifier.fillMaxWidth().padding(start = 16.dp + indent, end = 16.dp, top = 10.dp)) {
         val size = if (indent > 0.dp) 24.dp else 32.dp
         Cover(listOfNotNull(c.avatar?.let { Thumb(it, 88, 88) }), size, Modifier.size(size), CircleShape)
@@ -178,8 +239,8 @@ private fun CommentRow(c: Comment, indent: Dp, length: Int?, seek: ((Int) -> Uni
                 onTextLayout = { if (!all) cut = it.hasVisualOverflow }, modifier = Modifier.padding(top = 4.dp),
             )
             if (cut && !all) TextButton(stringResource(R.string.comments_read_more), Modifier) { all = true }
-            Likes(c)
-            if (onReplies != null && c.repliesToken != null) {
+            Foot(c, likes, acts, c.replyIn(top)?.takeIf { acts.signedIn })
+            if (onReplies != null) {
                 val label = if (c.replies.isEmpty()) stringResource(R.string.comments_replies) else counted(R.plurals.n_replies, c.replies)
                 TextButton(label, Modifier, if (open) Icons.ChevronDown else Icons.ChevronRight, onReplies)
             }
@@ -187,19 +248,46 @@ private fun CommentRow(c: Comment, indent: Dp, length: Int?, seek: ((Int) -> Uni
     }
 }
 
-/** How many liked it, and a heart when the channel did. Nothing where nobody has. */
+/**
+ * The thumb, which likes it, with how many do, a button to answer it as [to], and a heart when the
+ * channel gave it one. Drawn 36 tall; taps land in 48.
+ */
 @Composable
-private fun Likes(c: Comment) {
-    if (c.likes.isEmpty() && !c.hearted) return
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (c.likes.isNotEmpty()) {
-            Row(said(counted(R.plurals.comments_likes, c.likes)), verticalAlignment = Alignment.CenterVertically) {
-                Icon(CommentIcons.ThumbsUp, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(c.likes, color = Ytm.dim, style = tight(12.5.sp, FontWeight.Medium))
-            }
+private fun Foot(c: Comment, likes: CommentLikes, acts: CommentActs, to: ReplyTo?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val liked = likes.liked(c)
+        val count = likes.count(c)
+        val many = if (count.isEmpty()) null else counted(R.plurals.comments_likes, count)
+        // Signed out it says that it takes an account; where the account can't, it only tells how many.
+        if (!acts.signedIn || likes.can(c)) {
+            val label = listOfNotNull(stringResource(R.string.comments_like), many).joinToString(", ")
+            Box(
+                Modifier.heightIn(min = 36.dp).minTouchTarget().clip(Ytm.corners.panel(8))
+                    .toggleable(liked, role = Role.Checkbox) { acts.like(c) }.semantics { contentDescription = label },
+                contentAlignment = Alignment.CenterStart,
+            ) { LikeCount(count, liked, Modifier.clearAndSetSemantics {}.widthIn(min = 48.dp).padding(end = 8.dp)) }
+        } else if (many != null) {
+            LikeCount(count, liked, Modifier.heightIn(min = 36.dp).padding(end = 8.dp).then(said(many)))
+        }
+        if (to != null) {
+            Box(
+                Modifier.heightIn(min = 36.dp).minTouchTarget().clip(Ytm.corners.panel(8)).clickable(role = Role.Button) { acts.reply(to) }.padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.comments_reply), color = Ytm.dim, style = tight(12.5.sp, FontWeight.Bold), maxLines = 1) }
         }
         if (c.hearted) Icon(Icons.HeartFilled, contentDescription = stringResource(R.string.comments_hearted), tint = Ytm.accentText, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun LikeCount(count: String, on: Boolean, modifier: Modifier) {
+    val color: Color = if (on) Ytm.accentText else Ytm.dim
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (on) CommentIcons.ThumbsUpFilled else CommentIcons.ThumbsUp, contentDescription = null, tint = color, modifier = Modifier.size(15.dp))
+        if (count.isNotEmpty()) {
+            Spacer(Modifier.width(6.dp))
+            Text(count, color = color, style = tight(12.5.sp, FontWeight.Medium), maxLines = 1)
+        }
     }
 }
 

@@ -22,6 +22,7 @@ import io.github.grapedjuice.ytmrs.ui.home.HomePaging
 import io.github.grapedjuice.ytmrs.ui.home.OwnRows
 import io.github.grapedjuice.ytmrs.ui.home.TopSongsSource
 import io.github.grapedjuice.ytmrs.ui.home.VideoLengths
+import io.github.grapedjuice.ytmrs.ui.np.CommentDesk
 import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
 import io.github.grapedjuice.ytmrs.ui.settings.FoundSetting
 import io.github.grapedjuice.ytmrs.ui.settings.SettingsTips
@@ -168,6 +169,11 @@ class AppModel private constructor(context: Context) {
 
     /** Changes to the account's playlists and library. */
     val editor = PlaylistEditor(api, scope, pages, library)
+
+    /** The comments being written, and on their way to YouTube. */
+    internal val commentDesk by lazy {
+        CommentDesk(api, scope, account.epoch) { note -> notices.tryEmit(note.words?.let { Notice(it) } ?: Notice(note.id)) }
+    }
 
     /** The rows Home makes from the listening history. */
     internal val ownRows = OwnRows(services)
