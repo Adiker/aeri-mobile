@@ -155,7 +155,7 @@ internal class LinkMoves(
             speaker != null -> speaker(theirs.playing)
             // Paused there, it is paused here: nothing to wait for.
             !theirs.playing -> true
-            else -> starts(host, remote, theirs)
+            else -> starts(host, remote, theirs, queue.items[queue.index].track.id)
         }
         if (!started) {
             // The computer never stopped. What was here comes back, for later.
@@ -169,14 +169,15 @@ internal class LinkMoves(
     /**
      * Plays what was loaded once it can, from where the computer has got to with it by then, and
      * waits for it to be heard: false when it can't be, or takes too long. A song that failed is
-     * played as well: only for music that plays is another address of it looked for.
+     * played as well: only for music that plays is another address of it looked for. When that
+     * comes to nothing the phone goes on to the next song: not the one that was to move, [song].
      */
-    private suspend fun starts(host: LinkHost, remote: LinkRemote, theirs: LinkQueue): Boolean = withTimeoutOrNull(startMs) {
+    private suspend fun starts(host: LinkHost, remote: LinkRemote, theirs: LinkQueue, song: String): Boolean = withTimeoutOrNull(startMs) {
         while (!host.ready && !host.failed) delay(POLL_MS)
-        val there = remote.view.playing?.takeIf { it.state.playing && it.state.track?.id == theirs.items[theirs.index].id }
+        val there = remote.view.playing?.takeIf { it.state.playing && it.state.track?.id == song }
         host.start(there?.positionAt(now())?.takeIf { it > theirs.pos })
-        while (!host.sounding && !host.failed) delay(POLL_MS)
-        host.sounding
+        while (!host.sounding && !host.failed && host.songId == song) delay(POLL_MS)
+        host.sounding && host.songId == song
     } ?: false
 
     private fun refused(m: LinkIn.No): MoveEnd = if (m.code == JAM) MoveEnd.Jam else MoveEnd.Failed

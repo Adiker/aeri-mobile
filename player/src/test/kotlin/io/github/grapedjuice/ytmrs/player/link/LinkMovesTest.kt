@@ -223,6 +223,28 @@ class LinkMovesTest {
     }
 
     @Test
+    fun `the next song is not the one that was to move`() = linked { pc, moves ->
+        val mine = saved(0, 7_000)
+        for (late in listOf(false, true)) {
+            val phone = Phone(mine, playing = false)
+            pc.sent.clear()
+            pc.answer = { what, n -> if (what == "take") LinkIn.Give(n, LinkQueue(songs, 0, 42_000, playing = true)) else null }
+            // No address of it works, and the phone goes on as it does with any song.
+            phone.onStart = {
+                pc.scope.launch {
+                    delay(60)
+                    phone.queue = saved(1, 0)
+                    if (late) delay(60)
+                    phone.sounding = true
+                }
+            }
+            assertEquals(MoveEnd.Failed, moves.toPhone(phone, pc.remote, hideExplicit = false))
+            assertEquals(listOf("take"), pc.sent, "the computer plays on")
+            assertEquals(mine to false, phone.loaded.last())
+        }
+    }
+
+    @Test
     fun `a song that fails while it loads is played all the same`() = linked { pc, moves ->
         val phone = Phone(saved(0, 7_000), playing = false)
         phone.ready = false
