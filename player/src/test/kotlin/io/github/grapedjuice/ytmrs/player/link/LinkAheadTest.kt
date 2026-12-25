@@ -4,7 +4,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkState
 import io.github.grapedjuice.ytmrs.link.LinkView
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,10 +23,15 @@ class LinkAheadTest {
         assertEquals("b", song(computer("1", null), computer("2", "b")))
     }
 
-    /** What is done as [there] goes by. */
-    private fun follow(vararg there: LinkAhead.There): List<String> = runBlocking {
+    /** What is done as [there] goes by. At a null the phone uses what was found. */
+    private fun follow(vararg there: LinkAhead.There?): List<String> = runBlocking {
         val done = ArrayList<String>()
-        LinkAhead.follow(flowOf(*there), settledMs = 0, drop = { done += "drop" }) { done += it.id }
+        var kept = false
+        val goes = flow<LinkAhead.There> { for (t in there) if (t != null) emit(t) else kept = false }
+        LinkAhead.follow(goes, settledMs = 0, has = { kept }, drop = { kept = false; done += "drop" }) {
+            kept = true
+            done += it.id
+        }
         done
     }
 
@@ -37,6 +42,14 @@ class LinkAheadTest {
     fun `a song is found once, also with the app away for a while`() {
         assertEquals(listOf("drop", "a"), follow(on("a"), on("a"), on(null), on("a")))
         assertEquals(listOf("drop", "a", "drop", "b"), follow(on("a"), on(null), on("b")))
+    }
+
+    @Test
+    fun `used here it is found once more when the song is back on the computer`() {
+        // It plays here from the second on: nothing to find until it goes back.
+        assertEquals(listOf("drop", "a"), follow(on("a"), null, on("a"), on(null)))
+        assertEquals(listOf("drop", "a", "drop", "a"), follow(on("a"), null, on(null), on("a"), on("a"), on(null), on("a")))
+        assertEquals(listOf("drop", "a", "drop", "a", "drop", "a"), follow(on("a"), null, on(null), on("a"), null, on(null), on("a")))
     }
 
     @Test

@@ -20,6 +20,10 @@ internal class StreamHandoff<T : Any>(private val now: () -> Long) {
         finds[id] = Find(by, stream, now() + keepMs)
     }
 
+    /** Whether something that [by] found is still there to take. */
+    @Synchronized
+    fun has(by: Any): Boolean = finds.values.any { it.by === by && now() <= it.until }
+
     /** Nothing that [by] found is wanted any more. */
     @Synchronized
     fun drop(by: Any) {

@@ -2,7 +2,9 @@ package io.github.grapedjuice.ytmrs.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class StreamHandoffTest {
     private var now = 1_000L
@@ -38,7 +40,9 @@ class StreamHandoffTest {
     @Test fun `not once it is dropped`() {
         handoff.offer("song", one, "stream")
         handoff.offer("other", two, "stream")
+        assertTrue(handoff.has(one))
         handoff.drop(one)
+        assertFalse(handoff.has(one))
         assertNull(handoff.take("song", two))
         assertEquals("stream", handoff.take("other", one))
     }
