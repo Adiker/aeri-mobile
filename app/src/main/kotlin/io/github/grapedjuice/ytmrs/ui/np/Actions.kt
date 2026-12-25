@@ -62,6 +62,8 @@ import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.fittingSize
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
 import io.github.grapedjuice.ytmrs.ui.material.connected
 import io.github.grapedjuice.ytmrs.ui.openPlayOn
 import io.github.grapedjuice.ytmrs.ui.playsElsewhere
@@ -264,12 +266,20 @@ private fun RowScope.ActionButton(b: NpButton, size: Float, box: Shape?) {
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.95f else 1f, motion.moveTween(160), label = "actPress")
     val bg by animateFloatAsState(if (pressed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "actBg")
-    val color = if (box != null && b.on) Ytm.chipSelFg else if (b.on) Ytm.accentText else PDim
+    val glass = isGlass()
+    // On glass the small words need all the ink there is; the icon says that it is on.
+    val color = if (glass) PText else if (box != null && b.on) Ytm.chipSelFg else if (b.on) Ytm.accentText else PDim
     Column(
         Modifier.weight(1f).then(if (b.spot != null) Modifier.stepSpot(b.spot) else Modifier).heightIn(min = 48.dp)
-            .graphicsLayer { scaleX = press; scaleY = press; if (!b.enabled) alpha = 0.4f }
-            .clip(box ?: Ytm.corners.panel(16))
-            .background(if (box == null) PChip.copy(alpha = PChip.alpha * bg) else if (b.on) Ytm.chipSelBg else Ytm.chipBg)
+            .graphicsLayer {
+                // Glass gives way by itself.
+                if (!glass) { scaleX = press; scaleY = press }
+                if (!b.enabled) alpha = 0.4f
+            }
+            .then(
+                if (glass) Modifier.playerGlass(Ytm.corners.panel(16), source)
+                else Modifier.clip(box ?: Ytm.corners.panel(16)).background(if (box == null) PChip.copy(alpha = PChip.alpha * bg) else if (b.on) Ytm.chipSelBg else Ytm.chipBg),
+            )
             .clickable(source, indication = if (box != null) LocalIndication.current else null, enabled = b.enabled, onClickLabel = b.tap, role = Role.Button, onClick = b.onClick)
             .padding(horizontal = COLUMN_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,

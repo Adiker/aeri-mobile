@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,6 +60,9 @@ import io.github.grapedjuice.ytmrs.ui.Seamless
 import io.github.grapedjuice.ytmrs.ui.Settle
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.FILLED
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import kotlin.math.roundToInt
 
@@ -126,7 +130,10 @@ private fun ToggleIcon(icon: ImageVector, description: String, on: Boolean, enab
             .semantics { contentDescription = description; selected = on },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(40.dp).then(if (isGlass()) Modifier.playerGlass(CircleShape, press) else Modifier.clip(CircleShape).indication(press, LocalIndication.current)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(icon, contentDescription = null, tint = if (enabled) color else color.copy(alpha = 0.4f), modifier = Modifier.size(22.dp))
             if (on && enabled) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).size(4.dp).clip(CircleShape).background(color))
         }
@@ -178,6 +185,16 @@ private fun SkipButton(
         },
         contentAlignment = Alignment.Center,
     ) {
+        if (isGlass()) {
+            // The glass gives way with the glyph in it.
+            Box(Modifier.size(48.dp).playerGlass(CircleShape, source), contentAlignment = Alignment.Center) {
+                Icon(
+                    icon, contentDescription = null, tint = if (enabled) PText else PText.copy(alpha = 0.4f),
+                    modifier = Modifier.size(28.dp).graphicsLayer { translationX = nudge.value * density },
+                )
+            }
+            return@Box
+        }
         Box(
             Modifier.size(48.dp).graphicsLayer {
                 alpha = disc * 0.16f
@@ -213,12 +230,20 @@ private fun PlayPause(playing: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val accent = Ytm.accent
     val on = Ytm.onAccent
     val round = Ytm.corners.button.coerceAtMost(1.6f)
+    val glass = isGlass()
     Box(
         Modifier.size(64.dp).clickable(source, indication = null, enabled = enabled, onClickLabel = desc, onClick = onClick)
             .semantics { contentDescription = desc }
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         contentAlignment = Alignment.Center,
     ) {
+        if (glass) {
+            // A drop of glass full of the accent, round all the time.
+            Box(Modifier.size(64.dp).playerGlass(CircleShape, source, FILLED) { it.accent }, contentAlignment = Alignment.Center) {
+                PlayPauseMark({ glyph }, on)
+            }
+            return@Box
+        }
         // One shape: a circle while paused, its corners closing to a 20 rounded square while playing.
         val r = 32f - (32f - 20f * round) * shape
         val corners = RoundedCornerShape(r.dp)
@@ -231,27 +256,35 @@ private fun PlayPause(playing: Boolean, enabled: Boolean, onClick: () -> Unit) {
             }.dropShadow(shade, Shadow(radius = 24.dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 12.dp), spread = (-12).dp))
                 .clip(corners).background(accent),
         )
-        Box(Modifier.size(28.dp)) {
-            Icon(
-                Icons.PlaySolid, contentDescription = null, tint = on,
-                modifier = Modifier.size(28.dp).graphicsLayer {
-                    alpha = 1f - glyph
-                    rotationZ = 90f * glyph
-                    val s = 1f - 0.5f * glyph
-                    scaleX = s
-                    scaleY = s
-                },
-            )
-            Icon(
-                Icons.PauseSolid, contentDescription = null, tint = on,
-                modifier = Modifier.size(28.dp).graphicsLayer {
-                    alpha = glyph
-                    rotationZ = -90f * (1f - glyph)
-                    val s = 0.5f + 0.5f * glyph
-                    scaleX = s
-                    scaleY = s
-                },
-            )
-        }
+        PlayPauseMark({ glyph }, on)
+    }
+}
+
+/** The play glyph, turning into the pause one as [turned] goes from 0 to 1. */
+@Composable
+private fun PlayPauseMark(turned: () -> Float, tint: Color) {
+    Box(Modifier.size(28.dp)) {
+        Icon(
+            Icons.PlaySolid, contentDescription = null, tint = tint,
+            modifier = Modifier.size(28.dp).graphicsLayer {
+                val glyph = turned()
+                alpha = 1f - glyph
+                rotationZ = 90f * glyph
+                val s = 1f - 0.5f * glyph
+                scaleX = s
+                scaleY = s
+            },
+        )
+        Icon(
+            Icons.PauseSolid, contentDescription = null, tint = tint,
+            modifier = Modifier.size(28.dp).graphicsLayer {
+                val glyph = turned()
+                alpha = glyph
+                rotationZ = -90f * (1f - glyph)
+                val s = 0.5f + 0.5f * glyph
+                scaleX = s
+                scaleY = s
+            },
+        )
     }
 }

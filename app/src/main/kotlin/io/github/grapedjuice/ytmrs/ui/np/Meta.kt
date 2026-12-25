@@ -62,6 +62,8 @@ import io.github.grapedjuice.ytmrs.ui.Settle
 import io.github.grapedjuice.ytmrs.ui.SongLyrics
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.uiFont
 
@@ -202,7 +204,10 @@ private fun LikeButton(songId: String?, liked: Boolean, enabled: Boolean, onClic
                     drawCircle(accent.copy(alpha = accent.alpha * (1f - b)), radius = 3f * density * (1f - 0.7f * b), center = c)
                 }
             }
-            .clip(if (filled) RoundedCornerShape(14.dp) else CircleShape).background(if (filled) accent else PChip).indication(press, LocalIndication.current),
+            .then(
+                if (isGlass()) Modifier.playerGlass(CircleShape, press)
+                else Modifier.clip(if (filled) RoundedCornerShape(14.dp) else CircleShape).background(if (filled) accent else PChip).indication(press, LocalIndication.current),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

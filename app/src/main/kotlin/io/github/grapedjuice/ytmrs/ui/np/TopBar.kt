@@ -51,6 +51,8 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
 import io.github.grapedjuice.ytmrs.ui.openPlayOn
 import io.github.grapedjuice.ytmrs.ui.tight
@@ -157,7 +159,10 @@ private fun PlayerIcon(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(size).then(if (isGlass()) Modifier.playerGlass(CircleShape, press) else Modifier.clip(CircleShape).indication(press, LocalIndication.current)),
+            contentAlignment = Alignment.Center,
+        ) {
             Box {
                 Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.4f), modifier = Modifier.size(iconSize))
                 // Up and out from the icon, so that it is a badge also where the accent is as white as the icon.

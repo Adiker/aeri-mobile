@@ -89,6 +89,8 @@ import io.github.grapedjuice.ytmrs.ui.glass.GlassSeekBar
 import io.github.grapedjuice.ytmrs.ui.glass.GlassSeekKnob
 import io.github.grapedjuice.ytmrs.ui.glass.KnobOnTrack
 import io.github.grapedjuice.ytmrs.ui.glass.holdsKnob
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
 import io.github.grapedjuice.ytmrs.ui.glass.rememberKnobMotion
 import io.github.grapedjuice.ytmrs.ui.leftToRight
 import io.github.grapedjuice.ytmrs.ui.minTouchTarget
@@ -284,8 +286,10 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
                     // 34 over the drawn bar's top, which is 8 below this (48 tall) box's.
                     Text(
                         formatTime((seekFrac * liveDuration).toLong()),
-                        color = Ytm.onNpText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.offset(x = x.dp, y = (-26).dp).clip(Ytm.corners.thumb(9)).background(PText).padding(horizontal = 9.dp, vertical = 4.dp),
+                        color = if (glass) PText else Ytm.onNpText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.offset(x = x.dp, y = (-26).dp)
+                            .then(if (glass) Modifier.playerGlass(Ytm.corners.thumb(9)) else Modifier.clip(Ytm.corners.thumb(9)).background(PText))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -450,12 +454,14 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: 
 private fun JumpBadge(secs: Int, modifier: Modifier) {
     val way = if (secs < 0) R.string.jump_back else R.string.jump_ahead
     Text(
-        leftToRight(stringResource(way, abs(secs))), color = Ytm.accentText, maxLines = 1,
+        leftToRight(stringResource(way, abs(secs))), color = if (isGlass()) PText else Ytm.accentText, maxLines = 1,
         style = TextStyle(fontFamily = uiFont, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
         modifier = Modifier.layout { measurable, _ ->
             val p = measurable.measure(Constraints())
             layout(p.width, 0) { p.place(0, -p.height / 2) }
-        }.then(modifier).clip(Ytm.corners.button(13)).background(Ytm.accentSoft).padding(horizontal = 11.dp, vertical = 5.dp).clearAndSetSemantics {},
+        }.then(modifier)
+            .then(if (isGlass()) Modifier.playerGlass(Ytm.corners.button(13)) else Modifier.clip(Ytm.corners.button(13)).background(Ytm.accentSoft))
+            .padding(horizontal = 11.dp, vertical = 5.dp).clearAndSetSemantics {},
     )
 }
 

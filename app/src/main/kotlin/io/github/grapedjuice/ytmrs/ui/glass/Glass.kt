@@ -138,7 +138,7 @@ private const val SUNK = 0.9f
  * themselves: a quick tap ends before the way in is over, and that plays out first.
  */
 @Composable
-private fun pressLayer(source: InteractionSource): GraphicsLayerScope.() -> Unit {
+internal fun pressLayer(source: InteractionSource): GraphicsLayerScope.() -> Unit {
     val scale = remember { Animatable(1f) }
     val motion = rememberUpdatedState(LocalMotion.current)
     LaunchedEffect(source) {

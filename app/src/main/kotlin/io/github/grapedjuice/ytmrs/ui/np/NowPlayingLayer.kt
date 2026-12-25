@@ -37,6 +37,9 @@ import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.blockPointers
 import io.github.grapedjuice.ytmrs.ui.coverSwipe
+import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
+import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
 import io.github.grapedjuice.ytmrs.ui.rememberSongLyrics
 
 /**
@@ -63,6 +66,8 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
     ) {
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         val shown by lifecycle.currentStateAsState()
+        // What the glass over the player shows, in the look that has any: the background alone, and only while this is up.
+        val under = if (awake) rememberGlassLayer() else null
         // What moves in it does only while a song plays: paused, nothing redraws.
         NowPlayingBackdrop(
             theme, moving = awake && state.isPlaying && shown.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
@@ -70,11 +75,11 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
                 translationY = geo.top
                 alpha = backdropAlpha(p.value)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
-            },
+            }.glassSource(under),
         )
         val song = rememberSongLyrics(ui, queue, up = awake)
         val lyr = ui.lyr
-        Column(
+        GlassOver(under) { Column(
             Modifier.fillMaxSize()
                 .graphicsLayer {
                     translationY = geo.top
@@ -109,7 +114,7 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
                 Actions(ui, queue, empty, away = state.computer != null)
                 Spacer(Modifier.height(navInset + 14.dp))
             }
-        }
+        } }
         // The Lyrics screen crossfades over the player; the cover flies to its corner (CoverStage).
         val lyricsShown by remember { derivedStateOf { lyr.value > 0.01f } }
         if (lyricsShown) {
@@ -122,7 +127,7 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
                     }
                     .then(if (ui.lyricsOpen) Modifier.blockPointers() else Modifier),
             ) {
-                LyricsScreen(ui, state, queue, song, shown = ui.lyricsOpen && up)
+                GlassOver(under) { LyricsScreen(ui, state, queue, song, shown = ui.lyricsOpen && up) }
             }
         }
     }
