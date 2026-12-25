@@ -42,10 +42,10 @@ class SettingsIndexTest {
 
     /** Rows that are no setting: they are there for a moment, or are said by the entry of the page they are on. */
     private val noSetting = setOf(
-        // Trying again, and more of a list.
-        "retry", "show_more_themes",
-        // Only while there is something new: found by "Check for updates" and "Browse themes".
-        "whats_new", "skip_version", "theme_update_all",
+        // Trying again.
+        "retry",
+        // Only while there is something new: found by "Check for updates".
+        "whats_new", "skip_version",
         // Only while the phone does not allow it.
         "sources_allow_network",
         // About one source, or one computer: found by "Sources" and "Computer".
@@ -56,7 +56,7 @@ class SettingsIndexTest {
         "listenbrainz_token_link",
     )
 
-    /** Rows whose name is not fixed (a song's, a theme's, a device's), by file; the entry that finds them beside each. */
+    /** Rows whose name is not fixed (a song's, a device's), by file; the entry that finds them beside each. */
     private val unnamed = mapOf(
         "AccountPage.kt" to listOf("ch.name"), // grp_channels
         "AppearancePage.kt" to listOf("stringResource(b.title())"), // grp_background
@@ -64,7 +64,6 @@ class SettingsIndexTest {
         "ComputerPage.kt" to listOf("stringResource(status)", "PlaceIcons.Computer"), // link_page, link_pair
         "ContentPage.kt" to listOf("stringResource(title)"), // each ListToggle's own
         "HeadphonesPage.kt" to listOf("h.name"), // headphone_presets
-        "InstalledThemes.kt" to listOf("t.name"), // grp_installed
         "OwnPresets.kt" to listOf("p.name"), // save_preset
         "UpdatesGroup.kt" to listOf("if (new != null) stringResource(R.string.update_name"), // check_for_updates
     )

@@ -75,12 +75,12 @@ fun SystemBarIcons(light: Boolean, top: Boolean = light) {
 }
 
 /**
- * Another theme, or light for dark: the old page color covers everything for a moment and fades
+ * Another look, or light for dark: the old page color covers everything for a moment and fades
  * out over 450 ms, so no page is seen half in one look and half in the other.
  */
 @Composable
 fun LookVeil(theme: Theme) {
-    val key = LocalLook.current.theme.id to LocalSpec.current.tone
+    val key = LocalSpec.current.style to LocalSpec.current.tone
     val last = remember { Shown(key, theme.to.bg) }
     val motion = LocalMotion.current
     // Made with the first frame of the new look, so that one is covered already.
@@ -93,7 +93,7 @@ fun LookVeil(theme: Theme) {
 }
 
 /** The look last drawn, and its page color. */
-private class Shown(var key: Pair<String, Tone>, var bg: Color)
+private class Shown(var key: Pair<LookStyle, Tone>, var bg: Color)
 
 /** What shows in the place of a cover while they are hidden. */
 @Composable

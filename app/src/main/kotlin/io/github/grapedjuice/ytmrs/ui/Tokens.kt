@@ -25,6 +25,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.ui.glass.glassTokens
+import io.github.grapedjuice.ytmrs.ui.material.materialOnPage
+import io.github.grapedjuice.ytmrs.ui.material.materialTokens
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -127,7 +130,14 @@ object Palette {
     fun tokensFor(color: Color, spec: ThemeSpec = ThemeSpec()): Tokens = tokens(CoverColors(color, color), spec)
 
     /** The tokens for a cover's colors, or the untinted ones when [cover] is null, in the look [spec]. */
-    fun tokens(cover: CoverColors?, spec: ThemeSpec = ThemeSpec()): Tokens =
+    fun tokens(cover: CoverColors?, spec: ThemeSpec = ThemeSpec()): Tokens = when (spec.style) {
+        LookStyle.Aeri -> designTokens(cover, spec)
+        LookStyle.Material -> materialTokens(cover, spec)
+        LookStyle.Glass -> glassTokens(designTokens(cover, spec), spec)
+    }
+
+    /** The design's own tokens, in the shades and shapes [spec] asks for but whatever look it is of. */
+    internal fun designTokens(cover: CoverColors?, spec: ThemeSpec): Tokens =
         if (spec.tone == Tone.Light) lightTokens(cover, spec) else darkTokens(cover, spec)
 
     private fun darkTokens(cover: CoverColors?, spec: ThemeSpec): Tokens {
@@ -229,7 +239,14 @@ object Palette {
      * [own], the colors of a page with a cover (or a color) of its own, on the background every page has:
      * [app]'s, in the look [spec]. The page keeps its accent and its text, which is made to read there where it doesn't.
      */
-    fun onPage(own: Tokens, app: Tokens, spec: ThemeSpec): Tokens {
+    fun onPage(own: Tokens, app: Tokens, spec: ThemeSpec): Tokens = when (spec.style) {
+        LookStyle.Aeri -> designOnPage(own, app, spec)
+        LookStyle.Material -> materialOnPage(own, app, spec)
+        LookStyle.Glass -> glassTokens(designOnPage(own, app, spec), spec)
+    }
+
+    /** [onPage] as the design has it. */
+    internal fun designOnPage(own: Tokens, app: Tokens, spec: ThemeSpec): Tokens {
         val t = own.copy(
             bg = app.bg, bgTop = app.bgTop, fade = app.fade, placeholder = own.surface2.compositeOver(app.bg),
             tint1 = app.tint1, tint2 = app.tint2, tint3 = app.tint3,

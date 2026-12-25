@@ -23,7 +23,6 @@ import io.github.grapedjuice.ytmrs.player.StopReason
 import io.github.grapedjuice.ytmrs.ui.recognize.OpenRecognize
 import io.github.grapedjuice.ytmrs.ui.settings.BackupNotices
 import io.github.grapedjuice.ytmrs.ui.settings.OpenUpdates
-import io.github.grapedjuice.ytmrs.ui.settings.ThemeQuestions
 import io.github.grapedjuice.ytmrs.ui.transfer.ExportPicker
 import io.github.grapedjuice.ytmrs.ui.transfer.ImportNotices
 
@@ -144,8 +143,6 @@ internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
             }
         }
     }
-    // A link to a theme, and newer versions of the ones from the theme site: asked about.
-    ThemeQuestions(model.themes, ui)
     // The notification about a downloaded update: its page opens.
     OpenUpdates(model, ui)
     // The notification about new releases: the page with them opens.

@@ -150,6 +150,8 @@ data class PlayerLook(
  */
 @Immutable
 data class ThemeSpec(
+    /** Which of the three looks this is. */
+    val style: LookStyle = LookStyle.Aeri,
     val tone: Tone = Tone.Dark,
     /** One accent for every cover, or null for each cover's own. */
     val accent: Color? = null,

@@ -64,7 +64,7 @@ sealed interface Route {
 }
 
 /** The Settings screens. */
-enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections, Data, Hidden, Sound, Headphones, LyricsSources, SongSounds, Sources, Theme, Appearance, ThemeGallery, HomeSections, Computer }
+enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections, Data, Hidden, Sound, Headphones, LyricsSources, SongSounds, Sources, Theme, Appearance, HomeSections, Computer }
 
 /** Where a page was opened from: the tapped cover, so it can fly into the page's header. */
 class Origin(val bounds: Rect, val url: String?, val radiusDp: Float)

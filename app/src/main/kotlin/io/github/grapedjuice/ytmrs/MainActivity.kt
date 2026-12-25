@@ -31,7 +31,6 @@ import io.github.grapedjuice.ytmrs.ui.AppScreen
 import io.github.grapedjuice.ytmrs.ui.Shortcut
 import io.github.grapedjuice.ytmrs.ui.VolumeKeys
 import io.github.grapedjuice.ytmrs.ui.recognize.RECOGNIZE_ACTION
-import io.github.grapedjuice.ytmrs.ui.themeIn
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +68,6 @@ class MainActivity : ComponentActivity() {
         freshLaunch = AppLinks.fresh(savedInstanceState != null, intent?.flags ?: 0)
         if (freshLaunch) {
             readJamLink(intent)
-            readThemeLink(intent)
             readLink(intent)
             readUpdate(intent)
             readReleases(intent)
@@ -87,7 +85,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (!AppLinks.fresh(false, intent.flags)) return
         readJamLink(intent)
-        readThemeLink(intent)
         readLink(intent)
         readUpdate(intent)
         readReleases(intent)
@@ -118,16 +115,6 @@ class MainActivity : ComponentActivity() {
         val link = intent.dataString ?: return
         val code = JamCodes.fromLink(link) ?: return
         AppModel.get(this).jamLink.value = code
-    }
-
-    /** A theme's link, opened or shared: which theme it is. Nothing is fetched until its question is answered with yes. */
-    private fun readThemeLink(intent: Intent?) {
-        val text = when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.dataString
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
-            else -> null
-        } ?: return
-        AppModel.get(this).themes.link.value = themeIn(text) ?: return
     }
 
     /** The notification about a downloaded update was tapped: its page opens, and installing waits for a tap there. */
@@ -194,7 +181,7 @@ class MainActivity : ComponentActivity() {
         // Resume playback when the app opens: at the start only, not when opened from a jam link, to install an update, to see new releases, to recognize a song or to play something else.
         val opensSomething = freshLaunch &&
             intent?.action in listOf(Intent.ACTION_VIEW, Updates.ACTION_OPEN, Releases.ACTION_OPEN, Shortcut.Shuffle.action, RECOGNIZE_ACTION, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-        if (first && model.jamLink.value == null && model.openLink.value == null && model.themes.link.value == null && !opensSomething) player.resumeOnOpen()
+        if (first && model.jamLink.value == null && model.openLink.value == null && !opensSomething) player.resumeOnOpen()
     }
 
     // A computer's player in Now Playing takes the volume keys.

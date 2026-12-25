@@ -50,7 +50,7 @@ private fun AppearancePage(model: AppModel) {
         }
         Group(stringResource(R.string.grp_background)) {
             for (b in LookBackground.entries) {
-                Radio(stringResource(b.title()), if (b == LookBackground.Theme) stringResource(b.detail(), look.theme.name) else stringResource(b.detail()), look.background == b, enabled = true) {
+                Radio(stringResource(b.title()), if (b == LookBackground.Theme) stringResource(b.detail(), stringResource(look.style.title)) else stringResource(b.detail()), look.background == b, enabled = true) {
                     prefs.setBackground(b)
                 }
             }

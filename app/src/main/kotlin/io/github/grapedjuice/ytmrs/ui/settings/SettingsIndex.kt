@@ -129,10 +129,6 @@ internal val settingEntries: List<SettingEntry> = listOf(
 
     // Theme
     SettingEntry(SettingsPage.Theme, R.string.look_mode, "dark light system black amoled night day"),
-    SettingEntry(SettingsPage.ThemeGallery, R.string.browse_themes, "gallery store install download marketplace colors look", on = SettingsPage.Theme),
-    SettingEntry(SettingsPage.ThemeGallery, R.string.open_theme_site, "website browser gallery themes"),
-    SettingEntry(SettingsPage.Theme, R.string.import_theme, "own file json install look"),
-    SettingEntry(SettingsPage.Theme, R.string.grp_installed, "themes remove delete update my look"),
     SettingEntry(SettingsPage.Theme, R.string.color_source, "accent album art cover dynamic colors"),
     SettingEntry(SettingsPage.Theme, R.string.color_theme, "accent colors source", under = R.string.color_source, or = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_cover, "accent cover dynamic colors source", under = R.string.color_source),

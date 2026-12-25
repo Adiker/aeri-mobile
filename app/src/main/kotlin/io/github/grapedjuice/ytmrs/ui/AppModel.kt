@@ -102,10 +102,7 @@ class AppModel private constructor(context: Context) {
     /** Content and region settings. */
     val contentPrefs = ContentPrefs(context, api)
     /** How the app looks: Settings › Theme and Appearance. */
-    val look = LookPrefs(context, services.themes)
-
-    /** Installing, updating and removing themes. */
-    val themes = ThemesModel(context, services, look, notices, scope)
+    val look = LookPrefs(context)
 
     /** A jam code from a link (aeri://jam/CODE or the share link), waiting to be put in the Jam sheet. */
     val jamLink = MutableStateFlow<String?>(null)
@@ -406,7 +403,6 @@ class AppModel private constructor(context: Context) {
     init {
         // Once a day, with "Automatic updates" on: a newer version is said in a toast and on Settings' About row; its download follows by itself.
         services.updates.autoCheck { notices.tryEmit(Notice(R.string.update_available, it.version)) }
-        themes.dailyCheck()
     }
 
     init {

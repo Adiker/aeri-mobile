@@ -38,13 +38,6 @@ class LinkIntentTest {
     }
 
     @Test
-    fun themeLinksAreReadInAText() {
-        assertEquals("midnight-drive", themeIn("aeri://theme/midnight-drive"))
-        assertEquals("midnight-drive", themeIn("Look at this\nhttps://themes.aerimusic.app/theme/midnight-drive nice"))
-        for (text in listOf("", "aeri://jam/ABC234", "https://evil.example/theme/midnight-drive", "aeri://theme/../up")) assertNull(text, themeIn(text))
-    }
-
-    @Test
     fun anActivityMadeAgainDoesNotReplayItsLink() {
         assertFalse(AppLinks.fresh(restored = true, flags = 0))
         assertFalse(AppLinks.fresh(restored = true, flags = Intent.FLAG_ACTIVITY_NEW_TASK))

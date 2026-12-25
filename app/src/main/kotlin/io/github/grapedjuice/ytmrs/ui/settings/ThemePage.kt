@@ -59,14 +59,10 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.player.themes.BuiltInThemes
-import io.github.grapedjuice.ytmrs.player.themes.ThemeAccent
-import io.github.grapedjuice.ytmrs.player.themes.ThemeFile
 import io.github.grapedjuice.ytmrs.ui.AccentChoice
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.CoverColors
 import io.github.grapedjuice.ytmrs.ui.FixedAccents
-import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalHideCovers
 import io.github.grapedjuice.ytmrs.ui.LocalLook
 import io.github.grapedjuice.ytmrs.ui.LocalUi
@@ -74,8 +70,8 @@ import io.github.grapedjuice.ytmrs.ui.Look
 import io.github.grapedjuice.ytmrs.ui.LookBackground
 import io.github.grapedjuice.ytmrs.ui.LookMode
 import io.github.grapedjuice.ytmrs.ui.LookPrefs
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Palette
-import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.ThemeSpec
 import io.github.grapedjuice.ytmrs.ui.Tokens
@@ -103,49 +99,42 @@ internal val themeSection = SettingsSection(
     group = R.string.grp_look,
     icon = PaletteIcon,
     title = R.string.set_theme,
-    detail = { it.look.look.collectAsState().value?.theme?.name.orEmpty() },
-    words = "themes preset colors color source mode system light dark black amoled accent album art",
+    detail = { model -> model.look.look.collectAsState().value?.let { stringResource(it.style.title) }.orEmpty() },
+    words = "themes look material you liquid glass dynamic color wallpaper preset colors color source mode system light dark black amoled accent album art",
 ) { ThemePage(it) }
 
-/** Light or dark, where the accent comes from, and the themes, each drawn small as the app would look in it. */
+/** The three looks, each drawn small, then light or dark, and where the accent comes from. */
 @Composable
 private fun ThemePage(model: AppModel) {
-    val ui = LocalUi.current
     val prefs = model.look
     val look = LocalLook.current
-    val themes = model.services.themes
-    val installed by themes.installed.collectAsState()
-    LaunchedEffect(Unit) { themes.load() }
     Column {
+        Group(stringResource(R.string.grp_look)) {
+            Looks(look) { prefs.use(it) }
+        }
         Group(stringResource(R.string.grp_colors)) {
-            Opt(stringResource(R.string.look_mode), stringResource(R.string.look_mode_detail)) {
-                Segmented(
-                    listOf(R.string.look_mode_system, R.string.look_mode_light, R.string.look_mode_dark, R.string.look_mode_black).map { stringResource(it) },
-                    look.mode.ordinal,
-                ) { prefs.setMode(LookMode.entries[it]) }
+            // Aeri is always black.
+            if (look.style != LookStyle.Aeri) {
+                Opt(stringResource(R.string.look_mode), stringResource(R.string.look_mode_detail)) {
+                    Segmented(
+                        listOf(R.string.look_mode_system, R.string.look_mode_light, R.string.look_mode_dark, R.string.look_mode_black).map { stringResource(it) },
+                        look.mode.ordinal,
+                    ) { prefs.setMode(LookMode.entries[it]) }
+                }
+                Divider()
             }
-            Divider()
             ColorSource(look, prefs)
         }
-        Group(stringResource(R.string.grp_themes)) {
-            ThemeGrid(BuiltInThemes.all + installed.orEmpty(), look) { prefs.use(it) }
-            Divider()
-            NavRow(PaletteIcon, stringResource(R.string.browse_themes), stringResource(R.string.browse_themes_detail)) { ui.go(Route.Settings(SettingsPage.ThemeGallery)) }
-            Divider()
-            NavRow(Icons.Download, stringResource(R.string.import_theme), stringResource(R.string.import_theme_detail), chevron = false, onClick = rememberThemeFile(model, ui))
-        }
-        installed?.takeIf { it.isNotEmpty() }?.let { InstalledThemes(it, look, model.themes, ui) }
-        Note(stringResource(R.string.themes_note))
     }
 }
 
-/** The theme's own accent (when it has one), the playing cover's, or one of six for everything. */
+/** The look's own accent (when that isn't the cover's), the playing cover's, or one of six for everything. */
 @Composable
 private fun ColorSource(look: Look, prefs: LookPrefs) {
-    val own = look.theme.accent is ThemeAccent.Fixed
+    val own = look.style != LookStyle.Glass
     Opt(stringResource(R.string.color_source), stringResource(R.string.color_source_detail)) {}
     if (own) {
-        Radio(stringResource(R.string.color_theme), stringResource(R.string.color_theme_detail, look.theme.name), look.accent == null, enabled = true) { prefs.setAccent(null) }
+        Radio(stringResource(R.string.color_theme), stringResource(R.string.color_theme_detail, stringResource(look.style.title)), look.accent == null, enabled = true) { prefs.setAccent(null) }
     }
     Radio(stringResource(R.string.color_cover), stringResource(R.string.color_cover_detail), look.accent == AccentChoice.Cover || (look.accent == null && !own), enabled = true) {
         prefs.setAccent(if (own) AccentChoice.Cover else null)
@@ -172,28 +161,23 @@ private fun ColorSource(look: Look, prefs: LookPrefs) {
 
 private val AccentNames = listOf(R.string.accent_red, R.string.accent_orange, R.string.accent_green, R.string.accent_blue, R.string.accent_purple, R.string.accent_pink)
 
-/** The themes three to a row, each as the app would look in it with the song that is playing. */
+/** The looks side by side, each as the app would be in it with the song that is playing. */
 @Composable
-private fun ThemeGrid(all: List<ThemeFile>, look: Look, onPick: (ThemeFile) -> Unit) {
+private fun Looks(look: Look, onPick: (LookStyle) -> Unit) {
     val state by LocalUi.current.player.state.collectAsState()
     val cover = rememberCoverColors(state.artworkUri).first
     val art = rememberSmallCover(state.artworkUri)
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (row in all.chunked(3)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (t in row) ThemeCard(t, look, cover, art, Modifier.weight(1f)) { onPick(t) }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (style in LookStyle.entries) LookCard(style, look, cover, art, Modifier.weight(1f)) { onPick(style) }
     }
 }
 
 @Composable
-private fun ThemeCard(theme: ThemeFile, look: Look, cover: CoverColors?, art: ImageBitmap?, modifier: Modifier, onClick: () -> Unit) {
-    val on = theme.id == look.theme.id
+private fun LookCard(style: LookStyle, look: Look, cover: CoverColors?, art: ImageBitmap?, modifier: Modifier, onClick: () -> Unit) {
+    val on = style == look.style
     val shape = Ytm.corners.panel(16)
     val dark = isSystemInDarkTheme()
-    val spec = remember(theme, look, dark) { specOf(look.copy(theme = theme, accent = null, background = LookBackground.Theme), dark) }
+    val spec = remember(style, look, dark) { specOf(look.copy(style = style, accent = null, background = LookBackground.Theme), dark) }
     val tokens = remember(cover, spec) { Palette.tokens(cover, spec) }
     Column(
         modifier.clip(shape).border(1.5.dp, if (on) Ytm.accent else Color.Transparent, shape)
@@ -203,7 +187,7 @@ private fun ThemeCard(theme: ThemeFile, look: Look, cover: CoverColors?, art: Im
         SmallPhone(tokens, spec, art, Modifier.widthIn(max = 70.dp).fillMaxWidth())
         Spacer(Modifier.height(7.dp))
         Text(
-            theme.name, color = if (on) Ytm.text else Ytm.dim, style = tight(11.5.sp, FontWeight.SemiBold), textAlign = TextAlign.Center,
+            stringResource(style.title), color = if (on) Ytm.text else Ytm.dim, style = tight(11.5.sp, FontWeight.SemiBold), textAlign = TextAlign.Center,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),
         )
     }
