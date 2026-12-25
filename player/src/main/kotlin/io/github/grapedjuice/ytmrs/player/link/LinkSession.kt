@@ -88,9 +88,11 @@ data class LinkNow(
     val moving: String? = null,
     /** The app is in view. */
     val front: Boolean = false,
+    /** A computer showed what the phone plays until a moment ago. */
+    val watched: Boolean = false,
 ) {
-    /** The phone is in someone's hands, or a computer shows what it plays: music may be about to move. */
-    val near: Boolean get() = front || computers.any { it.watches }
+    /** The phone is in someone's hands, or a computer shows what it plays, or did a moment ago: music may be about to move. */
+    val near: Boolean get() = front || watched || computers.any { it.watches }
 
     fun of(id: String?): ComputerState? = computers.firstOrNull { it.computer.id == id }
 
@@ -207,6 +209,7 @@ class LinkSession internal constructor(
         sleep = scope.launch {
             delay(LINGER_MS)
             awake = false
+            _now.update { it.copy(watched = false) }
             follow()
         }
     }
@@ -642,7 +645,11 @@ class LinkSession internal constructor(
             override fun watched(on: Boolean) {
                 val was = state?.watches == true
                 show { it.copy(watches = on) }
-                if (was && !on) stayAwake()
+                if (was && !on) {
+                    // It may want the music back as soon.
+                    _now.update { it.copy(watched = true) }
+                    stayAwake()
+                }
                 this@LinkSession.follow()
             }
         }
