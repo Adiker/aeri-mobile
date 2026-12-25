@@ -71,6 +71,7 @@ import io.github.grapedjuice.ytmrs.ui.rememberOutputName
 import io.github.grapedjuice.ytmrs.ui.steps.Spot
 import io.github.grapedjuice.ytmrs.ui.steps.stepSpot
 import io.github.grapedjuice.ytmrs.ui.tight
+import io.github.grapedjuice.ytmrs.ui.uiFont
 import kotlinx.coroutines.delay
 
 /** What the actions are worked out from. */
@@ -223,7 +224,7 @@ internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = f
         // What a label has of its column, a pixel less for rounding.
         val room = with(density) { (constraints.maxWidth - COLUMN_GAP.roundToPx() * (buttons.size - 1)) / buttons.size - COLUMN_PAD.roundToPx() * 2 - 1 }
         val (names, words) = buttons.partition { it.named }.let { (n, w) -> n.map { it.label } to w.map { it.label } }
-        val size = remember(names, words, room, measurer) {
+        val size = remember(names, words, room, measurer, uiFont) {
             labelSize(words, names) { text, s -> measurer.measure(text, tight(s.sp, FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width <= room }
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
