@@ -53,6 +53,7 @@ import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.arrive
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
 import io.github.grapedjuice.ytmrs.ui.pluralString
@@ -90,7 +91,7 @@ fun RecapPage(year: Int, model: AppModel) {
     val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
     val collapsed by remember { derivedStateOf { list.headerScroll() > 60f } }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+        LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
             item(key = "title") { Box(Modifier.padding(top = statusTop() + 60.dp)) { PageTitle(title) } }
             val s = recap?.stats
             if (!read) {

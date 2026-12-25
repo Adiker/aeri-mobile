@@ -65,6 +65,7 @@ import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
 
@@ -345,7 +346,7 @@ fun CollectionScreen(
             if (cc != null) startRadio(ui, cc.radio, cc.tracks.firstOrNull(), cc.title)
         }
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+            LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "header") {
                     Box(Modifier.fillMaxWidth().onPlaced {
                         playAnchor.item = it

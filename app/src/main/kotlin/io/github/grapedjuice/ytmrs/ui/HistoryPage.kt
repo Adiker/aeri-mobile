@@ -49,6 +49,7 @@ import io.github.grapedjuice.ytmrs.player.HistoryRow
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.settings.NavRow
 import io.github.grapedjuice.ytmrs.ui.settings.SearchBox
 import io.github.grapedjuice.ytmrs.ui.settings.Segmented
@@ -120,7 +121,7 @@ fun HistoryPage(model: AppModel) {
     val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
     val collapsed by remember { derivedStateOf { list.headerScroll() > 60f } }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+        LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
             item(key = "title") {
                 Column(Modifier.padding(top = statusTop() + 60.dp)) {
                     PageTitle(title)

@@ -29,6 +29,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 
 /**
  * A page with a plain big title (no cover): the glass header over it, the title pill once the
@@ -44,7 +45,7 @@ internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.(
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (anchor.bottom() ?: Float.MAX_VALUE) - barPx } }
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+            LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "title") {
                     Column(Modifier.fillMaxWidth().padding(top = statusTop() + 52.dp).onPlaced { anchor.item = it }) {
                         PageTitle(title, Modifier.onPlaced { anchor.target = it })

@@ -71,6 +71,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
 import kotlinx.coroutines.flow.first
 
@@ -270,7 +271,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     val phone = remember(downloaded) { ListsOnPhone(downloaded) }
     // What each row is found by when they are sorted by name, for the letter beside the handle.
     val names = remember { RowNames() }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
+    LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
         names.set(1, if (chip.songs) songs.map { it.title } else emptyList())
         item(key = "top") {
             Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {

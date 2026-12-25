@@ -71,6 +71,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.min
+import io.github.grapedjuice.ytmrs.ui.glass.GlassBehind
+import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
+import io.github.grapedjuice.ytmrs.ui.glass.GlassPage
+import io.github.grapedjuice.ytmrs.ui.glass.LocalGlass
+import io.github.grapedjuice.ytmrs.ui.glass.LocalGlassBehind
+import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayers
 import io.github.grapedjuice.ytmrs.ui.np.PlacedWhile
 import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
 import io.github.grapedjuice.ytmrs.ui.np.PlayerSheet
@@ -296,22 +303,29 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
     }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    CompositionLocalProvider(LocalUi provides ui, LocalFirstSteps provides model.firstSteps) {
-        Box(Modifier.fillMaxSize()) {
-            Behind(ui, theme, state.playWhenReady)
+    // What the Liquid Glass look's bars and sheets show of the screen; null in the other two.
+    val glass = rememberGlassLayers()
+    CompositionLocalProvider(
+        LocalUi provides ui, LocalFirstSteps provides model.firstSteps, LocalGlass provides glass?.underDock, LocalGlassBehind provides glass?.behind,
+    ) {
+        // Everything but the sheets and the toast, which lie over it.
+        Box(Modifier.fillMaxSize().glassSource(glass?.all)) {
+            GlassBehind(glass) { Behind(ui, theme, state.playWhenReady) }
             // While Now Playing covers them, the pages and the dock are hidden from screen readers too.
             val covered = Modifier.then(if (ui.nowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier)
             CompositionLocalProvider(LocalDockHeight provides dockHeight) {
-                Box(covered.nestedScroll(hideScroll)) {
+                Box(covered.nestedScroll(hideScroll).glassSource(glass?.pages)) {
                     // At a tab's first page: Back clears a search, then goes to Home.
                     val rootBack: () -> Unit = {
                         if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
                     }
                     PageHost(nav, ui, rootBack) { e ->
                         CompositionLocalProvider(LocalStepsPage provides e.key) {
-                            Box(Modifier.fillMaxSize()) {
-                                PageContent(e, model, player, state, homeList, searchList, libraryList)
-                                if (!e.route.fadesItself) DockFade()
+                            GlassPage {
+                                Box(Modifier.fillMaxSize()) {
+                                    PageContent(e, model, player, state, homeList, searchList, libraryList)
+                                    if (!e.route.fadesItself) DockFade()
+                                }
                             }
                         }
                     }
@@ -392,6 +406,8 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 FlyLayer(ui, geo.miniCover.translate(geo.bar.left, geo.bar.top))
             }
             FirstStepsLayer(model.firstSteps, ui, state, queue, dockHeight)
+        }
+        GlassOver(glass?.all) {
             Sheets(ui, state, queue)
             val toastBottom = when {
                 ui.sheet != Sheet.None -> navInset + 12.dp
@@ -400,8 +416,8 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                 else -> dockHeight + 8.dp - (if (hideDock && !motion.value.still) DOCK_DROP else 0.dp)
             }
             ToastHost(ui, toastBottom)
-            LookVeil(theme)
         }
+        LookVeil(theme)
     }
 }
 

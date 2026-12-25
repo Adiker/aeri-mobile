@@ -70,6 +70,7 @@ import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.TitleBone
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
 import io.github.grapedjuice.ytmrs.ui.pluralString
@@ -115,7 +116,7 @@ internal fun ImportPage(model: AppModel) {
     val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
     val collapsed by remember { derivedStateOf { list.headerScroll() > 60f } }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+        LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
             item(key = "title") { PageTitle(title, Modifier.padding(top = statusTop() + 60.dp, bottom = 6.dp)) }
             when (s.step) {
                 ImportStep.None -> item(key = "start") { Start(ui, importer, s.problem) { pick(ui, open, arrayOf("*/*")) } }

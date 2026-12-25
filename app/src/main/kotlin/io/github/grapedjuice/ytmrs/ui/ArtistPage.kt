@@ -69,6 +69,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 
 /**
@@ -117,7 +118,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val own = Ytm.light
         val shade = remember(behind, own) { behind?.let { BarShade.of(it, own) } }
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pageEndPadding()) {
+            LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "hero") {
                     Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, shade, nameAnchor, playAnchor, onPhoto = { photoIn = true }, onPlay = play)
                 }

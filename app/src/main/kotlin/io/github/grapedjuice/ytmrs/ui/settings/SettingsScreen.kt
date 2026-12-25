@@ -30,6 +30,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.PageTitle
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.headerScroll
 import io.github.grapedjuice.ytmrs.ui.pageEndPadding
 import io.github.grapedjuice.ytmrs.ui.statusTop
@@ -53,7 +54,7 @@ fun SettingsScreen(page: SettingsPage, model: AppModel) {
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalFoundSetting provides found) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding(), contentPadding = pageEndPadding()) {
+            LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize().imePadding(), contentPadding = pageEndPadding()) {
                 item(key = "title") {
                     Box(Modifier.padding(top = statusTop() + 60.dp)) { PageTitle(title) }
                 }

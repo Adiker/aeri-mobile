@@ -144,6 +144,8 @@ dependencies {
     implementation(libs.material.color.utilities)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    // Draws what is behind a bar, blurred and bent at the rim: the Liquid Glass look.
+    implementation(libs.backdrop)
 
     testImplementation(libs.junit)
 }
