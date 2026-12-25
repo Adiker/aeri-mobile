@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
+import io.github.grapedjuice.ytmrs.ui.material.MaterialTransport
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.grapedjuice.ytmrs.ui.dropShadow
@@ -83,6 +86,10 @@ internal fun Transport(state: PlayerState, ui: Ui, empty: Boolean, jump: SongJum
     }
     val holds = !empty && state.durationMs > 0
     fun hold(dir: Int, pressed: Boolean) = if (pressed) jump.hold(dir) else jump.once(dir, state)
+    if (LocalSpec.current.style == LookStyle.Material) {
+        MaterialTransport(state, empty, holds, player::toggleShuffle, ::skip, ::hold, jump::letGo, player::togglePlayPause, player::cycleRepeat)
+        return
+    }
     Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         ToggleIcon(Icons.ShuffleL, stringResource(R.string.shuffle), state.shuffle, enabled = !empty, onClick = player::toggleShuffle)
         SkipButton(Icons.SkipBack, stringResource(R.string.previous), -1, enabled = !empty, holds, stringResource(R.string.go_back_secs, JUMP_SECS), { hold(-1, it) }, jump::letGo) { skip(-1) }

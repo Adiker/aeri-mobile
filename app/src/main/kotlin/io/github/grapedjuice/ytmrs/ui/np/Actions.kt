@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui.np
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -52,12 +54,15 @@ import androidx.compose.foundation.layout.RowScope
 import io.github.grapedjuice.ytmrs.ui.ColorEase
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.MenuItem
 import io.github.grapedjuice.ytmrs.ui.PlaceIcons
 import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.fittingSize
+import io.github.grapedjuice.ytmrs.ui.material.connected
 import io.github.grapedjuice.ytmrs.ui.openPlayOn
 import io.github.grapedjuice.ytmrs.ui.playsElsewhere
 import io.github.grapedjuice.ytmrs.ui.rememberOutputName
@@ -209,6 +214,7 @@ internal fun labelSize(words: List<String>, names: List<String>, fits: (text: St
 internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = false) {
     val scene = remember(ui, queue, empty, away) { NpScene(ui, queue, empty, away) }
     val buttons = rowActions.mapNotNull { it.button(scene) }
+    val material = LocalSpec.current.style == LookStyle.Material
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -219,7 +225,7 @@ internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = f
             labelSize(words, names) { text, s -> measurer.measure(text, tight(s.sp, FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width <= room }
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-            for (b in buttons) ActionButton(b, size)
+            buttons.forEachIndexed { i, b -> ActionButton(b, size, connected(i, buttons.size).takeIf { material }) }
         }
     }
 }
@@ -250,26 +256,27 @@ private fun MenuWords(words: String) {
     )
 }
 
+/** One of the row. With a [box] it stands on one of that shape, tonal while it is [NpButton.on]; without, on nothing until it is pressed. */
 @Composable
-private fun RowScope.ActionButton(b: NpButton, size: Float) {
+private fun RowScope.ActionButton(b: NpButton, size: Float, box: Shape?) {
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.95f else 1f, motion.moveTween(160), label = "actPress")
     val bg by animateFloatAsState(if (pressed) 1f else 0f, motion.fadeTween(200, ColorEase), label = "actBg")
-    val color = if (b.on) Ytm.accentText else PDim
+    val color = if (box != null && b.on) Ytm.chipSelFg else if (b.on) Ytm.accentText else PDim
     Column(
         Modifier.weight(1f).then(if (b.spot != null) Modifier.stepSpot(b.spot) else Modifier).heightIn(min = 48.dp)
             .graphicsLayer { scaleX = press; scaleY = press; if (!b.enabled) alpha = 0.4f }
-            .clip(Ytm.corners.panel(16))
-            .background(PChip.copy(alpha = PChip.alpha * bg))
-            .clickable(source, indication = null, enabled = b.enabled, onClickLabel = b.tap, role = Role.Button, onClick = b.onClick)
+            .clip(box ?: Ytm.corners.panel(16))
+            .background(if (box == null) PChip.copy(alpha = PChip.alpha * bg) else if (b.on) Ytm.chipSelBg else Ytm.chipBg)
+            .clickable(source, indication = if (box != null) LocalIndication.current else null, enabled = b.enabled, onClickLabel = b.tap, role = Role.Button, onClick = b.onClick)
             .padding(horizontal = COLUMN_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Icon(b.icon, contentDescription = null, tint = if (b.on) Ytm.accentText else PText, modifier = Modifier.size(21.dp))
+            Icon(b.icon, contentDescription = null, tint = if (box != null && b.on) Ytm.chipSelFg else if (b.on) Ytm.accentText else PText, modifier = Modifier.size(21.dp))
             if (b.badge > 0) {
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).heightIn(min = 15.dp).clip(RoundedCornerShape(8.dp))

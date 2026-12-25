@@ -92,6 +92,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.material.playShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -610,7 +611,7 @@ internal fun LyricsBottomBar(ui: Ui, state: PlayerState) {
         val playing = state.playWhenReady
         val desc = stringResource(if (playing) R.string.pause else R.string.play)
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(Ytm.accent)
+            Modifier.size(48.dp).clip(playShape(playing)).background(Ytm.accent)
                 .clickable(onClickLabel = desc, role = Role.Button, onClick = player::togglePlayPause)
                 .semantics { contentDescription = desc },
             contentAlignment = Alignment.Center,

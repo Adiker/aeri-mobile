@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +47,8 @@ import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -174,6 +177,8 @@ private fun LikeButton(songId: String?, liked: Boolean, enabled: Boolean, onClic
     }
     val desc = stringResource(if (shownLiked) R.string.unlike else R.string.like)
     val accent = Ytm.accent
+    // Material's toggle: a filled box when on.
+    val filled = shownLiked && LocalSpec.current.style == LookStyle.Material
     // Drawn 40 wide; taps land in a 48 box around it, and the press shows on the drawn circle.
     // With nothing playing it is dimmed, as the transport's disabled buttons are.
     val press = remember { MutableInteractionSource() }
@@ -197,12 +202,12 @@ private fun LikeButton(songId: String?, liked: Boolean, enabled: Boolean, onClic
                     drawCircle(accent.copy(alpha = accent.alpha * (1f - b)), radius = 3f * density * (1f - 0.7f * b), center = c)
                 }
             }
-            .clip(CircleShape).background(PChip).indication(press, LocalIndication.current),
+            .clip(if (filled) RoundedCornerShape(14.dp) else CircleShape).background(if (filled) accent else PChip).indication(press, LocalIndication.current),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             if (shownLiked) Icons.HeartFilled else Icons.Heart, contentDescription = null,
-            tint = if (shownLiked) Ytm.accentText else PText,
+            tint = if (filled) Ytm.onAccent else if (shownLiked) Ytm.accentText else PText,
             modifier = Modifier.size(21.dp).graphicsLayer {
                 this.alpha = alpha.value
                 val s = pop.value * (if (shownLiked) 1.08f else 1f)

@@ -1,0 +1,171 @@
+package io.github.grapedjuice.ytmrs.ui.material
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.np.SeekWay
+
+/** How long one wave is, how far it goes up and down, and how far it moves in a second, each in line widths. */
+private const val LENGTH = 10f
+private const val HEIGHT = 0.75f
+private const val SPEED = 4f
+
+/** The wave moves at most this often: a pixel at a time is all there is to see. */
+private const val FRAME_NANOS = 15_000_000L
+
+private val Rise = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val Fall = CubicBezierEasing(0f, 0f, 0f, 1f)
+
+/** The wave of a played part ([drawSquiggle]): how high it is, 0 to 1, and how far along. Both are read only as it is drawn. */
+@Stable
+internal class Squiggle(private val rise: State<Float>) {
+    val height: Float get() = rise.value
+
+    /** How much of a wave it has moved, 0 to 1. */
+    var phase by mutableFloatStateOf(0f)
+
+    val path = Path()
+    val shown = Path()
+    val measure = PathMeasure()
+}
+
+/** A wave that runs while [moving], and eases flat when not. With Reduce motion it is always flat; standing still it costs nothing. */
+@Composable
+internal fun rememberSquiggle(moving: Boolean): Squiggle {
+    val motion = LocalMotion.current
+    val up = moving && !motion.still
+    val rise = animateFloatAsState(
+        if (up) 1f else 0f,
+        if (up) motion.moveTween(800, Rise, delay = 60) else motion.moveTween(550, Fall),
+        label = "squiggle",
+    )
+    val wave = remember(rise) { Squiggle(rise) }
+    LaunchedEffect(wave, up) {
+        if (!up) return@LaunchedEffect
+        // No frames come while the app is hidden, so it stands still then.
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            if (now - last < FRAME_NANOS) continue
+            // After a pause it goes on from where it was.
+            wave.phase = (wave.phase + minOf(now - last, 100_000_000L) / 1e9f * SPEED / LENGTH) % 1f
+            last = now
+        }
+    }
+    return wave
+}
+
+/**
+ * A song's progress: a wave as far as it has played ([share], 0 to 1), then a flat [track] with the
+ * part that has [loaded] in [more]. The line is [stroke] thick around [y], from [inset] to as far
+ * from the other end; with a [thumb] so tall there is an upright one at the place. All in px.
+ */
+internal fun DrawScope.drawSquiggle(
+    wave: Squiggle,
+    y: Float,
+    inset: Float,
+    stroke: Float,
+    share: Float,
+    loaded: Float,
+    played: Color,
+    track: Color,
+    more: Color = Color.Transparent,
+    thumb: Float = 0f,
+    alpha: Float = 1f,
+) {
+    val from = inset + stroke / 2f
+    val to = size.width - from
+    if (to <= from) return
+    val x = if (thumb > 0f) SeekWay.knob(share, size.width, stroke / 2f, rtl = false).coerceIn(from, to) else from + (to - from) * share
+    val tall = wave.height * HEIGHT * stroke
+    val length = stroke * LENGTH
+    // Drawn from the left, and turned around where the language runs from the right.
+    scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) {
+        if (x < to) drawLine(track, Offset(x, y), Offset(to, y), stroke, StrokeCap.Round, alpha = alpha)
+        val ready = from + (to - from) * loaded
+        if (ready > x) drawLine(more, Offset(x, y), Offset(ready, y), stroke, StrokeCap.Round, alpha = alpha)
+        if (x > from) {
+            if (tall < 0.05f) {
+                drawLine(played, Offset(from, y), Offset(x, y), stroke, StrokeCap.Round, alpha = alpha)
+            } else {
+                val path = wave.path
+                path.rewind()
+                var at = -wave.phase * length - length / 2f
+                var side = 1f
+                path.moveTo(at, y + tall)
+                while (at < x) {
+                    val next = at + length / 2f
+                    val middle = at + length / 4f
+                    path.cubicTo(middle, y + side * tall, middle, y - side * tall, next, y - side * tall)
+                    side = -side
+                    at = next
+                }
+                // Cut where the line starts, so that its round end is there wherever the wave is.
+                wave.measure.setPath(path, false)
+                val whole = wave.measure.length
+                wave.shown.rewind()
+                wave.measure.getSegment(alongTo(from, whole) { wave.measure.getPosition(it).x }, whole, wave.shown, true)
+                clipRect(0f, y - tall - stroke, x, y + tall + stroke) {
+                    drawPath(wave.shown, played, alpha = alpha, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+            }
+        }
+        if (thumb > 0f) {
+            drawRoundRect(played, Offset(x - stroke / 2f, y - thumb / 2f), Size(stroke, thumb), CornerRadius(stroke / 2f), alpha = alpha)
+        }
+    }
+}
+
+/** How far along a line [whole] long it gets to [x]; [xAt] says where it is after so much of it, and only ever goes up. */
+internal inline fun alongTo(x: Float, whole: Float, xAt: (Float) -> Float): Float {
+    var before = 0f
+    var after = whole
+    repeat(20) {
+        val middle = (before + after) / 2f
+        if (xAt(middle) < x) before = middle else after = middle
+    }
+    return after
+}
+
+/** The seek bar in the Material You look: the [wave], 4 thick, with an upright thumb that grows under a finger ([touch], 1 to 1.4). */
+internal fun Modifier.seekSquiggle(
+    wave: Squiggle,
+    fraction: () -> Float,
+    loaded: () -> Float,
+    /** Read so the bar is drawn again when it changes: the position it was last drawn for. */
+    frame: () -> Long,
+    touch: () -> Float,
+    played: Color,
+    track: Color,
+    more: Color,
+): Modifier = drawBehind {
+    frame()
+    drawSquiggle(
+        wave, y = size.height / 2f, inset = 0f, stroke = 4.dp.toPx(), share = fraction(), loaded = loaded(),
+        played = played, track = track, more = more, thumb = 20.dp.toPx() * touch(),
+    )
+}

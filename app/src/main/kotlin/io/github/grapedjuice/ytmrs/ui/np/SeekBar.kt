@@ -73,6 +73,10 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.SoundInfo
 import io.github.grapedjuice.ytmrs.player.SoundOrigin
 import io.github.grapedjuice.ytmrs.player.YtmServices
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
+import io.github.grapedjuice.ytmrs.ui.material.rememberSquiggle
+import io.github.grapedjuice.ytmrs.ui.material.seekSquiggle
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
@@ -203,15 +207,20 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         else -> 0f
     }
 
+    val ready = { if (duration > 0 && !held) (loaded.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f }
+
     val label = stringResource(R.string.seek_bar)
     val shownPos = if (touching) (seekFrac * liveDuration).toLong() else pos
     val stateText = stringResource(R.string.seek_state, formatTime(shownPos), formatTime(duration))
     val canSeek = liveDuration > 0 && state.mediaId != null
     // The song runs the way the language does, as the times under it do.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val bar = Modifier.drawWithSeek(
+    val bar = if (LocalSpec.current.style == LookStyle.Material) Modifier.seekSquiggle(
+        rememberSquiggle(moving = playing && !touching && (compact || !ui.lyricsOpen)), fraction = ::fraction, loaded = ready, frame = { frame }, touch = { touchScale },
+        played = accent, track = Ytm.npTrack, more = Ytm.npText.copy(alpha = 0.24f),
+    ) else Modifier.drawWithSeek(
         fraction = ::fraction,
-        loaded = { if (duration > 0 && !held) (loaded.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f },
+        loaded = ready,
         frame = { frame },
         touch = { touchScale },
         accent = accent,
