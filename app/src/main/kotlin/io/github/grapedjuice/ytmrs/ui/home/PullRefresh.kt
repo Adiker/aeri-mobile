@@ -36,16 +36,21 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.dropShadow
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.glass.floatingGlass
 import io.github.grapedjuice.ytmrs.ui.icon
+import io.github.grapedjuice.ytmrs.ui.material.MaterialPull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -100,6 +105,7 @@ internal class Pull(private val reach: Float) {
 internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, refresh: () -> Boolean, content: @Composable () -> Unit) {
     val motion = LocalMotion.current
     val still = motion.still
+    val style = LocalSpec.current.style
     val scope = rememberCoroutineScope()
     val reach = with(LocalDensity.current) { REACH.toPx() }
     val pull = remember(reach) { Pull(reach) }
@@ -145,7 +151,8 @@ internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, ref
         if (refreshing.value) {
             pull.put(1f)
             leave.snapTo(0f)
-            while (!still) {
+            // Material's mark moves by itself.
+            while (!still && style != LookStyle.Material) {
                 turn.snapTo(0f)
                 turn.animateTo(360f, tween(900, easing = LinearEasing))
             }
@@ -173,10 +180,24 @@ internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, ref
                     }
                     .padding(ROOM),
             ) {
-                Box(
-                    Modifier.size(40.dp)
-                        .dropShadow(CircleShape, Shadow(radius = 20.dp, spread = (-6).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 8.dp)))
+                if (style == LookStyle.Material) {
+                    val words = stringResource(R.string.loading)
+                    MaterialPull(busy, { pull.at.coerceIn(0f, 1f) }, Modifier.semantics {
+                        if (busy) {
+                            contentDescription = words
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                    })
+                    return@Box
+                }
+                val puck = if (style == LookStyle.Glass) {
+                    Modifier.floatingGlass(CircleShape)
+                } else {
+                    Modifier.dropShadow(CircleShape, Shadow(radius = 20.dp, spread = (-6).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 8.dp)))
                         .background(Ytm.menu, CircleShape).border(1.dp, Ytm.line, CircleShape)
+                }
+                Box(
+                    Modifier.size(40.dp).then(puck)
                         .semantics { if (busy) liveRegion = LiveRegionMode.Polite },
                     contentAlignment = Alignment.Center,
                 ) {

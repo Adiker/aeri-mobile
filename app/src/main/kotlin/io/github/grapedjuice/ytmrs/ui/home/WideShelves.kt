@@ -19,11 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -35,7 +33,7 @@ import io.github.grapedjuice.ytmrs.ui.CardStrip
 import io.github.grapedjuice.ytmrs.ui.CardTitle
 import io.github.grapedjuice.ytmrs.ui.CoverPx
 import io.github.grapedjuice.ytmrs.ui.CoverSpot
-import io.github.grapedjuice.ytmrs.ui.dropShadow
+import io.github.grapedjuice.ytmrs.ui.cardShadow
 import io.github.grapedjuice.ytmrs.ui.Origin
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx
@@ -65,7 +63,7 @@ internal fun MixRow(cards: List<Card>, onLongPress: (Card) -> Unit, onOpen: (Car
     ) {
         Box(
             Modifier.size(MIX_SIZE).onPlaced { spot.at = it }
-                .dropShadow(shape, Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp)))
+                .cardShadow(shape)
                 .clip(shape),
         ) {
             CoverPx(c.thumbs, px, Modifier.fillMaxSize(), shape)
@@ -97,7 +95,7 @@ private fun VideoCard(c: Card, seconds: Int?, onLongPress: (Card) -> Unit, onOpe
     Column(Modifier.width(VIDEO_WIDTH).clip(corners.cardPress(20)).combinedClickable(onLongClick = { onLongPress(c) }) { onOpen(c, null) }) {
         Box(
             Modifier.size(VIDEO_WIDTH, VIDEO_HEIGHT)
-                .dropShadow(shape, Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp))),
+                .cardShadow(shape),
         ) {
             CoverPx(c.thumbs, VIDEO_PX, Modifier.fillMaxSize(), shape)
             if (seconds != null) {

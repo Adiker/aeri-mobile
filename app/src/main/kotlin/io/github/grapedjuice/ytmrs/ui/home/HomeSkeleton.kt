@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.Bone
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Skeleton
 import io.github.grapedjuice.ytmrs.ui.TitleBone
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -50,7 +52,8 @@ private fun ChipBones() {
             Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 16.dp, top = 2.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (w in CHIP_WIDTHS) Bone(Modifier.size(w.dp, 36.dp), CircleShape)
+            val shape = if (LocalSpec.current.style == LookStyle.Material) Ytm.corners.thumb(8) else CircleShape
+            for (w in CHIP_WIDTHS) Bone(Modifier.size(w.dp, 36.dp), shape)
         }
     }
 }

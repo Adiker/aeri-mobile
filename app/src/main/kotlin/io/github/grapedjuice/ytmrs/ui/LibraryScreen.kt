@@ -308,14 +308,14 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
-                            Modifier.heightIn(min = 34.dp).clip(Ytm.corners.button(17)).background(Ytm.surface)
-                                .indication(sortPress, LocalIndication.current)
+                            Modifier.heightIn(min = 34.dp)
+                                .chipBox(false, sortPress, Modifier.clip(Ytm.corners.button(17)).background(Ytm.surface).indication(sortPress, LocalIndication.current))
                                 .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Sort, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(sort.label), color = Ytm.text, style = tight(13.sp, FontWeight.Bold))
+                            Text(stringResource(sort.label), color = Ytm.text, style = tight(13.sp, lookWeight(FontWeight.Bold)))
                         }
                     }
                     Spacer(Modifier.weight(1f))
@@ -577,7 +577,7 @@ private fun LibRow(it: LibItem) {
         if (art != null) art(Modifier.size(56.dp).clip(shape)) else Cover(it.thumbs, 56.dp, Modifier.size(56.dp).onPlaced { lc -> spot.at = lc }, shape)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(it.title, color = Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em))
+            Text(it.title, color = Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(15.sp, lookWeight(FontWeight.SemiBold), (-0.005).em))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (it.pinned) {
                     Icon(Icons.Pin, contentDescription = stringResource(R.string.pinned), tint = Ytm.accentText, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = 30f })
@@ -604,7 +604,7 @@ private fun LibTile(it: LibItem, modifier: Modifier) {
         val art = it.art
         if (art != null) art(m) else Cover(it.thumbs, libTileWidth(), m.onPlaced { lc -> spot.at = lc }, shape)
         Spacer(Modifier.height(9.dp))
-        Text(it.title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (it.round) TextAlign.Center else TextAlign.Start)
+        Text(it.title, color = Ytm.text, fontSize = 14.5.sp, fontWeight = lookWeight(FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (it.round) TextAlign.Center else TextAlign.Start)
         if ((it.sub.isNotEmpty() || it.pinned || it.onPhone) && !it.round) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (it.pinned) {
@@ -628,7 +628,7 @@ private fun NewPlaylistRow(onClick: () -> Unit) {
             Icon(Icons.Plus, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.new_playlist), color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold))
+        Text(stringResource(R.string.new_playlist), color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.SemiBold)))
     }
 }
 
@@ -666,7 +666,7 @@ private fun DownloadedHead(count: Int, shown: Int, onPlay: () -> Unit, onShuffle
         Spacer(Modifier.width(8.dp))
         Text(summary, color = Ytm.dim, style = tight(13.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (pending.isNotEmpty()) IconButton(Icons.Close, stringResource(R.string.cancel_download), { ui.cancelDownloads(pending) }, iconSize = 20.dp)
-        IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = shown > 0)
+        IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = shown > 0, tonal = true)
     }
 }
 
@@ -695,12 +695,14 @@ internal fun FilterChip(label: String, on: Boolean, end: (@Composable () -> Unit
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (on) Ytm.chipSelBg else Ytm.surface)
-                .indication(press, LocalIndication.current).padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.heightIn(min = 36.dp)
+                .chipBox(on, press, Modifier.clip(CircleShape).background(if (on) Ytm.chipSelBg else Ytm.surface).indication(press, LocalIndication.current))
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label, color = if (on) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, FontWeight.Bold), maxLines = 1)
+                ChipCheck(on)
+                Text(label, color = if (on) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, lookWeight(FontWeight.Bold)), maxLines = 1)
                 end?.invoke()
             }
         }

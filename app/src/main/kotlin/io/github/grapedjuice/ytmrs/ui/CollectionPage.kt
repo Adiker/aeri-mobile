@@ -1,7 +1,9 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -65,6 +68,7 @@ import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.toTrack
+import io.github.grapedjuice.ytmrs.ui.glass.glassPane
 import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
@@ -524,7 +528,7 @@ private fun Header(
             Skeleton { Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) { Bone(Modifier.size(width = 190.dp, height = 22.dp)) } }
         } else {
             Text(
-                title, color = Ytm.text, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.1.em,
+                title, color = Ytm.text, fontSize = 27.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.035).em), lineHeight = 1.1.em,
                 textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp).onPlaced { titleAnchor.target = it },
             )
@@ -580,9 +584,29 @@ private fun Header(
             Spacer(Modifier.weight(1f))
             c?.save?.let { SaveButton(it) }
             c?.download?.let { DownloadButton(c, it) }
-            IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = playable)
-            if (c?.episodes != true) IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null)
+            IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = playable, tonal = true)
+            if (c?.episodes != true) IconButton(Icons.Radio, stringResource(R.string.start_radio), onRadio, iconSize = 22.dp, enabled = c != null, tonal = true)
         }
+    }
+}
+
+/** A button in the head with an icon of its own; [action] is what a tap does. */
+@Composable
+private fun HeadButton(label: String, action: String, enabled: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    if (LocalSpec.current.style == LookStyle.Aeri) {
+        Box(
+            Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(enabled = enabled, onClickLabel = action, onClick = onClick).semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { icon() }
+        return
+    }
+    val press = remember { MutableInteractionSource() }
+    Box(
+        Modifier.size(44.dp).minTouchTarget().clickable(press, indication = null, enabled = enabled, onClickLabel = action, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(44.dp).headBox(press), contentAlignment = Alignment.Center) { icon() }
     }
 }
 
@@ -590,10 +614,7 @@ private fun Header(
 @Composable
 private fun SaveButton(save: SaveToggle) {
     val label = stringResource(if (save.saved) R.string.remove_from_library else R.string.save_to_library)
-    Box(
-        Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(onClickLabel = label, onClick = save.toggle).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
+    HeadButton(label, label, enabled = true, save.toggle) {
         Icon(Icons.Library, contentDescription = null, tint = if (save.saved) Ytm.accentText else Ytm.text, modifier = Modifier.size(22.dp))
     }
 }
@@ -645,16 +666,14 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
         p.all -> stringResource(R.string.remove_downloads)
         else -> label
     }
-    Box(
-        Modifier.size(44.dp).minTouchTarget().clip(CircleShape).clickable(enabled = c.tracks.isNotEmpty(), onClickLabel = action) {
-            when {
-                p.active > 0 -> ui.cancelDownloads(p.ids)
-                p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
-                else -> ui.downloadAll(d.listId, d.all)
-            }
-        }.semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
+    val tap: () -> Unit = {
+        when {
+            p.active > 0 -> ui.cancelDownloads(p.ids)
+            p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
+            else -> ui.downloadAll(d.listId, d.all)
+        }
+    }
+    HeadButton(label, action, enabled = c.tracks.isNotEmpty(), tap) {
         when {
             p.active > 0 -> DownloadMark(DownloadState(DownloadStatus.Downloading, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
             p.all -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
@@ -668,19 +687,22 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
 fun PlayPill(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = Ytm.corners.button(24)
     val theme = Ytm.theme
-    // Disabled (nothing to play) it dims, as a disabled icon button does, and loses its shadow.
+    val style = LocalSpec.current.style
+    val glass = style == LookStyle.Glass
+    val press = remember { MutableInteractionSource() }
+    // Material's button lies flat. Disabled (nothing to play) it dims, as a disabled icon button does, and loses its shadow.
     Row(
         modifier
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-            .then(if (enabled) Modifier.easedShadow(shape, radius = 24.dp, spread = (-14).dp, offset = DpOffset(0.dp, 12.dp), playShadow()) else Modifier)
-            .heightIn(min = 48.dp).clip(shape).tokenBackground(theme) { it.accent }
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(if (enabled && style != LookStyle.Material) Modifier.easedShadow(shape, radius = 24.dp, spread = (-14).dp, offset = DpOffset(0.dp, 12.dp), playShadow()) else Modifier)
+            .heightIn(min = 48.dp).then(if (glass) Modifier.glassPane(shape, press) { it.accent } else Modifier.clip(shape).tokenBackground(theme) { it.accent })
+            .clickable(press, if (glass) null else LocalIndication.current, enabled = enabled, onClick = onClick)
             .padding(start = 18.dp, end = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Play, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.play), color = Ytm.onAccent, style = tight(15.sp, FontWeight.ExtraBold))
+        Text(stringResource(R.string.play), color = Ytm.onAccent, style = tight(15.sp, lookWeight(FontWeight.ExtraBold)))
     }
 }
 

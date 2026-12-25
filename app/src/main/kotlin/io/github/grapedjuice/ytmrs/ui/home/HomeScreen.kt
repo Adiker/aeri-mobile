@@ -38,6 +38,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.cascade
 import io.github.grapedjuice.ytmrs.ui.distinctKeys
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.listKey
 import io.github.grapedjuice.ytmrs.ui.dockPadding
 import io.github.grapedjuice.ytmrs.ui.openCardMenu
@@ -228,7 +229,7 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val more by model.homeMore.collectAsState()
     LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
     PullToRefresh(enabled = home !is Load.Loading, model.homeRefreshing, model::refreshHome) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = dockPadding()) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().underGlass(), contentPadding = dockPadding()) {
             val feed = HomeFeed(
                 model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, arrange, more, online,
                 chips, chipsSettled || arrival.refreshes != before, pick, menu, cardMenu, cascade, fade,

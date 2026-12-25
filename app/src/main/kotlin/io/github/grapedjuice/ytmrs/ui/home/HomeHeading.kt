@@ -25,6 +25,8 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.icon
+import io.github.grapedjuice.ytmrs.ui.lookSpacing
+import io.github.grapedjuice.ytmrs.ui.lookWeight
 import io.github.grapedjuice.ytmrs.ui.tight
 
 /** What a heading's 48 to touch take over and under its words, in place of empty room. */
@@ -50,7 +52,7 @@ internal fun HomeHeading(title: String, modifier: Modifier, onArrange: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            title, color = Ytm.text, fontSize = size, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.15.em,
+            title, color = Ytm.text, fontSize = size, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.03).em), lineHeight = 1.15.em,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = side != null),
         )
         if (side == null) {

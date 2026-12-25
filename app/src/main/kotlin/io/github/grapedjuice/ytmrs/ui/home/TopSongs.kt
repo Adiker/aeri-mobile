@@ -48,9 +48,11 @@ import io.github.grapedjuice.ytmrs.ui.SwipeRow
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.linkedText
+import io.github.grapedjuice.ytmrs.ui.lookWeight
 import io.github.grapedjuice.ytmrs.ui.playNext
 import io.github.grapedjuice.ytmrs.ui.routeFor
 import io.github.grapedjuice.ytmrs.ui.rowDimmed
+import io.github.grapedjuice.ytmrs.ui.rowMark
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -144,7 +146,7 @@ private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> 
         onSwipeRight = { ui.playNext(t, with(density) { spot.lead(53.dp.toPx(), 54.dp.toPx()) }) },
         rightLabel = stringResource(R.string.play_next),
     ) {
-        Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().rowMark(picked = false, live).graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 place.toString(), color = Ytm.text, style = tight(22.sp, FontWeight.ExtraBold, (-0.03).em).copy(fontFeatureSettings = "tnum"),
                 textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.width(37.dp),
@@ -161,7 +163,7 @@ private fun RankRow(place: Int, t: Track, live: Boolean, ui: Ui, onClick: () -> 
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        t.title, color = if (live) Ytm.accentText else Ytm.text, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em),
+                        t.title, color = if (live) Ytm.accentText else Ytm.text, style = tight(15.sp, lookWeight(FontWeight.SemiBold), (-0.005).em),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                     if (t.explicit) {

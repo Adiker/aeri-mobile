@@ -121,7 +121,7 @@ internal fun ArtistHistoryCard(h: ArtistHistory, filter: ContentFilter) {
                 Cover(t.thumbs, 48.dp, Modifier.size(48.dp), Ytm.corners.thumb(12))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(t.title, color = Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(15.sp, FontWeight.SemiBold, (-0.005).em))
+                    Text(t.title, color = Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(15.sp, lookWeight(FontWeight.SemiBold), (-0.005).em))
                     Text(
                         pluralStringResource(R.plurals.artist_most_played, top.plays, number.format(top.plays)),
                         color = Ytm.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, style = tight(13.sp, FontWeight.Normal),
@@ -136,7 +136,7 @@ internal fun ArtistHistoryCard(h: ArtistHistory, filter: ContentFilter) {
 @Composable
 private fun Figure(value: String, label: String, modifier: Modifier) {
     Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value, color = Ytm.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.25.em, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = Ytm.text, fontSize = 19.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.03).em), lineHeight = 1.25.em, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(label, color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

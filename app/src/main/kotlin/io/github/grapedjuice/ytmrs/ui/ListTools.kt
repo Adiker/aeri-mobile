@@ -71,6 +71,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
+import io.github.grapedjuice.ytmrs.ui.glass.glassPane
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.material.MaterialCheckMark
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +86,9 @@ class Pick(val on: Boolean, val toggle: () -> Unit)
 /** A text field to find songs in a list: 42 high, round, on the surface. [hint] shows while it is empty; [onFocus] hears when it is typed in and left. */
 @Composable
 internal fun FindBox(state: TextFieldState, hint: Int, modifier: Modifier, onFocus: (Boolean) -> Unit = {}) {
+    val shape = Ytm.corners.button(21)
     Row(
-        modifier.heightIn(min = 42.dp).clip(Ytm.corners.button(21)).background(Ytm.surface).padding(start = 14.dp, end = 4.dp),
+        modifier.heightIn(min = 42.dp).then(if (isGlass()) Modifier.glassPane(shape) { it.surface } else Modifier.clip(shape).background(Ytm.surface)).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))

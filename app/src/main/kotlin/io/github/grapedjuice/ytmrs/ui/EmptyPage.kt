@@ -1,8 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.res.stringResource
@@ -49,7 +46,7 @@ internal fun EmptyPage(icon: ImageVector, title: String, line: String? = null, m
     ) {
         Icon(remember(icon) { icon.thin() }, contentDescription = null, tint = Ytm.faint, modifier = Modifier.size(64.dp))
         Spacer(Modifier.height(12.dp))
-        Text(title, color = Ytm.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, lineHeight = 1.25.em, textAlign = TextAlign.Center)
+        Text(title, color = Ytm.text, fontSize = 17.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.02).em), lineHeight = 1.25.em, textAlign = TextAlign.Center)
         if (line != null) {
             Text(line, color = Ytm.dim, fontSize = 15.sp, lineHeight = 1.35.em, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).widthIn(max = 260.dp))
         }
@@ -62,11 +59,11 @@ internal fun EmptyPage(icon: ImageVector, title: String, line: String? = null, m
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.heightIn(min = 42.dp).clip(Ytm.corners.button(21)).background(Ytm.accent).indication(press, LocalIndication.current)
+                    Modifier.heightIn(min = 42.dp).accentBox(Ytm.corners.button(21), press)
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(action, color = Ytm.onAccent, style = tight(14.sp, FontWeight.ExtraBold), maxLines = 1)
+                    Text(action, color = Ytm.onAccent, style = tight(14.sp, lookWeight(FontWeight.ExtraBold)), maxLines = 1)
                 }
             }
         }

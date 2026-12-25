@@ -108,6 +108,10 @@ fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter
     ) {
         items(if (podcasts) CHIPS + PODCAST_CHIPS else CHIPS) { f ->
             val on = f == selected
+            if (LocalSpec.current.style != LookStyle.Aeri) {
+                FilterChip(stringResource(f.label()), on) { onPick(f) }
+                return@items
+            }
             // Drawn 36 tall, tapped in 48 ([minTouchTarget]); the press shows on the drawn chip only.
             val press = remember { MutableInteractionSource() }
             Box(
@@ -139,9 +143,8 @@ fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
-                    Modifier.height(36.dp).clip(CircleShape)
-                        .tokenBackground(theme) { if (on) it.chipSelBg else it.chipBg }
-                        .indication(press, LocalIndication.current)
+                    Modifier.height(36.dp)
+                        .chipBox(on, press, Modifier.clip(CircleShape).tokenBackground(theme) { if (on) it.chipSelBg else it.chipBg }.indication(press, LocalIndication.current))
                         .padding(start = if (on) 12.dp else 16.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -149,7 +152,7 @@ fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter
                         Icon(Icons.Check, contentDescription = null, tint = Ytm.chipSelFg, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(stringResource(R.string.videos), color = if (on) Ytm.chipSelFg else Ytm.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.videos), color = if (on) Ytm.chipSelFg else Ytm.text, fontSize = 13.5.sp, fontWeight = lookWeight(FontWeight.Bold))
                 }
             }
         }
@@ -212,7 +215,7 @@ fun CardListRow(c: Card, onClick: (Origin?) -> Unit) {
         Cover(c.thumbs, 48.dp, Modifier.size(48.dp).onPlaced { spot.at = it }, if (c.round) CircleShape else Ytm.corners.thumb(12))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(c.title, color = Ytm.text, style = tight(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.title, color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.SemiBold)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = cardLine(c, withKind = true)
             if (line.isNotEmpty()) LinkLine(linkedText(line, c.links), Ytm.dim, tight(13.sp, FontWeight.Normal), onHold = { ui.openCardMenu(c) })
         }

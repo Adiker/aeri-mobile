@@ -37,6 +37,8 @@ import io.github.grapedjuice.ytmrs.ui.Bone
 import io.github.grapedjuice.ytmrs.ui.Cover
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalListedId
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.listKey
@@ -157,7 +159,7 @@ private fun DialTile(c: Card, pinned: Boolean, playing: Boolean, modifier: Modif
 private fun ShuffleTile(modifier: Modifier, onClick: () -> Unit) {
     val shape = Ytm.corners.card(20)
     Box(
-        modifier.clip(shape).background(Ytm.accentSoft).border(1.dp, Ytm.line, shape).clickable(onClick = onClick),
+        modifier.clip(shape).background(Ytm.accentSoft).then(if (LocalSpec.current.style == LookStyle.Material) Modifier else Modifier.border(1.dp, Ytm.line, shape)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Shuffle, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.padding(bottom = 14.dp).size(30.dp))

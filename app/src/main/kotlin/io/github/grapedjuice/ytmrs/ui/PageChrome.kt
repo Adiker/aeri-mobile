@@ -384,8 +384,7 @@ fun SongRow(
         leftLabel = stringResource(R.string.remove),
         clickLabel = if (pick != null) stringResource(R.string.select) else null,
     ) {
-        val picked = if (pick?.on == true) Modifier.background(Ytm.accentSoft) else Modifier
-        Row(Modifier.fillMaxSize().then(picked).graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().rowMark(picked = pick?.on == true, lit).graphicsLayer { alpha = if (dim) 0.45f else 1f }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             when (lead) {
                 is Lead.Number -> Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
                     if (lit) {
@@ -408,7 +407,7 @@ fun SongRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         t.title, color = if (lit) Ytm.accentText else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = tight(15.sp, FontWeight.SemiBold, (-0.005).em), modifier = Modifier.weight(1f, fill = false),
+                        style = tight(15.sp, lookWeight(FontWeight.SemiBold), (-0.005).em), modifier = Modifier.weight(1f, fill = false),
                     )
                     if (t.explicit) {
                         Spacer(Modifier.width(6.dp))
@@ -559,7 +558,7 @@ fun pageEndPadding(): PaddingValues = PaddingValues(bottom = dockHeight() + 80.d
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text, color = Ytm.text, fontSize = 32.sp, lineHeight = 1.1.em, letterSpacing = (-0.035).em, fontWeight = FontWeight.ExtraBold,
+        text, color = Ytm.text, fontSize = 32.sp, lineHeight = 1.1.em, letterSpacing = lookSpacing((-0.035).em), fontWeight = lookWeight(FontWeight.ExtraBold),
         modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).widthIn(max = 600.dp),
     )
 }

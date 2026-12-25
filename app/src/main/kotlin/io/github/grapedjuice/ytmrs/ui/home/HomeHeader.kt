@@ -31,6 +31,8 @@ import io.github.grapedjuice.ytmrs.ui.OfflineNotice
 import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.Tab
 import io.github.grapedjuice.ytmrs.ui.Ytm
+import io.github.grapedjuice.ytmrs.ui.lookSpacing
+import io.github.grapedjuice.ytmrs.ui.lookWeight
 
 /** The app's name and the account's picture. */
 internal val headerSection = HomeSection { feed ->
@@ -59,7 +61,7 @@ private fun Header(model: AppModel) {
         Logo()
         Spacer(Modifier.width(10.dp))
         Text(
-            stringResource(R.string.app_name), color = Ytm.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em,
+            stringResource(R.string.app_name), color = Ytm.text, fontSize = 21.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.03).em),
             // What a pull does, for those who can't pull.
             modifier = Modifier.weight(1f).semantics { customActions = listOf(CustomAccessibilityAction(refresh) { model.refreshHome() }) },
         )

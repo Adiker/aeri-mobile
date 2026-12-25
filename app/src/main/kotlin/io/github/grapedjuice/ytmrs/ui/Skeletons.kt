@@ -73,7 +73,7 @@ internal fun Modifier.pulse(): Modifier {
 
 /** One block of a skeleton. */
 @Composable
-internal fun Bone(modifier: Modifier, shape: Shape = Ytm.corners.thumb(8)) = Box(modifier.background(Ytm.ov2, shape))
+internal fun Bone(modifier: Modifier, shape: Shape = Ytm.corners.thumb(8)) = Box(modifier.background(if (LocalSpec.current.style == LookStyle.Material) Ytm.placeholder else Ytm.ov2, shape))
 
 /** How wide the two lines of each row are, of the row: uneven, so they read as titles. */
 private val TITLES = floatArrayOf(0.68f, 0.46f, 0.58f, 0.74f, 0.52f)

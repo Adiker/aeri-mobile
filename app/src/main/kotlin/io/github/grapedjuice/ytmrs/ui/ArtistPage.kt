@@ -1,5 +1,8 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
@@ -69,6 +72,8 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.ArtistPage
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import io.github.grapedjuice.ytmrs.ui.glass.glassPane
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 
@@ -242,7 +247,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
                     name, color = Ytm.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
                         fontFamily = uiFont,
-                        fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em, lineHeight = 1.02.em,
+                        fontSize = 40.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.04).em), lineHeight = 1.02.em,
                         shadow = Shadow(Ytm.bg.copy(alpha = 0.6f), blurRadius = 18f * LocalDensity.current.density, offset = androidx.compose.ui.geometry.Offset(0f, 1f)),
                     ),
                     modifier = Modifier.onPlaced { nameAnchor.target = it },
@@ -271,14 +276,22 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
                     ui.toast(ui.string(if (subscribed) R.string.toast_unsubscribed else R.string.toast_subscribed, name))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(Icons.Radio, stringResource(R.string.start_radio), { page?.let { radio(ui, it) } }, iconSize = 22.dp, enabled = page != null)
-                IconButton(Icons.Shuffle, stringResource(R.string.shuffle), { play(ui, page, shuffle = true) }, iconSize = 22.dp, enabled = page != null)
+                IconButton(Icons.Radio, stringResource(R.string.start_radio), { page?.let { radio(ui, it) } }, iconSize = 22.dp, enabled = page != null, tonal = true)
+                IconButton(Icons.Shuffle, stringResource(R.string.shuffle), { play(ui, page, shuffle = true) }, iconSize = 22.dp, enabled = page != null, tonal = true)
                 Spacer(Modifier.width(4.dp))
                 val label = stringResource(R.string.play_name, name)
+                val glass = isGlass()
+                val press = remember { MutableInteractionSource() }
+                // In Material You it is the box that the floating Play is.
+                val drawn = when (LocalSpec.current.style) {
+                    LookStyle.Aeri -> Modifier.easedShadow(CircleShape, radius = 24.dp, spread = (-12).dp, offset = DpOffset(0.dp, 12.dp), playShadow())
+                        .clip(CircleShape).tokenBackground(theme) { it.accent }
+                    LookStyle.Material -> Modifier.clip(RoundedCornerShape(16.dp)).tokenBackground(theme) { it.accent }
+                    LookStyle.Glass -> Modifier.glassPane(CircleShape, press) { it.accent }
+                }
                 Box(
-                    Modifier.onPlaced { playAnchor.target = it }.size(48.dp)
-                        .easedShadow(CircleShape, radius = 24.dp, spread = (-12).dp, offset = DpOffset(0.dp, 12.dp), playShadow())
-                        .clip(CircleShape).tokenBackground(theme) { it.accent }.clickable(enabled = page != null, onClick = onPlay)
+                    Modifier.onPlaced { playAnchor.target = it }.size(48.dp).then(drawn)
+                        .clickable(press, if (glass) null else LocalIndication.current, enabled = page != null, onClick = onPlay)
                         .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -296,15 +309,21 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
 @Composable
 private fun SubscribeButton(enabled: Boolean, subscribed: Boolean, onClick: () -> Unit) {
     val shape = Ytm.corners.button(18)
+    val glass = isGlass()
+    val press = remember { MutableInteractionSource() }
+    val drawn = if (glass) {
+        Modifier.glassPane(shape, press) { if (subscribed) it.chipSelBg else it.surface }
+    } else {
+        Modifier.clip(shape).then(if (subscribed) Modifier.background(Ytm.chipSelBg) else Modifier.border(1.5.dp, Ytm.line2, shape))
+    }
     Box(
-        Modifier.heightIn(min = 36.dp).clip(shape)
-            .then(if (subscribed) Modifier.background(Ytm.chipSelBg) else Modifier.border(1.5.dp, Ytm.line2, shape))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.heightIn(min = 36.dp).then(drawn)
+            .clickable(press, if (glass) null else LocalIndication.current, enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             stringResource(if (subscribed) R.string.subscribed else R.string.subscribe),
-            color = if (subscribed) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, FontWeight.Bold),
+            color = if (subscribed) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, lookWeight(FontWeight.Bold)),
         )
     }
 }

@@ -2,7 +2,6 @@ package io.github.grapedjuice.ytmrs.ui
 
 import android.icu.text.CompactDecimalFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -96,7 +95,7 @@ internal fun LatestCard(latest: LatestRelease, modifier: Modifier = Modifier) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.artist_latest), color = Ytm.accentText, style = tight(12.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                card.title, color = Ytm.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, lineHeight = 1.2.em,
+                card.title, color = Ytm.text, fontSize = 16.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.02).em), lineHeight = 1.2.em,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp),
             )
             Text(line, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.3.em, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -109,7 +108,7 @@ internal fun LatestCard(latest: LatestRelease, modifier: Modifier = Modifier) {
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Ytm.accent).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).accentBox(CircleShape, press), contentAlignment = Alignment.Center) {
                 if (ui.cardBusy == card.target) BusyRing(Ytm.onAccent) else Icon(Icons.Play, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(20.dp))
             }
         }
@@ -182,7 +181,7 @@ private fun TopSong(t: Track, playing: Boolean, dimmed: Boolean, divided: Boolea
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     t.title, color = if (lit) Ytm.accentText else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = tight(15.sp, FontWeight.SemiBold, (-0.005).em), modifier = Modifier.weight(1f, fill = false),
+                    style = tight(15.sp, lookWeight(FontWeight.SemiBold), (-0.005).em), modifier = Modifier.weight(1f, fill = false),
                 )
                 if (t.explicit) {
                     Spacer(Modifier.width(6.dp))
@@ -203,7 +202,7 @@ internal fun OpenTitle(title: String, modifier: Modifier = Modifier, onClick: ((
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            title, color = Ytm.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 1.15.em,
+            title, color = Ytm.text, fontSize = 21.sp, fontWeight = lookWeight(FontWeight.ExtraBold), letterSpacing = lookSpacing((-0.03).em), lineHeight = 1.15.em,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
         )
         if (onClick != null) Icon(Icons.ChevronRight, contentDescription = null, tint = Ytm.text, modifier = Modifier.padding(start = 2.dp).size(20.dp))

@@ -1,7 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,13 +80,13 @@ private fun RightSpelling(text: String, onClick: () -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
-            Modifier.heightIn(min = 42.dp).clip(Ytm.corners.button(21)).background(Ytm.accent).indication(press, LocalIndication.current)
+            Modifier.heightIn(min = 42.dp).accentBox(Ytm.corners.button(21), press)
                 .padding(start = 14.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Search, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(text, color = Ytm.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, color = Ytm.onAccent, fontSize = 15.sp, fontWeight = lookWeight(FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -102,10 +101,11 @@ private fun PlaceChip(label: Int, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.heightIn(min = 36.dp).clip(CircleShape).tokenBackground(theme) { it.chipBg }.indication(press, LocalIndication.current).padding(horizontal = 16.dp),
+            Modifier.heightIn(min = 36.dp)
+                .chipBox(false, press, Modifier.clip(CircleShape).tokenBackground(theme) { it.chipBg }.indication(press, LocalIndication.current)).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(label), color = Ytm.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(stringResource(label), color = Ytm.text, fontSize = 13.5.sp, fontWeight = lookWeight(FontWeight.Bold), maxLines = 1)
         }
     }
 }

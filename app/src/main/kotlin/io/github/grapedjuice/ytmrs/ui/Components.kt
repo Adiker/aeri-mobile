@@ -26,10 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.grapedjuice.ytmrs.ui.glass.glassPane
 import io.github.grapedjuice.ytmrs.ui.glass.glassPress
+import io.github.grapedjuice.ytmrs.ui.material.MaterialRing
+import io.github.grapedjuice.ytmrs.ui.material.materialTonal
 import io.github.grapedjuice.ytmrs.ui.material.playShape
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.graphicsLayer
@@ -147,6 +151,7 @@ fun RetryImage(content: @Composable (failed: () -> Unit) -> Unit) {
     androidx.compose.runtime.key(attempt) { content { if (failedAt == null) failedAt = returns.value } }
 }
 
+/** An icon to tap. A [tonal] one is in a page's head, and stands on a circle in the looks that have one there ([headBox]). */
 @Composable
 fun IconButton(
     icon: ImageVector,
@@ -156,6 +161,7 @@ fun IconButton(
     size: Dp = 44.dp,
     iconSize: Dp = 24.dp,
     enabled: Boolean = true,
+    tonal: Boolean = false,
 ) {
     // Drawn [size] wide, but taps land in a 48 box around it ([minTouchTarget]); the press shows on the drawn circle only.
     val press = remember { MutableInteractionSource() }
@@ -164,7 +170,8 @@ fun IconButton(
             .clickable(interactionSource = press, indication = null, enabled = enabled, onClickLabel = description, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(size).clip(CircleShape).indication(press, LocalIndication.current), contentAlignment = Alignment.Center) {
+        val drawn = if (tonal) Modifier.headBox(press) else Modifier.glassPress(press).clip(CircleShape).indication(press, LocalIndication.current)
+        Box(Modifier.size(size).then(drawn), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = description, tint = if (enabled) Ytm.text else Ytm.text.copy(alpha = 0.38f), modifier = Modifier.size(iconSize))
         }
     }
@@ -198,8 +205,8 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, size: TextUnit = 
             title,
             color = Ytm.text,
             fontSize = size,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.03).em,
+            fontWeight = lookWeight(FontWeight.ExtraBold),
+            letterSpacing = lookSpacing((-0.03).em),
             lineHeight = 1.15.em,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -218,11 +225,18 @@ fun PillButton(label: String, onClick: () -> Unit, background: Color = Ytm.surfa
         modifier = Modifier.minTouchTarget().clickable(interactionSource = press, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
+        val shape = Ytm.corners.button(16)
+        val style = LocalSpec.current.style
+        val drawn = when (style) {
+            LookStyle.Aeri -> Modifier.clip(shape).background(background).indication(press, LocalIndication.current)
+            LookStyle.Material -> Modifier.materialTonal(shape, press)
+            LookStyle.Glass -> Modifier.glassPane(shape, press) { background }
+        }
         Box(
-            Modifier.heightIn(min = 32.dp).clip(Ytm.corners.button(16)).background(background).indication(press, LocalIndication.current).padding(horizontal = padding, vertical = 6.dp),
+            Modifier.heightIn(min = 32.dp).then(drawn).padding(horizontal = padding, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = Ytm.text, fontSize = fontSize, fontWeight = FontWeight.Bold)
+            Text(label, color = if (style == LookStyle.Material) Ytm.chipSelFg else Ytm.text, fontSize = fontSize, fontWeight = lookWeight(FontWeight.Bold))
         }
     }
 }
@@ -251,8 +265,13 @@ internal fun CardStrip(cards: List<Card>, item: @Composable (Card) -> Unit) {
 }
 
 /** The two lines under a card's picture. */
-internal val CardTitle: androidx.compose.ui.text.TextStyle get() = tight(14.5.sp, FontWeight.Bold, (-0.01).em)
+internal val CardTitle: androidx.compose.ui.text.TextStyle @Composable @ReadOnlyComposable get() = tight(14.5.sp, lookWeight(FontWeight.Bold), lookSpacing((-0.01).em))
 internal val CardLine: androidx.compose.ui.text.TextStyle get() = tight(12.5.sp, FontWeight.Normal)
+
+/** The mockup's shadow under a card's picture (0 14 28 -18 at .6). Material's cards lie flat. */
+@Composable
+internal fun Modifier.cardShadow(shape: Shape): Modifier =
+    if (LocalSpec.current.style == LookStyle.Material) this else dropShadow(shape, Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp)))
 
 /** One card of a [CardRow]. An artist's has only the name, and [under] below it when given. */
 @Composable
@@ -280,10 +299,9 @@ fun CardItem(c: Card, withKind: Boolean = false, onLongClick: (() -> Unit)? = nu
         // The press shape rounds like the cover at the top only: a 20 corner at the bottom would
         // shave the first letter of the lines under it.
         Column(modifier = Modifier.width(width).clip(corners.cardPress(20)).combinedClickable(onLongClick = long, onClick = { onClick(origin(20f * corners.card)) })) {
-            // The mockup's card shadow: 0 14 28 -18 at .6.
             CoverPx(
                 c.thumbs, px,
-                Modifier.size(width).onPlaced { spot.at = it }.dropShadow(corners.card(20), Shadow(radius = 28.dp, spread = (-18).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 14.dp))),
+                Modifier.size(width).onPlaced { spot.at = it }.cardShadow(corners.card(20)),
                 corners.card(20),
             )
             Spacer(Modifier.height(9.dp))
@@ -361,6 +379,7 @@ fun Loading(modifier: Modifier = Modifier, rows: Int = 6) = Skeleton(modifier.pa
 fun BusyRing(color: Color, size: Dp = 16.dp, stroke: Dp = 2.dp) {
     val motion = LocalMotion.current
     val label = stringResource(R.string.loading)
+    if (LocalSpec.current.style == LookStyle.Material) return MaterialRing(color, size, stroke, Modifier.semantics { contentDescription = label })
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "busy")
     val a by t.animateFloat(
         0f, 360f,
@@ -407,12 +426,12 @@ fun Failed(message: Int?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             Row(
-                modifier = Modifier.height(44.dp).clip(Ytm.corners.button(22)).background(Ytm.accent).indication(press, LocalIndication.current).padding(horizontal = 20.dp),
+                modifier = Modifier.height(44.dp).accentBox(Ytm.corners.button(22), press).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Refresh, contentDescription = null, tint = Ytm.onAccent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.retry), color = Ytm.onAccent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(stringResource(R.string.retry), color = Ytm.onAccent, fontSize = 15.sp, fontWeight = lookWeight(FontWeight.ExtraBold))
             }
         }
     }

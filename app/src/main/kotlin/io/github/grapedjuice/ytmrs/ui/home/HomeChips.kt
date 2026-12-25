@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.grapedjuice.ytmrs.ui.FilterChip
 import io.github.grapedjuice.ytmrs.ui.Load
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.tokenBackground
 
@@ -40,6 +43,10 @@ private fun Chips(chips: List<Chip>, onPick: (String?) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(chips) { chip ->
+            if (LocalSpec.current.style != LookStyle.Aeri) {
+                FilterChip(chip.title, chip.selected) { onPick(chip.params) }
+                return@items
+            }
             val theme = Ytm.theme
             Box(
                 Modifier.heightIn(min = 36.dp).clip(CircleShape)

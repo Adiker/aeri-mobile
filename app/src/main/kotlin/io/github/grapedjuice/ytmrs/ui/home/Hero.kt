@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui.home
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.kyant.backdrop.Backdrop
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Target
@@ -91,6 +93,8 @@ import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.CoverPx
 import io.github.grapedjuice.ytmrs.ui.EqBars
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalSpec
+import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
 import io.github.grapedjuice.ytmrs.ui.PressScale
 import io.github.grapedjuice.ytmrs.ui.Route
@@ -101,6 +105,10 @@ import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.coverPx
 import io.github.grapedjuice.ytmrs.ui.dropShadow
+import io.github.grapedjuice.ytmrs.ui.glass.coverGlass
+import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
+import io.github.grapedjuice.ytmrs.ui.material.playShape
 import io.github.grapedjuice.ytmrs.ui.np.formatTime
 import io.github.grapedjuice.ytmrs.ui.openCard
 import io.github.grapedjuice.ytmrs.ui.playCard
@@ -352,34 +360,45 @@ private fun HeroCard(
             .clip(shape)
             .combinedClickable(onLongClickLabel = stringResource(R.string.more_options), onLongClick = onLongPress, onClick = onOpen),
     ) {
-        CoverPx(thumbs, coverPx(width), Modifier.fillMaxSize(), shape, trimEdges = true)
-        Box(Modifier.fillMaxSize().background(HeroShade))
+        // Kept for the glass of the button over it, in the look that has glass.
+        val kept = rememberGlassLayer()
+        Box(Modifier.fillMaxSize().glassSource(kept)) {
+            CoverPx(thumbs, coverPx(width), Modifier.fillMaxSize(), shape, trimEdges = true)
+            Box(Modifier.fillMaxSize().background(HeroShade))
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
             tag()
             val big = LocalTextStyle.current.merge(fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em, lineHeight = 1.02.em)
             CoverText(title, Color.White, big, maxLines = 2, Modifier.padding(top = 10.dp))
             if (line.isNotEmpty()) CoverText(line, Color.White.copy(alpha = 0.86f), tight(14.sp, FontWeight.Medium), maxLines = 1, Modifier.padding(top = 5.dp))
         }
-        HeroPlay(title, playing, busy, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp), onPlay)
+        HeroPlay(title, playing, busy, kept, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp), onPlay)
     }
 }
 
-/** The round Play on a big card, 48 across. */
+/** The Play on a big card, 48 across: round, or as Material's, or glass over the [cover]. */
 @Composable
-private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, modifier: Modifier, onPlay: () -> Unit) {
+private fun HeroPlay(title: String, playing: Boolean, busy: Boolean, cover: Backdrop?, modifier: Modifier, onPlay: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause_name else R.string.play_name, title)
     val press = remember { MutableInteractionSource() }
     val theme = Ytm.theme
-    Box(
-        modifier.stepSpot(Spot.PlayButton, here = !playing).size(48.dp).indication(press, PressScale)
+    val style = LocalSpec.current.style
+    val drawn = when (style) {
+        LookStyle.Aeri -> Modifier.indication(press, PressScale)
             .dropShadow(CircleShape, Shadow(radius = 22.dp, spread = (-8).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 10.dp)))
             .clip(CircleShape).tokenBackground(theme) { it.accent }
+        LookStyle.Material -> Modifier.clip(playShape(playing)).tokenBackground(theme) { it.accent }.indication(press, LocalIndication.current)
+        LookStyle.Glass -> Modifier.coverGlass(cover, press)
+    }
+    val ink = if (style == LookStyle.Glass) Color.White else Ytm.onAccent
+    Box(
+        modifier.stepSpot(Spot.PlayButton, here = !playing).size(48.dp).then(drawn)
             .clickable(press, indication = null, enabled = !busy, onClickLabel = label, role = Role.Button, onClick = onPlay)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         // While an album's or a mix's songs load, a small spinner in its place.
-        if (busy) BusyRing(Ytm.onAccent, 20.dp, 2.dp) else PlayPauseGlyph(playing, Ytm.onAccent, 22.dp, solid = true)
+        if (busy) BusyRing(ink, 20.dp, 2.dp) else PlayPauseGlyph(playing, ink, 22.dp, solid = true)
     }
 }
 

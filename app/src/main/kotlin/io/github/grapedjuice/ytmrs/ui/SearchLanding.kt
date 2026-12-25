@@ -124,13 +124,13 @@ private fun RecentChip(q: String, onLongClick: () -> Unit, onClick: () -> Unit) 
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.height(36.dp).widthIn(max = 260.dp).clip(CircleShape).tokenBackground(theme) { it.chipBg }
-                .indication(press, LocalIndication.current).padding(horizontal = 16.dp),
+            Modifier.height(36.dp).widthIn(max = 260.dp)
+                .chipBox(false, press, Modifier.clip(CircleShape).tokenBackground(theme) { it.chipBg }.indication(press, LocalIndication.current)).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.History, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
-            Text(q, color = Ytm.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(q, color = Ytm.text, fontSize = 13.5.sp, fontWeight = lookWeight(FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

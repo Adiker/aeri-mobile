@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +65,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.grapedjuice.ytmrs.player.elsewhere.ElsewhereLink
+import io.github.grapedjuice.ytmrs.ui.glass.coverGlass
+import io.github.grapedjuice.ytmrs.ui.glass.floatingGlass
+import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
+import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
@@ -201,6 +208,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
 
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val fieldHeight = searchHeight()
     var titleHeight by remember { mutableIntStateOf(0) }
     // The field rides under the title and then stays, 4 below the status bar, as the title scrolls away.
     val stuckPx = with(density) { (statusTop + 4.dp).toPx() }
@@ -243,25 +251,25 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
             drawContent()
             val shown = if (clearing) 0f else browseFade.value
             if (shown < 1f) {
-                val top = fieldTop + 52.dp.toPx()
+                val top = fieldTop + (fieldHeight + 4.dp).toPx()
                 drawRect(Color.Black.copy(alpha = shown), topLeft = Offset(0f, top), size = Size(size.width, size.height - top), blendMode = BlendMode.DstIn)
             }
         }
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().then(fadeIn).imePadding(), contentPadding = dockPadding()) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().underGlass().then(fadeIn).imePadding(), contentPadding = dockPadding()) {
             item(key = "title") {
                 Text(
                     stringResource(R.string.search_title),
                     color = Ytm.text,
                     fontSize = 32.sp,
                     lineHeight = 1.1.em,
-                    letterSpacing = (-0.035).em,
-                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = lookSpacing((-0.035).em),
+                    fontWeight = lookWeight(FontWeight.ExtraBold),
                     modifier = Modifier.onSizeChanged { titleHeight = it.height }.statusBarsPadding()
                         .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
                 )
             }
             // Room for the field, drawn over the list.
-            item(key = "field") { Spacer(Modifier.height(48.dp + 8.dp)) }
+            item(key = "field") { Spacer(Modifier.height(fieldHeight + 8.dp)) }
             when {
                 typing && pastedLink != null -> item(key = "link") { LinkRow(model, pastedLink) { submit(field.text.toString()) } }
                 typing -> suggestionItems(suggestions.takeIf { it.query.isNotBlank() }?.let { it.copy(hits = content.cards(it.hits)) }, onTerm = ::submit, onFill = { t ->
@@ -344,38 +352,50 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     }
 }
 
+/** How tall the search field is; Material's is taller. */
+@Composable
+private fun searchHeight(): Dp = if (LocalSpec.current.style == LookStyle.Material) 56.dp else 48.dp
+
 @Composable
 private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> Unit, onListen: () -> Unit, onClear: () -> Unit, modifier: Modifier, outer: Modifier) {
     val motion = LocalMotion.current
     // Once the page scrolls under it, the field turns solid and casts the mockup's shadow (0 10 26 -12).
     val lift by animateFloatAsState(if (stuck) 1f else 0f, motion.fadeTween(220, ColorEase), label = "fieldLift")
-    val shape = Ytm.corners.button(24)
+    val style = LocalSpec.current.style
+    val material = style == LookStyle.Material
+    val height = searchHeight()
+    val words = if (material) 16.sp else 15.sp
+    val shape = Ytm.corners.button(height / 2)
     val base = Ytm.search
     val solid = Ytm.menu
     val shadow = Ytm.shadow(0.5f)
-    Row(
-        outer.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp)
-            .easedShadow(shape, radius = 26.dp, spread = (-12).dp, offset = DpOffset(0.dp, 10.dp)) { shadow.copy(alpha = shadow.alpha * lift) }
+    val drawn = when (style) {
+        LookStyle.Aeri -> Modifier.easedShadow(shape, radius = 26.dp, spread = (-12).dp, offset = DpOffset(0.dp, 10.dp)) { shadow.copy(alpha = shadow.alpha * lift) }
             .blockPointers()
             .clip(shape)
             .drawBehind { drawRect(lerp(base, solid, lift)) }
             .border(1.dp, Ytm.line, shape)
+        LookStyle.Material -> Modifier.blockPointers().clip(shape).background(base)
+        LookStyle.Glass -> Modifier.floatingGlass(shape).blockPointers()
+    }
+    Row(
+        outer.padding(horizontal = 16.dp).fillMaxWidth().height(height).then(drawn)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(if (material) 24.dp else 20.dp))
+        Spacer(Modifier.width(if (material) 14.dp else 10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val scope = rememberCoroutineScope()
             val hint = stringResource(R.string.search_hint)
             if (state.text.isEmpty()) {
                 // The field itself carries the words for accessibility (below): this is only drawn.
-                Text(hint, color = Ytm.dim, fontSize = 15.sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+                Text(hint, color = Ytm.dim, fontSize = words, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
             }
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
+                textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = words),
                 cursorBrush = SolidColor(Ytm.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { onSearch() },
@@ -550,8 +570,12 @@ private fun TopResult(c: Card, onLongClick: () -> Unit, onClick: () -> Unit) {
     )
     Box(Modifier.padding(16.dp).fillMaxWidth().height(200.dp).clip(shape).background(Ytm.surface).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
         // A wide card: a dark frame drawn into a square cover would show as bars at its sides.
-        CoverPx(c.thumbs, coverPx(windowWidth() - 32.dp), Modifier.fillMaxSize(), shape, trimEdges = true)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.85f))))
+        // Kept for the glass of the button over it, in the look that has glass.
+        val kept = rememberGlassLayer()
+        Box(Modifier.fillMaxSize().glassSource(kept)) {
+            CoverPx(c.thumbs, coverPx(windowWidth() - 32.dp), Modifier.fillMaxSize(), shape, trimEdges = true)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.85f))))
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
             Box(Modifier.clip(Ytm.corners.button(12)).background(Color.Black.copy(alpha = 0.46f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
                 Text(label.uppercase(LocalConfiguration.current.locales[0]), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
@@ -563,11 +587,12 @@ private fun TopResult(c: Card, onLongClick: () -> Unit, onClick: () -> Unit) {
             }
         }
         if (c.target is Target.Song) {
+            val glass = isGlass()
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(18.dp).size(48.dp).clip(CircleShape).background(Ytm.accent),
+                Modifier.align(Alignment.BottomEnd).padding(18.dp).size(48.dp).then(if (glass) Modifier.coverGlass(kept) else Modifier.clip(CircleShape).background(Ytm.accent)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Play, contentDescription = stringResource(R.string.play), tint = Ytm.onAccent, modifier = Modifier.size(24.dp))
+                Icon(Icons.Play, contentDescription = stringResource(R.string.play), tint = if (glass) Color.White else Ytm.onAccent, modifier = Modifier.size(24.dp))
             }
         }
     }
