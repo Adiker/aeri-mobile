@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +81,7 @@ internal fun PickBar(ui: Ui, picking: Picking, track: Track, shown: List<String>
     val look = Ytm.theme.to
     // In Material You it is a bar of its own, as the one for picked songs is.
     val material = LocalSpec.current.style == LookStyle.Material
-    val box = if (material) Modifier.padding(horizontal = 12.dp).clip(Ytm.corners.bar(24)).background(Ytm.miniBg).padding(start = 4.dp, end = 10.dp) else Modifier.padding(start = 10.dp, end = 16.dp)
+    val box = if (material) Modifier.padding(horizontal = 12.dp).clip(Ytm.corners.bar(24)).tokenBackground(Ytm.theme) { it.miniBg }.padding(start = 4.dp, end = 10.dp) else Modifier.padding(start = 10.dp, end = 16.dp)
     Row(modifier.fillMaxWidth().then(box).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         val cancel = stringResource(R.string.lyrics_pick_cancel)
         if (material) IconButton(Icons.Close, cancel, picking::clear, iconSize = 22.dp) else LyricsIcon(Icons.Close, cancel, 44.dp) { picking.clear() }
