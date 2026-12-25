@@ -8,6 +8,9 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.ui.material.materialTonal
 import io.github.grapedjuice.ytmrs.ui.np.PText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -75,11 +80,15 @@ internal fun PickBar(ui: Ui, picking: Picking, track: Track, shown: List<String>
     BackHandler(onBack = picking::clear)
     // The colors on screen now: the picture keeps them while it is open, whatever plays next.
     val look = Ytm.theme.to
-    Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 10.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        LyricsIcon(Icons.Close, stringResource(R.string.lyrics_pick_cancel), 44.dp) { picking.clear() }
+    // In Material You it is a bar of its own, as the one for picked songs is.
+    val material = LocalSpec.current.style == LookStyle.Material
+    val box = if (material) Modifier.padding(horizontal = 12.dp).clip(Ytm.corners.bar(24)).background(Ytm.miniBg).padding(start = 4.dp, end = 10.dp) else Modifier.padding(start = 10.dp, end = 16.dp)
+    Row(modifier.fillMaxWidth().then(box).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        val cancel = stringResource(R.string.lyrics_pick_cancel)
+        if (material) IconButton(Icons.Close, cancel, picking::clear, iconSize = 22.dp) else LyricsIcon(Icons.Close, cancel, 44.dp) { picking.clear() }
         Spacer(Modifier.width(4.dp))
         Text(
-            stringResource(R.string.lyrics_picked, picking.lines.size, LyricsShare.MOST_LINES), color = PText, style = tight(14.5.sp, FontWeight.Bold),
+            stringResource(R.string.lyrics_picked, picking.lines.size, LyricsShare.MOST_LINES), color = if (material) Ytm.text else PText, style = tight(14.5.sp, FontWeight.Bold),
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
         PickButton(Icons.Copy, stringResource(R.string.lyrics_copy)) {
@@ -96,6 +105,18 @@ internal fun PickBar(ui: Ui, picking: Picking, track: Track, shown: List<String>
 
 @Composable
 private fun PickButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    if (LocalSpec.current.style == LookStyle.Material) {
+        // Drawn 40 tall, taps land in 48; the press shows on the drawn button.
+        val press = remember { MutableInteractionSource() }
+        Box(Modifier.minTouchTarget().clickable(press, indication = null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Row(Modifier.heightIn(min = 40.dp).materialTonal(Ytm.corners.button(20), press).padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = Ytm.chipSelFg, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(label, color = Ytm.chipSelFg, style = tight(14.sp, FontWeight.Medium))
+            }
+        }
+        return
+    }
     Row(
         Modifier.heightIn(min = 48.dp).playerPill(onClick).padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
