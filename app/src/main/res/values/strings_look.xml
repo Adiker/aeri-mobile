@@ -6,6 +6,7 @@
     <string name="look_aeri_detail">Pure black with a red accent</string>
     <string name="look_material">Material You</string>
     <string name="look_material_detail">Android\'s own design, in colors that match your phone</string>
+    <string name="look_material_detail_old">Android\'s own design, in the album art\'s colors</string>
     <string name="look_glass">Liquid Glass</string>
     <string name="look_glass_detail">Clear glass over the album art\'s colors</string>
     <string name="grp_colors">Colors</string>
