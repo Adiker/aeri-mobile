@@ -441,7 +441,7 @@ internal fun Modifier.dockFade(theme: Theme, glass: Boolean, dropped: () -> Floa
     val fade = theme.color { it.fade }
     if (glass) {
         if (size.height <= 0f) return@drawBehind
-        val stops = dockVeil(dropped().coerceIn(0f, 1f)).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
+        val stops = dockVeil(dropped().coerceIn(0f, 1f), theme.to.light).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
         return@drawBehind drawRect(Brush.verticalGradient(*stops.toTypedArray()))
     }
     val full = min((DOCK_FADE + 30.dp).toPx(), size.height)

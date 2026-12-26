@@ -34,10 +34,12 @@ internal const val TOAST = 0.72f
  * show the page (the mini player's from 28 to 88, the tab bar's from 96 to 152), so it only gets quieter
  * under them. Below the lower one it is nearly gone at once: no line of text stands across the phone's home
  * bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and the fade with
- * it: what is below the bars then begins that much higher in it.
+ * it: what is below the bars then begins that much higher in it. On a [light] page dark text stands out
+ * more, so between the bars and under the lower one it fades further.
  */
-internal fun dockVeil(dropped: Float): List<Pair<Dp, Float>> {
+internal fun dockVeil(dropped: Float, light: Boolean): List<Pair<Dp, Float>> {
     val up = 64.dp * dropped
+    if (light) return listOf(0.dp to 0f, 48.dp to 0.42f, 88.dp to 0.74f, 152.dp - up to 0.78f - 0.04f * dropped, 166.dp - up to 0.95f)
     return listOf(0.dp to 0f, 48.dp to 0.4f, 88.dp to 0.58f, 152.dp - up to 0.68f - 0.1f * dropped, 166.dp - up to 0.94f)
 }
 
