@@ -1,3 +1,37 @@
+/*
+ * Vendored from Kyant0/AndroidLiquidGlass (kmp branch)
+ * https://github.com/Kyant0/AndroidLiquidGlass — Copyright 2025 Kyant0, Apache License 2.0
+ * app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidSlider.kt
+ *
+ * Not published as a library — ported straight from the catalog demo app that
+ * showcases Kyant0/backdrop, source-only. Package renamed, imports repointed at
+ * this app's vendored com.convx.music.ui.component.backdrop, and
+ * com.kyant.shapes.Capsule swapped for RoundedCornerShape(percent = 50) (the
+ * lens effect only supports CornerBasedShape here — see GlassEffect.kt).
+ *
+ * Vendored from Kyant0/AndroidLiquidGlass (kmp branch)
+ * https://github.com/Kyant0/AndroidLiquidGlass — Copyright 2025 Kyant0, Apache License 2.0
+ * app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidToggle.kt
+ *
+ * Not published as a library — ported straight from the catalog demo app that
+ * showcases Kyant0/backdrop, source-only. Package renamed, imports repointed at
+ * this app's vendored com.convx.music.ui.component.backdrop, and
+ * com.kyant.shapes.Capsule swapped for RoundedCornerShape(percent = 50) (the
+ * lens effect only supports CornerBasedShape here — see GlassEffect.kt).
+ *
+ * Not wired into any screen yet — vendored for later use.
+ *
+ * Copyright 2026, compose-miuix-ui contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Ported one-to-one from the reference app's DampedDragAnimation. The only Convx extension is
+ * snapValue(), used when an external pager already owns the position animation;
+ * it is not used by pointer drag/press/release behavior.
+ *
+ * From Convx (https://github.com/cosmictaserdev-creator/Convx), changed for Aeri in December 2026.
+ * This covers the knob, its springs and its stretch. See THIRD_PARTY_NOTICES.md for the license text.
+ */
+
 package io.github.grapedjuice.ytmrs.ui.glass
 
 import android.os.Build

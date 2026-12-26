@@ -1,3 +1,12 @@
+/*
+ * Copyright 2019 The Chromium Authors. BSD-3-Clause, see composeResources/files/licenses/openscreen/LICENSE.
+ * Roots from OpenScreen 1da31f4a548b128d88695a8fe30e2db31eddcaf2.
+ *
+ * From Metrolist (https://github.com/MetrolistGroup/Metrolist), changed for Aeri in December 2026.
+ * The two certificates are from OpenScreen (https://chromium.googlesource.com/openscreen), BSD-3-Clause.
+ * See THIRD_PARTY_NOTICES.md for the license text.
+ */
+
 package io.github.grapedjuice.ytmrs.cast
 
 import java.security.cert.X509Certificate

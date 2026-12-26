@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ *
+ * From InterTune (https://github.com/ItzSkyeYT/InterTune), changed for Aeri in December 2026.
+ */
+
 package io.github.grapedjuice.ytmrs.player
 
 import io.github.grapedjuice.ytmrs.innertube.Link

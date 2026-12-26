@@ -1,3 +1,17 @@
+/*
+ *  Description : Array and textureless GLSL 2D simplex noise function.
+ *       Author : Ian McEwan, Ashima Arts.
+ *   Maintainer : stegu
+ *      Lastmod : 20110822 (ijm)
+ *      License : Copyright (C) 2011 Ashima Arts. All rights reserved.
+ *                Distributed under the MIT License. See LICENSE file.
+ *                https://github.com/ashima/webgl-noise
+ *                https://github.com/stegu/webgl-noise
+ *
+ * From webgl-noise (https://github.com/ashima/webgl-noise), changed for Aeri in December 2026.
+ * This covers snoise in the shader. See THIRD_PARTY_NOTICES.md for the license text.
+ */
+
 package io.github.grapedjuice.ytmrs.ui
 
 import android.content.Context

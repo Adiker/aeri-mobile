@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ *
+ * From InterTune (https://github.com/ItzSkyeYT/InterTune), changed for Aeri in December 2026.
+ * The hour spread, the weekdays and the comparison with the period before are from it.
+ */
+
 package io.github.grapedjuice.ytmrs.player
 
 import io.github.grapedjuice.ytmrs.innertube.Link

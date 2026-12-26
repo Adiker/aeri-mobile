@@ -1,3 +1,12 @@
+/*
+ * Reduced OpenScreen fixtures at 1da31f4a548b128d88695a8fe30e2db31eddcaf2.
+ * Copyright 2019 The Chromium Authors. BSD-3-Clause, see the bundled OpenScreen license.
+ *
+ * From Metrolist (https://github.com/MetrolistGroup/Metrolist), changed for Aeri in December 2026.
+ * This covers the first test cases, from OpenScreen (https://chromium.googlesource.com/openscreen).
+ * See THIRD_PARTY_NOTICES.md for the license text.
+ */
+
 package io.github.grapedjuice.ytmrs.cast
 
 import org.junit.Assert.assertArrayEquals

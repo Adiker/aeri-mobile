@@ -1,3 +1,11 @@
+/*
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ *
+ * From Metrolist (https://github.com/MetrolistGroup/Metrolist), changed for Aeri in December 2026.
+ * This covers withWallpaper.
+ */
+
 package io.github.grapedjuice.ytmrs.ui.material
 
 import android.os.Build

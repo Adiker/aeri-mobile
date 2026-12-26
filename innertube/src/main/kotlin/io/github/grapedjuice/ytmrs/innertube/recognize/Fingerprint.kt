@@ -1,3 +1,26 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ *
+ * Port of the Shazam signature container from SongRec by marin-m
+ * (https://github.com/marin-m/SongRec, GPL-3.0, tag 0.7.3, commit
+ * 5afbf7361fcd72a3edaaeed24dc0ea150fd79385), by way of the pruned `songrecfp` crate in
+ * AudileTeam/Audile by Aleksey Saenko (GPL-3.0). Reimplemented in Kotlin; the wire format is
+ * unchanged.
+ *
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ *
+ * Port of the Shazam signature algorithm from SongRec by marin-m
+ * (https://github.com/marin-m/SongRec, GPL-3.0), by way of the pruned `songrecfp` crate in
+ * AudileTeam/Audile by Aleksey Saenko (GPL-3.0). Reimplemented in Kotlin against
+ * `core/recognition/native/songrecfp/src/fingerprinting/algorithm.rs`; the algorithm is unchanged.
+ *
+ * From InterTune (https://github.com/ItzSkyeYT/InterTune), changed for Aeri in December 2026.
+ */
+
 package io.github.grapedjuice.ytmrs.innertube.recognize
 
 import okio.Buffer

@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ *
+ * From InterTune (https://github.com/ItzSkyeYT/InterTune), changed for Aeri in December 2026.
+ * This covers the PlugResume class.
+ */
+
 package io.github.grapedjuice.ytmrs.player
 
 import android.annotation.SuppressLint
