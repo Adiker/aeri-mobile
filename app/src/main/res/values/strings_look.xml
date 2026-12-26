@@ -32,6 +32,10 @@
     <string name="accent_blue">Blue accent</string>
     <string name="accent_purple">Purple accent</string>
     <string name="accent_pink">Pink accent</string>
+    <string name="grp_themes">Themes</string>
+    <string name="community_themes">Community themes</string>
+    <string name="community_themes_line">Themes made by other people will show up here.</string>
+    <string name="coming_soon">Coming soon</string>
 
     <!-- Settings > Appearance -->
     <string name="set_appearance">Appearance</string>

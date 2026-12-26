@@ -134,6 +134,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Theme, R.string.color_wallpaper, "material you monet dynamic colors accent source", under = R.string.color_source, or = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_cover, "accent cover dynamic colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_fixed, "pick own accent colors source", under = R.string.color_source),
+    SettingEntry(SettingsPage.CommunityThemes, R.string.community_themes, "browse gallery store more", on = SettingsPage.Theme),
 
     // Appearance
     SettingEntry(SettingsPage.Appearance, R.string.corner_size, "rounded square round shape"),

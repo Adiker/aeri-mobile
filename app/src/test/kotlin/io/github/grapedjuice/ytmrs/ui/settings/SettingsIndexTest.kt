@@ -130,6 +130,7 @@ class SettingsIndexTest {
     fun aSettingIsFoundByItsNameAndByWhatPeopleCallIt() {
         assertEquals(SettingsPage.Playback to "skip_silence", first("skip sil"))
         assertEquals(SettingsPage.Theme to "look_mode", first("dark"))
+        assertEquals(SettingsPage.CommunityThemes to "community_themes", first("community"))
         assertEquals(SettingsPage.Playback to "between_songs", first("crossfade transition"))
         assertEquals(SettingsPage.Data to "import_playlists", first("spotify"))
         assertEquals(SettingsPage.LyricsSources to "lyrics_sources", first("lrclib"))

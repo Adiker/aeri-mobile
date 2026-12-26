@@ -67,6 +67,7 @@ internal val sections: List<SettingsSection> = listOf(
     hiddenSection,
     homeSectionsSection,
     themeSection,
+    communityThemesSection,
     appearanceSection,
     motionSection,
     connectionsSection,

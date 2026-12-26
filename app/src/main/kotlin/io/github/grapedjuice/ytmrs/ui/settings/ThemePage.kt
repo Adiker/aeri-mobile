@@ -77,6 +77,7 @@ import io.github.grapedjuice.ytmrs.ui.LookMode
 import io.github.grapedjuice.ytmrs.ui.LookPrefs
 import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.Palette
+import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.ThemeSpec
 import io.github.grapedjuice.ytmrs.ui.Tokens
@@ -109,9 +110,10 @@ internal val themeSection = SettingsSection(
     words = "themes look aeri classic material you monet dynamic color wallpaper liquid glass transparent colors color source mode system light dark black amoled accent album art",
 ) { ThemePage(it) }
 
-/** The three looks, each drawn small, then light or dark, and where the accent comes from. */
+/** The three looks, each drawn small, then light or dark, where the accent comes from, and the way to the community themes. */
 @Composable
 private fun ThemePage(model: AppModel) {
+    val ui = LocalUi.current
     val prefs = model.look
     val look = LocalLook.current
     Column {
@@ -135,6 +137,9 @@ private fun ThemePage(model: AppModel) {
                 Divider()
             }
             ColorSource(look, prefs)
+        }
+        Group(stringResource(R.string.grp_themes)) {
+            NavRow(PaletteIcon, stringResource(R.string.community_themes), stringResource(R.string.coming_soon)) { ui.go(Route.Settings(SettingsPage.CommunityThemes)) }
         }
     }
 }
