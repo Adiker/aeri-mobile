@@ -275,7 +275,7 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
         ) {
             if (knob != null) {
                 // Its own knob, of glass under a finger, where the drawn one would be.
-                KnobOnTrack(knob, GlassSeekKnob, { PText }, bar) { room ->
+                KnobOnTrack(knob, GlassSeekKnob, { Color.White }, bar) { room ->
                     frame
                     Offset(SeekWay.knob(fraction(), room.width, seekKnobRadius(look, touchScale) * density, rtl), room.height / 2f)
                 }
