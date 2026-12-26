@@ -35,9 +35,9 @@ internal const val TOAST = 0.72f
  * only gets quieter under them. [low] is the tab bar's lower edge, further down where large text makes the mini
  * player taller. Below the lower bar the page is gone within 8: nothing can be read under it or behind the
  * phone's home bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and
- * the fade with it: what is below the bars then begins that much higher in it. On a [light] page dark text
- * can still be read where light text on a dark one can't, so there the page is nearly gone in the gap between
- * the bars, comes back some behind the tab bar, and is nearly gone again at that one's lower edge.
+ * the fade with it: what is below the bars then begins that much higher in it. Text can be read through a lot
+ * of it, so the page is nearly gone in the gap between the bars, comes back some behind the tab bar, and is
+ * nearly gone again at that one's lower edge; how much of each depends on whether the page is [light].
  */
 internal fun dockVeil(dropped: Float, light: Boolean, low: Dp = 152.dp): List<Pair<Dp, Float>> {
     val mini = low - 64.dp
@@ -48,8 +48,8 @@ internal fun dockVeil(dropped: Float, light: Boolean, low: Dp = 152.dp): List<Pa
         bars = listOf(0.dp to 0f, 48.dp to 0.42f, mini - 16.dp to 0.66f, mini - 2.dp to 0.93f, mini + 8.dp to 0.93f, mini + 30.dp to 0.8f, low to 0.8f)
         under = listOf(edge - 14.dp to 0f, edge to 0.95f, edge + 6.dp to 0.99f)
     } else {
-        bars = listOf(0.dp to 0f, 48.dp to 0.4f, mini to 0.58f, low to 0.68f)
-        under = listOf(edge to 0f, edge + 4.dp to 0.9f, edge + 8.dp to 0.99f)
+        bars = listOf(0.dp to 0f, 48.dp to 0.4f, mini - 16.dp to 0.6f, mini - 2.dp to 0.96f, mini + 8.dp to 0.96f, mini + 30.dp to 0.8f, low to 0.8f)
+        under = listOf(edge - 14.dp to 0f, edge - 2.dp to 0.97f, edge to 0.98f, edge + 6.dp to 1f)
     }
     // The stronger of the two all the way down.
     return (bars + under).map { it.first }.distinct().sorted().map { at -> at to maxOf(bars.strengthAt(at), under.strengthAt(at)) }
