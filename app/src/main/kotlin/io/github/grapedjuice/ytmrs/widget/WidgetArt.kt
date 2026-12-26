@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -31,7 +32,27 @@ import kotlin.math.min
 
 /** The colors a widget is drawn in, as ARGB. */
 internal class WidgetColors(val back: Int, val accent: Int, val onAccent: Int) {
+    /** [back], no lighter than the words on it can take. */
+    val calm: Int by lazy { readable(Color(back)).toArgb() }
+
     companion object {
+        /** The widget's own shade where its words begin, and how strong the quietest of them are (widget_shade.xml and the layouts). */
+        private const val SHADE = 0.38f
+        private const val QUIET = 0.7f
+
+        /** [back] darkened until every word on it reads, 4.5 to 1. Most covers' colors stay as they are. */
+        fun readable(back: Color): Color {
+            var c = back
+            while (contrast(c) < 4.5) c = Palette.mix(c, Color.Black, 0.05f)
+            return c
+        }
+
+        /** How well the quietest words read on [back]. */
+        fun contrast(back: Color): Double {
+            val on = Palette.mix(back, Color.Black, SHADE)
+            return Palette.contrast(Palette.mix(on, Color.White, QUIET), on)
+        }
+
         /** The app's own colors, with no cover. */
         val plain: WidgetColors by lazy { Palette.tokens(null).let { WidgetColors(it.menu.toArgb(), it.accent.toArgb(), it.onAccent.toArgb()) } }
 

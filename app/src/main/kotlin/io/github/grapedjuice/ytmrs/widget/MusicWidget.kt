@@ -102,7 +102,8 @@ internal object Widgets {
     private fun push(context: Context, widgets: List<Pair<Int, Boolean>>, now: PlayingNow?, art: WidgetArt?) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val material = material(context)
-        for ((id, card) in widgets) manager.updateAppWidget(id, if (now == null) empty(context, material) else views(context, now, art, look(context, manager, id, card), material))
+        val glass = savedStyle(context) == LookStyle.Glass
+        for ((id, card) in widgets) manager.updateAppWidget(id, if (now == null) empty(context, material) else views(context, now, art, look(context, manager, id, card), material, glass))
     }
 
     /** Whether the widgets have the wallpaper's colors instead of the cover's: in the Material You look, from Android 12 on. */
@@ -159,10 +160,10 @@ internal object Widgets {
         }
     }
 
-    private fun views(context: Context, now: PlayingNow, art: WidgetArt?, look: WidgetLook, material: Boolean): RemoteViews {
+    private fun views(context: Context, now: PlayingNow, art: WidgetArt?, look: WidgetLook, material: Boolean, glass: Boolean): RemoteViews {
         val colors = art?.colors ?: WidgetColors.plain
         val v = RemoteViews(context.packageName, if (look.card) card(material) else strip(material))
-        v.setInt(R.id.widget_back, "setColorFilter", colors.back)
+        v.setInt(R.id.widget_back, "setColorFilter", if (glass) colors.calm else colors.back)
         v.setOnClickPendingIntent(android.R.id.background, open(context))
         if (art != null) v.setImageViewBitmap(R.id.widget_cover, if (look.card) art.card else art.strip) else v.setImageViewResource(R.id.widget_cover, R.drawable.widget_no_cover)
         v.setTextViewText(R.id.widget_title, now.title)
