@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings › Playback › Sources: audio sources of the user's own. Only a source's name and host are ever shown, never its address. -->
+    <!-- Settings › Sources: audio sources of the user's own. Only a source's name and host are ever shown, never its address. -->
     <string name="sources">Sources</string>
     <string name="sources_none">Add an audio source of your own, and songs play from it when it has them. Aeri doesn\'t provide any sources.</string>
     <string name="sources_row_none">Play songs from audio sources of your own</string>

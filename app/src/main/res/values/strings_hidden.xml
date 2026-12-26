@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Hide song and Hide artist, and Settings › Content › Hidden songs and artists. -->
+    <!-- Hide song and Hide artist, and Settings › Hidden songs and artists. -->
     <string name="hide_song">Hide song</string>
     <string name="unhide_song">Unhide song</string>
     <string name="hide_artist">Hide artist</string>

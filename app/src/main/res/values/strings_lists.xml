@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings › Content › Lists. -->
+    <!-- Settings › Filters and language › Lists. -->
     <string name="grp_lists">Lists</string>
     <string name="play_songs">Play songs, not music videos</string>
     <string name="play_songs_detail">A music video plays as its album recording when there is one, without intros and skits.</string>
@@ -11,5 +11,5 @@
     <string name="dim_disliked">Dim disliked songs</string>
     <string name="dim_disliked_detail">Shows songs you disliked in muted colors.</string>
     <!-- An album or playlist whose every song is left out by those switches. -->
-    <string name="all_left_out">Settings › Content leaves out every song here.</string>
+    <string name="all_left_out">Settings › Filters and language leaves out every song here.</string>
 </resources>

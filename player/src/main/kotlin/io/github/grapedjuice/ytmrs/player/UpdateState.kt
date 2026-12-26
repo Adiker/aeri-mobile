@@ -3,7 +3,7 @@ package io.github.grapedjuice.ytmrs.player
 import io.github.grapedjuice.ytmrs.innertube.update.Update
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateProblem
 
-/** Where updating stands, for Settings › About. */
+/** Where updating stands, for Settings › Updates. */
 sealed interface UpdateState {
     /** The newer release this is about, if any. */
     val update: Update? get() = null

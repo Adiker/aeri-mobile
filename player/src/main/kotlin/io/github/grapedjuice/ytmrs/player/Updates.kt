@@ -66,7 +66,7 @@ class Updates private constructor(context: Context, val version: String) {
     /** Android's own window to confirm the install, for the activity to open ([confirmOpened]). */
     val confirm: StateFlow<Intent?> = _confirm.asStateFlow()
 
-    /** Settings › About is on screen: what happens is seen there, so there is no notification. */
+    /** Settings › Updates is on screen: what happens is seen there, so there is no notification. */
     @Volatile var watching = false
 
     /** The download under way, and whether the app started it by itself. */
@@ -386,7 +386,7 @@ class Updates private constructor(context: Context, val version: String) {
         /** How long a version found while someone looks waits before the app gets it by itself. */
         private const val LOOKING_MS = 60 * 60 * 1000L
 
-        /** Opens Settings › About: the notification's tap. */
+        /** Opens Settings › Updates: the notification's tap. */
         const val ACTION_OPEN = "io.github.grapedjuice.ytmrs.UPDATE"
 
         @Volatile private var instance: Updates? = null

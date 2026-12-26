@@ -113,7 +113,7 @@ class AppModel private constructor(context: Context) {
      */
     val openLink = MutableStateFlow<String?>(null)
 
-    /** The notification about an update was tapped: Settings › About is to open. */
+    /** The notification about an update was tapped: Settings › Updates is to open. */
     val openUpdates = MutableStateFlow(false)
 
     /** The notification about new releases was tapped: the page with them is to open. */

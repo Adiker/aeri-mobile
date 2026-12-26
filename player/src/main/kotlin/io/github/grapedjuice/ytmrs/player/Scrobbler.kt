@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 
-/** Who scrobbles go to, for Settings › Connections. */
+/** Who scrobbles go to, for Settings › Last.fm and ListenBrainz. */
 data class ScrobbleState(
     /** Whether this build has a Last.fm API key at all. */
     val lastFmAvailable: Boolean = false,

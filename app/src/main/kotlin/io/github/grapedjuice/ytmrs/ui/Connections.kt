@@ -37,7 +37,7 @@ internal fun openInBrowser(context: Context, url: String): Boolean = try {
 }
 
 /**
- * Settings › Connections: signing in to and out of Last.fm and ListenBrainz. Kept for the
+ * Settings › Last.fm and ListenBrainz: signing in to and out of Last.fm and ListenBrainz. Kept for the
  * whole process, so a Last.fm sign-in goes on while the person is in their browser allowing it,
  * and finishes when they come back.
  */
