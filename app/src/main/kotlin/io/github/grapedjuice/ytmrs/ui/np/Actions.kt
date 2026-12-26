@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -212,6 +214,13 @@ internal fun labelSize(words: List<String>, names: List<String>, fits: (text: St
     return fittingSize(most = 11.5f, least = 7f) { s -> words.all { fits(it, s) } }
 }
 
+/**
+ * Where what is seen of [Actions] begins, for a look whose buttons have no box: the top of its icons. The mic's
+ * head, the highest of them, is one of the icon's 24 units down.
+ */
+internal val ActionsInk = HorizontalAlignmentLine(::minOf)
+private val ICON_SIZE = 21.dp
+
 /** The row under the transport: [rowActions] in equal columns. */
 @Composable
 internal fun Actions(ui: Ui, queue: QueueView, empty: Boolean, away: Boolean = false) {
@@ -286,8 +295,14 @@ private fun RowScope.ActionButton(b: NpButton, size: Float, box: Shape?) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box {
-            Icon(b.icon, contentDescription = null, tint = if (box != null && b.on) Ytm.chipSelFg else if (b.on) Ytm.accentText else PText, modifier = Modifier.size(21.dp))
+        val bare = box == null && !glass
+        Box(
+            if (!bare) Modifier else Modifier.layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                layout(p.width, p.height, mapOf(ActionsInk to (ICON_SIZE / 24).roundToPx())) { p.place(0, 0) }
+            },
+        ) {
+            Icon(b.icon, contentDescription = null, tint = if (box != null && b.on) Ytm.chipSelFg else if (b.on) Ytm.accentText else PText, modifier = Modifier.size(ICON_SIZE))
             if (b.badge > 0) {
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).heightIn(min = 15.dp).clip(RoundedCornerShape(8.dp))

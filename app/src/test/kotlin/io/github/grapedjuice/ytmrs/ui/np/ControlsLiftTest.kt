@@ -27,4 +27,14 @@ class ControlsLiftTest {
         assertEquals(96.dp, controlsLift(168.dp))
         assertEquals(96.dp, controlsLift(400.dp))
     }
+
+    @Test
+    fun theTransportIsInTheMiddle() {
+        assertEquals(150, transportTop(above = 100, below = 300, height = 100, least = 110))
+    }
+
+    @Test
+    fun theTransportKeepsItsPlaceUnderTheSeekBar() {
+        assertEquals(110, transportTop(above = 100, below = 210, height = 100, least = 110))
+    }
 }

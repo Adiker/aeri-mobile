@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -313,6 +315,9 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     }
 }
 
+/** The baseline of the elapsed time: the bottom of what is seen of the seek bar. */
+internal val TimesBaseline = HorizontalAlignmentLine(::maxOf)
+
 /** Where things are on the seek bar, which starts at its left or, in a language that runs from the right ([rtl]), at its right. */
 internal object SeekWay {
     /** How far into the song the place [x] is on a bar [width] wide, 0 to 1. */
@@ -431,7 +436,13 @@ private fun SeekTimes(elapsedMs: Long, durationMs: Long, left: Boolean, onFlip: 
     val badge by animateFloatAsState(if (going) 1f else 0f, motion.fadeTween(if (going) 120 else 200, EaseOut), label = "jump")
     Row(modifier.fillMaxWidth().heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         // Both times have the same room, so what is between them stays in the middle.
-        Text(formatTime(elapsedMs), color = PDim, style = style, modifier = Modifier.widthIn(min = 48.dp))
+        Text(
+            formatTime(elapsedMs), color = PDim, style = style,
+            modifier = Modifier.layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                layout(p.width, p.height, mapOf(TimesBaseline to p[LastBaseline])) { p.place(0, 0) }
+            }.widthIn(min = 48.dp),
+        )
         Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             if (quality != null && notice < 1f) {
                 Text(

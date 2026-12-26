@@ -95,50 +95,66 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
         ) {
             val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(16.dp)
             TopBar(state, ui, queue)
-            // The cover's place, centered in the room above the controls and never cut off, and the controls,
-            // which are lifted off the bottom by a part of the room the cover leaves.
+            // The cover's place, centered in the room above the controls and never cut off, and the controls. The
+            // title and the seek bar are lifted by a part of the room the cover leaves, the row of buttons stays
+            // at the bottom, and the transport is in the middle between the times and that row.
             Layout(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 content = {
+                    // A computer that is gone for the moment: its player goes gray until it is back.
+                    val dim = Modifier.graphicsLayer { alpha = if (state.computer?.connected == false) 0.45f else 1f }
+                    val jump = rememberSongJump(player, state)
                     Box(
                         Modifier
                             .onGloballyPositioned { slot -> root?.let { r -> if (r.isAttached) geo.bigCover = r.localBoundingBoxOf(slot, clipBounds = false) } }
                             .coverSwipe(ui, queue, geo, swipe),
                     )
+                    Column(Modifier.padding(horizontal = 24.dp).fillMaxWidth().then(dim)) {
+                        Meta(state, queue, ui, empty, song)
+                        Spacer(
+                            Modifier.height(16.dp).onGloballyPositioned { gap ->
+                                root?.let { r -> if (r.isAttached) ui.npToastRoom = r.size.height - r.localPositionOf(gap, Offset.Zero).y }
+                            },
+                        )
+                        SeekBar(state, ui, visible = awake, jump = jump)
+                    }
+                    Column(Modifier.padding(horizontal = 24.dp).fillMaxWidth().then(dim)) {
+                        Spacer(Modifier.height(TRANSPORT_GAP))
+                        Transport(state, ui, empty, jump)
+                    }
                     Column(Modifier.padding(horizontal = 24.dp)) {
-                        // A computer that is gone for the moment: its player goes gray until it is back.
-                        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (state.computer?.connected == false) 0.45f else 1f }) {
-                            Meta(state, queue, ui, empty, song)
-                            Spacer(
-                                Modifier.height(16.dp).onGloballyPositioned { gap ->
-                                    root?.let { r -> if (r.isAttached) ui.npToastRoom = r.size.height - r.localPositionOf(gap, Offset.Zero).y }
-                                },
-                            )
-                            val jump = rememberSongJump(player, state)
-                            SeekBar(state, ui, visible = awake, jump = jump)
-                            Spacer(Modifier.height(10.dp))
-                            Transport(state, ui, empty, jump)
-                        }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(ROW_GAP))
                         Actions(ui, queue, empty, away = state.computer != null)
                         Spacer(Modifier.height(navInset + 14.dp))
                     }
                 },
-            ) { (slot, controls), constraints ->
+            ) { (slot, title, transport, actions), constraints ->
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
-                val below = controls.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = height))
-                val room = height - below.height
+                // One under the other, each with what those before it have left, as a column gives it out.
+                var left = height
+                val (top, mid, bottom) = listOf(title, transport, actions).map { part ->
+                    part.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = left)).also { left -= it.height }
+                }
+                val room = left
                 fun coverSide(room: Int) = minOf(width - 48.dp.roundToPx(), room - COVER_AIR.roundToPx()).coerceAtLeast(0)
                 // The lift goes by the room with the lyrics line there, so that nothing moves more for a song without one.
-                val whole = below[PreviewWhole]
-                val steady = if (whole == AlignmentLine.Unspecified) room else room - (whole - below[PreviewShown])
-                val lift = controlsLift((steady - coverSide(steady)).toDp()).roundToPx()
+                val whole = top[PreviewWhole]
+                val steady = if (whole == AlignmentLine.Unspecified) room else room - (whole - top[PreviewShown])
+                val up = controlsLift((steady - coverSide(steady)).toDp()).roundToPx()
                 val side = coverSide(room)
                 val cover = slot.measure(Constraints.fixed(side, side))
                 layout(width, height) {
-                    cover.place((width - side) / 2, ((room - lift - side) / 2f).roundToInt() + 4.dp.roundToPx())
-                    below.place(0, room - lift)
+                    cover.place((width - side) / 2, ((room - up - side) / 2f).roundToInt() + 4.dp.roundToPx())
+                    top.place(0, room - up)
+                    val rowAt = room + top.height + mid.height
+                    // Between what is seen over and under it: the times' digits, and the row's boxes or bare icons.
+                    val times = top[TimesBaseline].takeIf { it != AlignmentLine.Unspecified } ?: top.height
+                    val row = bottom[ActionsInk].takeIf { it != AlignmentLine.Unspecified } ?: ROW_GAP.roundToPx()
+                    val gap = TRANSPORT_GAP.roundToPx()
+                    val play = transportTop(room - up + times, rowAt + row, mid.height - gap, least = room - up + top.height + gap)
+                    mid.place(0, play - gap)
+                    bottom.place(0, rowAt)
                 }
             }
         } }
@@ -163,8 +179,19 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
 /** The room the cover always has around it, over and under together. */
 private val COVER_AIR = 40.dp
 
+/** The least between the seek bar and the transport, and the room kept over the row of buttons. */
+private val TRANSPORT_GAP = 10.dp
+private val ROW_GAP = 16.dp
+
 /**
- * How far the controls are lifted off the bottom, for the [spare] room between the top bar and them that the
- * cover's side doesn't take: three quarters of what is more than [COVER_AIR], 96 at most.
+ * How far the title and the seek bar are lifted off their place over the bottom row, for the [spare] room between
+ * the top bar and the controls that the cover's side doesn't take: three quarters of what is more than
+ * [COVER_AIR], 96 at most. The row of Lyrics, Up next and Play on is not lifted.
  */
 internal fun controlsLift(spare: Dp): Dp = ((spare - COVER_AIR) * 0.75f).coerceIn(0.dp, 96.dp)
+
+/**
+ * Where the transport's top goes, in px: its [height] in the middle of what is seen [above] and [below] it,
+ * but never higher than [least].
+ */
+internal fun transportTop(above: Int, below: Int, height: Int, least: Int): Int = maxOf(least, (above + below - height) / 2)
