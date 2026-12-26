@@ -42,18 +42,21 @@ internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.(
         val list = rememberLazyListState()
         val anchor = remember { Anchor() }
         val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
+        val clockPx = with(LocalDensity.current) { statusTop().toPx() }
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (anchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val underClock by remember { derivedStateOf { list.underClock(anchor, clockPx) } }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
                 item(key = "title") {
-                    Column(Modifier.fillMaxWidth().padding(top = statusTop() + 52.dp).onPlaced { anchor.item = it }) {
+                    // Placed before the room at its top, which is scrolled past too.
+                    Column(Modifier.fillMaxWidth().onPlaced { anchor.item = it }.padding(top = statusTop() + 52.dp)) {
                         PageTitle(title, Modifier.onPlaced { anchor.target = it })
                     }
                 }
                 content()
             }
-            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = null, float = false)
+            GlassHeader(title, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = null, float = false, underClock = underClock)
         }
     }
 }
