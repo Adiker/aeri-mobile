@@ -48,7 +48,6 @@ import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -88,6 +87,7 @@ import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
 import io.github.grapedjuice.ytmrs.ui.glass.glassPress
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.pageWash
 import io.github.grapedjuice.ytmrs.ui.material.MaterialHeader
 import io.github.grapedjuice.ytmrs.ui.material.MaterialTopButton
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -170,7 +170,7 @@ internal fun State<Float>.shows(): Boolean {
     return shows
 }
 
-/** The Liquid Glass look's wash under the clock while [shown]: the page's color, solid behind the status bar and fading out 26 below it. */
+/** The Liquid Glass look's wash under the clock while [shown]: the page's background, solid behind the status bar and fading out 26 below it. */
 @Composable
 internal fun BoxScope.ClockWash(shown: Boolean) {
     val theme = Ytm.theme
@@ -179,8 +179,7 @@ internal fun BoxScope.ClockWash(shown: Boolean) {
     val top = statusTop()
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
-            .graphicsLayer { alpha = wash.value }
-            .drawBehind { drawPageVeil(theme, 0f to 1f, top.toPx() / size.height to 1f, 1f to 0f) },
+            .pageWash(theme, 0f to 1f, top / (top + 26.dp) to 1f, 1f to 0f) { wash.value },
     )
 }
 
@@ -208,17 +207,12 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
     val veil = if (glass) TOP_VEIL else 1f
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
-            .graphicsLayer { alpha = wash * veil }
-            .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
+            .pageWash(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) { wash * veil },
     )
     if (pill) {
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 52.dp + 24.dp)
-                .graphicsLayer { alpha = pillA.value * veil }
-                .drawBehind {
-                    val under = (top + 44.dp).toPx() / size.height
-                    drawPageVeil(theme, 0f to 1f, under to 0.97f, 1f to 0f)
-                },
+                .pageWash(theme, 0f to 1f, (top + 44.dp) / (top + 52.dp + 24.dp) to 0.97f, 1f to 0f) { pillA.value * veil },
         )
     }
     if (glass) ClockWash(collapsed || underClock)

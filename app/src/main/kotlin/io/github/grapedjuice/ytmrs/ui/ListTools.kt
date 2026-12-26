@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -69,10 +70,12 @@ import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.PlaySource
+import io.github.grapedjuice.ytmrs.ui.glass.LocalGlassBehind
 import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.glass.glassOverPage
 import io.github.grapedjuice.ytmrs.ui.glass.glassPane
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.pageWash
 import io.github.grapedjuice.ytmrs.ui.material.MaterialCheckMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -159,15 +162,21 @@ private fun LazyListState.toolsTop(bar: Float): Float {
 internal fun LazyListState.toolsPinned(bar: Float): Boolean = toolsTop(bar) <= bar
 
 /**
- * The page's color behind the [PinnedTools] once they are up under the header, from the top of the
- * screen down: under glass the header's own wash lets the page through. It goes before the header,
- * whose buttons and title stay whole. [height] is the tools' own, in px.
+ * The page's color (under glass its background) behind the [PinnedTools] once they are up under the header,
+ * from the top of the screen down: under glass the header's own wash lets the page through. It goes before
+ * the header, whose buttons and title stay whole. [height] is the tools' own, in px.
  */
 @Composable
 internal fun BoxScope.ToolsWash(list: LazyListState, bar: Float, height: () -> Int) {
     val theme = Ytm.theme
     val pinned by remember(list, bar) { derivedStateOf { list.toolsPinned(bar) } }
     val wash = animateFloatAsState(if (pinned) 1f else 0f, LocalMotion.current.fadeTween(160, ColorEase), label = "toolsWash")
+    if (LocalGlassBehind.current != null) {
+        if (!wash.shows()) return
+        val end = with(LocalDensity.current) { (bar + height()).toDp() }
+        val whole = end + 12.dp
+        return Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(whole).pageWash(theme, 0f to 1f, (end - 4.dp) / whole to 1f, 1f to 0f) { wash.value })
+    }
     Box(
         Modifier.matchParentSize().drawBehind {
             if (wash.value == 0f) return@drawBehind

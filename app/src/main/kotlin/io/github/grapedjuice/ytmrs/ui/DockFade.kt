@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
@@ -29,14 +30,15 @@ internal fun BoxScope.DockFade() {
     val ui = LocalUi.current
     val motion = LocalMotion.current
     val away by animateFloatAsState(if (ui.picking) 1f else 0f, motion.moveTween(260), label = "dockFadeAway")
+    val moved: Density.() -> Float = { if (motion.still) 0f else ui.dockHide.value * DOCK_DROP.toPx() }
     Box(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dockHeight() + DOCK_FADE)
             .graphicsLayer {
                 alpha = 1f - away
-                if (!motion.still) translationY = ui.dockHide.value * DOCK_DROP.toPx()
+                translationY = moved()
             }
             // Under Reduce motion the mini player stays where it is, and is the lowest bar all the same.
-            .dockFade(Ytm.theme, isGlass(), dockFoot()) { ui.dockHide.value },
+            .dockFade(Ytm.theme, isGlass(), dockFoot(), moved) { ui.dockHide.value },
     )
 }
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -76,6 +78,7 @@ import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
 import io.github.grapedjuice.ytmrs.ui.glass.GlassPage
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlass
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlassBehind
+import io.github.grapedjuice.ytmrs.ui.glass.backgroundOver
 import io.github.grapedjuice.ytmrs.ui.glass.dockVeil
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
@@ -436,15 +439,22 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is); [foot] is the room under that dock's lowest bar. */
-internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, dropped: () -> Float = { 0f }): Modifier = drawBehind {
-    val fade = theme.color { it.fade }
-    if (glass) {
-        if (size.height <= 0f) return@drawBehind
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is); [foot] is the room under that dock's lowest bar, and [moved] how far down from the bottom of the screen the node is drawn. */
+@Composable
+internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, moved: Density.() -> Float = { 0f }, dropped: () -> Float = { 0f }): Modifier {
+    val veil: DrawScope.() -> List<Pair<Float, Float>> = {
         val low = (size.height.toDp() - foot).coerceAtLeast(152.dp)
-        val stops = dockVeil(dropped().coerceIn(0f, 1f), theme.to.light, low).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
-        return@drawBehind drawRect(Brush.verticalGradient(*stops.toTypedArray()))
+        dockVeil(dropped().coerceIn(0f, 1f), theme.to.light, low).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to much }
     }
+    val behind = LocalGlassBehind.current
+    if (glass && behind != null) return backgroundOver(behind, y = { behind.graphicsLayer.size.height - size.height + moved() }, mask = veil)
+    return drawBehind { drawDockFade(theme, if (glass) veil() else null) }
+}
+
+/** The page's color over the node, as strong as [veil] says or, without one, solid from a little way down. */
+private fun DrawScope.drawDockFade(theme: Theme, veil: List<Pair<Float, Float>>?) {
+    val fade = theme.color { it.fade }
+    if (veil != null) return drawRect(Brush.verticalGradient(*veil.map { (at, much) -> at to fade.copy(alpha = much) }.toTypedArray()))
     val full = min((DOCK_FADE + 30.dp).toPx(), size.height)
     // One flat color from there on; it begins a pixel early, so that no line is between the two as they move.
     val flat = ceil(full)
