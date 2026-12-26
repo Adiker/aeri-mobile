@@ -233,5 +233,12 @@ private fun DrawScope.solidKnob(at: Rect, fill: Color) {
         setShadowLayer(4.dp.toPx(), 0f, 2.dp.toPx(), android.graphics.Color.argb(89, 0, 0, 0))
     }
     val r = at.minDimension / 2f
+    // Before Android 9 the graphics chip leaves out a shape's shadow: a fine dark edge is there instead.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        val edge = 1.dp.toPx()
+        drawRoundRect(
+            Color.Black.copy(alpha = 0.24f), Offset(at.left - edge, at.top - edge), Size(at.width + 2f * edge, at.height + 2f * edge), CornerRadius(r + edge),
+        )
+    }
     drawIntoCanvas { it.nativeCanvas.drawRoundRect(at.left, at.top, at.right, at.bottom, r, r, paint) }
 }
