@@ -37,6 +37,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -447,7 +449,12 @@ internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, moved: De
         dockVeil(dropped().coerceIn(0f, 1f), theme.to.light, low).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to much }
     }
     val behind = LocalGlassBehind.current
-    if (glass && behind != null) return backgroundOver(behind, y = { behind.graphicsLayer.size.height - size.height + moved() }, mask = veil)
+    if (glass && behind != null) {
+        // The page's height as state, so that a window that only gets taller or lower (split screen) draws it again.
+        val page = remember { mutableIntStateOf(0) }
+        return onGloballyPositioned { page.intValue = it.parentLayoutCoordinates?.size?.height ?: 0 }
+            .backgroundOver(behind, y = { page.intValue - size.height + moved() }, mask = veil)
+    }
     return drawBehind { drawDockFade(theme, if (glass) veil() else null) }
 }
 
