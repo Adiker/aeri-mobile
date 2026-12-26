@@ -296,7 +296,7 @@ internal fun PickBar(
     val edge = if (LocalSpec.current.style == LookStyle.Material) Modifier else Modifier.border(1.dp, Ytm.line, shape)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         // The page fades out behind the bar, as it does behind the dock.
-        Box(Modifier.fillMaxWidth().height(dockHeight() + DOCK_FADE).graphicsLayer { alpha = seen }.dockFade(theme, isGlass(), dockFoot()))
+        Box(Modifier.fillMaxWidth().height(dockHeight() + DOCK_FADE).graphicsLayer { alpha = seen }.dockFade(theme, isGlass(), dockFoot(), picking = true))
         Column(
             Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).widthIn(max = 480.dp).fillMaxWidth()
                 .graphicsLayer {

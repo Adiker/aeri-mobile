@@ -84,6 +84,7 @@ import io.github.grapedjuice.ytmrs.ui.glass.backgroundOver
 import io.github.grapedjuice.ytmrs.ui.glass.dockVeil
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.glass.pickVeil
 import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayers
 import io.github.grapedjuice.ytmrs.ui.np.PlacedWhile
 import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
@@ -441,12 +442,13 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is); [foot] is the room under that dock's lowest bar, and [moved] how far down from the bottom of the screen the node is drawn. */
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is); [foot] is the room under that dock's lowest bar, and [moved] how far down from the bottom of the screen the node is drawn. [picking]: the dock is the one bar for picked songs ([pickVeil]). */
 @Composable
-internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, moved: Density.() -> Float = { 0f }, dropped: () -> Float = { 0f }): Modifier {
+internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, picking: Boolean = false, moved: Density.() -> Float = { 0f }, dropped: () -> Float = { 0f }): Modifier {
     val veil: DrawScope.() -> List<Pair<Float, Float>> = {
         val low = (size.height.toDp() - foot).coerceAtLeast(152.dp)
-        dockVeil(dropped().coerceIn(0f, 1f), theme.to.light, low).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to much }
+        val stops = if (picking) pickVeil(theme.to.light, low) else dockVeil(dropped().coerceIn(0f, 1f), theme.to.light, low)
+        stops.map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to much }
     }
     val behind = LocalGlassBehind.current
     if (glass && behind != null) {

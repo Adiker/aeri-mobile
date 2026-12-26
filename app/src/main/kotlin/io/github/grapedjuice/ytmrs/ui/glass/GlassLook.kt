@@ -47,13 +47,30 @@ internal fun dockVeil(dropped: Float, light: Boolean, low: Dp = 152.dp): List<Pa
     } else {
         listOf(0.dp to 0f, 48.dp to 0.4f, mini - 16.dp to 0.6f, mini - 2.dp to 0.96f, mini + 8.dp to 0.96f, mini + 30.dp to 0.8f, low to 0.8f)
     }
+    return bars.goneUnder(edge)
+}
+
+/**
+ * [dockVeil] for the one tall bar there is while songs are being picked, whose lower edge is at [low]. It has no
+ * gap to hide the page in, so the page only gets quieter all the way down behind it, and is gone at that edge.
+ */
+internal fun pickVeil(light: Boolean, low: Dp = 152.dp): List<Pair<Dp, Float>> {
+    val bar = if (light) {
+        listOf(0.dp to 0f, 48.dp to 0.42f, low - 80.dp to 0.66f, low to 0.86f)
+    } else {
+        listOf(0.dp to 0f, 48.dp to 0.4f, low - 80.dp to 0.6f, low to 0.8f)
+    }
+    return bar.goneUnder(low)
+}
+
+/** This fade, with the page gone under a bar that ends at [edge]: the stronger of the two all the way down. */
+private fun List<Pair<Dp, Float>>.goneUnder(edge: Dp): List<Pair<Dp, Float>> {
     val under = listOf(edge - 14.dp to 0f, edge - 2.dp to 0.97f, edge to 0.98f, edge + 6.dp to 1f)
-    // The stronger of the two all the way down.
-    return (bars + under).map { it.first }.distinct().sorted().map { at -> at to maxOf(bars.strengthAt(at), under.strengthAt(at)) }
+    return (this + under).map { it.first }.distinct().sorted().map { at -> at to maxOf(strengthAt(at), under.strengthAt(at)) }
 }
 
 /** How strong a fade with these stops is [at] so far down. */
-private fun List<Pair<Dp, Float>>.strengthAt(at: Dp): Float {
+internal fun List<Pair<Dp, Float>>.strengthAt(at: Dp): Float {
     val next = indexOfFirst { it.first >= at }
     if (next < 0) return last().second
     if (next == 0) return first().second

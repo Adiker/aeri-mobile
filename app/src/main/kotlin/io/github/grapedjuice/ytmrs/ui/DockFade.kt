@@ -38,7 +38,7 @@ internal fun BoxScope.DockFade() {
                 translationY = moved()
             }
             // Under Reduce motion the mini player stays where it is, and is the lowest bar all the same.
-            .dockFade(Ytm.theme, isGlass(), dockFoot(), moved) { ui.dockHide.value },
+            .dockFade(Ytm.theme, isGlass(), dockFoot(), moved = moved) { ui.dockHide.value },
     )
 }
 
