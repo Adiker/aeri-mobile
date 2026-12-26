@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -430,7 +431,9 @@ private fun MiniInfoRow(
         }
         Spacer(Modifier.width(10.dp))
         // Title and artist: two plain lines at a 1.3 line height, centered on the cover as one block.
-        Column(Modifier.weight(1f).goesAside(aside), verticalArrangement = Arrangement.Center) {
+        // Large text in the Material You look keeps off the wave under it, which is taller than a line: the bar grows for that.
+        val clear = if (LocalSpec.current.style == LookStyle.Material && LocalDensity.current.fontScale > 1f) 10.dp else 0.dp
+        Column(Modifier.weight(1f).padding(vertical = clear).goesAside(aside), verticalArrangement = Arrangement.Center) {
             Text(
                 nothing ?: info.title,
                 color = if (empty) Ytm.dim else Ytm.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
