@@ -159,9 +159,9 @@ private fun LazyListState.toolsTop(bar: Float): Float {
 internal fun LazyListState.toolsPinned(bar: Float): Boolean = toolsTop(bar) <= bar
 
 /**
- * The page's color behind the [PinnedTools] once they are up under the header. It reaches a little
- * under the header, whose own wash fades out there, so it goes before the header: its buttons and
- * title stay whole. [height] is the tools' own, in px.
+ * The page's color behind the [PinnedTools] once they are up under the header, from the top of the
+ * screen down: under glass the header's own wash lets the page through. It goes before the header,
+ * whose buttons and title stay whole. [height] is the tools' own, in px.
  */
 @Composable
 internal fun BoxScope.ToolsWash(list: LazyListState, bar: Float, height: () -> Int) {
@@ -171,11 +171,10 @@ internal fun BoxScope.ToolsWash(list: LazyListState, bar: Float, height: () -> I
     Box(
         Modifier.matchParentSize().drawBehind {
             if (wash.value == 0f) return@drawBehind
-            val over = 8.dp.toPx()
-            val tall = height() + over
-            val whole = tall + 12.dp.toPx()
-            val from = list.toolsTop(bar).roundToInt() - over
-            drawPageVeil(theme, 0f to 0.97f, (tall - 4.dp.toPx()) / whole to 0.97f, 1f to 0f, y = from, from = from, height = whole, alpha = wash.value)
+            // Solid to below the chips: a white title shows even through very little less.
+            val end = bar + height()
+            val whole = end + 12.dp.toPx()
+            drawPageVeil(theme, 0f to 1f, (end - 4.dp.toPx()) / whole to 1f, 1f to 0f, height = whole, alpha = wash.value)
         },
     )
 }
