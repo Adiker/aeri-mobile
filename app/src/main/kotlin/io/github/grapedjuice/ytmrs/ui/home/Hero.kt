@@ -93,6 +93,7 @@ import io.github.grapedjuice.ytmrs.ui.BusyRing
 import io.github.grapedjuice.ytmrs.ui.CoverPx
 import io.github.grapedjuice.ytmrs.ui.EqBars
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.LocalPageSeen
 import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.PlayPauseGlyph
@@ -274,7 +275,7 @@ private fun ContinueCard(state: PlayerState, ui: Ui, width: Dp) {
 @Composable
 private fun ContinueTag(state: PlayerState, ui: Ui) {
     val owner = LocalLifecycleOwner.current
-    val covered = ui.nowPlayingOpen
+    val covered = ui.nowPlayingOpen || !LocalPageSeen.current()
     var left by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(owner, covered, state.mediaId, state.playWhenReady, state.durationMs, state.jumps) {
         if (covered) return@LaunchedEffect

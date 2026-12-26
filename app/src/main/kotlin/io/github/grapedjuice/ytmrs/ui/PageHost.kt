@@ -12,7 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +59,13 @@ private val PageEase = CubicBezierEasing(0.25f, 0.46f, 0.35f, 1f)
 
 /** How wide the shadow at a sliding page's left edge is. */
 private val SHADOW = 14.dp
+
+/**
+ * Whether anything of the page this is on can be seen: always for the top one, and for the one kept
+ * under it only while pages move or are held by the finger. What moves by itself in a page stands still
+ * when not. Now Playing and the sheets don't count.
+ */
+internal val LocalPageSeen = compositionLocalOf<() -> Boolean> { { true } }
 
 /**
  * The shown tab's pages, with the moves between them, as one slide:
@@ -104,6 +114,10 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
     // Where a page still sliding in was when it was sent back.
     var turned by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableFloatStateOf(1f) }
+    // Changes only as a move starts and ends, not with each step of it.
+    val underMoves = remember { derivedStateOf { busy || x.value > 0f } }
+    val underSeen = remember { { underMoves.value } }
+    val topSeen = remember { { true } }
     val scope = rememberCoroutineScope()
     // Every page drawn so far, so the state of those taken off every stack is let go.
     val seen = remember { mutableSetOf<Long>() }
@@ -322,7 +336,11 @@ fun PageHost(nav: Nav, ui: Ui, onRootBack: () -> Unit, content: @Composable (Ent
                     // The top page takes every touch on it, so none reaches the page under it.
                     .then(if (layer.onTop) Modifier.blockPointers() else Modifier.clearAndSetSemantics { }),
             ) {
-                Box(Modifier.fillMaxSize().then(layer.inner)) { holder.SaveableStateProvider(e.key) { content(e) } }
+                Box(Modifier.fillMaxSize().then(layer.inner)) {
+                    CompositionLocalProvider(LocalPageSeen provides if (layer.onTop) topSeen else underSeen) {
+                        holder.SaveableStateProvider(e.key) { content(e) }
+                    }
+                }
                 // The page under a sliding one darkens; a layer of its own, so only its alpha changes.
                 val dim = layer.dim
                 if (dim != null) Box(Modifier.matchParentSize().graphicsLayer { alpha = dim() }.background(Color.Black))
