@@ -296,10 +296,12 @@ fun CollectionScreen(
         val titleAnchor = remember { Anchor() }
         val density = LocalDensity.current
         val barPx = with(density) { (statusTop() + 52.dp).toPx() }
+        val clockPx = with(density) { statusTop().toPx() }
         val roomPx = with(density) { COVER_ROOM.toPx() }
         // The cover needs no wash over it: that comes as the title gets to the header.
         val scrolled by remember { derivedStateOf { list.headerScroll() > roomPx - barPx } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (titleAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val underClock by remember { derivedStateOf { list.underClock(titleAnchor, clockPx) } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
         // The clock's and the battery's icons go with the cover under them.
         val covered = if (c?.art != null) c.artTop else tintFrom?.takeIf { thumbs.isNotEmpty() }?.let { UnderBar.OneCover(it) }
@@ -433,6 +435,7 @@ fun CollectionScreen(
             GlassHeader(
                 title, scrolled, collapsed, onBack = { ui.nav.pop() },
                 onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },
+                underClock = underClock,
                 cover = { m ->
                     val art = c?.art
                     if (art != null) art(m) else CoverPx(thumbs, 256, m)

@@ -105,8 +105,10 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val playAnchor = remember { Anchor() }
         val nameAnchor = remember { Anchor() }
         val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
+        val clockPx = with(LocalDensity.current) { statusTop().toPx() }
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
         val collapsed by remember { derivedStateOf { list.headerScroll() > (nameAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val underClock by remember { derivedStateOf { list.underClock(nameAnchor, clockPx) } }
         val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
         val play = { play(ui, page, shuffle = false) }
         // The clock's and the battery's icons go with the photo under them: the tapped card's until the page's own is there.
@@ -133,7 +135,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
                     else -> skeletonItem { ArtistSkeleton() }
                 }
             }
-            GlassHeader(name, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = page?.let { p -> { ui.openActions(artistMenu(ui, p)) } })
+            GlassHeader(name, scrolled, collapsed, onBack = { ui.nav.pop() }, onMore = page?.let { p -> { ui.openActions(artistMenu(ui, p)) } }, underClock = underClock)
             DockFade()
             FloatingPlay(fplay && page != null, stringResource(R.string.play), onClick = play)
         }

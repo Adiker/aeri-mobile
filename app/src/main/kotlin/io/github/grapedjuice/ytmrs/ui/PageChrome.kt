@@ -123,6 +123,9 @@ class Anchor {
     }
 }
 
+/** The page's big [title] has come up under the status bar ([status] px high), as the first line of a long one does before the pill takes over. */
+internal fun LazyListState.underClock(title: Anchor, status: Float): Boolean = headerScroll() > (title.top() ?: Float.MAX_VALUE) - status
+
 /** The status bar's height. */
 @Composable
 fun statusTop(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -167,10 +170,11 @@ internal fun State<Float>.shows(): Boolean {
  * small glass pill once the page's own big title has scrolled away ([collapsed]); the wash
  * then reaches under the pill, so no row reads beside it. Over a cover
  * or a photo ([float]) the buttons keep their glass from the start; else it comes with the wash.
- * With a [cover] the pill is taller and led by it, small.
+ * With a [cover] the pill is taller and led by it, small. Under glass both washes let the page through, so
+ * from the pill on, or from when the big title is behind the clock ([underClock]), a solid one is there too.
  */
 @Composable
-fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, onBack: () -> Unit, onMore: (() -> Unit)?, float: Boolean = true, cover: (@Composable (Modifier) -> Unit)? = null) {
+fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, onBack: () -> Unit, onMore: (() -> Unit)?, float: Boolean = true, underClock: Boolean = false, cover: (@Composable (Modifier) -> Unit)? = null) {
     if (LocalSpec.current.style == LookStyle.Material) return MaterialHeader(title, scrolled, collapsed, onBack, onMore, float, cover)
     val motion = LocalMotion.current
     val theme = Ytm.theme
@@ -196,6 +200,16 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                     drawPageVeil(theme, 0f to 1f, under to 0.97f, 1f to 0f)
                 },
         )
+    }
+    if (glass) {
+        val clock = animateFloatAsState(if (collapsed || underClock) 1f else 0f, motion.fadeTween(200, ColorEase), label = "clockWash")
+        if (clock.shows()) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
+                    .graphicsLayer { alpha = clock.value }
+                    .drawBehind { drawPageVeil(theme, 0f to 1f, top.toPx() / size.height to 1f, 1f to 0f) },
+            )
+        }
     }
     Row(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = top).height(52.dp).padding(horizontal = 8.dp),
