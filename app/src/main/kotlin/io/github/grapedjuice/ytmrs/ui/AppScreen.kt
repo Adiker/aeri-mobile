@@ -436,12 +436,13 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is). */
-internal fun Modifier.dockFade(theme: Theme, glass: Boolean, dropped: () -> Float = { 0f }): Modifier = drawBehind {
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is); [foot] is the room under that dock's lowest bar. */
+internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, dropped: () -> Float = { 0f }): Modifier = drawBehind {
     val fade = theme.color { it.fade }
     if (glass) {
         if (size.height <= 0f) return@drawBehind
-        val stops = dockVeil(dropped().coerceIn(0f, 1f), theme.to.light).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
+        val low = (size.height.toDp() - foot).coerceAtLeast(152.dp)
+        val stops = dockVeil(dropped().coerceIn(0f, 1f), theme.to.light, low).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
         return@drawBehind drawRect(Brush.verticalGradient(*stops.toTypedArray()))
     }
     val full = min((DOCK_FADE + 30.dp).toPx(), size.height)

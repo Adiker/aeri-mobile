@@ -31,16 +31,22 @@ internal const val TOAST = 0.72f
 
 /**
  * How much the page fades behind the dock, so far down from where that begins. The bars' glass is there to
- * show the page (the mini player's from 28 to 88, the tab bar's from 96 to 152), so it only gets quieter
- * under them. Below the lower one it is nearly gone at once: no line of text stands across the phone's home
- * bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and the fade with
- * it: what is below the bars then begins that much higher in it. On a [light] page dark text stands out
- * more, so between the bars and under the lower one it fades further.
+ * show the page (at the normal text size the mini player's from 28 to 88, the tab bar's from 96 to 152), so it
+ * only gets quieter under them. [low] is the tab bar's lower edge, further down where large text makes the mini
+ * player taller. Below the lower bar the page is gone within 8: nothing can be read under it or behind the
+ * phone's home bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and
+ * the fade with it: what is below the bars then begins that much higher in it. On a [light] page dark text
+ * stands out more, so between the bars it fades further.
  */
-internal fun dockVeil(dropped: Float, light: Boolean): List<Pair<Dp, Float>> {
-    val up = 64.dp * dropped
-    if (light) return listOf(0.dp to 0f, 48.dp to 0.42f, 88.dp to 0.74f, 152.dp - up to 0.78f - 0.04f * dropped, 166.dp - up to 0.95f)
-    return listOf(0.dp to 0f, 48.dp to 0.4f, 88.dp to 0.58f, 152.dp - up to 0.68f - 0.1f * dropped, 166.dp - up to 0.94f)
+internal fun dockVeil(dropped: Float, light: Boolean, low: Dp = 152.dp): List<Pair<Dp, Float>> {
+    val mini = low - 64.dp
+    val edge = low - 64.dp * dropped
+    val bars = if (light) {
+        listOf(0.dp to 0f, 48.dp to 0.42f, mini to 0.74f, edge to 0.78f - 0.04f * dropped)
+    } else {
+        listOf(0.dp to 0f, 48.dp to 0.4f, mini to 0.58f, edge to 0.68f - 0.1f * dropped)
+    }
+    return bars + listOf(edge + 4.dp to 0.9f, edge + 8.dp to 0.99f)
 }
 
 /** How much the page fades under the status bar: only as much as the clock takes. */

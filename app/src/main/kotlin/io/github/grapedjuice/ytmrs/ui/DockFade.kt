@@ -3,13 +3,18 @@ package io.github.grapedjuice.ytmrs.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 
 /**
@@ -30,9 +35,14 @@ internal fun BoxScope.DockFade() {
                 alpha = 1f - away
                 if (!motion.still) translationY = ui.dockHide.value * DOCK_DROP.toPx()
             }
-            .dockFade(Ytm.theme, isGlass()) { if (motion.still) 0f else ui.dockHide.value },
+            // Under Reduce motion the mini player stays where it is, and is the lowest bar all the same.
+            .dockFade(Ytm.theme, isGlass(), dockFoot()) { ui.dockHide.value },
     )
 }
+
+/** The room under the dock's lowest bar: the gap there and the phone's own bar. */
+@Composable
+internal fun dockFoot(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
 
 /** Whether the page of this route has things floating over its list, and so its own [DockFade]. */
 internal val Route.fadesItself: Boolean
