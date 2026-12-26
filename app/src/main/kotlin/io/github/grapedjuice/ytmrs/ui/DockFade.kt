@@ -30,7 +30,7 @@ internal fun BoxScope.DockFade() {
                 alpha = 1f - away
                 if (!motion.still) translationY = ui.dockHide.value * DOCK_DROP.toPx()
             }
-            .dockFade(Ytm.theme, isGlass()),
+            .dockFade(Ytm.theme, isGlass()) { if (motion.still) 0f else ui.dockHide.value },
     )
 }
 

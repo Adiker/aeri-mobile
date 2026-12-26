@@ -71,13 +71,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.min
-import io.github.grapedjuice.ytmrs.ui.glass.DOCK_VEIL
 import io.github.grapedjuice.ytmrs.ui.glass.GlassBehind
 import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
 import io.github.grapedjuice.ytmrs.ui.glass.GlassPage
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlass
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlassBehind
 import io.github.grapedjuice.ytmrs.ui.glass.TOP_VEIL
+import io.github.grapedjuice.ytmrs.ui.glass.dockVeil
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayers
@@ -436,12 +436,12 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([DOCK_VEIL]). */
-internal fun Modifier.dockFade(theme: Theme, glass: Boolean): Modifier = drawBehind {
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([dockVeil], which says what [dropped] is). */
+internal fun Modifier.dockFade(theme: Theme, glass: Boolean, dropped: () -> Float = { 0f }): Modifier = drawBehind {
     val fade = theme.color { it.fade }
     if (glass) {
         if (size.height <= 0f) return@drawBehind
-        val stops = DOCK_VEIL.map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
+        val stops = dockVeil(dropped().coerceIn(0f, 1f)).map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
         return@drawBehind drawRect(Brush.verticalGradient(*stops.toTypedArray()))
     }
     val full = min((DOCK_FADE + 30.dp).toPx(), size.height)

@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui.glass
 
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.BackdropKind
 import io.github.grapedjuice.ytmrs.ui.Corners
@@ -29,12 +30,16 @@ internal fun glassSpec(look: Look, tone: Tone): ThemeSpec = ThemeSpec(
 internal const val TOAST = 0.72f
 
 /**
- * How much the page fades behind the dock, so far down from where that begins. The mini player's glass (from
- * 28 to 88) is there to show the page, which only gets quieter under it; from its lower edge on hardly
- * anything is left, so that no row runs into the bars from the gap between them or from below. The tab bar
- * ends at 152.
+ * How much the page fades behind the dock, so far down from where that begins. The bars' glass is there to
+ * show the page (the mini player's from 28 to 88, the tab bar's from 96 to 152), so it only gets quieter
+ * under them. Below the lower one it is nearly gone at once: no line of text stands across the phone's home
+ * bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and the fade with
+ * it: what is below the bars then begins that much higher in it.
  */
-internal val DOCK_VEIL = listOf(0.dp to 0f, 58.dp to 0.5f, 88.dp to 0.86f, 152.dp to 0.94f)
+internal fun dockVeil(dropped: Float): List<Pair<Dp, Float>> {
+    val up = 64.dp * dropped
+    return listOf(0.dp to 0f, 48.dp to 0.4f, 88.dp to 0.58f, 152.dp - up to 0.68f - 0.1f * dropped, 166.dp - up to 0.94f)
+}
 
 /** How much the page fades under the status bar: only as much as the clock takes. */
 internal const val TOP_VEIL = 0.6f
