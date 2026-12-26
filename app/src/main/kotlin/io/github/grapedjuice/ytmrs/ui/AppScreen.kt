@@ -436,9 +436,14 @@ private fun Behind(ui: Ui, theme: Theme, playing: Boolean) {
     PagesBackdrop(theme, playing && !npCovers && stage.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
 }
 
-/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it only gets quieter. */
+/** The page fading out behind the dock ([DockFade]), or what stands in its place. Under a dock of [glass] it goes more slowly ([DOCK_VEIL]). */
 internal fun Modifier.dockFade(theme: Theme, glass: Boolean): Modifier = drawBehind {
-    val fade = theme.color { it.fade }.let { if (glass) it.copy(alpha = DOCK_VEIL) else it }
+    val fade = theme.color { it.fade }
+    if (glass) {
+        if (size.height <= 0f) return@drawBehind
+        val stops = DOCK_VEIL.map { (down, much) -> (down.toPx() / size.height).coerceAtMost(1f) to fade.copy(alpha = much) }
+        return@drawBehind drawRect(Brush.verticalGradient(*stops.toTypedArray()))
+    }
     val full = min((DOCK_FADE + 30.dp).toPx(), size.height)
     // One flat color from there on; it begins a pixel early, so that no line is between the two as they move.
     val flat = ceil(full)

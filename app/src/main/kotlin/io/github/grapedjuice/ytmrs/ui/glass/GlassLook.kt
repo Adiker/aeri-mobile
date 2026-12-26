@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui.glass
 
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.BackdropKind
 import io.github.grapedjuice.ytmrs.ui.Corners
 import io.github.grapedjuice.ytmrs.ui.Look
@@ -28,10 +29,14 @@ internal fun glassSpec(look: Look, tone: Tone): ThemeSpec = ThemeSpec(
 internal const val TOAST = 0.72f
 
 /**
- * How much the page fades where it runs under the dock and under the status bar. Glass is there to show
- * the page, so it only gets quieter there, enough for the clock and for the bars to stand out.
+ * How much the page fades behind the dock, so far down from where that begins. The mini player's glass (from
+ * 28 to 88) is there to show the page, which only gets quieter under it; from its lower edge on hardly
+ * anything is left, so that no row runs into the bars from the gap between them or from below. The tab bar
+ * ends at 152.
  */
-internal const val DOCK_VEIL = 0.5f
+internal val DOCK_VEIL = listOf(0.dp to 0f, 58.dp to 0.5f, 88.dp to 0.86f, 152.dp to 0.94f)
+
+/** How much the page fades under the status bar: only as much as the clock takes. */
 internal const val TOP_VEIL = 0.6f
 
 /** How strong the accent is in the drop on the selected tab, at most. */
