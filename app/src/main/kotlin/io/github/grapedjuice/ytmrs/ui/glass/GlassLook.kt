@@ -36,17 +36,33 @@ internal const val TOAST = 0.72f
  * player taller. Below the lower bar the page is gone within 8: nothing can be read under it or behind the
  * phone's home bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and
  * the fade with it: what is below the bars then begins that much higher in it. On a [light] page dark text
- * stands out more, so between the bars it fades further.
+ * can still be read where light text on a dark one can't, so there the page is nearly gone in the gap between
+ * the bars, comes back some behind the tab bar, and is nearly gone again at that one's lower edge.
  */
 internal fun dockVeil(dropped: Float, light: Boolean, low: Dp = 152.dp): List<Pair<Dp, Float>> {
     val mini = low - 64.dp
     val edge = low - 64.dp * dropped
-    val bars = if (light) {
-        listOf(0.dp to 0f, 48.dp to 0.42f, mini to 0.74f, edge to 0.78f - 0.04f * dropped)
+    val bars: List<Pair<Dp, Float>>
+    val under: List<Pair<Dp, Float>>
+    if (light) {
+        bars = listOf(0.dp to 0f, 48.dp to 0.42f, mini - 16.dp to 0.66f, mini - 2.dp to 0.93f, mini + 8.dp to 0.93f, mini + 30.dp to 0.8f, low to 0.8f)
+        under = listOf(edge - 14.dp to 0f, edge to 0.95f, edge + 6.dp to 0.99f)
     } else {
-        listOf(0.dp to 0f, 48.dp to 0.4f, mini to 0.58f, edge to 0.68f - 0.1f * dropped)
+        bars = listOf(0.dp to 0f, 48.dp to 0.4f, mini to 0.58f, low to 0.68f)
+        under = listOf(edge to 0f, edge + 4.dp to 0.9f, edge + 8.dp to 0.99f)
     }
-    return bars + listOf(edge + 4.dp to 0.9f, edge + 8.dp to 0.99f)
+    // The stronger of the two all the way down.
+    return (bars + under).map { it.first }.distinct().sorted().map { at -> at to maxOf(bars.strengthAt(at), under.strengthAt(at)) }
+}
+
+/** How strong a fade with these stops is [at] so far down. */
+private fun List<Pair<Dp, Float>>.strengthAt(at: Dp): Float {
+    val next = indexOfFirst { it.first >= at }
+    if (next < 0) return last().second
+    if (next == 0) return first().second
+    val (from, a) = this[next - 1]
+    val (to, b) = this[next]
+    return a + (b - a) * ((at - from) / (to - from))
 }
 
 /** How much the page fades under the status bar: only as much as the clock takes. */
