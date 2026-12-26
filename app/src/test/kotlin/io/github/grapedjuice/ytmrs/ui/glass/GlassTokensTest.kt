@@ -96,6 +96,17 @@ class GlassTokensTest {
         reads("on the accent", t.onAccent, t.accent, FILLED, 3.5)
     }
 
+    /** A switch that is on tells its thumb from its track, however pale the accent is. */
+    @Test
+    fun theThumbOfASwitchIsSeen() {
+        each { t, _ ->
+            val c = Palette.contrast(thumbOn(t.accent), t.accent)
+            assertTrue("$c to 1 on ${t.accent}", c >= THUMB_LEAST)
+        }
+        assertEquals(Color.White, thumbOn(Palette.fallbackAccent))
+        assertEquals(Palette.base, thumbOn(Color(0xFFECEAEE)))
+    }
+
     /** A page with a cover of its own has its colors made for glass twice. */
     @Test
     fun aSecondTimeChangesNothing() = each { t, s ->

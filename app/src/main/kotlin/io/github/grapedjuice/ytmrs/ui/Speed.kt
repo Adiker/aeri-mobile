@@ -118,7 +118,7 @@ internal fun LineSlider(
             .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else if (material) Modifier.holdsHandle(held, enabled).then(drawn) else drawn),
     ) {
         if (knob != null) {
-            KnobOnTrack(knob, GlassLineKnob, Color.White, drawn) { size ->
+            KnobOnTrack(knob, GlassLineKnob, { Color.White }, drawn) { size ->
                 Offset(Sideways.x((value - from) / (to - from), size.width, room.toPx(), rtl), size.height / 2f)
             }
         }

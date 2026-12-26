@@ -168,12 +168,12 @@ internal fun knobsAreGlass(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_C
 
 /**
  * A knob on its [track], a modifier that draws the line it goes along over all of the room here.
- * [middle] says where the knob is in that room. At rest it is one solid shape in [color], drawn with
- * no layer at all; under a finger it is glass, and its track shows through it, bent at the rim.
+ * [middle] says where the knob is in that room. At rest it is one solid shape in [color], asked as it is
+ * drawn, with no layer at all; under a finger it is glass, and its track shows through it, bent at the rim.
  * Where that can't be drawn ([knobsAreGlass]) it only swells.
  */
 @Composable
-internal fun BoxScope.KnobOnTrack(knob: KnobMotion, sizes: KnobSize, color: Color, track: Modifier, middle: Density.(Size) -> Offset) {
+internal fun BoxScope.KnobOnTrack(knob: KnobMotion, sizes: KnobSize, color: () -> Color, track: Modifier, middle: Density.(Size) -> Offset) {
     if (knobsAreGlass() && knob.up) {
         val line = rememberLayerBackdrop()
         val seen = rememberBackdrop(line) { draw ->
@@ -215,13 +215,13 @@ internal fun BoxScope.KnobOnTrack(knob: KnobMotion, sizes: KnobSize, color: Colo
                         scaleX = knob.wide
                         scaleY = knob.tall
                     },
-                    onDrawSurface = { drawRect(color.copy(alpha = color.alpha * (1f - knob.clear))) },
+                    onDrawSurface = { drawRect(color().let { it.copy(alpha = it.alpha * (1f - knob.clear)) }) },
                 ),
         )
     } else {
         Box(Modifier.matchParentSize().then(track))
         // Solid, it needn't get as large to be seen around a finger.
-        Box(Modifier.matchParentSize().drawBehind { solidKnob(knobRect(knob, sizes, middle(size), 0.5f), color) })
+        Box(Modifier.matchParentSize().drawBehind { solidKnob(knobRect(knob, sizes, middle(size), 0.5f), color()) })
     }
 }
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
+import io.github.grapedjuice.ytmrs.ui.Palette
 import io.github.grapedjuice.ytmrs.ui.Sideways
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.rightToLeft
@@ -39,9 +40,16 @@ import io.github.grapedjuice.ytmrs.ui.rightToLeft
 private val Thumb = KnobSize(rest = DpSize(33.dp, 27.dp), full = DpSize(50.dp, 38.dp), through = 0.75f)
 private val Way = 14.dp
 
+/** The least contrast a white thumb has with the track of a switch that is on. */
+internal const val THUMB_LEAST = 1.6
+
+/** The thumb's color on a track in [accent]: white, or dark where the accent is so pale that white would be lost on it. */
+internal fun thumbOn(accent: Color): Color = if (Palette.contrast(accent, Color.White) < THUMB_LEAST) Palette.onColor(accent) else Color.White
+
 /**
  * The on/off switch of the Liquid Glass look, as big as the design's: a wide white thumb that turns
- * to glass and swells while a finger is on it or as it slides. It can be dragged over, too.
+ * to glass and swells while a finger is on it or as it slides, and is dark on a very pale accent
+ * ([thumbOn]). It can be dragged over, too.
  */
 @Composable
 internal fun GlassSwitch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
@@ -69,6 +77,7 @@ internal fun GlassSwitch(on: Boolean, label: String, onChange: (Boolean) -> Unit
     }
     val offColor = Ytm.ov2
     val onColor = Ytm.accent
+    val onThumb = thumbOn(Ytm.theme.to.accent)
     fun place(): Float = if (dragged) dragAt else at.value
     Box(
         Modifier.size(width = 60.dp, height = 48.dp)
@@ -97,7 +106,7 @@ internal fun GlassSwitch(on: Boolean, label: String, onChange: (Boolean) -> Unit
             ),
     ) {
         KnobOnTrack(
-            knob, Thumb, Color.White,
+            knob, Thumb, { lerp(Color.White, onThumb, place()) },
             track = Modifier.drawBehind {
                 val track = Size(51.dp.toPx(), 31.dp.toPx())
                 val corner = Offset((size.width - track.width) / 2f, (size.height - track.height) / 2f)

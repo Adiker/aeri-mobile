@@ -301,7 +301,7 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
                 }
                 .then(if (knob != null) Modifier.holdsKnob(knob, enabled) else if (material) Modifier.holdsHandle(held, enabled).then(drawn) else drawn),
         ) {
-            if (knob != null) KnobOnTrack(knob, GlassBandKnob, Color.White, drawn) { room -> Offset(room.width / 2f, knobAt(room.height)) }
+            if (knob != null) KnobOnTrack(knob, GlassBandKnob, { Color.White }, drawn) { room -> Offset(room.width / 2f, knobAt(room.height)) }
         }
         Box(Modifier.height(LABEL_H), contentAlignment = Alignment.Center) {
             Text(BAND_LABELS[i], color = Ytm.dim, style = tight(10.5.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
