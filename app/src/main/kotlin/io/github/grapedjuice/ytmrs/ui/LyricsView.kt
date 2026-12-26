@@ -303,7 +303,10 @@ private fun LyricsTopBar(ui: Ui, state: PlayerState, song: SongLyrics?, sync: Ly
         }
         val context = LocalContext.current
         LyricsIcon(LyricsIcons.Expand, stringResource(R.string.lyrics_sideways), 40.dp, enabled = song?.lyrics != null) { openLyricsSideways(context) }
-        LyricsIcon(Icons.Sliders, stringResource(R.string.lyrics_options), 44.dp, enabled = song != null) { ui.show(Sheet.LyricsOptions) }
+        // Circles of glass are as large as each other and stand apart, each with its 48 to touch.
+        val glass = isGlass()
+        if (glass) Spacer(Modifier.width(8.dp))
+        LyricsIcon(Icons.Sliders, stringResource(R.string.lyrics_options), if (glass) 40.dp else 44.dp, enabled = song != null) { ui.show(Sheet.LyricsOptions) }
     }
 }
 
