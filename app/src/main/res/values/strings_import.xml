@@ -2,6 +2,8 @@
 <resources>
     <!-- Bringing playlists in from other services: Settings > Your data > Import playlists -->
     <string name="import_playlists">Import playlists</string>
+    <!-- On the Library's button for it -->
+    <string name="import_short">Import</string>
     <string name="import_detail">From a file, or a link to a Spotify playlist</string>
     <string name="import_from_file">Choose a file</string>
     <string name="import_from_file_detail">CSV, M3U, a zip of them, or Apple Music\'s library as XML</string>

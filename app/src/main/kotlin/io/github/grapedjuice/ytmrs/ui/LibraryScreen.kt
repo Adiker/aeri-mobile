@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,9 +53,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -298,27 +301,17 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     }
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Drawn 34 tall, taps land in 48; the press shows on the drawn pill.
-                    val sortPress = remember { MutableInteractionSource() }
-                    Box(
-                        Modifier.minTouchTarget().clickable(interactionSource = sortPress, indication = null) {
+                    // With large text or on a narrow screen Import goes under the order; 14 apart, their 48 dp of touch don't overlap.
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        HeadPill(Icons.Sort, stringResource(sort.label)) {
                             val next = LibSort.entries[(sort.ordinal + 1) % LibSort.entries.size]
                             lib.sorts.set(chip.sortId, next.name.takeIf { next != LibSort.Recent })
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            Modifier.heightIn(min = 34.dp)
-                                .chipBox(false, sortPress, Modifier.clip(Ytm.corners.button(17)).background(Ytm.surface).indication(sortPress, LocalIndication.current))
-                                .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Sort, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(sort.label), color = Ytm.text, style = tight(13.sp, lookWeight(FontWeight.Bold)))
+                        }
+                        if (chip == LibChip.Playlists) {
+                            val said = stringResource(R.string.import_playlists)
+                            HeadPill(Icons.PlaylistAdd, stringResource(R.string.import_short), Modifier.semantics { contentDescription = said; role = Role.Button }) { ui.go(Route.Import) }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                     if (!chip.songs) {
                         IconButton(if (grid) Icons.ListIcon else Icons.Grid, stringResource(R.string.grid_or_list), { lib.view.setGrid(!grid) }, iconSize = 20.dp)
                     } else if (songs.isNotEmpty()) {
@@ -483,6 +476,25 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             else -> null
         },
     )
+}
+
+/** A pill over the list: the order, Import. */
+@Composable
+private fun HeadPill(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Drawn 34 tall, taps land in 48; the press shows on the drawn pill.
+    val press = remember { MutableInteractionSource() }
+    Box(modifier.minTouchTarget().clickable(interactionSource = press, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.heightIn(min = 34.dp)
+                .chipBox(false, press, Modifier.clip(Ytm.corners.button(17)).background(Ytm.surface).indication(press, LocalIndication.current))
+                .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = Ytm.text, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = Ytm.text, style = tight(13.sp, lookWeight(FontWeight.Bold)))
+        }
+    }
 }
 
 /** The names of the Library's rows, from the item [first] on: noted as the list is put together, read while its handle is dragged. */
