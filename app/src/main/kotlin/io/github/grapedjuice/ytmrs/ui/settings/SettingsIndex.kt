@@ -137,6 +137,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Content, R.string.youtube_links, "share url link music.youtube.com"),
 
     // Theme
+    SettingEntry(SettingsPage.Theme, R.string.set_theme, "appearance"),
     SettingEntry(SettingsPage.Theme, R.string.look_mode, "dark light system black amoled night day", or = R.string.grp_look),
     SettingEntry(SettingsPage.Theme, R.string.color_source, "accent album art cover wallpaper material you dynamic colors"),
     SettingEntry(SettingsPage.Theme, R.string.color_aeri, "default accent colors source", under = R.string.color_source, or = R.string.color_source),
@@ -144,9 +145,9 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Theme, R.string.color_cover, "accent cover dynamic colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_fixed, "pick own accent colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.CommunityThemes, R.string.community_themes, "browse gallery store more", on = SettingsPage.Theme),
-    SettingEntry(SettingsPage.Theme, R.string.corner_size, "rounded square round shape"),
+    SettingEntry(SettingsPage.Theme, R.string.corner_size, "appearance rounded square round shape"),
     SettingEntry(SettingsPage.Theme, R.string.text_size, "font bigger smaller scale"),
-    SettingEntry(SettingsPage.Theme, R.string.grp_background, "backdrop soft fade gradient lights blur cover plain wallpaper color"),
+    SettingEntry(SettingsPage.Theme, R.string.grp_background, "appearance backdrop soft fade gradient lights blur cover plain wallpaper color"),
     SettingEntry(SettingsPage.Theme, R.string.theme_motion, "moving background blurred cover flowing animation"),
     SettingEntry(SettingsPage.Theme, R.string.dim_bright, "cover art darker white pictures"),
     SettingEntry(SettingsPage.Theme, R.string.hide_covers, "cover art pictures images text only"),

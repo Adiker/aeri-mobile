@@ -161,6 +161,8 @@ class SettingsIndexTest {
     fun theOldNamesStillFindThem() {
         fun pages(query: String) = finder.find(query).map { it.section.page }.toSet()
         assertEquals(setOf(SettingsPage.Theme), pages("appearance"))
+        // The page itself, and the first of the groups that were on Appearance.
+        assertEquals(setOf("set_theme", "corner_size", "grp_background"), finder.find("appearance").map { names.getValue(it.entry?.title ?: it.section.title) }.toSet())
         assertTrue(pages("sound").containsAll(setOf(SettingsPage.AudioQuality, SettingsPage.Equalizer, SettingsPage.Speed)))
         // The page without one is Import playlists, which opens its own.
         assertEquals(setOf(SettingsPage.History, SettingsPage.Backup, null), pages("your data"))
