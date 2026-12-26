@@ -59,7 +59,7 @@ class SettingsIndexTest {
     /** Rows whose name is not fixed (a song's, a device's), by file; the entry that finds them beside each. */
     private val unnamed = mapOf(
         "AccountPage.kt" to listOf("ch.name"), // grp_channels
-        "AppearancePage.kt" to listOf("stringResource(b.title())"), // grp_background
+        "AppearanceGroups.kt" to listOf("stringResource(b.title())"), // grp_background
         "BackupGroup.kt" to listOf("name"), // backup_now
         "ComputerPage.kt" to listOf("stringResource(status)", "PlaceIcons.Computer"), // link_page, link_pair
         "ContentPage.kt" to listOf("stringResource(title)"), // each ListToggle's own
@@ -122,7 +122,7 @@ class SettingsIndexTest {
         for (e in settingEntries) assertTrue(names.getValue(e.title), '%' !in strings.getValue(names.getValue(e.title)))
     }
 
-    private val finder = SettingsFinder(settingEntries, { strings.getValue(names.getValue(it)) }) { "" }
+    private val finder = SettingsFinder(sections, settingEntries, { strings.getValue(names.getValue(it)) }) { "" }
 
     private fun first(query: String): Pair<SettingsPage?, String?>? = finder.find(query).firstOrNull()?.let { it.section.page to it.entry?.let { e -> names.getValue(e.title) } }
 
@@ -132,7 +132,10 @@ class SettingsIndexTest {
         assertEquals(SettingsPage.Theme to "look_mode", first("dark"))
         assertEquals(SettingsPage.CommunityThemes to "community_themes", first("community"))
         assertEquals(SettingsPage.Playback to "between_songs", first("crossfade transition"))
-        assertEquals(SettingsPage.Data to "import_playlists", first("spotify"))
+        assertEquals(R.string.import_playlists, finder.find("spotify").first().section.title)
+        assertEquals(SettingsPage.Theme to "corner_size", first("corner"))
+        assertEquals(SettingsPage.Equalizer to "mono_audio", first("mono"))
+        assertEquals(SettingsPage.Updates to "test_builds", first("nightly"))
         assertEquals(SettingsPage.LyricsSources to "lyrics_sources", first("lrclib"))
         assertEquals(SettingsPage.Hidden to "set_hidden", first("hidden artists"))
     }
@@ -141,7 +144,7 @@ class SettingsIndexTest {
     fun slipsAreForgivenAndNonsenseFindsNothing() {
         assertEquals(SettingsPage.Playback to "skip_silence", first("silense"))
         assertEquals(SettingsPage.Equalizer to "equalizer", first("equaliser"))
-        assertEquals(SettingsPage.Playback to "normalization", first("nromalization"))
+        assertEquals(SettingsPage.AudioQuality to "normalization", first("nromalization"))
         assertEquals(null, first("qqqqzz"))
     }
 
@@ -149,5 +152,28 @@ class SettingsIndexTest {
     fun aPageIsFoundByItsName() {
         assertEquals(SettingsPage.Playback to null, first("playback"))
         assertEquals(SettingsPage.Storage to null, first(strings.getValue("set_storage")))
+        assertEquals(SettingsPage.Updates to null, first("updates"))
+        assertEquals(SettingsPage.Backup to null, first("backup"))
+    }
+
+    /** The headings and pages things were under before: the ones that have them now come up. */
+    @Test
+    fun theOldNamesStillFindThem() {
+        fun pages(query: String) = finder.find(query).map { it.section.page }.toSet()
+        assertEquals(setOf(SettingsPage.Theme), pages("appearance"))
+        assertTrue(pages("sound").containsAll(setOf(SettingsPage.AudioQuality, SettingsPage.Equalizer, SettingsPage.Speed)))
+        // The page without one is Import playlists, which opens its own.
+        assertEquals(setOf(SettingsPage.History, SettingsPage.Backup, null), pages("your data"))
+        assertEquals(setOf(SettingsPage.Computer, SettingsPage.Connections), pages("connections"))
+    }
+
+    /** A page and the setting on it with the same name are one row, which rings the setting. */
+    @Test
+    fun aPageAndItsNamesakeAreFoundOnce() {
+        for (name in listOf("audio_quality", "equalizer", "speed_and_effects", "set_hidden", "home_sections", "sources", "link_page")) {
+            val hits = finder.find(strings.getValue(name)).filter { (it.entry?.title ?: it.section.title) == id(name) }
+            assertEquals(name, 1, hits.size)
+            assertEquals(name, id(name), hits.single().entry?.title)
+        }
     }
 }

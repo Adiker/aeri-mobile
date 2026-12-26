@@ -64,7 +64,23 @@ sealed interface Route {
 }
 
 /** The Settings screens. */
-enum class SettingsPage { Root, Account, Playback, Content, Lyrics, Motion, Storage, About, Equalizer, Connections, Data, Hidden, Sound, Headphones, LyricsSources, SongSounds, Sources, Theme, Appearance, CommunityThemes, HomeSections, Computer }
+enum class SettingsPage {
+    Root, Account,
+    AudioQuality, Equalizer, Headphones, Speed, SongSounds, Playback, Lyrics, LyricsSources,
+    Storage, Sources, History, Backup,
+    HomeSections, Hidden, Content,
+    Theme, CommunityThemes, Motion,
+    Computer, Connections,
+    Updates, About;
+
+    companion object {
+        /** The pages there were before, and where most of what was on each is now. */
+        private val moved = mapOf("Sound" to Speed, "Appearance" to Theme, "Data" to History)
+
+        /** The page saved as [name], also by another version of the app: Settings itself when there is no such page. */
+        fun named(name: String): SettingsPage = entries.firstOrNull { it.name == name } ?: moved[name] ?: Root
+    }
+}
 
 /** Where a page was opened from: the tapped cover, so it can fly into the page's header. */
 class Origin(val bounds: Rect, val url: String?, val radiusDp: Float)
@@ -313,7 +329,7 @@ internal object RouteCodec {
             "recap" -> Route.Recap(o["year"]!!.jsonPrimitive.int)
             "import" -> Route.Import
             "local" -> Route.LocalPlaylist(o.str("id")!!)
-            "settings" -> Route.Settings(SettingsPage.valueOf(o.str("page")!!))
+            "settings" -> Route.Settings(SettingsPage.named(o.str("page")!!))
             else -> null
         }
     }.getOrNull()

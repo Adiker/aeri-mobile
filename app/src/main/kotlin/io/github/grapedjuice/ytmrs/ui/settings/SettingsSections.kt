@@ -24,10 +24,14 @@ internal class SettingsSection(
     val group: Int?,
     val icon: ImageVector,
     val title: Int,
-    /** The line under the title in the Settings list. */
+    /** The line under the title when a search in Settings finds the page; the list shows the title alone. */
     val detail: @Composable (AppModel) -> String = { "" },
     /** What a search in Settings finds the row by, besides its title and detail: lowercase words for everything on the page. */
     val words: String = "",
+    /** What waits on the page to be seen to: a dot on its row, which TalkBack says in these words. Null while there is nothing. */
+    val hint: @Composable (AppModel) -> String? = { null },
+    /** False while the phone can't do what is on the page. */
+    val shown: (AppModel) -> Boolean = { true },
     /** What a tap on the row does. */
     val open: (Ui) -> Unit = { ui -> if (page != null) ui.go(Route.Settings(page)) },
     /** The page under its title, in one column of [Group]s. */
@@ -37,7 +41,7 @@ internal class SettingsSection(
 /** Listen together's row: it opens the Jam sheet. */
 private val jamSection = SettingsSection(
     page = null,
-    group = R.string.grp_listening,
+    group = R.string.grp_connect,
     icon = Icons.Users,
     title = R.string.nav_listen_together,
     detail = {
@@ -48,31 +52,51 @@ private val jamSection = SettingsSection(
     open = { it.openJam() },
 )
 
+/** The way to the page that brings playlists in from other services. */
+private val importSection = SettingsSection(
+    page = null,
+    group = R.string.nav_library,
+    icon = Icons.PlaylistAdd,
+    title = R.string.import_playlists,
+    detail = { stringResource(R.string.import_detail) },
+    words = "your data import playlists spotify apple music csv m3u transfer move file",
+    open = { it.go(Route.Import) },
+)
+
 /**
  * Every page of Settings. The list shows the rows in this order, under their headings, and a
  * heading comes where its first row does.
  */
 internal val sections: List<SettingsSection> = listOf(
     accountSection,
-    playbackSection,
-    sourcesSection,
-    soundSection,
+
+    audioQualitySection,
     equalizerSection,
     headphonesSection,
+    speedSection,
     songSoundsSection,
-    jamSection,
+    playbackSection,
     lyricsSection,
     lyricsSourcesSection,
-    contentSection,
-    hiddenSection,
+
+    importSection,
+    storageSection,
+    sourcesSection,
+    historySection,
+    backupSection,
+
     homeSectionsSection,
+    hiddenSection,
+    contentSection,
+
     themeSection,
     communityThemesSection,
-    appearanceSection,
     motionSection,
-    connectionsSection,
+
+    jamSection,
     computerSection,
-    storageSection,
-    dataSection,
+    connectionsSection,
+
+    updatesSection,
     aboutSection,
 )

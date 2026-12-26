@@ -19,8 +19,24 @@ class SettingsSectionsTest {
     }
 
     @Test
-    fun headingsComeInTheirOrder() {
-        val headings = sections.mapNotNull { it.group }.distinct()
-        assertEquals(listOf(R.string.grp_listening, R.string.grp_content, R.string.grp_look, R.string.grp_app), headings)
+    fun theListIsInItsOrder() {
+        val list = sections.filter { it.group != null }.groupBy({ it.group }, { it.title }).toList()
+        assertEquals(
+            listOf(
+                R.string.grp_sound to listOf(R.string.audio_quality, R.string.equalizer, R.string.speed_and_effects, R.string.set_playback, R.string.set_lyrics),
+                R.string.nav_library to listOf(R.string.import_playlists, R.string.set_storage, R.string.sources, R.string.set_history, R.string.grp_backup),
+                R.string.grp_content to listOf(R.string.home_sections, R.string.set_hidden, R.string.set_content),
+                R.string.grp_look to listOf(R.string.set_theme, R.string.set_motion),
+                R.string.grp_connect to listOf(R.string.nav_listen_together, R.string.link_page, R.string.set_connections),
+                R.string.grp_app to listOf(R.string.grp_updates, R.string.set_about),
+            ),
+            list,
+        )
+    }
+
+    @Test
+    fun everyRowHasAnIconOfItsOwn() {
+        val icons = sections.filter { it.group != null }.map { it.icon.name }
+        assertEquals(icons.distinct(), icons)
     }
 }

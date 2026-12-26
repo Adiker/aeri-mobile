@@ -54,12 +54,30 @@ import io.github.grapedjuice.ytmrs.ui.sheetBottom
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/** Settings › Updates. */
+internal val updatesSection = SettingsSection(
+    page = SettingsPage.Updates,
+    group = R.string.grp_app,
+    icon = Icons.Refresh,
+    title = R.string.grp_updates,
+    detail = { newUpdate(it) ?: stringResource(R.string.version_is, it.services.updates.version) },
+    hint = { newUpdate(it) },
+    words = "version about update updates check automatic download wifi test builds nightly skip what's new install",
+) { UpdatesGroup(it) }
+
+/** The newer version, if there is one. */
+@Composable
+private fun newUpdate(model: AppModel): String? {
+    val update by model.services.updates.state.collectAsState()
+    return updateLine(LocalUi.current, update)
+}
+
 /**
- * Settings › About's Updates group: where updating stands with its one next step, the newer
+ * Settings › Updates: where updating stands with its one next step, the newer
  * version's notes, skipping it, and the switches.
  */
 @Composable
-internal fun UpdatesGroup(model: AppModel) {
+private fun UpdatesGroup(model: AppModel) {
     val updates = model.services.updates
     val ui = LocalUi.current
     val context = LocalContext.current
@@ -142,20 +160,20 @@ internal fun UpdatesGroup(model: AppModel) {
     }
 }
 
-/** The newer version, if there is one, for the About row of the Settings list. */
-internal fun updateLine(ui: Ui, s: UpdateState): String? =
+/** The newer version, if there is one, for the Updates row of the Settings list. */
+private fun updateLine(ui: Ui, s: UpdateState): String? =
     s.update?.let { ui.string(if (s is UpdateState.Ready) R.string.update_ready_named else R.string.update_available, it.version) }
 
-/** The notification about a downloaded update was tapped: Settings › About opens, where it waits. */
+/** The notification about a downloaded update was tapped: Settings › Updates opens, where it waits. */
 @Composable
 internal fun OpenUpdates(model: AppModel, ui: Ui) {
     LaunchedEffect(Unit) {
         model.openUpdates.collect { open ->
             if (!open) return@collect
             model.openUpdates.value = false
-            val about = Route.Settings(SettingsPage.About)
-            if (ui.nav.top.route != about) {
-                ui.go(about)
+            val page = Route.Settings(SettingsPage.Updates)
+            if (ui.nav.top.route != page) {
+                ui.go(page)
             } else {
                 ui.closeAll()
                 if (ui.nowPlayingOpen) ui.closeNowPlaying()

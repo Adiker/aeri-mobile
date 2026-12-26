@@ -33,17 +33,19 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.hideArtist
 import io.github.grapedjuice.ytmrs.ui.tight
 
-/** Hidden songs and artists, opened from Settings › Content. */
+/** Settings › Hidden songs and artists. */
 internal val hiddenSection = SettingsSection(
     page = SettingsPage.Hidden,
-    group = null,
+    group = R.string.grp_content,
     icon = HideIcons.EyeOff,
     title = R.string.set_hidden,
+    detail = { hiddenCount(it) },
+    words = "hidden songs artists hide unhide block content",
 ) { HiddenPage(it) }
 
-/** How many songs and artists are hidden, for the row that opens the page. */
+/** How many songs and artists are hidden, for the second line in a search. */
 @Composable
-internal fun hiddenCount(model: AppModel): String {
+private fun hiddenCount(model: AppModel): String {
     val hidden by model.services.hidden.state.collectAsState()
     val n = hidden.songs.size + hidden.artistList().size
     return if (n == 0) stringResource(R.string.set_hidden_detail) else n.toString()

@@ -82,12 +82,12 @@ private fun Pages(model: AppModel) {
     val ui = LocalUi.current
     TipCard(model)
     AccountCard(model) { accountSection.open(ui) }
-    for ((group, rows) in sections.groupBy { it.group }) {
+    for ((group, rows) in sections.filter { it.shown(model) }.groupBy { it.group }) {
         if (group == null) continue
         Group(stringResource(group)) {
             rows.forEachIndexed { i, s ->
                 if (i > 0) Divider()
-                NavRow(s.icon, stringResource(s.title), s.detail(model)) { s.open(ui) }
+                NavRow(s.icon, stringResource(s.title), null, hint = s.hint(model)) { s.open(ui) }
             }
         }
     }
@@ -97,8 +97,8 @@ private fun Pages(model: AppModel) {
 @Composable
 private fun Hits(model: AppModel, q: String) {
     val ui = LocalUi.current
-    val details = sections.associateWith { it.detail(model) }
-    val finder = remember(details) { SettingsFinder(settingEntries.filter { it.shown(model) }, { ui.string(it) }) { details[it].orEmpty() } }
+    val details = sections.filter { it.shown(model) }.associateWith { it.detail(model) }
+    val finder = remember(details) { SettingsFinder(details.keys.toList(), settingEntries.filter { it.shown(model) }, { ui.string(it) }) { details[it].orEmpty() } }
     val hits = remember(finder, q) { finder.find(q) }
     if (hits.isEmpty()) {
         Text(stringResource(R.string.no_settings_match), color = Ytm.dim, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(30.dp))
@@ -111,7 +111,8 @@ private fun Hits(model: AppModel, q: String) {
             if (entry == null) {
                 NavRow(hit.section.icon, stringResource(hit.section.title), details[hit.section]) { hit.section.open(ui) }
             } else {
-                val place = listOfNotNull(sectionOf(entry.on)?.title, entry.under).map { stringResource(it) }.joinToString(" · ")
+                // A page's own name says nothing about where it is.
+                val place = if (entry.isFor(hit.section)) details[hit.section] else listOfNotNull(sectionOf(entry.on)?.title, entry.under).map { stringResource(it) }.joinToString(" · ")
                 NavRow(hit.section.icon, stringResource(entry.title), place) {
                     model.settingFound = FoundSetting(entry.page, listOfNotNull(entry.title, entry.or).map { ui.string(it) })
                     hit.section.open(ui)

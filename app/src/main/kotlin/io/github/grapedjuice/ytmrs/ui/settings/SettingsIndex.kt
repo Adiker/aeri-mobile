@@ -22,14 +22,17 @@ internal class SettingEntry(
     @StringRes val or: Int? = null,
     /** False while the phone or the account has no such setting. */
     val shown: (AppModel) -> Boolean = { true },
-)
+) {
+    /** Whether this goes by the name of [section], which has a row of its own in the list. */
+    fun isFor(section: SettingsSection): Boolean = section.group != null && page == section.page && title == section.title
+}
 
 private fun signedOut(model: AppModel) = model.account.state.value is AccountState.SignedOut
 
 private fun severalChannels(model: AppModel) = ((model.account.state.value as? AccountState.SignedIn)?.channels?.size ?: 0) > 1
 
 /** Aeri Link is not there on an Android that can't do it. */
-private fun hasLink(model: AppModel) = model.services.link.available
+internal fun hasLink(model: AppModel) = model.services.link.available
 
 /**
  * Every setting there is, in the order of the pages. A new row on a page of Settings goes in
@@ -41,11 +44,12 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Account, R.string.sign_out, "log out logout google account", shown = { !signedOut(it) }),
     SettingEntry(SettingsPage.Account, R.string.grp_channels, "channel brand account switch", shown = ::severalChannels),
 
+    // Audio quality
+    SettingEntry(SettingsPage.AudioQuality, R.string.audio_quality, "sound bitrate kbps 256 128 high standard premium data saver streaming"),
+    SettingEntry(SettingsPage.AudioQuality, R.string.audio_quality_mobile, "wifi sound bitrate cellular lte 5g data saver streaming"),
+    SettingEntry(SettingsPage.AudioQuality, R.string.normalization, "volume loudness even level normal quiet"),
+
     // Playback
-    SettingEntry(SettingsPage.Playback, R.string.audio_quality, "sound bitrate kbps 256 128 high standard premium data saver streaming"),
-    SettingEntry(SettingsPage.Playback, R.string.audio_quality_mobile, "wifi sound bitrate cellular lte 5g data saver streaming"),
-    SettingEntry(SettingsPage.Sources, R.string.sources, "audio source add-on address server own files lossless flac alac hi-res order", on = SettingsPage.Playback),
-    SettingEntry(SettingsPage.Playback, R.string.normalization, "volume loudness even level normal quiet"),
     SettingEntry(SettingsPage.Playback, R.string.skip_silence, "quiet gaps silent parts trim"),
     SettingEntry(SettingsPage.Playback, R.string.fade_when_pausing, "pause resume soft volume"),
     SettingEntry(SettingsPage.Playback, R.string.between_songs, "crossfade transition mix blend"),
@@ -67,28 +71,31 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Playback, R.string.played_songs_space, "cache size limit storage mb gb"),
 
     // Sources
+    SettingEntry(SettingsPage.Sources, R.string.sources, "audio source add-on address server own files lossless flac alac hi-res order"),
     SettingEntry(SettingsPage.Sources, R.string.sources_add, "add-on address url server own files"),
     SettingEntry(SettingsPage.Sources, R.string.sources_download, "downloads own files lossless flac"),
     SettingEntry(SettingsPage.Sources, R.string.sources_mobile, "cellular data saver"),
 
-    // Sound, with the equalizer and what it keeps
-    SettingEntry(SettingsPage.Equalizer, R.string.equalizer, "eq bands bass mids treble frequency tone sound", on = SettingsPage.Sound),
+    // Equalizer
+    SettingEntry(SettingsPage.Equalizer, R.string.equalizer, "eq bands bass mids treble frequency tone sound"),
     SettingEntry(SettingsPage.Equalizer, R.string.eq_preset, "equalizer eq bass boost treble vocal rock pop electronic acoustic classical flat"),
     SettingEntry(SettingsPage.Equalizer, R.string.prevent_clipping, "distortion crackle loud limiter equalizer"),
     SettingEntry(SettingsPage.Equalizer, R.string.save_preset, "own equalizer eq bands"),
     SettingEntry(SettingsPage.Equalizer, R.string.paste_preset, "import own preset equalizer eq autoeq text"),
     SettingEntry(SettingsPage.Equalizer, R.string.keep_for_output, "speaker bluetooth wired car headphones equalizer device", or = R.string.equalizer),
     SettingEntry(SettingsPage.Headphones, R.string.headphone_presets, "headphone earbuds model autoeq correction equalizer eq", on = SettingsPage.Equalizer),
-    SettingEntry(SettingsPage.Sound, R.string.night, "quiet compressor late sleeping loud volume bass"),
-    SettingEntry(SettingsPage.Sound, R.string.speed_and_effects, "nightcore slowed tempo pitch reverb"),
-    SettingEntry(SettingsPage.Sound, R.string.speed, "tempo faster slower playback rate"),
-    SettingEntry(SettingsPage.Sound, R.string.transpose, "pitch semitones key higher lower"),
-    SettingEntry(SettingsPage.Sound, R.string.keep_pitch, "speed tempo voice chipmunk"),
-    SettingEntry(SettingsPage.Sound, R.string.reverb, "room hall echo slowed"),
-    SettingEntry(SettingsPage.Sound, R.string.crossfeed, "stereo speakers light medium strong"),
-    SettingEntry(SettingsPage.Sound, R.string.mono_audio, "one ear earbud stereo hearing"),
-    SettingEntry(SettingsPage.Sound, R.string.balance, "left right ear hearing"),
-    SettingEntry(SettingsPage.SongSounds, R.string.remembered_songs, "own speed pitch equalizer per song", on = SettingsPage.Sound),
+    SettingEntry(SettingsPage.Equalizer, R.string.night, "sound quiet compressor late sleeping loud volume bass"),
+    SettingEntry(SettingsPage.Equalizer, R.string.crossfeed, "headphones sound stereo speakers light medium strong"),
+    SettingEntry(SettingsPage.Equalizer, R.string.mono_audio, "headphones sound one ear earbud stereo hearing"),
+    SettingEntry(SettingsPage.Equalizer, R.string.balance, "headphones sound left right ear hearing"),
+
+    // Speed and effects
+    SettingEntry(SettingsPage.Speed, R.string.speed_and_effects, "sound nightcore slowed tempo pitch reverb"),
+    SettingEntry(SettingsPage.Speed, R.string.speed, "tempo faster slower playback rate"),
+    SettingEntry(SettingsPage.Speed, R.string.transpose, "pitch semitones key higher lower"),
+    SettingEntry(SettingsPage.Speed, R.string.keep_pitch, "speed tempo voice chipmunk"),
+    SettingEntry(SettingsPage.Speed, R.string.reverb, "room hall echo slowed"),
+    SettingEntry(SettingsPage.SongSounds, R.string.remembered_songs, "own speed pitch equalizer per song", on = SettingsPage.Speed),
 
     // Lyrics
     SettingEntry(SettingsPage.Lyrics, R.string.lyrics_text_size, "font bigger smaller lyrics"),
@@ -110,10 +117,14 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Lyrics, R.string.lyrics_romanized_only, "romanization romaji hide original lyrics"),
     SettingEntry(SettingsPage.LyricsSources, R.string.lyrics_sources, "provider order lrclib netease unison better lyrics", on = SettingsPage.Lyrics),
 
-    // Content
+    // Home sections, and what is hidden
+    SettingEntry(SettingsPage.HomeSections, R.string.home_sections, "arrange order move hide shelves rows layout"),
+    SettingEntry(SettingsPage.HomeSections, R.string.sections_reset, "default order shelves home"),
+    SettingEntry(SettingsPage.Hidden, R.string.set_hidden, "block blocked unhide banned songs artists"),
+
+    // Filters and language
     SettingEntry(SettingsPage.Content, R.string.hide_explicit, "clean swearing curse kids parental filter"),
     SettingEntry(SettingsPage.Content, R.string.restricted_mode, "mature safe kids parental filter"),
-    SettingEntry(SettingsPage.Hidden, R.string.set_hidden, "block blocked unhide banned songs artists", on = SettingsPage.Content),
     SettingEntry(SettingsPage.Content, R.string.play_songs, "official audio video version"),
     SettingEntry(SettingsPage.Content, R.string.hide_videos, "filter clips lists"),
     SettingEntry(SettingsPage.Content, R.string.hide_shorts, "filter clips lists tiktok"),
@@ -121,8 +132,6 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Content, R.string.show_podcasts, "episodes shows hide"),
     SettingEntry(SettingsPage.Content, R.string.tell_releases, "notification alert follow followed subscribed artists album single"),
     SettingEntry(SettingsPage.Content, R.string.found_lately, "new releases followed artists albums", or = R.string.tell_releases),
-    SettingEntry(SettingsPage.HomeSections, R.string.home_sections, "arrange order move hide shelves rows layout", on = SettingsPage.Content),
-    SettingEntry(SettingsPage.HomeSections, R.string.sections_reset, "default order shelves home"),
     SettingEntry(SettingsPage.Content, R.string.content_language, "region locale youtube music"),
     SettingEntry(SettingsPage.Content, R.string.content_country, "region location charts youtube music"),
     SettingEntry(SettingsPage.Content, R.string.youtube_links, "share url link music.youtube.com"),
@@ -135,24 +144,22 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Theme, R.string.color_cover, "accent cover dynamic colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_fixed, "pick own accent colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.CommunityThemes, R.string.community_themes, "browse gallery store more", on = SettingsPage.Theme),
-
-    // Appearance
-    SettingEntry(SettingsPage.Appearance, R.string.corner_size, "rounded square round shape"),
-    SettingEntry(SettingsPage.Appearance, R.string.text_size, "font bigger smaller scale"),
-    SettingEntry(SettingsPage.Appearance, R.string.grp_background, "backdrop soft fade gradient lights blur cover plain wallpaper color"),
-    SettingEntry(SettingsPage.Appearance, R.string.theme_motion, "moving background blurred cover flowing animation"),
-    SettingEntry(SettingsPage.Appearance, R.string.dim_bright, "cover art darker white pictures"),
-    SettingEntry(SettingsPage.Appearance, R.string.hide_covers, "cover art pictures images text only"),
+    SettingEntry(SettingsPage.Theme, R.string.corner_size, "rounded square round shape"),
+    SettingEntry(SettingsPage.Theme, R.string.text_size, "font bigger smaller scale"),
+    SettingEntry(SettingsPage.Theme, R.string.grp_background, "backdrop soft fade gradient lights blur cover plain wallpaper color"),
+    SettingEntry(SettingsPage.Theme, R.string.theme_motion, "moving background blurred cover flowing animation"),
+    SettingEntry(SettingsPage.Theme, R.string.dim_bright, "cover art darker white pictures"),
+    SettingEntry(SettingsPage.Theme, R.string.hide_covers, "cover art pictures images text only"),
 
     // Motion
     SettingEntry(SettingsPage.Motion, R.string.animation_speed, "animations faster slower off"),
     SettingEntry(SettingsPage.Motion, R.string.reduce_motion, "animations accessibility less movement"),
     SettingEntry(SettingsPage.Motion, R.string.effects, "lite full battery performance lag"),
 
-    // Connections, with the computer
+    // The computer, and scrobbling
     SettingEntry(SettingsPage.Connections, R.string.lastfm, "scrobble scrobbling lastfm"),
     SettingEntry(SettingsPage.Connections, R.string.listenbrainz, "scrobble scrobbling token"),
-    SettingEntry(SettingsPage.Computer, R.string.link_page, "aeri link desktop pc mac pair remote control sync forget unpair", on = SettingsPage.Connections, shown = ::hasLink),
+    SettingEntry(SettingsPage.Computer, R.string.link_page, "aeri link desktop pc mac pair remote control sync forget unpair", shown = ::hasLink),
     SettingEntry(SettingsPage.Computer, R.string.link_pair, "aeri link desktop pc mac connect code address", shown = ::hasLink),
     SettingEntry(SettingsPage.Computer, R.string.find_share_sources, "aeri link desktop pc sync sources", or = R.string.link_pair, shown = ::hasLink),
 
@@ -165,26 +172,27 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Storage, R.string.image_cache, "cache clear covers pictures space", under = R.string.grp_cache),
     SettingEntry(SettingsPage.Storage, R.string.lyrics_cache, "cache clear space", under = R.string.grp_cache),
 
-    // Your data
-    SettingEntry(SettingsPage.Data, R.string.keep_history, "listening private incognito plays track recent searches"),
-    SettingEntry(SettingsPage.Data, R.string.stats, "statistics minutes top songs artists recap"),
-    SettingEntry(SettingsPage.Data, R.string.history_data, "clear delete listening history"),
-    SettingEntry(SettingsPage.Data, R.string.import_playlists, "spotify apple music csv m3u transfer move"),
-    SettingEntry(SettingsPage.Data, R.string.backup_save, "export file settings zip"),
-    SettingEntry(SettingsPage.Data, R.string.backup_sign_ins, "accounts tokens passwords export file", or = R.string.backup_save),
-    SettingEntry(SettingsPage.Data, R.string.backup_restore, "import file settings zip"),
-    SettingEntry(SettingsPage.Data, R.string.backup_undo, "back previous settings", or = R.string.backup_restore),
-    SettingEntry(SettingsPage.Data, R.string.backup_auto, "weekly schedule folder"),
-    SettingEntry(SettingsPage.Data, R.string.backup_now, "weekly automatic folder", or = R.string.backup_auto),
-    SettingEntry(SettingsPage.Data, R.string.backup_change_folder, "automatic weekly location place", or = R.string.backup_auto),
+    // History and stats, and backups
+    SettingEntry(SettingsPage.History, R.string.keep_history, "listening private incognito plays track recent searches"),
+    SettingEntry(SettingsPage.History, R.string.stats, "statistics minutes top songs artists recap"),
+    SettingEntry(SettingsPage.History, R.string.history_data, "clear delete listening history"),
+    SettingEntry(SettingsPage.Backup, R.string.backup_save, "export file settings zip"),
+    SettingEntry(SettingsPage.Backup, R.string.backup_sign_ins, "accounts tokens passwords export file", or = R.string.backup_save),
+    SettingEntry(SettingsPage.Backup, R.string.backup_restore, "import file settings zip"),
+    SettingEntry(SettingsPage.Backup, R.string.backup_undo, "back previous settings", or = R.string.backup_restore),
+    SettingEntry(SettingsPage.Backup, R.string.backup_auto, "weekly schedule folder"),
+    SettingEntry(SettingsPage.Backup, R.string.backup_now, "weekly automatic folder", or = R.string.backup_auto),
+    SettingEntry(SettingsPage.Backup, R.string.backup_change_folder, "automatic weekly location place", or = R.string.backup_auto),
+
+    // Updates
+    SettingEntry(SettingsPage.Updates, R.string.check_for_updates, "new version upgrade download install what's new skip"),
+    SettingEntry(SettingsPage.Updates, R.string.automatic_updates, "new version upgrade download"),
+    SettingEntry(SettingsPage.Updates, R.string.update_wifi_only, "wifi updates mobile data cellular"),
+    SettingEntry(SettingsPage.Updates, R.string.test_builds, "beta nightly preview updates"),
 
     // About
     SettingEntry(SettingsPage.About, R.string.version, "app number build"),
     SettingEntry(SettingsPage.About, R.string.license, "gpl open source legal"),
     SettingEntry(SettingsPage.About, R.string.source_code, "github repository open source"),
     SettingEntry(SettingsPage.About, R.string.steps_again, "tutorial hints tour help guide learn gestures start show again introduction"),
-    SettingEntry(SettingsPage.About, R.string.check_for_updates, "new version upgrade download install what's new skip"),
-    SettingEntry(SettingsPage.About, R.string.automatic_updates, "new version upgrade download"),
-    SettingEntry(SettingsPage.About, R.string.update_wifi_only, "wifi updates mobile data cellular"),
-    SettingEntry(SettingsPage.About, R.string.test_builds, "beta nightly preview updates"),
 )

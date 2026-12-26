@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings > Your data > Backup -->
+    <!-- Settings > Backup -->
     <string name="grp_backup">Backup</string>
+    <string name="set_backup_detail">Save, restore, or back up every week</string>
     <string name="backup_save">Save a backup</string>
     <string name="backup_save_detail">One file with your settings, playlists, liked songs, history and sources</string>
     <string name="backup_restore">Restore a backup</string>
@@ -32,7 +33,7 @@
     <string name="restore_body">Your settings, liked songs and playlists on this phone are replaced by the ones in it. Listening history is added together. The app starts again, and you can undo this for a week.</string>
     <string name="restore_signs_in">It has sign-ins: this phone will use the accounts in it.</string>
     <string name="restore_adds_sources">It adds audio sources, which songs can then play from: %1$s.</string>
-    <string name="restore_sources">These sources need their address again, as it was left out of the backup: %1$s. You can type it in Settings › Playback › Sources.</string>
+    <string name="restore_sources">These sources need their address again, as it was left out of the backup: %1$s. You can type it in Settings › Sources.</string>
     <string name="restore_do">Restore</string>
     <plurals name="backup_liked">
         <item quantity="one">%1$s liked song</item>

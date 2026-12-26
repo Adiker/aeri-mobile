@@ -78,7 +78,6 @@ import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.LocalNetwork
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.MenuItem
-import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.SheetTitle
@@ -92,28 +91,34 @@ import io.github.grapedjuice.ytmrs.ui.uiFont
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Settings › Playback › Sources. */
+/** Settings › Sources. */
 internal val sourcesSection = SettingsSection(
     page = SettingsPage.Sources,
-    group = null,
+    group = R.string.nav_library,
     icon = Icons.Disc,
     title = R.string.sources,
+    detail = { sourcesDetail(it) },
+    hint = { sourcesWaiting(it) },
+    words = "audio sources source own add-on address server lossless flac alac hi-res download from sources playback",
 ) { SourcesPage(it) }
 
-/** The row that opens the page: the names of the sources that are asked. */
+/** The names of the sources that are asked. */
 @Composable
-internal fun SourcesRow(model: AppModel) {
-    val ui = LocalUi.current
+private fun sourcesDetail(model: AppModel): String {
     val list by model.services.sources.list.list.collectAsState()
-    val waiting by model.services.sources.list.waiting.collectAsState()
     val on = list.filter { it.enabled }
-    val detail = when {
-        waiting.isNotEmpty() -> stringResource(R.string.sources_row_waiting, waiting.joinToString { it.name })
+    return sourcesWaiting(model) ?: when {
         list.isEmpty() -> stringResource(R.string.sources_row_none)
         on.isEmpty() -> stringResource(R.string.sources_row_off)
         else -> on.joinToString { it.name }
     }
-    NavRow(Icons.Disc, stringResource(R.string.sources), detail) { ui.go(Route.Settings(SettingsPage.Sources)) }
+}
+
+/** The sources that need their address again, if there are any. */
+@Composable
+private fun sourcesWaiting(model: AppModel): String? {
+    val waiting by model.services.sources.list.waiting.collectAsState()
+    return if (waiting.isEmpty()) null else stringResource(R.string.sources_row_waiting, waiting.joinToString { it.name })
 }
 
 /** What to say about an address that can't be added. */

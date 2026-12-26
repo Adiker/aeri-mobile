@@ -32,21 +32,24 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Something a search in Settings found: one setting, or a whole page ([entry] is null). */
+/** Something a search in Settings found: one setting, or a whole page ([entry] is null, or the one named like the page). */
 internal class SettingHit(val section: SettingsSection, val entry: SettingEntry?)
 
-/** Looks for settings by what they are called, what else they go by and the page they are on. The texts are read once, as it is made. */
-internal class SettingsFinder(entries: List<SettingEntry>, text: (Int) -> String, detail: (SettingsSection) -> String) {
+/** Looks for settings on [pages] by what they are called, what else they go by and the page they are on. The texts are read once, as it is made. */
+internal class SettingsFinder(pages: List<SettingsSection>, entries: List<SettingEntry>, text: (Int) -> String, detail: (SettingsSection) -> String) {
     private class Thing(val hit: SettingHit, val fields: List<Fuzzy.Field>, val everything: Fuzzy.Field?)
 
     private val things: List<Thing> = buildList {
-        for (s in sections) {
+        for (s in pages) {
             // A page without a row in the list has an entry of its own.
             if (s.group == null && s !== accountSection) continue
-            add(Thing(SettingHit(s, null), listOf(field(text(s.title), 3), field(detail(s), 1)), field(s.words, 1)))
+            // The setting or entry with the page's own name is found as the page: they would be two rows that say the same.
+            val own = entries.firstOrNull { it.isFor(s) }
+            add(Thing(SettingHit(s, own), listOfNotNull(field(text(s.title), 3), field(detail(s), 1), own?.let { field(it.words, 2) }), field(s.words, 1)))
         }
         for (e in entries) {
             val section = sectionOf(e.page) ?: continue
+            if (e.isFor(section)) continue
             val fields = listOfNotNull(
                 field(text(e.title), 3), field(e.words, 2), sectionOf(e.on)?.let { field(text(it.title), 1) }, e.under?.let { field(text(it), 1) },
             )

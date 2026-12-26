@@ -10,27 +10,13 @@ import io.github.grapedjuice.ytmrs.ui.LocalLook
 import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LookBackground
 import io.github.grapedjuice.ytmrs.ui.Rounding
-import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.TextSize
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.canFlow
-import io.github.grapedjuice.ytmrs.ui.icon
 
-private val ContrastIcon = icon("contrast", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 18a6 6 0 0 0 0-12v12z")
-
-/** Settings › Appearance. */
-internal val appearanceSection = SettingsSection(
-    page = SettingsPage.Appearance,
-    group = R.string.grp_look,
-    icon = ContrastIcon,
-    title = R.string.set_appearance,
-    detail = { stringResource(R.string.set_appearance_detail) },
-    words = "corner size rounded square text size font background effect lights blur moving motion flowing plain dim bright covers hide covers cover art pictures",
-) { AppearancePage(it) }
-
-/** What goes on top of any look: corners, text size, the background and how covers show. */
+/** Settings › Theme: what goes on top of any look: corners, text size, the background and how covers show. */
 @Composable
-private fun AppearancePage(model: AppModel) {
+internal fun AppearanceGroups(model: AppModel) {
     val prefs = model.look
     val look = LocalLook.current
     Column {

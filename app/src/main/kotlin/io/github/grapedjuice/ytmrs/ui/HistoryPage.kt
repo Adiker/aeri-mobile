@@ -134,7 +134,7 @@ fun HistoryPage(model: AppModel) {
                     Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).clip(Ytm.corners.panel(24)).background(Ytm.surface)) {
                         NavRow(Icons.Stats, stringResource(R.string.stats), stringResource(R.string.stats_detail)) { ui.go(Route.Stats) }
                     }
-                    if (!keep && !onAccount) HistoryOff { ui.go(Route.Settings(SettingsPage.Data)) }
+                    if (!keep && !onAccount) HistoryOff { ui.go(Route.Settings(SettingsPage.History)) }
                 }
             }
             val load = remote.history

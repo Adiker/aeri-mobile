@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Settings › Sound › Equalizer › Headphone presets: opened from the equalizer. */
+/** Settings › Equalizer › Headphone presets: opened from the equalizer. */
 internal val headphonesSection = SettingsSection(
     page = SettingsPage.Headphones,
     group = null,

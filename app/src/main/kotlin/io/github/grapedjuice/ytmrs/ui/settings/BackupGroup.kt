@@ -55,9 +55,19 @@ import java.text.NumberFormat
 /** What a zip may be called by the app that has it. */
 private val ZIPS = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
 
-/** Settings › Your data's Backup group: saving one, restoring one and undoing that, and the weekly one. */
+/** Settings › Backup. */
+internal val backupSection = SettingsSection(
+    page = SettingsPage.Backup,
+    group = R.string.nav_library,
+    icon = Icons.Drive,
+    title = R.string.grp_backup,
+    detail = { stringResource(R.string.set_backup_detail) },
+    words = "your data backup restore export import file folder weekly",
+) { BackupGroup() }
+
+/** Settings › Backup: saving one, restoring one and undoing that, and the weekly one. */
 @Composable
-internal fun BackupGroup() {
+private fun BackupGroup() {
     val ui = LocalUi.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

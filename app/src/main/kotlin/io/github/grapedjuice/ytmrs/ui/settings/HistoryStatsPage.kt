@@ -1,7 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui.settings
 
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,27 +21,15 @@ import io.github.grapedjuice.ytmrs.ui.askToClearHistory
 import io.github.grapedjuice.ytmrs.ui.pluralString
 import java.text.NumberFormat
 
-/** Settings › Your data. */
-internal val dataSection = SettingsSection(
-    page = SettingsPage.Data,
-    group = R.string.grp_app,
+/** Settings › History and stats. */
+internal val historySection = SettingsSection(
+    page = SettingsPage.History,
+    group = R.string.nav_library,
     icon = Icons.History,
-    title = R.string.set_data,
-    detail = { stringResource(R.string.set_data_detail) },
-    words = "listening history plays keep clear private stats statistics recap backup restore export import file folder weekly playlists spotify apple music csv m3u transfer",
-) { DataPage(it) }
-
-@Composable
-private fun DataPage(model: AppModel) {
-    Column {
-        HistoryGroup(model)
-        Group(stringResource(R.string.playlists)) {
-            val ui = LocalUi.current
-            NavRow(Icons.PlaylistAdd, stringResource(R.string.import_playlists), stringResource(R.string.import_detail)) { ui.go(Route.Import) }
-        }
-        BackupGroup()
-    }
-}
+    title = R.string.set_history,
+    detail = { stringResource(R.string.set_history_detail) },
+    words = "your data listening history plays keep clear private stats statistics recap",
+) { HistoryGroup(it) }
 
 /** Keep listening history, and what is kept so far. */
 @Composable

@@ -65,6 +65,22 @@ class NavSaveTest {
         assertNull(RouteCodec.decode(broken))
     }
 
+    /** Settings pages that are gone after an update open the one that has their settings now, and unknown ones Settings. */
+    @Test
+    fun oldSettingsPagesOpenWhatReplacedThem() {
+        fun read(page: String) = RouteCodec.decode(kotlinx.serialization.json.Json.parseToJsonElement("{\"k\":\"settings\",\"page\":\"$page\"}") as kotlinx.serialization.json.JsonObject)
+        assertEquals(Route.Settings(SettingsPage.Speed), read("Sound"))
+        assertEquals(Route.Settings(SettingsPage.Theme), read("Appearance"))
+        assertEquals(Route.Settings(SettingsPage.History), read("Data"))
+        assertEquals(Route.Settings(SettingsPage.Root), read("Someday"))
+        for (p in SettingsPage.entries) assertEquals(Route.Settings(p), read(p.name))
+
+        val nav = Nav()
+        assertTrue(nav.restore("{\"tab\":\"Home\",\"stacks\":{\"Home\":[{\"key\":20,\"route\":{\"k\":\"settings\",\"page\":\"Root\"}},{\"key\":21,\"route\":{\"k\":\"settings\",\"page\":\"Appearance\"}}]}}"))
+        assertEquals(Route.Settings(SettingsPage.Theme), nav.top.route)
+        assertEquals(Route.Settings(), nav.under!!.route)
+    }
+
     @Test
     fun navComesBackWithItsTabPagesAndKeys() {
         val nav = Nav()

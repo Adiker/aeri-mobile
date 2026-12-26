@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings > Sound -->
+    <!-- Settings > Equalizer, and Settings > Speed and effects -->
     <string name="set_sound">Sound</string>
-    <string name="set_sound_detail">Equalizer, speed, reverb, headphones</string>
+    <string name="set_speed_detail">Speed, transpose, reverb</string>
     <string name="reverb">Reverb</string>
     <string name="reverb_detail">Songs sound as if played in a room or a hall. Only you hear it: downloads don\'t get it.</string>
     <string name="less_reverb">Less reverb</string>
@@ -27,7 +27,7 @@
     <string name="more_left">More to the left</string>
     <string name="more_right">More to the right</string>
 
-    <!-- Settings > Sound > Equalizer > Headphone presets -->
+    <!-- Settings > Equalizer > Headphone presets -->
     <string name="headphone_presets">Headphone presets</string>
     <string name="headphone_presets_detail">Set the bands to make your model sound even</string>
     <string name="search_headphones">Search headphones</string>
@@ -42,7 +42,7 @@
     <string name="headphones_set">Equalizer set for %1$s</string>
     <string name="headphones_note">The curves are from AutoEq, which works them out from published measurements. A model can be listed more than once: each is a different measurement.</string>
 
-    <!-- Settings > Sound > Equalizer > Your presets -->
+    <!-- Settings > Equalizer > Your presets -->
     <string name="grp_own_presets">Your presets</string>
     <string name="save_preset">Save as a preset</string>
     <string name="save_preset_detail">Keep the bands as they are now under a name</string>

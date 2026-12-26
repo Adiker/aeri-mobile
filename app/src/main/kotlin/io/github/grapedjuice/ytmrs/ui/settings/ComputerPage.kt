@@ -65,7 +65,6 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalNetwork
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.PlaceIcons
-import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.SheetButton
 import io.github.grapedjuice.ytmrs.ui.SheetTitle
@@ -83,27 +82,22 @@ import io.github.grapedjuice.ytmrs.ui.unreachable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Settings › Connections › Computer. The computer's own window sends people here by that name. */
+/** Settings › Computer. */
 internal val computerSection = SettingsSection(
     page = SettingsPage.Computer,
-    group = null,
+    group = R.string.grp_connect,
     icon = PlaceIcons.Computer,
     title = R.string.link_page,
+    detail = { computerDetail(it) },
+    words = "connections connect aeri link computer desktop pc pair sync remote control",
+    shown = ::hasLink,
 ) { ComputerPage(it) }
 
-/** The row that opens the page, with the names of the paired computers. Not there on an Android that can't do it. */
+/** The names of the paired computers. */
 @Composable
-internal fun ComputerRow(model: AppModel) {
-    val link = model.services.link
-    if (!link.available) return
-    val ui = LocalUi.current
-    val now by link.now.collectAsState()
-    Group(stringResource(R.string.link_name)) {
-        val names = now.computers.joinToString { it.computer.name }
-        NavRow(PlaceIcons.Computer, stringResource(R.string.link_page), names.ifEmpty { stringResource(R.string.link_row) }) {
-            ui.go(Route.Settings(SettingsPage.Computer))
-        }
-    }
+private fun computerDetail(model: AppModel): String {
+    val now by model.services.link.now.collectAsState()
+    return now.computers.joinToString { it.computer.name }.ifEmpty { stringResource(R.string.link_row) }
 }
 
 /** The paired computers, and pairing with one. */

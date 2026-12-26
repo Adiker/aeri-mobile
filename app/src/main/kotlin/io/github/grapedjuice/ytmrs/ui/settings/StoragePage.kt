@@ -26,11 +26,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Settings › Storage. */
+/** Settings › Downloads and storage. */
 internal val storageSection = SettingsSection(
     page = SettingsPage.Storage,
-    group = R.string.grp_app,
-    icon = Icons.Drive,
+    group = R.string.nav_library,
+    icon = Icons.Download,
     title = R.string.set_storage,
     detail = { stringResource(R.string.set_storage_detail) },
     words = "cache images lyrics clear downloads offline wifi aac opus download quality liked songs",

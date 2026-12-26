@@ -6,11 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.player.Normalization
-import io.github.grapedjuice.ytmrs.player.Quality
 import io.github.grapedjuice.ytmrs.ui.AppModel
-import io.github.grapedjuice.ytmrs.ui.Choice
-import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
@@ -18,63 +14,27 @@ import io.github.grapedjuice.ytmrs.ui.SettingsPage
 /** Settings › Playback. */
 internal val playbackSection = SettingsSection(
     page = SettingsPage.Playback,
-    group = R.string.grp_listening,
+    group = R.string.grp_sound,
     icon = Icons.CirclePlay,
     title = R.string.set_playback,
     detail = { stringResource(R.string.set_playback_detail) },
-    words = "audio quality high premium 256 data saver mobile data normalization volume skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth audio sources source of your own add-on address server lossless flac alac hi-res download from sources",
+    words = "sound skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth",
 ) { PlaybackPage(it) }
-
-/** The quality choices, best first. */
-internal val QUALITY_ORDER = listOf(Quality.High, Quality.Standard, Quality.Saver)
-
-@Composable
-internal fun qualityLabel(q: Quality): String = stringResource(
-    when (q) {
-        Quality.High -> R.string.quality_high
-        Quality.Standard -> R.string.quality_standard
-        Quality.Saver -> R.string.quality_saver
-    },
-)
 
 @Composable
 private fun PlaybackPage(model: AppModel) {
     val prefs = model.services.playbackPrefs
     val ui = LocalUi.current
-    val quality by prefs.quality.collectAsState()
-    val norm by prefs.normalization.collectAsState()
     val silence by prefs.skipSilence.collectAsState()
     val autoplay by ui.player.autoplay.collectAsState()
-    val mobile by prefs.mobileQuality.collectAsState()
     val fade by prefs.fadeWhenPausing.collectAsState()
     val pickUp by prefs.pickUpQueue.collectAsState()
     val resume by prefs.resumeOnOpen.collectAsState()
     val skipOnDislike by prefs.skipOnDislike.collectAsState()
     val unplayed by prefs.shuffleUnplayedAlbums.collectAsState()
     val smart by prefs.smartShuffle.collectAsState()
-    val labels = QUALITY_ORDER.map { it to qualityLabel(it) }.toMap()
     Column {
         Group(stringResource(R.string.grp_sound)) {
-            Opt(stringResource(R.string.audio_quality), stringResource(R.string.audio_quality_detail)) {
-                Segmented(QUALITY_ORDER.map { qualityLabel(it) }, QUALITY_ORDER.indexOf(quality)) { prefs.setQuality(QUALITY_ORDER[it]) }
-            }
-            Divider()
-            NavRow(Icons.Sliders, stringResource(R.string.audio_quality_mobile), mobile?.let { qualityLabel(it) } ?: stringResource(R.string.quality_same_as_wifi)) {
-                val options = listOf<Quality?>(null) + QUALITY_ORDER
-                ui.openChoice(
-                    ChoiceMenu(
-                        ui.string(R.string.audio_quality_mobile),
-                        options.map { q -> Choice(q?.let { labels.getValue(it) } ?: ui.string(R.string.quality_same_as_wifi), null, q == mobile) },
-                    ) { prefs.setMobileQuality(options[it]) },
-                )
-            }
-            Divider()
-            SourcesRow(model)
-            Divider()
-            Opt(stringResource(R.string.normalization), stringResource(R.string.normalization_detail)) {
-                Segmented(listOf(stringResource(R.string.off), stringResource(R.string.norm_normal), stringResource(R.string.norm_quiet)), norm.ordinal) { prefs.setNormalization(Normalization.entries[it]) }
-            }
-            Divider()
             Toggle(stringResource(R.string.skip_silence), stringResource(R.string.skip_silence_detail), silence) { prefs.setSkipSilence(it) }
             Divider()
             Toggle(stringResource(R.string.fade_when_pausing), stringResource(R.string.fade_when_pausing_detail), fade) { prefs.setFadeWhenPausing(it) }

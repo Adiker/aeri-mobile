@@ -16,12 +16,14 @@ import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 import io.github.grapedjuice.ytmrs.ui.home.ArrangeList
 
-/** Home's sections, opened from Settings › Content: the list Arrange Home has, and the way back to the usual order. */
+/** Settings › Home sections: the list Arrange Home has, and the way back to the usual order. */
 internal val homeSectionsSection = SettingsSection(
     page = SettingsPage.HomeSections,
-    group = null,
+    group = R.string.grp_content,
     icon = Icons.Home,
     title = R.string.home_sections,
+    detail = { stringResource(R.string.home_sections_detail) },
+    words = "home sections order move speed dial content",
 ) { HomeSectionsPage(it) }
 
 @Composable

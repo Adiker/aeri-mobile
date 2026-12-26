@@ -76,13 +76,24 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Settings › Sound › Equalizer: opened from Sound, whose row a search finds it by. */
+/** Settings › Equalizer. */
 internal val equalizerSection = SettingsSection(
     page = SettingsPage.Equalizer,
-    group = null,
+    group = R.string.grp_sound,
     icon = Icons.Sliders,
     title = R.string.equalizer,
+    detail = { equalizerDetail(it) },
+    words = "sound equalizer bands bass mids treble frequency preset headphone model autoeq clipping headphones crossfeed mono one ear earbud balance left right night quiet compressor output speaker bluetooth wired",
 ) { EqualizerPage(it) }
+
+/** The preset in use, or that it is off. */
+@Composable
+private fun equalizerDetail(model: AppModel): String {
+    val prefs = model.services.playbackPrefs
+    val on by prefs.eqOn.collectAsState()
+    val gains by prefs.eqGains.collectAsState()
+    return if (on) eqPresetName(gains) else stringResource(R.string.off)
+}
 
 private fun presetLabel(p: EqMath.Preset): Int = when (p) {
     EqMath.Preset.Flat -> R.string.eq_flat
@@ -116,15 +127,16 @@ private fun dbShort(db: Float): String {
     return (if (db > 0f) "+" else "−") + n
 }
 
-/** Settings › Sound › Equalizer: on or off, a preset, one for your headphones, the ten bands, Prevent clipping. */
+/** Settings › Equalizer: on or off, a preset, one for your headphones, the ten bands, Prevent clipping, the night mode, and what goes to each output and ear. */
 @Composable
-internal fun EqualizerPage(model: AppModel) {
+private fun EqualizerPage(model: AppModel) {
     val ui = LocalUi.current
     val prefs = model.services.playbackPrefs
     val on by prefs.eqOn.collectAsState()
     val gains by prefs.eqGains.collectAsState()
     val noClip by prefs.eqNoClip.collectAsState()
     val playing by ui.player.queue.collectAsState()
+    val night by model.services.soundPrefs.night.collectAsState()
     Column {
         Group(stringResource(R.string.equalizer)) {
             Toggle(stringResource(R.string.equalizer), stringResource(R.string.equalizer_detail), on) { prefs.setEqOn(it) }
@@ -163,9 +175,12 @@ internal fun EqualizerPage(model: AppModel) {
                 Divider()
                 RememberSong(ui)
             }
+            Divider()
+            Toggle(stringResource(R.string.night), stringResource(R.string.night_detail), night) { model.services.soundPrefs.setNight(it) }
         }
         OutputSounds(model)
         OwnPresets(model)
+        HeadphonesGroup(model)
     }
 }
 

@@ -48,7 +48,7 @@ import io.github.grapedjuice.ytmrs.ui.tight
 /** Settings › Lyrics. */
 internal val lyricsSection = SettingsSection(
     page = SettingsPage.Lyrics,
-    group = R.string.grp_listening,
+    group = R.string.grp_sound,
     icon = Icons.Mic,
     title = R.string.set_lyrics,
     detail = { stringResource(R.string.set_lyrics_detail) },

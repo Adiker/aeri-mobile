@@ -2,8 +2,6 @@ package io.github.grapedjuice.ytmrs.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.BuildConfig
@@ -21,17 +19,9 @@ internal val aboutSection = SettingsSection(
     group = R.string.grp_app,
     icon = Icons.Info,
     title = R.string.set_about,
-    detail = { aboutDetail(it) },
-    words = "version license source github update updates check automatic download wifi test builds nightly skip what's new install",
+    detail = { stringResource(R.string.set_about_detail, BuildConfig.VERSION_NAME) },
+    words = "version license source github first steps",
 ) { AboutPage(it) }
-
-/** The version, or the update there is. */
-@Composable
-private fun aboutDetail(model: AppModel): String {
-    val update by model.services.updates.state.collectAsState()
-    return updateLine(LocalUi.current, update)
-        ?: stringResource(R.string.set_about_detail, BuildConfig.VERSION_NAME)
-}
 
 @Composable
 private fun AboutPage(model: AppModel) {
@@ -53,7 +43,6 @@ private fun AboutPage(model: AppModel) {
             }
         }
         Note(stringResource(R.string.about_note))
-        UpdatesGroup(model)
     }
 }
 

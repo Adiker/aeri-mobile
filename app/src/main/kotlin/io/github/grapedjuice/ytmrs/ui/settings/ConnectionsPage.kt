@@ -41,19 +41,18 @@ import io.github.grapedjuice.ytmrs.ui.openInBrowser
 import io.github.grapedjuice.ytmrs.ui.tight
 import io.github.grapedjuice.ytmrs.ui.uiFont
 
-/** Settings › Connections. */
+/** Settings › Last.fm and ListenBrainz. */
 internal val connectionsSection = SettingsSection(
     page = SettingsPage.Connections,
-    group = R.string.grp_app,
+    group = R.string.grp_connect,
     icon = Icons.Link,
     title = R.string.set_connections,
-    detail = { stringResource(if (it.services.link.available) R.string.set_connections_computer else R.string.set_connections_detail) },
-    words = "last.fm lastfm listenbrainz scrobble scrobbling token server connect aeri link computer desktop pc pair sync remote control",
+    detail = { stringResource(R.string.set_connections_detail) },
+    words = "connections last.fm lastfm listenbrainz scrobble scrobbling token server connect",
 ) { ConnectionsPage(it) }
 
-/** Settings › Connections. */
 @Composable
-internal fun ConnectionsPage(model: AppModel) {
+private fun ConnectionsPage(model: AppModel) {
     val c = model.connections
     val context = LocalContext.current
     val state by c.state.collectAsState()
@@ -62,7 +61,6 @@ internal fun ConnectionsPage(model: AppModel) {
     val busy by c.listenBrainzBusy.collectAsState()
     val lbError by c.listenBrainzError.collectAsState()
     Column {
-        ComputerRow(model)
         Group(stringResource(R.string.lastfm)) {
             val user = state.lastFmUser
             val detail = when {

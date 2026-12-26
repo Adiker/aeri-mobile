@@ -14,7 +14,7 @@ import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.Route
 
-/** Settings › Content › New releases: the daily look at the artists the account follows, and what it found. */
+/** Settings › Filters and language › New releases: the daily look at the artists the account follows, and what it found. */
 @Composable
 internal fun ReleasesGroup(model: AppModel) {
     val ui = LocalUi.current

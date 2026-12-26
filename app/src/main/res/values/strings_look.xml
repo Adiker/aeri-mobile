@@ -38,9 +38,7 @@
     <string name="community_themes_line">Themes made by other people will show up here.</string>
     <string name="coming_soon">Coming soon</string>
 
-    <!-- Settings > Appearance -->
-    <string name="set_appearance">Appearance</string>
-    <string name="set_appearance_detail">Corners, text size, background, covers</string>
+    <!-- Settings > Theme: shapes and text, background, covers -->
     <string name="grp_shapes">Shapes and text</string>
     <string name="corner_size">Corner size</string>
     <string name="corner_size_detail">How round covers, boxes and buttons are.</string>

@@ -16,9 +16,9 @@
         <item quantity="other">%1$d plays</item>
     </plurals>
 
-    <!-- Settings > Your data -->
-    <string name="set_data">Your data</string>
-    <string name="set_data_detail">Listening history, imports and backups</string>
+    <!-- Settings > History and stats -->
+    <string name="set_history">History and stats</string>
+    <string name="set_history_detail">What you played, and your listening stats</string>
     <string name="listening_history">Listening history</string>
     <string name="keep_history">Keep listening history</string>
     <string name="keep_history_detail">Notes what you play and how much of it you hear, for your history and stats, and what you open and search for. It stays on this phone. Turned off, nothing new is noted.</string>

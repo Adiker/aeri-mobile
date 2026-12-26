@@ -140,9 +140,9 @@ internal fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ytm.line))
 }
 
-/** A row that opens something: an icon in a soft square, title and detail, a chevron. */
+/** A row that opens something: an icon in a soft square, title and detail, a chevron. With a [hint] there is a dot before the chevron, which TalkBack says as the hint. */
 @Composable
-internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: Boolean = true, trailing: ImageVector? = null, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: Boolean = true, trailing: ImageVector? = null, hint: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.found(title).fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -155,6 +155,9 @@ internal fun NavRow(icon: ImageVector, title: String, detail: String?, chevron: 
         Column(Modifier.weight(1f)) {
             Text(title, color = Ytm.text, style = rowTitle())
             if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = rowDetail(), lineHeight = 1.35.em)
+        }
+        if (hint != null) {
+            Box(Modifier.padding(horizontal = 8.dp).size(8.dp).clip(CircleShape).background(Ytm.accent).semantics { contentDescription = hint })
         }
         val end = trailing ?: if (chevron) Icons.ChevronRight else null
         if (end != null) Icon(end, contentDescription = null, tint = Ytm.faint, modifier = Modifier.size(20.dp))
@@ -245,6 +248,15 @@ internal fun Radio(title: String, detail: String?, on: Boolean, enabled: Boolean
             if (!detail.isNullOrEmpty()) Text(detail, color = Ytm.dim, fontSize = rowDetail(12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** A control's words, under it. */
+@Composable
+internal fun ControlDetail(text: String, enabled: Boolean) {
+    Text(
+        text, color = Ytm.dim, fontSize = 12.5.sp, lineHeight = 1.35.em,
+        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+    )
 }
 
 /** A dim line of explanation under a group. */

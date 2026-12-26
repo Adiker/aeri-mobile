@@ -13,20 +13,18 @@ import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.ContentPrefs
-import io.github.grapedjuice.ytmrs.ui.HideIcons
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalUi
-import io.github.grapedjuice.ytmrs.ui.Route
 import io.github.grapedjuice.ytmrs.ui.SettingsPage
 
-/** Settings › Content. */
+/** Settings › Filters and language. */
 internal val contentSection = SettingsSection(
     page = SettingsPage.Content,
     group = R.string.grp_content,
     icon = Icons.Languages,
     title = R.string.set_content,
     detail = { stringResource(R.string.set_content_detail) },
-    words = "explicit restricted hidden songs artists hide unhide block music videos shorts disliked dim new releases notification follow followed subscribed artists language country region share links youtube copy home sections order move speed dial podcasts podcast episodes shows",
+    words = "content region explicit restricted hide music videos shorts disliked dim new releases notification follow followed subscribed artists language country region share links youtube copy podcasts podcast episodes shows",
 ) { ContentPage(it) }
 
 @Composable
@@ -47,8 +45,6 @@ private fun ContentPage(model: AppModel) {
             Toggle(stringResource(R.string.hide_explicit), stringResource(R.string.hide_explicit_detail), hide) { prefs.setHideExplicit(it) }
             Divider()
             Toggle(stringResource(R.string.restricted_mode), stringResource(R.string.restricted_mode_detail), restricted) { content.setRestricted(it) }
-            Divider()
-            NavRow(HideIcons.EyeOff, stringResource(R.string.set_hidden), hiddenCount(model)) { ui.go(Route.Settings(SettingsPage.Hidden)) }
         }
         Group(stringResource(R.string.grp_lists)) {
             ListToggle(lists.playSongs, R.string.play_songs, R.string.play_songs_detail)
@@ -62,9 +58,6 @@ private fun ContentPage(model: AppModel) {
             Toggle(stringResource(R.string.show_podcasts), stringResource(R.string.show_podcasts_detail), podcasts) { content.setPodcasts(it) }
         }
         ReleasesGroup(model)
-        Group(stringResource(R.string.nav_home)) {
-            NavRow(Icons.Home, stringResource(R.string.home_sections), stringResource(R.string.home_sections_detail)) { ui.go(Route.Settings(SettingsPage.HomeSections)) }
-        }
         Group(stringResource(R.string.grp_region)) {
             NavRow(Icons.Languages, stringResource(R.string.content_language), if (language.isEmpty()) "$phone · ${languageName(sys.hl)}" else languageName(language)) {
                 val codes = listOf("") + ContentPrefs.LANGUAGES

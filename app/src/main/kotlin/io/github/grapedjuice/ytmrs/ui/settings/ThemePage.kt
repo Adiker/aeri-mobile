@@ -107,10 +107,10 @@ internal val themeSection = SettingsSection(
     icon = PaletteIcon,
     title = R.string.set_theme,
     detail = { model -> model.look.look.collectAsState().value?.let { stringResource(it.style.title) }.orEmpty() },
-    words = "themes look aeri classic material you monet dynamic color wallpaper liquid glass transparent colors color source mode system light dark black amoled accent album art",
+    words = "themes look aeri classic material you monet dynamic color wallpaper liquid glass transparent colors color source mode system light dark black amoled accent album art appearance corner size rounded square text size font background effect lights blur moving motion flowing plain dim bright covers hide covers cover art pictures",
 ) { ThemePage(it) }
 
-/** The three looks, each drawn small, then light or dark, where the accent comes from, and the way to the community themes. */
+/** The three looks, each drawn small, then light or dark, where the accent comes from, the way to the community themes, and what goes on top of any look. */
 @Composable
 private fun ThemePage(model: AppModel) {
     val ui = LocalUi.current
@@ -143,6 +143,7 @@ private fun ThemePage(model: AppModel) {
         Group(stringResource(R.string.grp_themes)) {
             NavRow(PaletteIcon, stringResource(R.string.community_themes), stringResource(R.string.coming_soon)) { ui.go(Route.Settings(SettingsPage.CommunityThemes)) }
         }
+        AppearanceGroups(model)
     }
 }
 

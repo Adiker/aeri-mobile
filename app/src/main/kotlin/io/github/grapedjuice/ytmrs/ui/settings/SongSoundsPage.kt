@@ -36,7 +36,7 @@ import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.tight
 
-/** Settings › Sound › Remembered songs: opened from Sound. */
+/** Settings › Speed and effects › Remembered songs: opened from there. */
 internal val songSoundsSection = SettingsSection(
     page = SettingsPage.SongSounds,
     group = null,
