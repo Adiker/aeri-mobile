@@ -74,8 +74,8 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 - **Synced lyrics:** word by word where a source has it, from Better Lyrics, Unison, BiniLyrics, QQ Music, KuGou, LRCLib and YouTube Music, and NetEase Cloud Music if you turn it on. Put the sources in your own order, search by hand or open a lyrics file.
 - **Read along:** romanization, translation into 22 languages, and a timing offset for all songs or a single one. Text size, weight, alignment, spacing and movement can be changed.
 - **Lyrics to share:** hold a line to pick it, then copy up to five lines or share them as a picture. Turn the lyrics sideways to fill the screen.
-- **Three looks:** Aeri, pure black with a red accent, is the default. Material You takes its colors from your wallpaper (Android 12 or later) or the album art. Liquid Glass puts clear glass over the album art's colors.
-- **Your colors:** the accent can follow the look, the album art or one of six fixed colors. Corner size, text size, the background and motion are adjustable, and Material You and Liquid Glass come in light, dark and black.
+- **Three looks:** Aeri is the default: pure black, with the accent, Now Playing and the lyrics in the album art's colors. Material You takes its colors from your wallpaper (Android 12 or later) or the album art. Liquid Glass puts clear glass over the album art's colors.
+- **Your colors:** Aeri and Liquid Glass follow the album art, and Material You follows your wallpaper or the album art. Or pick one of six fixed colors, red among them. Corner size, text size, the background and motion are adjustable, and Material You and Liquid Glass come in light, dark and black.
 
 **Together and across devices**
 - **Listen together:** start a jam, share the code or link, and up to 16 people hear the same song at the same moment, on phones and computers. The host decides whether guests can add songs or control playback.
@@ -95,7 +95,7 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 ## Screenshots
 
 <p align="center">
-  <img src="docs/readme/looks.webp" alt="The Home page and Now Playing in the three looks, side by side: Aeri in pure black with a red accent, Material You, and Liquid Glass" width="100%">
+  <img src="docs/readme/looks.webp" alt="The Home page and Now Playing in the three looks, side by side: Aeri in pure black with the album art's colors, Material You, and Liquid Glass" width="100%">
 </p>
 
 <p align="center">
