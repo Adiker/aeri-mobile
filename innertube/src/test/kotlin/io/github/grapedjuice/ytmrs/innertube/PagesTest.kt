@@ -338,7 +338,7 @@ class PagesTest {
     @Test
     fun theLyricsTabIsPlainTextWithItsSource() {
         val (text, source) = PageParse.lyricsTab(fixture("lyrics"))!!
-        assertTrue(text.startsWith("Work it, make it\nDo it, makes us"))
+        assertTrue(text.startsWith("Steam rice, rinse rice\nPeel rice, chills figs"))
         assertTrue('\r' !in text)
         assertEquals("Source: LyricFind", source)
         assertNull(PageParse.lyricsTab(json("""{"contents":{"sectionListRenderer":{"contents":[]}}}""")))

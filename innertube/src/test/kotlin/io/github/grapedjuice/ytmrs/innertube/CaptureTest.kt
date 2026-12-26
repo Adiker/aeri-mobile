@@ -136,7 +136,7 @@ class CaptureTest {
         }
         val tabs = next["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"].items
         val ids = tabs.mapNotNull { it["tabRenderer"]["endpoint"]["browseEndpoint"]["browseId"].str }
-        ids.firstOrNull { it.startsWith("MPLY") }?.let { id -> browse("lyrics") { put("browseId", id) } }
+        // Lyrics are not captured: the lyrics fixtures hold invented text on purpose.
         ids.firstOrNull { it.startsWith("MPTR") }?.let { id -> browse("related") { put("browseId", id) } }
         // An album's queue: next with the album's playlist.
         val saveId = Regex("\"playlistId\":\"(OLAK5uy_[^\"]+)\"").find(File(dir, "album.json").readText())?.groupValues?.get(1)

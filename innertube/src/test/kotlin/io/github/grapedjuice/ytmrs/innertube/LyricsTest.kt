@@ -113,16 +113,16 @@ class LyricsTest {
 
     @Test
     fun unisonCreditsTheSongAndSubmitter() {
-        val data = InnerTube.json.parseToJsonElement(readFixture("unison-hey-boyyy"))["data"]
+        val data = InnerTube.json.parseToJsonElement(readFixture("unison-word-lyrics"))["data"]
         val got = LyricsClient.fromUnison(data, "asked", 180_000)
         assertEquals(LyricsProvider.UnisonRich, got[0].provider)
         assertEquals(LyricsSync.Word, got[0].sync)
         assertTrue(got[0].usable)
         val c = got[0].credit!!
-        assertEquals("https://unison.betterlyrics.org/song/Xk_vH2uOb2c", c.songUrl)
-        assertEquals("boidu", c.submitterName)
+        assertEquals("https://unison.betterlyrics.org/song/Tq7_mK2pLx0", c.songUrl)
+        assertEquals("sampler", c.submitterName)
         assertEquals(
-            "https://unison.betterlyrics.org/curator/a80e8e35cf2d400a2d6a52abb66118690f0c81a7bfad4c4a1603d61e85ae6ea2",
+            "https://unison.betterlyrics.org/curator/0ac832684c2688be32d90eaacb6a91643a3688ee76bdeceb852b17742d9bfdc3",
             c.submitterUrl,
         )
         // No submitter or video id: Unison alone, linked to the song asked for.

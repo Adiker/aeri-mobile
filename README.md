@@ -50,7 +50,6 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 - [Notes](#notes)
 - [Contributing](#contributing)
 - [License](#license)
-- [Acknowledgements](#acknowledgements)
 
 ## Features
 
@@ -296,15 +295,3 @@ Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/aeri
 ## License
 
 Aeri is licensed under the GNU General Public License v3.0 (GPL-3.0).
-
-## Acknowledgements
-
-- [Jetpack Compose](https://developer.android.com/compose) for the interface, [Media3](https://developer.android.com/media/media3) for playback, and AndroidX Core and Activity (Apache-2.0).
-- [OkHttp](https://github.com/square/okhttp) for the network, [Coil](https://github.com/coil-kt/coil) for covers, and [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) and [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) (Apache-2.0).
-- [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) and [Shapes](https://github.com/Kyant0/Shapes) by Kyant draw the glass in the Liquid Glass look (Apache-2.0).
-- The Material You colors are worked out with the color utilities of [MaterialKolor](https://github.com/jordond/materialkolor) (MIT), based on Google's Material Color Utilities (Apache-2.0).
-- Signed-in stream URLs are decoded with yt-dlp's [EJS](https://github.com/yt-dlp/ejs) solver (Unlicense, with meriyah under ISC and astring under MIT), running in [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (MIT).
-- Browsing, search and your library come straight from YouTube Music's own web API, the one music.youtube.com uses.
-- Lyrics come from [Better Lyrics](https://github.com/better-lyrics), [Unison](https://unison.betterlyrics.org), [LRCLib](https://lrclib.net) and the other sources listed above.
-- The parts to skip come from [SponsorBlock](https://sponsor.ajay.app) and its community, and the headphone curves from [AutoEq](https://github.com/jaakkopasanen/AutoEq).
-- Font: Google Sans Flex (SIL OFL 1.1).
