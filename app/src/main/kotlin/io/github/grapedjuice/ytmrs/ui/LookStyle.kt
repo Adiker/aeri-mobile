@@ -8,7 +8,7 @@ import io.github.grapedjuice.ytmrs.R
  * with `LocalSpec.current.style`; [id] is what is saved.
  */
 enum class LookStyle(val id: String, @param:StringRes val title: Int, @param:StringRes val detail: Int) {
-    /** The app's own: pure black with a red accent. */
+    /** The app's own: pure black, with the playing cover's colors. */
     Aeri("aeri", R.string.look_aeri, R.string.look_aeri_detail),
 
     /** Material 3 in the wallpaper's colors. */

@@ -10,6 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -40,8 +43,11 @@ class LyricsActivity : ComponentActivity() {
         hideSystemBars()
         setContent {
             val state by player.state.collectAsState()
-            // Nothing is drawn until the player answers, so it comes up in the song's own colors.
-            if (state.connected) AppLook(model, state) { LyricsLandscape(model, player, state, onClose = ::finish) }
+            // The lyrics are drawn only while the player answers. The colors stay while the screen is
+            // left and come back to, so they ease into those of the song there is on return.
+            var answered by remember { mutableStateOf(false) }
+            if (state.connected) answered = true
+            if (answered) AppLook(model, state) { if (state.connected) LyricsLandscape(model, player, state, onClose = ::finish) }
         }
     }
 

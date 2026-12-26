@@ -151,14 +151,11 @@ private fun ThemePage(model: AppModel) {
 @Composable
 private fun ColorSource(look: Look, prefs: LookPrefs) {
     val wallpaper = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val ownIsCover = look.style == LookStyle.Glass || (look.style == LookStyle.Material && !wallpaper)
+    val ownIsCover = look.style != LookStyle.Material || !wallpaper
     val detail = if (look.style == LookStyle.Material && !wallpaper) R.string.color_source_no_wallpaper else R.string.color_source_detail
     Opt(stringResource(R.string.color_source), stringResource(detail)) {}
-    when {
-        ownIsCover -> Unit
-        look.style == LookStyle.Material ->
-            Radio(stringResource(R.string.color_wallpaper), stringResource(R.string.color_wallpaper_detail), look.accent == null, enabled = true) { prefs.setAccent(null) }
-        else -> Radio(stringResource(R.string.color_aeri), stringResource(R.string.color_aeri_detail), look.accent == null, enabled = true) { prefs.setAccent(null) }
+    if (!ownIsCover) {
+        Radio(stringResource(R.string.color_wallpaper), stringResource(R.string.color_wallpaper_detail), look.accent == null, enabled = true) { prefs.setAccent(null) }
     }
     Radio(stringResource(R.string.color_cover), stringResource(R.string.color_cover_detail), look.accent == AccentChoice.Cover || (look.accent == null && ownIsCover), enabled = true) {
         prefs.setAccent(if (ownIsCover) null else AccentChoice.Cover)

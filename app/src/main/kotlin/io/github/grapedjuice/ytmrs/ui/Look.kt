@@ -49,7 +49,7 @@ data class Look(
     /** Not for [LookStyle.Aeri], which is always black. */
     val mode: LookMode = LookMode.Dark,
     val style: LookStyle = LookStyle.Aeri,
-    /** Null is the look's own: Aeri's red, the wallpaper's for Material You, the cover's for Liquid Glass. */
+    /** Null is the look's own: the wallpaper's for Material You, the cover's for Aeri and Liquid Glass. */
     val accent: AccentChoice? = null,
     val rounding: Rounding = Rounding.Standard,
     val text: TextSize = TextSize.Standard,
@@ -70,6 +70,14 @@ class LookPrefs(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + disk)
     private val prefs by lazy { app.getSharedPreferences("look", Context.MODE_PRIVATE) }
 
+    // A cache and no setting: a file of its own, which stays out of backups.
+    private val last by lazy { app.getSharedPreferences("last_cover", Context.MODE_PRIVATE) }
+
+    /** The cover that played last and its colors, read with the look: for the frames before the player answers. */
+    @Volatile
+    internal var lastCover: LastCover? = null
+        private set
+
     private val _look = MutableStateFlow<Look?>(null)
 
     /** How the app looks, or null until it is read: a few ms, in which nothing is drawn. */
@@ -77,7 +85,8 @@ class LookPrefs(context: Context) {
 
     init {
         scope.launch {
-            // Whatever a restored backup put in there, the app opens.
+            // Whatever is saved, or a restored backup put there, the app opens.
+            lastCover = LastCover.decode(try { last.getString(LAST, null) } catch (_: ClassCastException) { null })?.also { coverColors.pin(it) }
             publish(try { read() } catch (_: ClassCastException) { Look() })
         }
     }
@@ -100,6 +109,14 @@ class LookPrefs(context: Context) {
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),
         )
+    }
+
+    /** Keeps the playing cover's colors for the next start. */
+    internal fun keepCover(cover: LastCover) {
+        if (cover == lastCover) return
+        lastCover = cover
+        coverColors.pin(cover)
+        scope.launch { last.edit { putString(LAST, cover.encode()) } }
     }
 
     fun setMode(mode: LookMode) = change { it.copy(mode = mode) }
@@ -156,6 +173,7 @@ class LookPrefs(context: Context) {
     private fun <E : Enum<E>> pick(key: String, all: List<E>): E? = prefs.getString(key, null)?.let { name -> all.firstOrNull { it.name == name } }
 
     private companion object {
+        const val LAST = "cover"
         const val MODE = "mode"
         const val STYLE = "style"
         const val ACCENT = "accent"
@@ -213,11 +231,11 @@ internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
     )
 }
 
-/** The Aeri look: pure black pages, one red accent, and only Now Playing with a little of it behind. */
+/** The Aeri look: pure black pages, the accent from the playing cover, and only Now Playing with a little of it behind. */
 private val aeriSpec = ThemeSpec(
     style = LookStyle.Aeri,
     tone = Tone.Black,
-    accent = Palette.fallbackAccent,
+    accent = null,
     // A card's corners are 12 dp, a small cover's 7.5, a box's and a sheet's 21, a bar's 18.
     corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
     pages = BackdropKind.Accent,

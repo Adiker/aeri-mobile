@@ -155,13 +155,20 @@ fun rememberCoverTokens(artwork: Any?, app: Tokens? = null): Tokens {
 internal fun rememberCoverColors(cover: Any?): Pair<CoverColors?, Boolean> {
     val artwork = if (LocalHideCovers.current) null else cover
     val context = LocalContext.current
-    var colors by remember { mutableStateOf<CoverColors?>(null) }
-    var known by remember { mutableStateOf<Any?>(Unit) }
+    // A cover worked out before has its colors in the first frame.
+    val first = remember { artwork?.let { coverColors[it] } }
+    var colors by remember { mutableStateOf(first) }
+    var known by remember { mutableStateOf<Any?>(if (first != null) artwork else Unit) }
     val returns = remember { io.github.grapedjuice.ytmrs.player.YtmServices.get(context).networkReturns }
     LaunchedEffect(artwork) {
         if (artwork == null) {
             colors = null
             known = null
+            return@LaunchedEffect
+        }
+        coverColors[artwork]?.let {
+            colors = it
+            known = artwork
             return@LaunchedEffect
         }
         val request = ImageRequest.Builder(context).data(artwork).size(48).allowHardware(false).build()
@@ -180,7 +187,7 @@ internal fun rememberCoverColors(cover: Any?): Pair<CoverColors?, Boolean> {
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
                 Palette.fromPixels(pixels)
-            }
+            }?.also { coverColors[artwork] = it }
         }
         known = artwork
     }
@@ -197,16 +204,29 @@ fun AppScreen(model: AppModel, player: PlayerController) {
 @Composable
 internal fun AppLook(model: AppModel, state: PlayerState, content: @Composable () -> Unit) {
     val motion by model.motionPrefs.motion.collectAsState()
-    // The colors follow a new cover at the track change's +360 ms step (or when they are worked out, if later).
-    var tintArt by remember { mutableStateOf(state.artworkUri) }
-    LaunchedEffect(state.artworkUri) {
-        if (tintArt != null) delay(motion.fade(360).toLong())
-        tintArt = state.artworkUri
-    }
     CompositionLocalProvider(
         LocalMotion provides motion, LocalContentFilter provides rememberContentFilter(model), LocalListedId provides state.listedId,
     ) {
-        WithLook(model.look) { WithCoverArt(tintArt) { YtmTheme(rememberCoverTokens(tintArt), content) } }
+        WithLook(model.look) {
+            // Until the player gives a cover, the colors are those of the one that played last.
+            val hidden = LocalHideCovers.current
+            var tintArt by remember { mutableStateOf(startCover(state.artworkUri, model.look.lastCover?.cover, hidden)) }
+            var given by remember { mutableStateOf(false) }
+            // The colors follow a new cover at the track change's +360 ms step (or when they are worked out, if later).
+            LaunchedEffect(state.artworkUri) {
+                if (state.artworkUri != null) given = true
+                if (!given) return@LaunchedEffect
+                if (tintArt != null) delay(motion.fade(360).toLong())
+                tintArt = state.artworkUri
+            }
+            val (colors, known) = rememberCoverColors(tintArt)
+            val spec = LocalSpec.current
+            LaunchedEffect(tintArt, colors, known) {
+                val art = tintArt ?: return@LaunchedEffect
+                coverColors[art]?.let { model.look.keepCover(LastCover(art, it)) }
+            }
+            WithCoverArt(tintArt) { YtmTheme(remember(colors, spec) { Palette.tokens(colors, spec) }, content) }
+        }
     }
 }
 

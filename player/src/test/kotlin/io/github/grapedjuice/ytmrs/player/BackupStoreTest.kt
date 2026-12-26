@@ -86,6 +86,7 @@ class BackupStoreTest {
             "queue" to mapOf("banned" to setOf("UC9")),
             "updates" to mapOf("found" to "x"),
             "casting" to mapOf("recent" to "192.168.1.50"),
+            "last_cover" to mapOf("cover" to "1 2 false 0.5 x"),
             "WebViewChromiumPrefs" to mapOf("n" to 1),
             "lyrics" to mapOf("size" to 3, "apiKey" to "hush"),
         ),
@@ -178,6 +179,7 @@ class BackupStoreTest {
         // What belongs to the phone stays with it.
         assertNull(new.settings.files["updates"])
         assertNull(new.settings.files["casting"])
+        assertNull(new.settings.files["last_cover"])
         assertNull(new.settings.files["WebViewChromiumPrefs"])
         assertNull(new.file("queue.json"))
     }

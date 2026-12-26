@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -12,11 +13,11 @@ class LookTest {
 
     /** Aeri down to its numbers: whoever changes one of them means to change how the app looks. */
     @Test
-    fun aeriIsBlackWithARedAccent() {
+    fun aeriIsBlackWithTheCoversColors() {
         val aeri = ThemeSpec(
             style = LookStyle.Aeri,
             tone = Tone.Black,
-            accent = Color(0xFFFF3048),
+            accent = null,
             corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
             pages = BackdropKind.Accent,
             player = BackdropKind.Accent,
@@ -30,12 +31,27 @@ class LookTest {
         val t = Palette.tokens(cover, aeri)
         assertEquals(Color.Black, t.bg)
         assertEquals(Color.Black, t.bgTop)
-        assertEquals(Color(0xFFFF3048), t.accent)
-        // Nothing of the cover's color in what shows.
+        // The accent and the top of Now Playing are the cover's; with no cover, the app's red.
         val none = Palette.tokens(null, aeri)
-        for (part in listOf(Tokens::menu, Tokens::miniBg, Tokens::navBg, Tokens::text, Tokens::dim, Tokens::accentText, Tokens::npTop, Tokens::npMid, Tokens::npLow)) assertEquals(part.name, part.get(none), part.get(t))
+        assertEquals(Color(0xFF4FA8FF), t.accent)
+        assertEquals(Color(0xFFFF3048), none.accent)
+        assertNotEquals(none.npTop, t.npTop)
         assertEquals(Color.White, t.lit)
         for (light in listOf(t.tint1, t.tint2, t.tint3, t.npLight1, t.npLight2, t.npLight3)) assertEquals(0f, light.alpha, 0f)
+    }
+
+    /** Red picked as the fixed accent is Aeri as it was before it followed the cover: nothing of a cover in what shows. */
+    @Test
+    fun aeriWithRedPickedKeepsItWithAnyCover() {
+        val red = specOf(Look(accent = AccentChoice.Fixed(0xFF3048)), true)
+        assertEquals(specOf(Look(), true).copy(accent = Color(0xFFFF3048)), red)
+        val none = Palette.tokens(null, red)
+        for (cover in listOf(CoverColors(Color(0xFF2040A0), Color(0xFF4FA8FF), brightness = 0.5f), CoverColors(Color(0xFF208040), Color(0xFF40E080)))) {
+            val t = Palette.tokens(cover, red)
+            assertEquals(Color(0xFFFF3048), t.accent)
+            assertEquals(Color.Black, t.bg)
+            for (part in listOf(Tokens::menu, Tokens::miniBg, Tokens::navBg, Tokens::text, Tokens::dim, Tokens::accentText, Tokens::npTop, Tokens::npMid, Tokens::npLow)) assertEquals(part.name, part.get(none), part.get(t))
+        }
     }
 
     @Test
@@ -64,7 +80,7 @@ class LookTest {
 
     @Test
     fun theAccentIsTheLooksUntilOneIsPicked() {
-        assertEquals(Color(0xFFFF3048), specOf(Look(), true).accent)
+        assertNull(specOf(Look(), true).accent)
         for (style in LookStyle.entries) {
             assertNull(specOf(Look(style = style, accent = AccentChoice.Cover), true).accent)
             assertEquals(Color(0xFF4FA8FF), specOf(Look(style = style, accent = AccentChoice.Fixed(0x4FA8FF)), true).accent)
