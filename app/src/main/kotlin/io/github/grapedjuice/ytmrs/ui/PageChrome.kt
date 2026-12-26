@@ -123,8 +123,8 @@ class Anchor {
     }
 }
 
-/** The page's big [title] has come up under the status bar ([status] px high), as the first line of a long one does before the pill takes over. */
-internal fun LazyListState.underClock(title: Anchor, status: Float): Boolean = headerScroll() > (title.top() ?: Float.MAX_VALUE) - status
+/** The page's big [title] has come up under the status bar ([status] px high), as the first line of a long one does before the pill takes over; or its header is gone, also on a page come back to further down, where the title was not placed yet. */
+internal fun LazyListState.underClock(title: Anchor, status: Float): Boolean = firstVisibleItemIndex > 0 || headerScroll() > (title.top() ?: Float.MAX_VALUE) - status
 
 /** The status bar's height. */
 @Composable
