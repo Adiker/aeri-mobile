@@ -440,7 +440,9 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             Sheets(ui, state, queue)
             val toastBottom = when {
                 ui.sheet != Sheet.None -> navInset + 12.dp
-                ui.nowPlayingOpen -> navInset + 232.dp
+                ui.lyricsOpen -> navInset + 232.dp
+                // Above the seek bar, wherever the controls are.
+                ui.nowPlayingOpen -> with(density) { ui.npToastRoom.toDp() }
                 ui.floatingPlay -> dockHeight + 8.dp + 58.dp - (if (hideDock && !motion.value.still) DOCK_DROP else 0.dp)
                 else -> dockHeight + 8.dp - (if (hideDock && !motion.value.still) DOCK_DROP else 0.dp)
             }

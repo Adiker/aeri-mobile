@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
@@ -35,6 +36,10 @@ import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import kotlinx.coroutines.delay
 import io.github.grapedjuice.ytmrs.ui.np.pText
+
+/** How tall [LyricsPreview] is laid out now, and how tall with its room open: the two differ by what is closed of it. */
+internal val PreviewShown = HorizontalAlignmentLine(::maxOf)
+internal val PreviewWhole = HorizontalAlignmentLine(::maxOf)
 
 /**
  * The line being sung, small, under the title in Now Playing; a tap opens the Lyrics
@@ -70,13 +75,14 @@ fun LyricsPreview(ui: Ui, state: PlayerState, song: SongLyrics?) {
     val motion = LocalMotion.current
     val textAlpha by animateFloatAsState(if (line != null) 1f else 0f, motion.fadeTween(200, ColorEase), label = "previewText")
     val room by animateFloatAsState(if (none) 0f else 1f, motion.moveTween(300), label = "previewRoom")
-    if (room == 0f) return
     Row(
         Modifier
-            // Its height opens and closes with [room]; the row is laid out whole and clipped.
+            // Its height opens and closes with [room]; the row is laid out whole and clipped. It says both
+            // heights, also while closed, so that what is laid out around it can go by the whole one.
             .layout { m, c ->
                 val p = m.measure(c)
-                layout(p.width, (p.height * room).roundToInt()) { p.place(0, 0) }
+                val h = (p.height * room).roundToInt()
+                layout(p.width, h, mapOf(PreviewShown to h, PreviewWhole to p.height)) { if (room > 0f) p.place(0, 0) }
             }
             .clipToBounds()
             .graphicsLayer { alpha = textAlpha }

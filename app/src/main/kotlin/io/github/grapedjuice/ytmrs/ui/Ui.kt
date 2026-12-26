@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -204,6 +205,9 @@ class Ui(
     var toast by mutableStateOf<ToastMessage?>(null)
         private set
     private var toastIds = 0L
+
+    /** How far over the screen's bottom Now Playing's title block ends, in px: messages go there, above the controls. */
+    var npToastRoom by mutableFloatStateOf(0f)
 
     var fly by mutableStateOf<Fly?>(null)
         internal set
