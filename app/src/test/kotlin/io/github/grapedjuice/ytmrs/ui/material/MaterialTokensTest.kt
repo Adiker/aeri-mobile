@@ -97,6 +97,15 @@ class MaterialTokensTest {
         }
     }
 
+    /** The line of a slider that is off stands out from the box or the sheet it is on, on a light page. */
+    @Test
+    fun aSliderThatIsOffIsSeen() {
+        for (cover in covers) {
+            val t = Palette.tokens(cover, spec(LookMode.Light))
+            for (on in listOf(t.surface, t.menu)) reads("a line", t.text.copy(alpha = OFF_TRACK * SLIDER_OFF), on, 1.2)
+        }
+    }
+
     /** One color gives Material's own tones of its hue: 40 and 80 for what is filled, 98 and 6 for the page. */
     @Test
     fun aSeedGivesMaterialsTones() {

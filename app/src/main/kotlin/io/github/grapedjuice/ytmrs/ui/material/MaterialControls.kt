@@ -336,6 +336,16 @@ internal fun DrawScope.drawSlider(look: SliderLook, upright: Boolean, pad: Float
     drawRoundRect(lit, Offset(at.left, at.top), Size(at.width, at.height), CornerRadius(half * thin))
 }
 
+/** How strong the line of a slider that is off is before all of the slider is drawn at [SLIDER_OFF]: Material's 12% in the end. */
+internal const val OFF_TRACK = 0.32f
+
+/** How strong a slider that is off is. */
+internal const val SLIDER_OFF = 0.38f
+
+/** The color of a slider's line. Off and on a light page the usual one would be as pale as the box it is on. */
+@Composable
+internal fun sliderTrack(enabled: Boolean): Color = if (enabled || !Ytm.light) Ytm.chipSelBg else Ytm.text.copy(alpha = OFF_TRACK)
+
 /** Whether a finger is on this, told to [held]. It takes nothing from the gestures already here. */
 internal fun Modifier.holdsHandle(held: MutableState<Boolean>, enabled: Boolean): Modifier =
     if (!enabled) this else pointerInput(held) {

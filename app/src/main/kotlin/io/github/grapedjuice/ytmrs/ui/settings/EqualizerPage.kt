@@ -70,6 +70,7 @@ import io.github.grapedjuice.ytmrs.ui.material.MaterialBand
 import io.github.grapedjuice.ytmrs.ui.material.drawSlider
 import io.github.grapedjuice.ytmrs.ui.material.handleThin
 import io.github.grapedjuice.ytmrs.ui.material.holdsHandle
+import io.github.grapedjuice.ytmrs.ui.material.sliderTrack
 import io.github.grapedjuice.ytmrs.ui.tight
 import kotlin.math.abs
 import kotlin.math.pow
@@ -241,7 +242,7 @@ private fun RowScope.Band(i: Int, db: Float, enabled: Boolean, set: (Float, Bool
     val material = style == LookStyle.Material
     val held = remember { mutableStateOf(false) }
     val thin = if (material) handleThin(held.value) else 1f
-    val track = Ytm.chipSelBg
+    val track = if (material) sliderTrack(enabled) else Ytm.chipSelBg
     // Where the knob is on a line [height] tall.
     fun Density.knobAt(height: Float): Float = height / 2f - db / EqMath.MAX_DB * (height / 2f - BAND_PAD.toPx())
     val drawn = Modifier.drawBehind {

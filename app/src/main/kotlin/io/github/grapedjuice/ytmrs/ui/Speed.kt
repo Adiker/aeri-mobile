@@ -56,6 +56,7 @@ import io.github.grapedjuice.ytmrs.ui.material.MaterialLinePad
 import io.github.grapedjuice.ytmrs.ui.material.drawSlider
 import io.github.grapedjuice.ytmrs.ui.material.handleThin
 import io.github.grapedjuice.ytmrs.ui.material.holdsHandle
+import io.github.grapedjuice.ytmrs.ui.material.sliderTrack
 import io.github.grapedjuice.ytmrs.ui.settings.Toggle
 import kotlin.math.roundToInt
 
@@ -71,11 +72,11 @@ internal fun LineSlider(
     val put by rememberUpdatedState(onChange)
     val accent = Ytm.accent
     val line = Ytm.ov2
-    val track = Ytm.chipSelBg
     val steps = ((to - from) / step).roundToInt()
     val rtl = rightToLeft()
     val style = LocalSpec.current.style
     val material = style == LookStyle.Material
+    val track = if (material) sliderTrack(enabled) else Ytm.chipSelBg
     val room = if (material) MaterialLinePad else 12.dp
     val held = remember { mutableStateOf(false) }
     val thin = if (material) handleThin(held.value) else 1f
