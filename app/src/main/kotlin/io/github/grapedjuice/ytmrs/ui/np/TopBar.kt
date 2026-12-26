@@ -61,7 +61,9 @@ import io.github.grapedjuice.ytmrs.ui.tight
 internal fun TopBar(state: PlayerState, ui: Ui, queue: QueueView) {
     val source by ui.player.source.collectAsState()
     val jam by ui.player.jam.state.collectAsState()
-    Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Circles of glass can be seen, so they line up with the cover; plain icons do with less room around them.
+    val side = if (isGlass()) 24.dp else 6.dp
+    Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
         PlayerIcon(Icons.ChevronDown, stringResource(R.string.close_now_playing), 44.dp, 24.dp) { ui.closeNowPlaying() }
         val computer = state.computer
         if (computer != null) Column(
