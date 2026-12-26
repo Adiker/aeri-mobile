@@ -44,7 +44,7 @@ internal fun TitledPage(title: String, tokens: Tokens?, content: LazyListScope.(
         val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
         val clockPx = with(LocalDensity.current) { statusTop().toPx() }
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
-        val collapsed by remember { derivedStateOf { list.headerScroll() > (anchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val collapsed by remember { derivedStateOf { list.scrolledPast(anchor.bottom(), barPx) } }
         val underClock by remember { derivedStateOf { list.underClock(anchor, clockPx) } }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {

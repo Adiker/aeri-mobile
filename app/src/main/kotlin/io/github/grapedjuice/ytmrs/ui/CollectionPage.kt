@@ -300,9 +300,9 @@ fun CollectionScreen(
         val roomPx = with(density) { COVER_ROOM.toPx() }
         // The cover needs no wash over it: that comes as the title gets to the header.
         val scrolled by remember { derivedStateOf { list.headerScroll() > roomPx - barPx } }
-        val collapsed by remember { derivedStateOf { list.headerScroll() > (titleAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val collapsed by remember { derivedStateOf { list.scrolledPast(titleAnchor.bottom(), barPx) } }
         val underClock by remember { derivedStateOf { list.underClock(titleAnchor, clockPx) } }
-        val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
+        val fplay by remember { derivedStateOf { list.scrolledPast(playAnchor.top(), barPx) } }
         // The clock's and the battery's icons go with the cover under them.
         val covered = if (c?.art != null) c.artTop else tintFrom?.takeIf { thumbs.isNotEmpty() }?.let { UnderBar.OneCover(it) }
         val behind = rememberBehindBar(rememberCoverTop(covered), blurred = c?.art == null)

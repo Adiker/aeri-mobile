@@ -107,9 +107,9 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val barPx = with(LocalDensity.current) { (statusTop() + 52.dp).toPx() }
         val clockPx = with(LocalDensity.current) { statusTop().toPx() }
         val scrolled by remember { derivedStateOf { list.headerScroll() > 6f } }
-        val collapsed by remember { derivedStateOf { list.headerScroll() > (nameAnchor.bottom() ?: Float.MAX_VALUE) - barPx } }
+        val collapsed by remember { derivedStateOf { list.scrolledPast(nameAnchor.bottom(), barPx) } }
         val underClock by remember { derivedStateOf { list.underClock(nameAnchor, clockPx) } }
-        val fplay by remember { derivedStateOf { list.headerScroll() > (playAnchor.top() ?: Float.MAX_VALUE) - barPx } }
+        val fplay by remember { derivedStateOf { list.scrolledPast(playAnchor.top(), barPx) } }
         val play = { play(ui, page, shuffle = false) }
         // The clock's and the battery's icons go with the photo under them: the tapped card's until the page's own is there.
         var photoIn by remember(page?.bannerUrl) { mutableStateOf(false) }
