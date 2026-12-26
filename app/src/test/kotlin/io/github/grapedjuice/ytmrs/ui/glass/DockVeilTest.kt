@@ -55,8 +55,8 @@ class DockVeilTest {
     fun `the page is gone right under the lower bar`() {
         for (light in listOf(false, true)) for (low in lows) for (dropped in listOf(0f, 1f)) {
             val edge = low - 64.dp * dropped
-            val under = dockVeil(dropped, light, low).between(edge + 8.dp, 1000.dp)
-            assertTrue("$light $low $dropped", under.isNotEmpty() && under.all { it >= 0.98f })
+            val under = dockVeil(dropped, light, low).filter { it.first > edge + 4.dp }
+            assertTrue("$light $low $dropped", under.first().first <= edge + 8.dp && under.all { it.second >= 0.98f })
             if (light) assertTrue(dockVeil(dropped, true, low).between(edge, edge + 8.dp).all { it >= 0.92f })
         }
     }
