@@ -45,6 +45,8 @@ class YtmApp : Application(), SingletonImageLoader.Factory {
             BuildConfig.VERSION_NAME,
             LastFm.unmask(BuildConfig.LASTFM_MASKED.hexToByteArray(), BuildConfig.LASTFM_PAD.hexToByteArray()),
         )
+        // The backup can have brought another look with it.
+        if (Backups.outcome.value != null) Widgets.refresh(this)
     }
 
     // Settings are only read through the application, never an activity or service: this covers all of them.
