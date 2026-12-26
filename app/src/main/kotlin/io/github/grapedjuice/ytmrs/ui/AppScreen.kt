@@ -76,7 +76,6 @@ import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
 import io.github.grapedjuice.ytmrs.ui.glass.GlassPage
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlass
 import io.github.grapedjuice.ytmrs.ui.glass.LocalGlassBehind
-import io.github.grapedjuice.ytmrs.ui.glass.TOP_VEIL
 import io.github.grapedjuice.ytmrs.ui.glass.dockVeil
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
@@ -338,7 +337,8 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             val list = when {
                 nav.top.route !is Route.Root -> null
                 tab == Tab.Home -> homeList
-                tab == Tab.Search -> searchList
+                // Under glass Search has its own, which goes under its field.
+                tab == Tab.Search -> if (isGlass()) null else searchList
                 tab == Tab.Library -> libraryList
                 else -> null
             }
@@ -454,19 +454,19 @@ internal fun Modifier.dockFade(theme: Theme, glass: Boolean, foot: Dp, dropped: 
 
 /**
  * The wash under the status bar: the page's color, solid for half of it, fading out 26 below
- * it, so the clock never sits on a cover. Fades in over 220 ms once [list] is scrolled.
+ * it, so the clock never sits on a cover. Fades in over 220 ms once [list] is scrolled. Under glass it is [ClockWash].
  */
 @Composable
 private fun BoxScope.StatusWash(list: LazyListState?, theme: Theme) {
     val scrolled by remember(list) { derivedStateOf { list != null && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) } }
+    if (isGlass()) return ClockWash(scrolled)
     val motion = LocalMotion.current
     val shown by animateFloatAsState(if (scrolled) 1f else 0f, motion.fadeTween(220, ColorEase), label = "wash")
     if (shown == 0f) return
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val veil = if (isGlass()) TOP_VEIL else 1f
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
-            .graphicsLayer { alpha = shown * veil }
+            .graphicsLayer { alpha = shown }
             .drawBehind { drawPageVeil(theme, 0f to 1f, 0.52f to 1f, 0.72f to 0.7f, 1f to 0f) },
     )
 }

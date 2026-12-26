@@ -164,6 +164,20 @@ internal fun State<Float>.shows(): Boolean {
     return shows
 }
 
+/** The Liquid Glass look's wash under the clock while [shown]: the page's color, solid behind the status bar and fading out 26 below it. */
+@Composable
+internal fun BoxScope.ClockWash(shown: Boolean) {
+    val theme = Ytm.theme
+    val wash = animateFloatAsState(if (shown) 1f else 0f, LocalMotion.current.fadeTween(200, ColorEase), label = "clockWash")
+    if (!wash.shows()) return
+    val top = statusTop()
+    Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
+            .graphicsLayer { alpha = wash.value }
+            .drawBehind { drawPageVeil(theme, 0f to 1f, top.toPx() / size.height to 1f, 1f to 0f) },
+    )
+}
+
 /**
  * The page's floating top: never an opaque bar. Back and More float as glass circles, the
  * status bar gets its wash once the page scrolls ([scrolled]), and the title shows as a
@@ -201,16 +215,7 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                 },
         )
     }
-    if (glass) {
-        val clock = animateFloatAsState(if (collapsed || underClock) 1f else 0f, motion.fadeTween(200, ColorEase), label = "clockWash")
-        if (clock.shows()) {
-            Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 26.dp)
-                    .graphicsLayer { alpha = clock.value }
-                    .drawBehind { drawPageVeil(theme, 0f to 1f, top.toPx() / size.height to 1f, 1f to 0f) },
-            )
-        }
-    }
+    if (glass) ClockWash(collapsed || underClock)
     Row(
         Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = top).height(52.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

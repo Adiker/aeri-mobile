@@ -314,6 +314,11 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                 }
             }
         }
+        // Under glass, a solid wash for the title as it goes up behind the clock.
+        if (isGlass()) {
+            val scrolled by remember { derivedStateOf { list.headerScroll() > 0f } }
+            ClockWash(scrolled)
+        }
         // Once the field sticks, the page's color fills the band above it, so the title scrolling
         // away never shows between the status bar and the field.
         val band by animateFloatAsState(if (stuck) 1f else 0f, LocalMotion.current.fadeTween(220, ColorEase), label = "band")
