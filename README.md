@@ -4,6 +4,13 @@ A native Android YouTube Music client written in Kotlin with Jetpack Compose and
 
 It runs on Android 8.0 and newer. The package name is still `io.github.grapedjuice.ytmrs`, so updates install over older builds.
 
+> [!CAUTION]
+> **The lyrics proxy is for Aeri only**
+>
+> The lyrics proxy at `lyrics.aerimusic.app` is a private service that I pay for. It's there for official Aeri releases.
+>
+> **Don't use it in anything else unless I've given you direct permission and an API key of your own.** That includes forks, other apps, scripts and personal projects.
+
 ## Building
 
 You need JDK 17 or newer and the Android SDK (platform 37 and NDK 27.3.13750724). Point Gradle at the SDK with `sdk.dir` in `local.properties` or the `ANDROID_HOME` environment variable.
