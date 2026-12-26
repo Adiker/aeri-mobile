@@ -87,7 +87,8 @@ class GlassTokensTest {
     @Test
     fun aToastReads() = each { t, _ ->
         reads("a toast", t.toastText, t.toastBg, TOAST, 7.0)
-        reads("its button", t.accentOnDark, t.toastBg, TOAST, 4.5)
+        reads("its button", if (t.light) t.accentText else t.accentOnDark, t.toastBg, TOAST, 4.5)
+        assertEquals("a toast is as light as the pages", !t.light, GlassInk.dark(t.toastBg))
     }
 
     /** A button filled with the accent: what is on it reads nearly as well as on the plain accent. */

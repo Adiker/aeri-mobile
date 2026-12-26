@@ -53,7 +53,11 @@ internal fun glassTokens(base: Tokens, spec: ThemeSpec): Tokens {
     val light = base.light
     val bars = listOf(base.navBg, base.miniBg, base.menu).map { GlassInk.worst(it, GlassKind.Bar.tint) }
     val sheets = listOf(base.menu, base.search, base.miniBg).map { GlassInk.worst(it, GlassKind.Sheet.tint) }
-    val toast = listOf(GlassInk.worst(base.toastBg, TOAST))
+    // A toast is light on light pages, as all other glass there is.
+    val toastBg = if (light) base.menu else base.toastBg
+    val toast = listOf(GlassInk.worst(toastBg, TOAST))
+    // Its button is in the accent for text there; on a dark one it has a color of its own.
+    val small = if (light) sheets + toast else sheets
     val text = Palette.readable(base.text, bars, 7.0, light)
     // As much accent on the selected tab as its name still reads on.
     var drop = DROP
@@ -63,12 +67,12 @@ internal fun glassTokens(base: Tokens, spec: ThemeSpec): Tokens {
         dim = Palette.readable(base.dim, bars + sheets, 4.5, light),
         faint = Palette.readable(base.faint, sheets, 4.5, light),
         // On bars it is only in icons.
-        accentText = Palette.readable(Palette.readable(base.accentText, sheets, 4.5, light), bars, 3.0, light),
+        accentText = Palette.readable(Palette.readable(base.accentText, small, 4.5, light), bars, 3.0, light),
         error = Palette.readable(base.error, sheets, 4.5, light),
         navSel = base.accent.copy(alpha = drop), navSelFg = text,
         navFgDim = Palette.readable(base.navFgDim, bars, 4.5, light),
-        // A toast is dark in light mode too.
-        toastText = Palette.readable(base.toastText, toast, 7.0, false),
-        accentOnDark = Palette.readable(base.accentOnDark, toast, 4.5, false),
+        toastBg = toastBg,
+        toastText = Palette.readable(if (light) text else base.toastText, toast, 7.0, light),
+        accentOnDark = if (light) base.accentOnDark else Palette.readable(base.accentOnDark, toast, 4.5, false),
     )
 }

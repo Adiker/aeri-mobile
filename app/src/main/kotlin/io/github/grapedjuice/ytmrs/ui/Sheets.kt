@@ -262,7 +262,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(t.label), color = if (material) colors.inversePrimary else Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(t.label), color = if (material) colors.inversePrimary else if (glass && Ytm.light) Ytm.accentText else Ytm.accentOnDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
