@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.ColorEase
+import io.github.grapedjuice.ytmrs.ui.FitLine
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -116,7 +117,7 @@ internal fun BoxScope.MaterialHeader(
                         cover(Modifier.size(36.dp).clip(Ytm.corners.thumb(12)))
                         Spacer(Modifier.width(12.dp))
                     }
-                    Text(title, color = Ytm.text, style = tight(20.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = Ytm.text, style = tight(20.sp, FontWeight.Medium), autoSize = FitLine(20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

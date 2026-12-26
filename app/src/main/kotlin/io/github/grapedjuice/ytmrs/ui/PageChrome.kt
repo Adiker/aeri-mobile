@@ -237,11 +237,11 @@ fun BoxScope.GlassHeader(title: String, scrolled: Boolean, collapsed: Boolean, o
                     Row(look.padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         cover(Modifier.size(37.dp).clip(Ytm.corners.thumb(12)))
                         Spacer(Modifier.width(9.dp))
-                        Text(title, color = Ytm.text, style = tight(14.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = Ytm.text, style = tight(14.sp, FontWeight.Bold), autoSize = FitLine(14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     Text(
-                        title, color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        title, color = Ytm.text, style = tight(14.5.sp, FontWeight.Bold), autoSize = FitLine(14.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = look.padding(horizontal = 14.dp).wrapLine(),
                     )
                 }

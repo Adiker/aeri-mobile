@@ -51,6 +51,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.axisDrags
 import io.github.grapedjuice.ytmrs.ui.blockPointers
 import io.github.grapedjuice.ytmrs.ui.navItems
+import io.github.grapedjuice.ytmrs.ui.navLabelSize
 import io.github.grapedjuice.ytmrs.ui.rightToLeft
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ internal fun GlassNavPill(selected: Tab, modifier: Modifier, onSelect: (Tab) -> 
         if (pos.targetValue != selected.ordinal.toFloat()) pos.animateTo(selected.ordinal.toFloat(), spring)
     }
     val labelWidths = remember { mutableStateListOf(0f, 0f, 0f) }
+    val labelSize = navLabelSize()
     val plain = motion.still || motion.lite
     var held by remember { mutableStateOf(false) }
     val lifted by remember { derivedStateOf { held || pos.isRunning } }
@@ -125,7 +127,7 @@ internal fun GlassNavPill(selected: Tab, modifier: Modifier, onSelect: (Tab) -> 
                 },
         ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, theme, onSelect) }
+                navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, labelSize, theme, onSelect) }
             }
         }
         if (bar != null && !plain) {

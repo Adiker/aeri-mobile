@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
@@ -82,6 +84,7 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
     }
     // Each label's width in pixels, measured; the pill and the icons follow them.
     val labelWidths = remember { mutableStateListOf(0f, 0f, 0f) }
+    val labelSize = navLabelSize()
     val corners = Ytm.corners
     val shape = corners.bar(28)
     val scope = rememberCoroutineScope()
@@ -142,7 +145,29 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
             .border(1.dp, Ytm.line, shape),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, theme, onSelect) }
+            navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, labelSize, theme, onSelect) }
+        }
+    }
+}
+
+/**
+ * How large the tabs' names are. Where large text asks for a wider nav than there is room for, they are as
+ * much smaller as it takes for the name in the last tab to stay clear of the nav's edge, down to [LEAST_TEXT].
+ */
+@Composable
+internal fun navLabelSize(): TextUnit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val names = navItems.map { stringResource(it.label) }
+    // The dock's place, which is never wider than 504, without the 12 at each side.
+    val room = windowWidth().coerceAtMost(504.dp) - 24.dp
+    return remember(names, room, density, measurer, uiFont) {
+        with(density) {
+            val name = names.maxOf { measurer.measure(it, tight(13.5.sp, FontWeight.Bold), softWrap = false, maxLines = 1).size.width }.toDp()
+            if (name * 3 + 98.dp <= room) return@with 13.5.sp
+            val full = 13.5.sp.toPx()
+            val fits = full * (((room - 8.dp) / 3 - 44.dp) / name)
+            fits.coerceAtLeast(LEAST_TEXT.toPx()).coerceAtMost(full).toSp()
         }
     }
 }
@@ -154,6 +179,7 @@ internal fun RowScope.NavTab(
     on: Boolean,
     pos: Animatable<Float, AnimationVector1D>,
     labelWidths: SnapshotStateList<Float>,
+    labelSize: TextUnit,
     theme: Theme,
     onSelect: (Tab) -> Unit,
 ) {
@@ -183,7 +209,7 @@ internal fun RowScope.NavTab(
         Text(
             text,
             color = Ytm.navSelFg,
-            style = tight(13.5.sp, FontWeight.Bold),
+            style = tight(labelSize, FontWeight.Bold),
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.wrapContentWidth(unbounded = true)
