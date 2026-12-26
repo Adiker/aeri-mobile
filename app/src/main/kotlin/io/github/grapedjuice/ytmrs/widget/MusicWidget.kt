@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
@@ -58,9 +60,12 @@ internal object Widgets {
     private var drawing: Job? = null
     private var following: Job? = null
 
+    /** Whether the launcher's list was last given previews in the wallpaper's colors; null until this process has seen to them. */
+    @Volatile private var previewed: Boolean? = null
+
     /**
      * Draws every widget there is with what plays now. Called on the main thread whenever that
-     * changes; with no widget on the home screen it costs one question to the system. The job
+     * changes; with no widget on the home screen it costs little more than one question to the system. The job
      * is done once they are drawn.
      */
     fun refresh(context: Context): Job {
@@ -71,6 +76,7 @@ internal object Widgets {
         val job = scope.launch {
             val widgets = placed(app)
             if (widgets.isNotEmpty()) draw(app, widgets)
+            preview(app)
         }
         drawing = job
         following = scope.launch {
@@ -112,6 +118,34 @@ internal object Widgets {
     private fun strip(material: Boolean): Int = if (material) R.layout.widget_strip_material else R.layout.widget_strip
 
     private fun card(material: Boolean): Int = if (material) R.layout.widget_card_material else R.layout.widget_card
+
+    /**
+     * The previews in the launcher's list of widgets, on Android 15 and later: in the wallpaper's
+     * colors in the Material You look, else as the layouts are. Once per process and look, as the
+     * system only takes a few an hour; one it does not take leaves the preview before it.
+     */
+    private fun preview(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val material = material(context)
+        if (previewed == material) return
+        previewed = material
+        val manager = AppWidgetManager.getInstance(context) ?: return
+        for ((kind, large) in listOf(StripWidget::class.java to false, CardWidget::class.java to true)) {
+            val name = ComponentName(context, kind)
+            try {
+                if (material) {
+                    val sample = RemoteViews(context.packageName, if (large) card(true) else strip(true))
+                    wallpaper(sample, WidgetLook(card = large, like = large, next = true), cover = false, liked = false)
+                    manager.setWidgetPreview(name, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, sample)
+                } else {
+                    manager.removeWidgetPreview(name, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
+                }
+            } catch (e: RuntimeException) {
+                // Only a picture in a list: a phone that will not have it keeps the one before.
+                Log.w("aeri", "no widget preview: ${e.javaClass.simpleName}")
+            }
+        }
+    }
 
     /** The look for the size the launcher gives the widget in the way the phone is held now. */
     private fun look(context: Context, manager: AppWidgetManager, id: Int, card: Boolean): WidgetLook {
