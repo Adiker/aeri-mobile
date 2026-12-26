@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,20 +85,17 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
     }
     // Each label's width in pixels, measured; the pill and the icons follow them.
     val labelWidths = remember { mutableStateListOf(0f, 0f, 0f) }
-    val labelSize = navLabelSize()
+    val fit = navFit()
     val corners = Ytm.corners
     val shape = corners.bar(28)
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
     val spring = motion.spring(380f, 1f, 0.001f)
-    // 312 wide; wider only when large text makes a label too long for its third (the
-    // selected label and its icon need the label's width plus 30).
-    val density = LocalDensity.current
-    val wide = with(density) { (labelWidths.max() * 3).toDp() } + 98.dp
+    val longest = with(LocalDensity.current) { labelWidths.max().toDp() }
     // The tabs stand from right to left where the language does, and the pill goes with them.
     val rtl = rightToLeft()
     Box(
-        modifier.width(max(312.dp, wide)).height(56.dp)
+        modifier.width(fit.width(longest)).height(56.dp)
             .dropShadow(shape, Shadow(radius = 30.dp, spread = (-12).dp, color = Ytm.shadow(0.55f), offset = DpOffset(0.dp, 14.dp)))
             // Dragging across it moves the pill 1:1 (a little past the ends); letting go settles
             // on the tab it is heading for, carrying the finger's speed.
@@ -145,17 +143,24 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
             .border(1.dp, Ytm.line, shape),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, labelSize, theme, onSelect) }
+            navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, fit.label, theme, onSelect) }
         }
     }
 }
 
-/**
- * How large the tabs' names are. Where large text asks for a wider nav than there is room for, they are as
- * much smaller as it takes for the name in the last tab to stay clear of the nav's edge, down to [LEAST_TEXT].
- */
+/** How the tabs' names fit in the nav: their size, [label], and all the [room] there is where they had to get smaller. */
+internal class NavFit(val label: TextUnit, private val room: Dp?) {
+    /**
+     * How wide the nav is when its [longest] name is that wide. 312; wider only when large text makes a name
+     * too long for its third (the selected one and its icon need its width plus 30), and all the room there
+     * is once the names are smaller for it.
+     */
+    fun width(longest: Dp): Dp = room ?: max(312.dp, longest * 3 + 98.dp)
+}
+
+/** The size of the tabs' names here, and what that makes of the nav's width. */
 @Composable
-internal fun navLabelSize(): TextUnit {
+internal fun navFit(): NavFit {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val names = navItems.map { stringResource(it.label) }
@@ -164,12 +169,21 @@ internal fun navLabelSize(): TextUnit {
     return remember(names, room, density, measurer, uiFont) {
         with(density) {
             val name = names.maxOf { measurer.measure(it, tight(13.5.sp, FontWeight.Bold), softWrap = false, maxLines = 1).size.width }.toDp()
-            if (name * 3 + 98.dp <= room) return@with 13.5.sp
-            val full = 13.5.sp.toPx()
-            val fits = full * (((room - 8.dp) / 3 - 44.dp) / name)
-            fits.coerceAtLeast(LEAST_TEXT.toPx()).coerceAtMost(full).toSp()
+            val full = 13.5.sp.toDp()
+            val size = navLabelSize(name, full, room)
+            if (size < full) NavFit(size.toSp(), room) else NavFit(13.5.sp, null)
         }
     }
+}
+
+/**
+ * How large the tabs' names are, the longest being [name] wide at their [full] size. Where large text asks for a
+ * wider nav than the [room] there is, they are as much smaller as it takes for the name in the last tab to stay
+ * clear of the nav's edge when the nav has all of that room, down to [LEAST_TEXT].
+ */
+internal fun navLabelSize(name: Dp, full: Dp, room: Dp): Dp {
+    if (name * 3 + 98.dp <= room) return full
+    return (full * (((room - 8.dp) / 3 - 44.dp) / name)).coerceAtLeast(LEAST_TEXT).coerceAtMost(full)
 }
 
 @Composable

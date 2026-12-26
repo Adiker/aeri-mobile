@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
@@ -51,7 +50,7 @@ import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.axisDrags
 import io.github.grapedjuice.ytmrs.ui.blockPointers
 import io.github.grapedjuice.ytmrs.ui.navItems
-import io.github.grapedjuice.ytmrs.ui.navLabelSize
+import io.github.grapedjuice.ytmrs.ui.navFit
 import io.github.grapedjuice.ytmrs.ui.rightToLeft
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -78,7 +77,7 @@ internal fun GlassNavPill(selected: Tab, modifier: Modifier, onSelect: (Tab) -> 
         if (pos.targetValue != selected.ordinal.toFloat()) pos.animateTo(selected.ordinal.toFloat(), spring)
     }
     val labelWidths = remember { mutableStateListOf(0f, 0f, 0f) }
-    val labelSize = navLabelSize()
+    val fit = navFit()
     val plain = motion.still || motion.lite
     var held by remember { mutableStateOf(false) }
     val lifted by remember { derivedStateOf { held || pos.isRunning } }
@@ -88,11 +87,11 @@ internal fun GlassNavPill(selected: Tab, modifier: Modifier, onSelect: (Tab) -> 
     }
     val drop = remember { NavDrop({ pos.value }, { swell.value }, labelWidths) }
     LaunchedEffect(drop, plain) { if (plain) drop.together() else drop.trail() }
-    val wide = with(LocalDensity.current) { (labelWidths.max() * 3).toDp() } + 98.dp
+    val longest = with(LocalDensity.current) { labelWidths.max().toDp() }
     // The bar with its icons as it is drawn, for the drop over it to bend.
     val bar = rememberGlassLayer()
     Box(
-        modifier.width(max(312.dp, wide)).height(56.dp)
+        modifier.width(fit.width(longest)).height(56.dp)
             .pointerInput(rtl) {
                 var p0 = 0f
                 val third = (size.width - 8.dp.toPx()) / 3f
@@ -127,7 +126,7 @@ internal fun GlassNavPill(selected: Tab, modifier: Modifier, onSelect: (Tab) -> 
                 },
         ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, labelSize, theme, onSelect) }
+                navItems.forEachIndexed { i, item -> NavTab(i, item, item.tab == selected, pos, labelWidths, fit.label, theme, onSelect) }
             }
         }
         if (bar != null && !plain) {
