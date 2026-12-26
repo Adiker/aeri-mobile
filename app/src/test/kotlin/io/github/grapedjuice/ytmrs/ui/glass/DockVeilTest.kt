@@ -24,10 +24,10 @@ class DockVeilTest {
     }
 
     @Test
-    fun `no text is left between the bars, light text on dark least of all`() {
+    fun `no text is left between the bars`() {
         for (light in listOf(false, true)) for (low in lows) {
             val gap = dockVeil(0f, light, low).between(low - 64.dp, low - 56.dp)
-            assertTrue("$light $low", gap.isNotEmpty() && gap.all { it >= if (light) 0.93f else 0.95f })
+            assertTrue("$light $low", gap.isNotEmpty() && gap.all { it >= 0.945f })
         }
     }
 
@@ -46,7 +46,7 @@ class DockVeilTest {
             val edge = low - 64.dp * dropped
             val under = dockVeil(dropped, light, low).filter { it.first > edge + 4.dp }
             assertTrue("$light $low $dropped", under.first().first <= edge + 8.dp && under.all { it.second >= 0.98f })
-            assertTrue("$light $low $dropped", dockVeil(dropped, light, low).between(edge, edge + 8.dp).all { it >= 0.95f })
+            assertTrue("$light $low $dropped", dockVeil(dropped, light, low).between(edge, edge + 8.dp).all { it >= 0.975f })
         }
     }
 }

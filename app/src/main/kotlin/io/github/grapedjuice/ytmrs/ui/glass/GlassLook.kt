@@ -37,20 +37,17 @@ internal const val TOAST = 0.72f
  * phone's home bar. [dropped] is how far the mini player has gone down into the tab bar's place, 0 to 1, and
  * the fade with it: what is below the bars then begins that much higher in it. Text can be read through a lot
  * of it, so the page is nearly gone in the gap between the bars, comes back some behind the tab bar, and is
- * nearly gone again at that one's lower edge; how much of each depends on whether the page is [light].
+ * gone at that one's lower edge; how much of each depends on whether the page is [light].
  */
 internal fun dockVeil(dropped: Float, light: Boolean, low: Dp = 152.dp): List<Pair<Dp, Float>> {
     val mini = low - 64.dp
     val edge = low - 64.dp * dropped
-    val bars: List<Pair<Dp, Float>>
-    val under: List<Pair<Dp, Float>>
-    if (light) {
-        bars = listOf(0.dp to 0f, 48.dp to 0.42f, mini - 16.dp to 0.66f, mini - 2.dp to 0.93f, mini + 8.dp to 0.93f, mini + 30.dp to 0.8f, low to 0.8f)
-        under = listOf(edge - 14.dp to 0f, edge to 0.95f, edge + 6.dp to 0.99f)
+    val bars = if (light) {
+        listOf(0.dp to 0f, 48.dp to 0.42f, mini - 16.dp to 0.66f, mini - 2.dp to 0.95f, mini + 8.dp to 0.95f, mini + 30.dp to 0.86f, low to 0.86f)
     } else {
-        bars = listOf(0.dp to 0f, 48.dp to 0.4f, mini - 16.dp to 0.6f, mini - 2.dp to 0.96f, mini + 8.dp to 0.96f, mini + 30.dp to 0.8f, low to 0.8f)
-        under = listOf(edge - 14.dp to 0f, edge - 2.dp to 0.97f, edge to 0.98f, edge + 6.dp to 1f)
+        listOf(0.dp to 0f, 48.dp to 0.4f, mini - 16.dp to 0.6f, mini - 2.dp to 0.96f, mini + 8.dp to 0.96f, mini + 30.dp to 0.8f, low to 0.8f)
     }
+    val under = listOf(edge - 14.dp to 0f, edge - 2.dp to 0.97f, edge to 0.98f, edge + 6.dp to 1f)
     // The stronger of the two all the way down.
     return (bars + under).map { it.first }.distinct().sorted().map { at -> at to maxOf(bars.strengthAt(at), under.strengthAt(at)) }
 }
