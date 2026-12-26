@@ -429,6 +429,7 @@ fun CollectionScreen(
                     Flight.letter(sort.nameOf(shown.tracks[shown.rows[(i - firstRow).coerceIn(shown.rows.indices)]]))
                 }) else null,
             )
+            if (tools) ToolsWash(list, barPx) { toolsPx }
             GlassHeader(
                 title, scrolled, collapsed, onBack = { ui.nav.pop() },
                 onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },

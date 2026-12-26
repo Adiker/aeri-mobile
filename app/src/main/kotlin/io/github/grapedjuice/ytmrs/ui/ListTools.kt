@@ -159,29 +159,39 @@ private fun LazyListState.toolsTop(bar: Float): Float {
 internal fun LazyListState.toolsPinned(bar: Float): Boolean = toolsTop(bar) <= bar
 
 /**
- * What stands over a list's rows and stays under the page's header ([bar] px) while they scroll by.
- * It is one thing all along, so the keyboard stays up and what is typed stays put: the list only
- * has an empty item of its height ([onHeight], in px) under the key [TOOLS], which it follows.
+ * The page's color behind the [PinnedTools] once they are up under the header. It reaches a little
+ * under the header, whose own wash fades out there, so it goes before the header: its buttons and
+ * title stay whole. [height] is the tools' own, in px.
  */
 @Composable
-internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (Int) -> Unit, content: @Composable () -> Unit) {
+internal fun BoxScope.ToolsWash(list: LazyListState, bar: Float, height: () -> Int) {
     val theme = Ytm.theme
     val pinned by remember(list, bar) { derivedStateOf { list.toolsPinned(bar) } }
     val wash = animateFloatAsState(if (pinned) 1f else 0f, LocalMotion.current.fadeTween(160, ColorEase), label = "toolsWash")
     Box(
+        Modifier.matchParentSize().drawBehind {
+            if (wash.value == 0f) return@drawBehind
+            val over = 8.dp.toPx()
+            val tall = height() + over
+            val whole = tall + 12.dp.toPx()
+            val from = list.toolsTop(bar).roundToInt() - over
+            drawPageVeil(theme, 0f to 0.97f, (tall - 4.dp.toPx()) / whole to 0.97f, 1f to 0f, y = from, from = from, height = whole, alpha = wash.value)
+        },
+    )
+}
+
+/**
+ * What stands over a list's rows and stays under the page's header ([bar] px) while they scroll by.
+ * It is one thing all along, so the keyboard stays up and what is typed stays put: the list only
+ * has an empty item of its height ([onHeight], in px) under the key [TOOLS], which it follows.
+ * [ToolsWash] goes with it.
+ */
+@Composable
+internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (Int) -> Unit, content: @Composable () -> Unit) {
+    Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth()
             .offset { IntOffset(0, list.toolsTop(bar).roundToInt()) }
             .onSizeChanged { onHeight(it.height) }
-            .drawBehind {
-                if (wash.value == 0f) return@drawBehind
-                // It takes over from the header's own wash, which fades out behind it.
-                val over = 8.dp.toPx()
-                val whole = size.height + over + 12.dp.toPx()
-                drawPageVeil(
-                    theme, 0f to 0.97f, (size.height + over - 4.dp.toPx()) / whole to 0.97f, 1f to 0f,
-                    y = list.toolsTop(bar) - over, from = -over, height = whole, alpha = wash.value,
-                )
-            }
             // A drag that starts on it scrolls the page, as one on a row does.
             .scrollable(list, Orientation.Vertical, reverseDirection = true),
     ) { content() }
