@@ -121,6 +121,7 @@ internal object Widgets {
             options.getInt(if (wide) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
             options.getInt(if (wide) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
             card,
+            context.resources.configuration.fontScale,
         )
     }
 
@@ -182,7 +183,7 @@ internal object Widgets {
 
         if (look.card) {
             v.setTextViewText(R.id.widget_album, now.album)
-            v.setViewVisibility(R.id.widget_album, if (now.album.isEmpty()) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.widget_album, if (now.album.isEmpty() || !look.album) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.widget_previous, WidgetCommands.press(context, WidgetCommand.Previous))
             v.setViewVisibility(R.id.widget_like, if (look.like) View.VISIBLE else View.GONE)
             v.setImageViewResource(R.id.widget_like_icon, if (now.liked) PlayerR.drawable.ic_ctl_like_on else PlayerR.drawable.ic_ctl_like)

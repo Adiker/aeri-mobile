@@ -20,6 +20,17 @@ class WidgetLookTest {
     }
 
     @Test
+    fun wordsThatDoNotFitAreLeftOutAndNotCutOff() {
+        assertFalse(WidgetLook.of(364, 118, cardByDefault = true).album)
+        assertTrue(WidgetLook.of(364, 124, cardByDefault = true).album)
+        assertTrue(WidgetLook.of(364, 188, cardByDefault = true, font = 2f).album)
+        val large = WidgetLook.of(364, 130, cardByDefault = true, font = 1.3f)
+        assertTrue(large.card)
+        assertFalse(large.album)
+        assertFalse(WidgetLook.of(364, 130, cardByDefault = true, font = 2f).card)
+    }
+
+    @Test
     fun aLauncherThatSaysNoSizeGetsTheKindPicked() {
         assertTrue(WidgetLook.of(0, 0, cardByDefault = true).card)
         val strip = WidgetLook.of(0, 0, cardByDefault = false)
