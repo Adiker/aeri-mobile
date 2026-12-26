@@ -29,14 +29,21 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.np.SeekWay
+import kotlinx.coroutines.delay
 
 /** How long one wave is, how far it goes up and down, and how far it moves in a second, each in line widths. */
 private const val LENGTH = 10f
 private const val HEIGHT = 0.75f
 private const val SPEED = 4f
 
-/** The wave moves at most this often: a pixel at a time is all there is to see. */
-private const val FRAME_NANOS = 15_000_000L
+/**
+ * The wave moves this long after it last did, at the soonest. Between one and two frames of a 60 Hz
+ * screen, so it is 30 times a second there, 45 at 90 Hz and 40 at 120 Hz.
+ */
+private const val FRAME_NANOS = 20_000_000L
+
+/** No frame is asked for this soon after the wave moved. */
+private const val REST_MS = 15L
 
 private val Rise = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 private val Fall = CubicBezierEasing(0f, 0f, 0f, 1f)
@@ -54,24 +61,32 @@ internal class Squiggle(private val rise: State<Float>) {
     val measure = PathMeasure()
 }
 
-/** A wave that runs while [moving], and eases flat when not. With Reduce motion it is always flat; standing still it costs nothing. */
+/** Whether the wave moves on a frame that comes [since] ns after the one it last moved on. */
+internal fun squiggleMoves(since: Long): Boolean = since >= FRAME_NANOS
+
+/**
+ * A wave while [waving], that eases flat when not. It travels only while it [runs], too; standing
+ * still it costs nothing. With Reduce motion it is always flat.
+ */
 @Composable
-internal fun rememberSquiggle(moving: Boolean): Squiggle {
+internal fun rememberSquiggle(waving: Boolean, runs: Boolean): Squiggle {
     val motion = LocalMotion.current
-    val up = moving && !motion.still
+    val up = waving && !motion.still
+    val going = up && runs
     val rise = animateFloatAsState(
         if (up) 1f else 0f,
         if (up) motion.moveTween(800, Rise, delay = 60) else motion.moveTween(550, Fall),
         label = "squiggle",
     )
     val wave = remember(rise) { Squiggle(rise) }
-    LaunchedEffect(wave, up) {
-        if (!up) return@LaunchedEffect
+    LaunchedEffect(wave, going) {
+        if (!going) return@LaunchedEffect
         // No frames come while the app is hidden, so it stands still then.
         var last = withFrameNanos { it }
         while (true) {
-            val now = withFrameNanos { it }
-            if (now - last < FRAME_NANOS) continue
+            delay(REST_MS)
+            var now = withFrameNanos { it }
+            while (!squiggleMoves(now - last)) now = withFrameNanos { it }
             // After a pause it goes on from where it was.
             wave.phase = (wave.phase + minOf(now - last, 100_000_000L) / 1e9f * SPEED / LENGTH) % 1f
             last = now
@@ -164,7 +179,7 @@ internal fun Modifier.seekSquiggle(
     track: Color,
     more: Color,
 ): Modifier = graphicsLayer {}.drawBehind {
-    // In a layer of its own: the wave moves on every frame, and only the bar is drawn again for it.
+    // In a layer of its own: the wave moves all the time, and only the bar is drawn again for it.
     frame()
     drawSquiggle(
         wave, y = size.height / 2f, inset = 0f, stroke = 4.dp.toPx(), share = fraction(), loaded = loaded(),

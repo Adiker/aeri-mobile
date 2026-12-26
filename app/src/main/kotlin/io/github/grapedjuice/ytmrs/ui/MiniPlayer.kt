@@ -1,6 +1,5 @@
 package io.github.grapedjuice.ytmrs.ui
 
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.BoxScope
@@ -179,9 +178,8 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
     val haptics = LocalHapticFeedback.current
     val steps = LocalFirstSteps.current
     val queueNow by rememberUpdatedState(queue)
-    // The Material You look has a wave for the line, that runs only while it can be seen.
-    val seen by remember(ui) { derivedStateOf { ui.np.value < 0.5f } }
-    val wave = if (LocalSpec.current.style == LookStyle.Material) rememberSquiggle(moving = state.isPlaying && seen) else null
+    // The Material You look has a wave for the line. It is there on every page, so it doesn't travel: it is drawn again only as the song goes on.
+    val wave = if (LocalSpec.current.style == LookStyle.Material) rememberSquiggle(waving = state.isPlaying, runs = false) else null
 
     val glass = isGlass()
 

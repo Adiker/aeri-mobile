@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +84,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalMotion
 import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.SeekLook
+import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.glass.GlassSeekBar
@@ -215,8 +217,10 @@ internal fun SeekBar(state: PlayerState, ui: Ui, visible: Boolean, compact: Bool
     val canSeek = liveDuration > 0 && state.mediaId != null
     // The song runs the way the language does, as the times under it do.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Not under a sheet, and not while the Lyrics screen has hidden its controls.
+    val seen by remember(ui, compact) { derivedStateOf { ui.sheet == Sheet.None && (!compact || ui.lyricsBars.value > 0f) } }
     val bar = if (LocalSpec.current.style == LookStyle.Material) Modifier.seekSquiggle(
-        rememberSquiggle(moving = playing && !touching && (compact || !ui.lyricsOpen)), fraction = ::fraction, loaded = ready, frame = { frame }, touch = { touchScale },
+        rememberSquiggle(waving = playing && !touching && (compact || !ui.lyricsOpen), runs = state.isPlaying && seen), fraction = ::fraction, loaded = ready, frame = { frame }, touch = { touchScale },
         played = accent, track = Ytm.npTrack, more = Ytm.npText.copy(alpha = 0.24f),
     ) else Modifier.drawWithSeek(
         fraction = ::fraction,
