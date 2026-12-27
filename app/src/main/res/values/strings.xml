@@ -169,11 +169,9 @@
     <string name="no_lyrics_note">None of the lyrics sources has this one yet.</string>
     <string name="back_to_current_line">Back to current line</string>
     <string name="lyrics_from_unison">Lyrics from Unison</string>
-    <string name="lyrics_from_unison_by">Lyrics from Unison, by %s</string>
     <string name="lyrics_from">Lyrics from %s</string>
     <!-- Lyrics for a slowed or sped up version of a song; %s is the source, as "LRCLib". -->
     <string name="lyrics_from_original">Lyrics from %s, timed from the original</string>
-    <string name="songwriters">Written by %s</string>
     <string name="text_size">Text size</string>
     <string name="smaller">Smaller</string>
     <string name="larger">Larger</string>

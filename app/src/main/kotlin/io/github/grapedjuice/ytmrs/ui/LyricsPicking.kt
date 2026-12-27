@@ -68,6 +68,15 @@ class Picking {
     var lines by mutableStateOf<List<Int>>(emptyList())
     val on: Boolean get() = lines.isNotEmpty()
 
+    /** Picks line [i], or puts it back. [texts] is what each line says: one that says nothing isn't picked. [onFull] when there is no room for one more. */
+    fun toggle(i: Int, texts: List<String>, onFull: () -> Unit) {
+        when (val p = LyricsShare.toggle(lines, i, texts)) {
+            is LyricsShare.Pick.Picked -> lines = p.lines
+            LyricsShare.Pick.Full -> onFull()
+            LyricsShare.Pick.Empty -> {}
+        }
+    }
+
     fun clear() {
         lines = emptyList()
     }
