@@ -21,6 +21,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
@@ -258,7 +259,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** A player as the app uses them: the one it starts with, or one that takes over from it. Each has a sound chain of its own. */
-    @OptIn(UnstableApi::class)
+    @OptIn(UnstableApi::class, ExperimentalApi::class)
     private fun newPlayer(handleAudioFocus: Boolean): ExoPlayer {
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -268,6 +269,9 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(attributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // With it on, the position the player tells can be up to 0.2 s old, so lyrics lag and jump.
+            // This can go with Media3 1.12, which fixes it.
+            .experimentalSetDynamicSchedulingEnabled(false)
             .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope, ::startsAt))
             .build()
     }

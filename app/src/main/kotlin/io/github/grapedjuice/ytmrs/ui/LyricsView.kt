@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -169,13 +170,20 @@ fun rememberSongLyrics(ui: Ui, queue: QueueView, up: Boolean = true): SongLyrics
     return SongLyrics(track, load, lyrics, prefs, options, into) { attempt++ }
 }
 
-/** Where the lyrics are now, in ms: every frame while [run], else once (and on a seek or song change). */
+/**
+ * Where the lyrics are now, in ms, going by the player's [position]: every frame while [run], else
+ * once (and on a seek or song change). It doesn't step back without one of those, see [SteadyPlace].
+ */
 @Composable
-internal fun lyricsClock(ui: Ui, state: PlayerState, run: Boolean): () -> Long {
-    var pos by remember { mutableLongStateOf(ui.player.positionMs()) }
+internal fun lyricsClock(state: PlayerState, run: Boolean, position: () -> Long): () -> Long {
+    val now by rememberUpdatedState(position)
+    // One for as long as this is up: a pause must not forget the place.
+    val steady = remember { SteadyPlace() }
+    var pos by remember { mutableLongStateOf(steady.at(position(), state.mediaId, state.jumps)) }
     LaunchedEffect(run, state.mediaId, state.isPlaying, state.jumps) {
-        pos = ui.player.positionMs()
-        while (run) withFrameMillis { pos = ui.player.positionMs() }
+        fun read() = steady.at(now(), state.mediaId, state.jumps)
+        pos = read()
+        while (run) withFrameMillis { pos = read() }
     }
     return { pos }
 }
@@ -199,7 +207,7 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
     val lyrics = song?.lyrics
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
     val playing = state.isPlaying && shown
-    val clock = lyricsClock(ui, state, playing && sync != LyricsSync.None)
+    val clock = lyricsClock(state, playing && sync != LyricsSync.None, ui.player::positionMs)
     KeepScreenOn(shown && options.keepScreenOn)
 
     // Bumped by every touch: the controls go a while after the last.
