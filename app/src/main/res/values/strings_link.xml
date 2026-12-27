@@ -52,7 +52,9 @@
     <string name="link_kind_sound">equalizer and normalization</string>
     <string name="link_kind_hidden">hidden songs and artists</string>
     <string name="link_kind_sources">sources</string>
-    <string name="link_syncs_note">The equalizer, normalization, and hidden songs and artists are kept the same while the two are connected: the latest change counts.</string>
+    <string name="link_kind_plays">listening history</string>
+    <string name="link_sync_now">Sync now</string>
+    <string name="link_syncs_note">The equalizer, normalization, hidden songs and artists, and the listening history are kept the same while the two are connected: the latest change counts.</string>
     <string name="link_share_sources">Share my sources with %1$s</string>
     <string name="link_share_sources_detail">Sends your sources\' addresses, with any key in them, to %1$s over the encrypted connection.</string>
     <string name="link_share_sources_off">It\'s off until you turn it on, here and on %1$s, because anyone who has an address can use that source.</string>

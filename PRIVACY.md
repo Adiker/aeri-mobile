@@ -24,7 +24,7 @@ My two servers run on Cloudflare, which may log requests. For Listen together, t
 ## On your local network
 
 - **Speakers and TVs** get the song you send them, with its title, artist and cover.
-- **Aeri Link:** a computer you pair with gets what's playing, the queue, equalizer settings and hidden songs, and your audio sources only if you share them. The connection is encrypted.
+- **Aeri Link:** a computer you pair with gets what's playing, the queue, equalizer settings and hidden songs, the plays of your listening history, and your audio sources only if you share them. The connection is encrypted.
 
 ## On your phone
 

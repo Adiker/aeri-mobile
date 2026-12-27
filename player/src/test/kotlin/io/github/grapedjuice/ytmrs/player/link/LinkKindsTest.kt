@@ -1,5 +1,7 @@
 package io.github.grapedjuice.ytmrs.player.link
 
+import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.AddError
@@ -18,6 +20,9 @@ import io.github.grapedjuice.ytmrs.player.EqSound
 import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.HiddenArtist
 import io.github.grapedjuice.ytmrs.player.Normalization
+import io.github.grapedjuice.ytmrs.player.Play
+import io.github.grapedjuice.ytmrs.player.PlayEnd
+import io.github.grapedjuice.ytmrs.player.PlayJson
 import io.github.grapedjuice.ytmrs.player.sources.SourceList
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +98,39 @@ class LinkKindsTest {
         assertEquals("Kept", state.value.titles[song])
         assertEquals(HiddenArtist("One", "UC1"), state.value.artists["UC1"])
         assertEquals(before["s:$song"], kind.items()["s:$song"])
+    }
+
+    // ------------------------------------------------------------------ plays
+
+    private fun play(id: String = song, at: Long = 5, heard: Long = 100_000) = Play(
+        song = Track(id, "Song $id", artists = listOf(Link("Artist"), Link("Other", "UC2"))),
+        startedMs = at,
+        utcOffsetMin = 60,
+        heardMs = heard,
+        lengthMs = 200_000,
+        ended = PlayEnd.Done,
+    )
+
+    @Test
+    fun `plays go over by when they started and their song`() = runBlocking {
+        val changes = MutableStateFlow(0)
+        val log = mutableListOf(play(), play(other))
+        val kind = PlaysKind(changes, { log.toList() }, { log.addAll(it); it.size })
+        assertEquals(setOf("p:5:$song", "p:5:$other"), kind.items().keys)
+        // The line is the one the computer's own export writes, and what it reads back.
+        assertEquals(PlayJson.encode(play()), kind.data("p:5:$song"))
+        assertNull(kind.data("p:6:$song"))
+        // What comes in is the play its id says it is; another is no use here.
+        val taken = kind.message(
+            SyncItem("p:6:$song", 5, PlayJson.encode(play(at = 6))),
+            SyncItem("p:5:$other", 5, PlayJson.encode(play(other))),
+            SyncItem("p:5:$song", 5, json("{}")),
+        )
+        assertEquals(listOf(Taken.Yes, Taken.Yes, Taken.Unusable), taken)
+        assertEquals(listOf(play(), play(other), play(at = 6), play(other)), log)
+        // What came is one of the phone's own from then on, once what changed is noted.
+        changes.value++
+        assertEquals(setOf("p:5:$song", "p:5:$other", "p:6:$song"), kind.items().keys)
     }
 
     // ------------------------------------------------------------------ sources

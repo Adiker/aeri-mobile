@@ -59,6 +59,9 @@ internal class LinkSyncing(
         }
     }
 
+    /** Everything that syncs is looked through and told to the computers now, as at a first meeting. */
+    suspend fun syncNow() = withContext(disk) { turn.withLock { opened()?.refresh() } }
+
     /** Keeps things the same with [peer], called [name], until its session ends. [inbox] brings what it says about them. */
     suspend fun serve(peer: LinkSync.Peer, name: () -> String, inbox: ReceiveChannel<LinkIn>) = withContext(disk) {
         val sync = turn.withLock { opened() }

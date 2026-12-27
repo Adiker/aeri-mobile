@@ -229,6 +229,11 @@ class LinkSession internal constructor(
         }
     }
 
+    /** Looks through everything that syncs now and tells the computers, so that whatever either is missing goes over. */
+    fun syncNow() {
+        scope.launch { syncing.syncNow() }
+    }
+
     /** Reads what is kept, once. When the Keystore fails, the next time in view tries again. */
     private suspend fun read() = reading.withLock {
         if (read || !available) return@withLock

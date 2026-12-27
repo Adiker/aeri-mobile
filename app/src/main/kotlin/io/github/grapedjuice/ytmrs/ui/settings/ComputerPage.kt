@@ -139,7 +139,9 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
         val kinds = KINDS.filter { (cap, _) -> cap in c.caps }.map { (_, text) -> stringResource(text) }
         if (kinds.isNotEmpty()) {
             Divider()
-            Service(stringResource(R.string.link_in_sync), kinds.joinToString(", ").replaceFirstChar { it.uppercase() }) {}
+            Service(stringResource(R.string.link_in_sync), kinds.joinToString(", ").replaceFirstChar { it.uppercase() }) {
+                if (c.on) SheetButton(stringResource(R.string.link_sync_now), filled = false, enabled = true) { link.syncNow() }
+            }
         }
         Divider()
         val left = sources.count { onThisPhone(it.url) }
@@ -167,6 +169,7 @@ private val KINDS = listOf(
     LinkCaps.SOUND to R.string.link_kind_sound,
     LinkCaps.HIDDEN to R.string.link_kind_hidden,
     LinkCaps.SOURCES to R.string.link_kind_sources,
+    LinkCaps.PLAYS to R.string.link_kind_plays,
 )
 
 /** The computers that say they are there, and a field for the address of one that isn't found. */

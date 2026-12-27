@@ -157,12 +157,14 @@ class LinkLedger(saved: JsonElement? = null) {
 
     /**
      * Which of the other side's [times] to ask for: what is newer there, or not here at all as
-     * long as there is room ([MAX_ITEMS]). With [settle], also what is from before on both sides,
+     * long as there is room ([limit]). With [settle], also what is from before on both sides,
      * for the kind's own rule. What is here counts as it does to that side ([since], [counts]).
      */
-    fun wanted(kind: String, times: Map<String, Long>, now: Long, deletions: Boolean, settle: Boolean, since: Long = 0): List<String> {
+    fun wanted(kind: String, times: Map<String, Long>, now: Long, deletions: Boolean, settle: Boolean, since: Long = 0, limit: Long = MAX_ITEMS.toLong()): List<String> {
+        // A deleted one doesn't take room: a history that was cleared or trimmed must not keep
+        // what was played since from coming over.
         val marks = kinds[kind].orEmpty()
-        var room = MAX_ITEMS - marks.size
+        var room = limit - marks.values.count { !it.gone }
         return times.filter { (id, signed) ->
             val gone = signed < 0
             val at = sane(if (gone) -signed else signed, now)
@@ -182,12 +184,12 @@ class LinkLedger(saved: JsonElement? = null) {
 
     /**
      * Whether an item from the other side with the time [at] is (still) to be taken: one that is
-     * [gone] there only if it ever was here, a new one only if there is room for it beside the
-     * [coming] ones that are taken with it. What is here counts as in [wanted].
+     * [gone] there only if it ever was here, a new one only if there is room ([limit]) for it
+     * beside the [coming] ones that are taken with it. What is here counts as in [wanted].
      */
-    fun takes(kind: String, id: String, at: Long, now: Long, gone: Boolean, coming: Int = 0, deletions: Boolean = true, since: Long = 0): Boolean {
+    fun takes(kind: String, id: String, at: Long, now: Long, gone: Boolean, coming: Int = 0, deletions: Boolean = true, since: Long = 0, limit: Long = MAX_ITEMS.toLong()): Boolean {
         val marks = kinds[kind].orEmpty()
-        val mine = marks[id] ?: return !gone && marks.size + coming < MAX_ITEMS
+        val mine = marks[id] ?: return !gone && marks.values.count { !it.gone } + coming < limit
         if (gone && mine.bad) return false
         val own = mine.counts(since, deletions) ?: return !gone
         val theirs = sane(at, now)
@@ -250,6 +252,9 @@ class LinkLedger(saved: JsonElement? = null) {
 
         /** No more items of one kind are taken from a computer than make this many. The computer has the same limit. */
         const val MAX_ITEMS = 20_000
+
+        /** No more plays than that: a year or more of listening is more than [MAX_ITEMS] of anything else. The computer has the same limit. */
+        const val MAX_PLAYS = 100_000L
 
         /** A clock may be this far ahead; a later time counts as now. */
         const val AHEAD_MS = 10L * 60 * 1000
