@@ -53,17 +53,17 @@ internal data class UploadRows(val busy: Boolean, val failed: List<UploadItem>, 
 
     /** Puts them in the list: what is on its way ([uploads]), what failed, and what is yet to show up. */
     fun addTo(scope: LazyListScope, lib: LibraryModel, uploads: State<UploadList>) {
-        if (busy) scope.item(key = "up-now") { UploadingCard(lib, uploads) }
+        if (busy) scope.item(key = "up-now") { UploadingCard(uploads, { lib.uploader.cancel(it) }, { lib.uploader.cancelAll() }) }
         if (heading) scope.item(key = "up-failed") { FailedHead { lib.uploader.clearFailed() } }
-        scope.items(failed, key = { "up-f-" + it.id }) { FailedRow(lib, it) }
-        if (arriving > 0) scope.item(key = "up-new") { ArrivingNote(lib, arriving) }
+        scope.items(failed, key = { "up-f-" + it.id }) { FailedRow(it, { lib.uploader.retry(it.id) }, { lib.uploader.dismiss(it.id) }) }
+        if (arriving > 0) scope.item(key = "up-new") { ArrivingNote(arriving, { lib.loadUploads(again = true) }, { lib.hideArrivals() }) }
     }
 }
 
 private fun Modifier.card(): Modifier = padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth()
 
 @Composable
-private fun UploadingCard(lib: LibraryModel, uploads: State<UploadList>) {
+internal fun UploadingCard(uploads: State<UploadList>, onCancel: (Long) -> Unit, onCancelAll: () -> Unit) {
     val list by uploads
     val active = list.active
     Column(Modifier.card().clip(Ytm.corners.panel(16)).background(Ytm.surface).padding(top = 8.dp, bottom = 8.dp)) {
@@ -73,9 +73,9 @@ private fun UploadingCard(lib: LibraryModel, uploads: State<UploadList>) {
                 color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.Bold)), modifier = Modifier.weight(1f).semantics { heading() },
             )
             Spacer(Modifier.width(8.dp))
-            PillButton(stringResource(R.string.upload_cancel_all), { lib.uploader.cancelAll() })
+            PillButton(stringResource(R.string.upload_cancel_all), onCancelAll)
         }
-        for (item in active.take(SHOWN)) key(item.id) { SendingRow(item) { lib.uploader.cancel(item.id) } }
+        for (item in active.take(SHOWN)) key(item.id) { SendingRow(item) { onCancel(item.id) } }
         val more = active.size - SHOWN
         if (more > 0) {
             Text(pluralString(R.plurals.uploads_more, more, more), color = Ytm.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp))
@@ -117,7 +117,7 @@ private fun SendingRow(item: UploadItem, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun FailedHead(onClear: () -> Unit) {
+internal fun FailedHead(onClear: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.uploads_failed), color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.Bold)), modifier = Modifier.weight(1f).semantics { heading() })
         Spacer(Modifier.width(8.dp))
@@ -127,7 +127,7 @@ private fun FailedHead(onClear: () -> Unit) {
 
 /** A song that couldn't be uploaded, and why. */
 @Composable
-private fun FailedRow(lib: LibraryModel, item: UploadItem) {
+internal fun FailedRow(item: UploadItem, onRetry: () -> Unit, onDismiss: () -> Unit) {
     val problem = item.problem ?: return
     Row(
         Modifier.card().clip(Ytm.corners.panel(16)).background(Ytm.surface).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -141,16 +141,16 @@ private fun FailedRow(lib: LibraryModel, item: UploadItem) {
             Spacer(Modifier.width(8.dp))
             // Which song it is for, to who only hears it.
             val said = stringResource(R.string.upload_retry_song, item.name)
-            PillButton(stringResource(R.string.retry), { lib.uploader.retry(item.id) }, modifier = Modifier.semantics { contentDescription = said; role = Role.Button })
+            PillButton(stringResource(R.string.retry), onRetry, modifier = Modifier.semantics { contentDescription = said; role = Role.Button })
         }
         Spacer(Modifier.width(4.dp))
-        IconButton(Icons.Close, stringResource(R.string.upload_dismiss_song, item.name), { lib.uploader.dismiss(item.id) }, size = 40.dp, iconSize = 18.dp)
+        IconButton(Icons.Close, stringResource(R.string.upload_dismiss_song, item.name), onDismiss, size = 40.dp, iconSize = 18.dp)
     }
 }
 
 /** [count] songs are uploaded, but not in the list yet. */
 @Composable
-private fun ArrivingNote(lib: LibraryModel, count: Int) {
+internal fun ArrivingNote(count: Int, onCheckAgain: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier.card().clip(Ytm.corners.panel(16)).background(Ytm.surface).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Top,
@@ -158,9 +158,9 @@ private fun ArrivingNote(lib: LibraryModel, count: Int) {
         Column(Modifier.weight(1f).padding(top = 6.dp)) {
             Text(pluralString(R.plurals.uploads_arriving, count, count), color = Ytm.text, fontSize = 13.5.sp, lineHeight = 1.4.em)
             Spacer(Modifier.height(10.dp))
-            PillButton(stringResource(R.string.check_again), { lib.loadUploads(again = true) })
+            PillButton(stringResource(R.string.check_again), onCheckAgain)
         }
         Spacer(Modifier.width(4.dp))
-        IconButton(Icons.Close, stringResource(R.string.upload_dismiss_note), { lib.hideArrivals() }, size = 40.dp, iconSize = 18.dp)
+        IconButton(Icons.Close, stringResource(R.string.upload_dismiss_note), onDismiss, size = 40.dp, iconSize = 18.dp)
     }
 }
