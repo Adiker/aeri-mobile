@@ -234,7 +234,7 @@ Official releases have an access key for the lyrics proxy (`lyrics.aerimusic.app
 <summary><b>How a release is made</b></summary>
 
 1. Set `appVersion` in `app/build.gradle.kts` to the new version and commit it.
-2. Push a tag named for it, such as `v0.0.2`. The Release workflow builds the signed APK and creates a draft release, marked as a pre-release, with the APK, a SHA-256 checksum, and a build provenance attestation while the repository is public.
+2. Push a tag named for it, such as `v0.0.2`. The Release workflow builds the signed APK and creates a draft release, marked as a pre-release, with the APK, a SHA-256 checksum, and a build provenance attestation while the repository is public. A draft release made beforehand for the same tag is used instead, with its title and notes kept.
 3. Review the draft, add the release notes, and publish it.
 
 The app updates itself from this repository's published releases. It reads the tag (`vX.Y.Z`, or a pre-release tagged like `v0.6.0-nightly.20261223`; the Nightly channel takes pre-releases of both kinds, Stable takes none), the release notes, the `aeri-mobile-<version>-arm64-v8a.apk` asset, and the `.sha256` file beside it (or GitHub's own digest of the APK when there is no such file). It reads them without signing in, so the repository has to be public for the app to see its releases; until then it finds nothing newer. Every release must be signed with the same key: Android and the app both refuse an update signed with another one.

@@ -2,7 +2,8 @@ name: Release
 
 # Builds the signed release APK from a version tag (vX.Y.Z) and attaches it, with a
 # SHA-256 checksum and (while the repository is public) a build provenance attestation,
-# to a DRAFT GitHub release for a person to review and publish. Nothing here ever publishes a release.
+# to a DRAFT GitHub release for a person to review and publish. A draft already made for the tag
+# is used as it is; otherwise one is created. Nothing here ever publishes a release.
 #
 # Run by hand (workflow_dispatch), it does the same build and checks but only keeps
 # the APK as a workflow artifact: a dry run that creates no release and no attestation.
@@ -225,14 +226,25 @@ jobs:
         with:
           subject-path: dist/*.apk
 
-      # --draft: never published from here. --verify-tag: the tag must already exist, so
-      # no tag is made. It fails if a release for this tag already exists.
-      # --prerelease: releases are marked as pre-releases while Aeri is in alpha.
-      - name: Create the draft release
+      # A draft made beforehand for this tag gets the files, and its title, notes and
+      # pre-release mark stay as they are. A published release is left alone and the step fails.
+      # With no release, a draft is created: --verify-tag means no tag is made, and
+      # --prerelease marks it as such while Aeri is in alpha.
+      # The releases are listed, not looked up with `gh release view`: that can report "not
+      # found" when a request fails, which would make a second draft.
+      - name: Attach to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$TAG" dist/* --draft --verify-tag --prerelease --title "Aeri mobile $VERSION" --notes ""
+          releases=$(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')
+          # One line per release with this tag: true for a draft, false for a published one.
+          drafts=$(awk -v tag="$TAG" '$1 == tag { print $2 }' <<< "$releases")
+          case "$drafts" in
+            "") gh release create "$TAG" dist/* --draft --verify-tag --prerelease --title "Aeri mobile $VERSION" --notes "" ;;
+            true) gh release upload "$TAG" dist/* --clobber ;;
+            false) echo "::error::The release for $TAG is already published; nothing was changed"; exit 1 ;;
+            *) echo "::error::More than one release has the tag $TAG; delete the extra ones and re-run"; exit 1 ;;
+          esac
