@@ -162,6 +162,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Computer, R.string.link_page, "aeri link desktop pc mac pair remote control sync forget unpair", shown = ::hasLink),
     SettingEntry(SettingsPage.Computer, R.string.link_pair, "aeri link desktop pc mac connect code address", shown = ::hasLink),
     SettingEntry(SettingsPage.Computer, R.string.find_share_sources, "aeri link desktop pc sync sources", or = R.string.link_pair, shown = ::hasLink),
+    SettingEntry(SettingsPage.Computer, R.string.find_share_plays, "aeri link desktop pc sync listening history plays", or = R.string.link_pair, shown = ::hasLink),
 
     // Storage
     SettingEntry(SettingsPage.Storage, R.string.downloads_storage, "remove delete all downloads space offline"),
