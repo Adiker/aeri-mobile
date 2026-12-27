@@ -19,6 +19,7 @@ import io.github.grapedjuice.ytmrs.player.link.LinkSession
 import io.github.grapedjuice.ytmrs.player.link.linkKinds
 import io.github.grapedjuice.ytmrs.player.releases.Releases
 import io.github.grapedjuice.ytmrs.player.sources.Sources
+import io.github.grapedjuice.ytmrs.player.transfer.SpotifySignIn
 import io.github.grapedjuice.ytmrs.solver.QuickJsSolver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -126,6 +127,9 @@ class YtmServices private constructor(context: Context) {
 
     /** The user's own audio sources, asked for a song before YouTube is. */
     val sources: Sources = Sources(context, http, build.version, SecretVault(context), audio) { isMetered() }
+
+    /** The sign-in to Spotify, for bringing playlists in from there. */
+    val spotify: SpotifySignIn = SpotifySignIn(SecretVault(context))
 
     /** Updating the app from its releases. */
     val updates: Updates = Updates.get(context)

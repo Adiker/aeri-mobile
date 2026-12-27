@@ -81,7 +81,7 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 **Together and across devices**
 - **Listen together:** start a jam, share the code or link, and up to 16 people hear the same song at the same moment, on phones and computers. The host decides whether guests can add songs or control playback.
 - **Play on:** headphones and Bluetooth, or Chromecast, DLNA and FCast speakers and TVs on your Wi-Fi.
-- **Import and export playlists:** bring them in from a public Spotify link, or from CSV, M3U and Apple Music XML files. Aeri asks you when it isn't sure about a match. Save any playlist as M3U or CSV.
+- **Import and export playlists:** sign in to Spotify to bring in your own playlists and Liked Songs. Public Spotify links work without signing in, and so do CSV, M3U and Apple Music XML files. Aeri asks you when it isn't sure about a match. Save any playlist as M3U or CSV.
 - **Last.fm and ListenBrainz:** scrobble what you play. Last.fm is only there in builds made with an API key.
 - **Aeri Link:** pair the phone with Aeri on your computer over the same network, to control either one and move the music between them. It needs Android 9 or later and Aeri 0.5.1 or later on the computer.
 
@@ -146,7 +146,7 @@ Aeri has no analytics. It connects to these services to do its work:
 | Shazam, when you recognize a song | A fingerprint of the sound. The sound itself never leaves the phone. |
 | Last.fm and ListenBrainz, if connected | The songs you play. |
 | `jam.aerimusic.app`, while you're in a jam | Your name in the jam, the queue and the place in the song. |
-| Spotify, Apple, Shazam and TikTok | Reading a link of theirs that you open in Aeri. |
+| Spotify, Apple, Shazam and TikTok | Reading a link of theirs that you open in Aeri. If you sign in to Spotify, also reading your playlists and Liked Songs to import them. |
 | Audio sources you add | The title and artist of songs you play and the ones up next, and of downloads if you allow it. |
 
 </details>
@@ -162,7 +162,7 @@ Tap your picture at the top of Home to open **Settings**. The search box there f
 | **Skip songs** | Swipe the mini player left for the next song, right for the one before. |
 | **Listen together** | **Settings › Listen together**, or the **⋯** menu in Now Playing and **Jam**. Start a jam and share the code or link. Songs guests play are added to the queue; the host sets how many each guest can have waiting (5 by default). |
 | **Play on a speaker or TV** | Tap the button with the headphones in Now Playing, then pick it from the list. Both need to be on the same Wi-Fi. |
-| **Import playlists** | **Library › Playlists › Import**, or **Settings › Import playlists**. Choose a file or paste a link to a public Spotify playlist. |
+| **Import playlists** | **Library › Playlists › Import**, or **Settings › Import playlists**. Sign in to Spotify for your own playlists and Liked Songs, paste a link to a public Spotify playlist, or choose a file. |
 | **Upload your own songs** | **Library › Uploads › Upload**, signed in. Pick MP3, M4A, FLAC, OGG or WMA files of up to 300 MB each. |
 | **Download songs** | Hold a song and tap **Download**, or use the button on an album or playlist. They are in **Library › Downloaded**. Format and quality are in **Settings › Downloads and storage**. |
 | **Change the look** | **Settings › Theme**. Colors, corners, text size and the background are there too. |
