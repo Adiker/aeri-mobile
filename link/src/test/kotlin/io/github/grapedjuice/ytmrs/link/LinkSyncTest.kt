@@ -1011,8 +1011,8 @@ class LinkSyncTest {
         val d = plays().apply { map += (0 until 20_000).associate { "p:$it:dQw4w9WgXcQ" to "Play $it" } }
         val (phone, desk) = side(p) to side(d)
         talk(phone, desk)
-        assertEquals(d.map, phone.map)
-        assertEquals(20_000, phone.map.size)
+        assertEquals(d.map, p.map)
+        assertEquals(20_000, p.map.size)
         // Nothing more to say about it the next time.
         val took = p.took + d.took
         talk(phone, desk)

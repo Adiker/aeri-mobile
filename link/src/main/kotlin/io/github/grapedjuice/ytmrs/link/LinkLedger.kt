@@ -56,8 +56,11 @@ class LinkLedger(saved: JsonElement? = null) {
 
     /** Notes [m] as item [id] of [kind], keeping how many are held. */
     private fun note(kind: String, id: String, m: Mark) {
-        val was = kinds.getOrPut(kind) { LinkedHashMap() }.put(id, m)
-        held[kind] = holds(kind) + when {
+        val marks = kinds.getOrPut(kind) { LinkedHashMap() }
+        // Before [m] is in: a count taken now would have it already.
+        val before = holds(kind)
+        val was = marks.put(id, m)
+        held[kind] = before + when {
             m.gone -> if (was != null && !was.gone) -1 else 0
             was == null || was.gone -> 1
             else -> 0

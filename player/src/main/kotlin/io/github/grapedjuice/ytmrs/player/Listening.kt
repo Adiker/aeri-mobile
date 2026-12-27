@@ -112,6 +112,15 @@ class Listening(context: Context, private val recent: History) {
     /** Adds plays from elsewhere: how many were new. */
     suspend fun merge(plays: List<Play>): Int = withContext(disk) { log.merge(plays).also { if (it > 0) changed() } }
 
+    /**
+     * As [merge], for plays from a computer: of the older ones only what there is room for
+     * ([ListenLog.mergeWithin]). Null when they could not be written.
+     */
+    suspend fun mergeLinked(plays: List<Play>): Int? = withContext(disk) {
+        // A write that failed may have left some of them in: what was read before is no longer it.
+        log.mergeWithin(plays).also { if (it != 0) changed() }
+    }
+
     /** Forgets everything played here: the log, Recently played and the counts. */
     fun clear() {
         eras.incrementAndGet()

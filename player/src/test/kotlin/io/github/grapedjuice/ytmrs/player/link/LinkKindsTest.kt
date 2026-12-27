@@ -20,7 +20,6 @@ import io.github.grapedjuice.ytmrs.link.Taken
 import io.github.grapedjuice.ytmrs.player.EqSound
 import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.HiddenArtist
-import io.github.grapedjuice.ytmrs.player.ListenLog
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.Play
 import io.github.grapedjuice.ytmrs.player.PlayEnd
@@ -122,7 +121,7 @@ class LinkKindsTest {
         val log = mutableListOf(play(), play(other))
         val kind = PlaysKind(keep, changes, { log.toList() }, { log.addAll(it); it.size })
         assertTrue(kind.ready)
-        assertEquals(ListenLog.MAX_PLAYS, kind.limit)
+        assertEquals(PlaysKind.MAX_PLAYS, kind.limit)
         assertEquals(setOf("p:5:$song", "p:5:$other"), kind.items().keys)
         // The line is the one the computer's own export writes, and what it reads back.
         assertEquals(PlayJson.encode(play()), kind.data("p:5:$song"))
@@ -172,6 +171,47 @@ class LinkKindsTest {
         assertTrue(kind.ready)
         assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:6:$song", 5, PlayJson.encode(play(at = 6)))))
         assertEquals(listOf(play(), play(at = 6)), log)
+    }
+
+    @Test
+    fun `plays that could not be written are not done with`() = runBlocking {
+        var full = true
+        val log = mutableListOf<Play>()
+        val kind = PlaysKind(MutableStateFlow(true), MutableStateFlow(0), { log.toList() }, { if (full) null else it.size.also { _ -> log.addAll(it) } })
+        kind.prepare(emptyList())
+        assertEquals(Taken.Yes, kind.take("p:5:$song", PlayJson.encode(play()), false))
+        assertFalse(kind.done())
+        full = false
+        assertTrue(kind.done())
+        assertEquals(listOf(play()), log)
+    }
+
+    @Test
+    fun `plays refused for lack of room take none from new ones`() = runBlocking {
+        val changes = MutableStateFlow(0)
+        val log = mutableListOf<Play>()
+        // Only those from [recent] on go in, as with a log that has no room for older ones.
+        val recent = 1_000_000L
+        val kind = PlaysKind(MutableStateFlow(true), changes, { log.toList() }, { plays ->
+            val fit = plays.filter { it.startedMs >= recent }
+            log.addAll(fit)
+            if (fit.isNotEmpty()) changes.value++
+            fit.size
+        })
+        val sync = LinkSync(LinkLedger(), listOf(kind), System::currentTimeMillis) {}
+        val sent = ArrayList<JsonObject>()
+        val peer = LinkSync.Peer(setOf(LinkCaps.PLAYS)) { sent += it }
+        fun asked() = sent.mapNotNull { LinkWire.read(it) as? LinkIn.Get }.flatMap { it.ids }
+        sync.join(peer)
+        val old = (1..45_000).map { SyncItem("p:$it:$song", 0, PlayJson.encode(play(at = it.toLong()))) }
+        sync.hear(peer, LinkIn.Put(LinkCaps.PLAYS, old))
+        assertTrue(log.isEmpty())
+        sent.clear()
+        val new = "p:$recent:$song"
+        sync.hear(peer, LinkIn.Items(LinkCaps.PLAYS, old.associate { it.id to 0L } + (new to 0L)))
+        assertEquals(listOf(new), asked())
+        sync.hear(peer, LinkIn.Put(LinkCaps.PLAYS, listOf(SyncItem(new, 0, PlayJson.encode(play(at = recent))))))
+        assertEquals(listOf(play(at = recent)), log)
     }
 
     // ------------------------------------------------------------------ sources

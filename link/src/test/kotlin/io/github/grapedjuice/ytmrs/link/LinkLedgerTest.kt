@@ -39,6 +39,25 @@ class LinkLedgerTest {
         assertEquals(listOf("p:new:dQw4w9WgXcQ"), l.wanted("plays", mapOf("p:new:dQw4w9WgXcQ" to 1L), clock + 2, deletions = false, settle = false))
     }
 
+    @Test
+    fun `the first mark after a start counts once`() {
+        fun LinkLedger.room(limit: Long) = takes("plays", "new", 1, clock, gone = false, deletions = false, limit = limit)
+        fun holds(l: LinkLedger, n: Long) {
+            assertTrue(l.room(n + 1))
+            assertFalse(l.room(n))
+        }
+        val fresh = LinkLedger()
+        fresh.put("plays", "a", "v", 1, clock)
+        holds(fresh, 1)
+        val saved = LinkLedger().apply { look("plays", mapOf("a" to "A", "b" to "B", "c" to "C"), clock, deletions = false) }.save(without = emptySet())
+        val added = LinkLedger(saved)
+        added.put("plays", "d", "v", 1, clock)
+        holds(added, 4)
+        val deleted = LinkLedger(saved)
+        deleted.put("plays", "a", null, 1, clock)
+        holds(deleted, 2)
+    }
+
     private companion object {
         /** A kind's own room, more than the usual lot. */
         const val ROOMY = 40_000L

@@ -24,14 +24,14 @@ internal class PlaysKind(
     private val keep: StateFlow<Boolean>,
     private val changed: StateFlow<Int>,
     private val plays: suspend () -> List<Play>,
-    private val merge: suspend (List<Play>) -> Int,
+    /** Puts plays in the log: null when they could not be written. */
+    private val merge: suspend (List<Play>) -> Int?,
 ) : LinkKind {
     override val name = LinkCaps.PLAYS
     override val deletions = false
     override val settles = false
 
-    /** No more than the log holds: a longer history from a computer must not push this phone's own plays out of it. */
-    override val limit = ListenLog.MAX_PLAYS
+    override val limit = MAX_PLAYS
 
     /** The history isn't kept, so nothing of it is shared: what came in would not be kept here either. */
     override val ready: Boolean get() = keep.value
@@ -68,14 +68,18 @@ internal class PlaysKind(
         return Taken.Yes
     }
 
-    override suspend fun done(): Boolean {
-        if (came.isEmpty()) return true
-        merge(came.values.toList())
-        return true
-    }
+    /** False when they could not be written: they are then asked for again the next time. */
+    override suspend fun done(): Boolean = came.isEmpty() || merge(came.values.toList()) != null
 
-    private companion object {
+    companion object {
+        /**
+         * How many plays the link keeps track of, the computer's number too. Not how many the log
+         * holds: those refused for lack of room are kept track of as well, and it is the log
+         * itself that limits what comes into it ([ListenLog.mergeWithin]).
+         */
+        const val MAX_PLAYS = 100_000L
+
         /** A play's id: `p:`, then when it started, then the song's video id. */
-        fun playId(at: Long, video: String): String = "p:$at:$video"
+        private fun playId(at: Long, video: String): String = "p:$at:$video"
     }
 }

@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
@@ -145,6 +146,8 @@ class LinkSession internal constructor(
     context: Context,
     vault: Credentials,
     private val version: String,
+    /** Keep listening history ([io.github.grapedjuice.ytmrs.player.Listening.keep]). */
+    history: StateFlow<Boolean>,
     /** What syncs, given what to tell when sources came: how many. */
     kinds: ((Int) -> Unit) -> List<LinkKind>,
 ) {
@@ -174,6 +177,19 @@ class LinkSession internal constructor(
     private val _news = MutableSharedFlow<LinkNews>(extraBufferCapacity = 8)
     val news: SharedFlow<LinkNews> = _news.asSharedFlow()
     private val syncing = LinkSyncing(scope, disk, store, kinds) { name, count -> _news.tryEmit(LinkNews.Sources(name, count)) }
+
+    init {
+        // The value there is now is what the first session starts with. One read or switched
+        // later may come after it: what a session shares is said at its start.
+        scope.launch {
+            history.drop(1).collect {
+                val shared = kept.filter { it.computer.sharePlays }
+                if (shared.isEmpty()) return@collect
+                shared.forEach { lines[it.computer.id]?.restart() }
+                follow()
+            }
+        }
+    }
 
     // ------------------------------------------------------------------ when it is up
 
