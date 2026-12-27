@@ -127,8 +127,11 @@ class Ui(
     /** On its way, and far enough from both ends that a touch is meant to catch it, not to press what is under the finger. */
     internal val playerCaught: Boolean get() = np.isRunning && np.value in 0.05f..0.95f
 
+    /** The Lyrics screen's coming and going. */
+    internal val lyricsFade = LyricsFade(scope)
+
     /** The Lyrics screen inside Now Playing: 0 the player, 1 the lyrics. */
-    val lyr = Animatable(0f)
+    val lyr = lyricsFade.amount
 
     /** The Lyrics screen's controls: 1 shown, 0 gone after a while without a touch. */
     val lyricsBars = Animatable(1f)
@@ -213,14 +216,13 @@ class Ui(
     var queueBump by mutableLongStateOf(0L)
         internal set
 
-    // On their way out: closed from the moment they are told to, though [np] says so with Reduce
-    // motion only once Now Playing has faded out, and [lyr] once its animation starts. A Back pressed
-    // right after the last one then closes the next thing.
+    // On its way out: closed from the moment it is told to, though [np] says so with Reduce
+    // motion only once Now Playing has faded out. A Back pressed right after the last one then
+    // closes the next thing. [lyricsFade] does the same for the lyrics.
     private var npLeaving by mutableStateOf(false)
-    private var lyrLeaving by mutableStateOf(false)
 
     val nowPlayingOpen: Boolean get() = np.targetValue > 0.5f && !npLeaving
-    val lyricsOpen: Boolean get() = nowPlayingOpen && lyr.targetValue > 0.5f && !lyrLeaving
+    val lyricsOpen: Boolean get() = nowPlayingOpen && lyricsFade.isOpen
 
     /**
      * With Reduce motion, Now Playing fades in and out in place instead of sliding: 0 hidden,
@@ -249,7 +251,7 @@ class Ui(
             scope.launch {
                 try {
                     npFade.animateTo(0f, m.fadeTween(220, ColorEase))
-                    lyr.snapTo(0f)
+                    lyricsFade.shut()
                     np.snapTo(0f)
                     npFade.snapTo(1f)
                 } finally {
@@ -273,27 +275,19 @@ class Ui(
         scope.launch { npFade.snapTo(1f) }
         val slower = motion().dm.takeIf { it > 0f } ?: 1f
         // Closed from the Lyrics screen, that goes with the rest of it. The next time it opens on the player.
-        np.settle(if (open) 1f else 0f, speed, sqrt(NP_STIFFNESS) / slower) { if (!open) lyr.snapTo(0f) }
+        np.settle(if (open) 1f else 0f, speed, sqrt(NP_STIFFNESS) / slower) { if (!open) lyricsFade.shut() }
     }
 
     /** Opens the Lyrics screen (and Now Playing under it). With Reduce motion it crossfades. */
     fun openLyrics() {
         if (!nowPlayingOpen) openNowPlaying()
-        lyrLeaving = false
         val m = motion()
-        scope.launch { lyr.animateTo(1f, if (m.still) m.fadeTween(250, ColorEase) else m.spring(300f, 0.92f, 0.001f)) }
+        lyricsFade.open(if (m.still) m.fadeTween(250, ColorEase) else m.spring(300f, 0.92f, 0.001f))
     }
 
     fun closeLyrics() {
         val m = motion()
-        lyrLeaving = true
-        scope.launch {
-            try {
-                lyr.animateTo(0f, if (m.still) m.fadeTween(200, ColorEase) else m.spring(300f, 0.92f, 0.001f))
-            } finally {
-                lyrLeaving = false
-            }
-        }
+        lyricsFade.close(if (m.still) m.fadeTween(200, ColorEase) else m.spring(300f, 0.92f, 0.001f))
     }
 
     /** Opens a page on the shown tab, out of Now Playing or a sheet if one is up. */
