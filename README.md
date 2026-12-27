@@ -19,6 +19,7 @@
     <a href="#screenshots">Screenshots</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#building-from-source">Build from source</a> ·
+    <a href="https://github.com/grapedjuice/aeri-mobile/discussions/1">Roadmap</a> ·
     <a href="https://github.com/grapedjuice/aeri">Desktop app</a> ·
     <a href="https://discord.gg/wj9ycNgHV6">Discord</a>
   </p>
@@ -286,7 +287,7 @@ Running the workflow by hand from the Actions tab does a dry run: it builds and 
 
 ## Contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/aeri-mobile/issues), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). For the desktop app, use [its own repository](https://github.com/grapedjuice/aeri).
+Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/aeri-mobile/issues), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). What's planned is on the [roadmap](https://github.com/grapedjuice/aeri-mobile/discussions/1). For the desktop app, use [its own repository](https://github.com/grapedjuice/aeri).
 
 > [!CAUTION]
 > **The lyrics proxy is for Aeri only**
