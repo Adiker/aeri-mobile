@@ -2,7 +2,7 @@
   <img src="docs/readme/icon.png" alt="Aeri app icon" width="96">
   <h1>Aeri</h1>
   <p><strong>YouTube Music in a native Android app.</strong></p>
-  <p>Built in Kotlin with Jetpack Compose and Media3. The phone companion to <a href="https://github.com/grapedjuice/ytm-rs">Aeri for Windows, macOS and Linux</a>.</p>
+  <p>Built in Kotlin with Jetpack Compose and Media3. The phone companion to <a href="https://github.com/grapedjuice/aeri">Aeri for Windows, macOS and Linux</a>.</p>
 
   <p>
     <img src="https://img.shields.io/badge/platform-Android%208.0%2B-333?style=flat-square" alt="Platform: Android 8.0 or later">
@@ -18,7 +18,7 @@
     <a href="#screenshots">Screenshots</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#building-from-source">Build from source</a> ·
-    <a href="https://github.com/grapedjuice/ytm-rs">Desktop app</a> ·
+    <a href="https://github.com/grapedjuice/aeri">Desktop app</a> ·
     <a href="https://discord.gg/wj9ycNgHV6">Discord</a>
   </p>
 </div>
@@ -283,7 +283,7 @@ Running the workflow by hand from the Actions tab does a dry run: it builds and 
 
 ## Contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/aeri-mobile/issues), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). For the desktop app, use [its own repository](https://github.com/grapedjuice/ytm-rs).
+Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/aeri-mobile/issues), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). For the desktop app, use [its own repository](https://github.com/grapedjuice/aeri).
 
 > [!CAUTION]
 > **The lyrics proxy is for Aeri only**
