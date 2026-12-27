@@ -350,6 +350,13 @@
     <string name="version">Version</string>
     <string name="license">License</string>
     <string name="license_name">GNU GPL 3.0</string>
+    <string name="licenses">Licenses</string>
+    <string name="license_texts">License texts</string>
+    <string name="license_apache">Apache 2.0</string>
+    <string name="license_ofl">SIL OFL 1.1</string>
+    <string name="license_quickjs">QuickJS-ng (MIT)</string>
+    <string name="license_unicode">Unicode License V3</string>
+    <string name="license_text_failed">This text couldn\'t be read.</string>
     <string name="source_code">Source code</string>
     <string name="about_note">Aeri is free software, made by its contributors. It isn\'t made by or connected to Google or YouTube.</string>
 

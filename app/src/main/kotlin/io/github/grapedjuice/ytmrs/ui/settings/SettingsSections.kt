@@ -99,4 +99,5 @@ internal val sections: List<SettingsSection> = listOf(
 
     updatesSection,
     aboutSection,
+    licensesSection,
 )

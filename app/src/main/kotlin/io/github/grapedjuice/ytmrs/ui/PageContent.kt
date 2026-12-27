@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.ui.home.ForgottenPage
+import io.github.grapedjuice.ytmrs.ui.settings.LicenseTextPage
 import io.github.grapedjuice.ytmrs.ui.settings.SettingsScreen
 import io.github.grapedjuice.ytmrs.ui.home.HomeScreen
 import io.github.grapedjuice.ytmrs.ui.stats.RecapPage
@@ -37,5 +38,6 @@ internal fun PageContent(e: Entry, model: AppModel, player: PlayerController, st
         Route.Import -> ImportPage(model)
         is Route.LocalPlaylist -> LocalPlaylistPage(e, r, model)
         is Route.Settings -> SettingsScreen(r.page, model)
+        is Route.LicenseText -> LicenseTextPage(r)
     }
 }

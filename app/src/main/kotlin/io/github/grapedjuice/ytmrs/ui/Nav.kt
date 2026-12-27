@@ -61,6 +61,8 @@ sealed interface Route {
     /** A playlist kept on the phone. */
     data class LocalPlaylist(val id: String) : Route
     data class Settings(val page: SettingsPage = SettingsPage.Root) : Route
+    /** One license text in full; [id] is what a link of the notices file calls it. */
+    data class LicenseText(val id: String, val title: String) : Route
 }
 
 /** The Settings screens. */
@@ -71,7 +73,7 @@ enum class SettingsPage {
     HomeSections, Hidden, Content,
     Theme, CommunityThemes, Motion,
     Computer, Connections,
-    Updates, About;
+    Updates, About, Licenses;
 
     companion object {
         /** The pages there were before, and where most of what was on each is now. */
@@ -304,6 +306,7 @@ internal object RouteCodec {
         Route.Import -> obj("import") {}
         is Route.LocalPlaylist -> obj("local") { put("id", r.id) }
         is Route.Settings -> obj("settings") { put("page", r.page.name) }
+        is Route.LicenseText -> obj("license") { put("id", r.id); put("title", r.title) }
     }
 
     /** The route [encode] wrote, or null when it doesn't read (a newer or broken save). */
@@ -330,6 +333,7 @@ internal object RouteCodec {
             "import" -> Route.Import
             "local" -> Route.LocalPlaylist(o.str("id")!!)
             "settings" -> Route.Settings(SettingsPage.named(o.str("page")!!))
+            "license" -> Route.LicenseText(o.str("id")!!, o.str("title")!!)
             else -> null
         }
     }.getOrNull()

@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Keep in step with the desktop app's version.
-val appVersion = "0.4.1"
+// The phone app's own version, apart from the desktop app's.
+val appVersion = "0.0.1"
 
 // 0.4.1 is 401, 1.12.3 is 11203: each part below 100, and a later version always counts higher.
 val appVersionCode: Int = appVersion.substringBefore('-').split('.').map { it.toInt() }
@@ -51,6 +51,57 @@ val lyricsKey: Pair<String, String> = run {
 
 // Only the release workflow sets this (see the signing below): it made this build.
 val releaseWorkflow = !System.getenv("REQUIRE_RELEASE_KEY").isNullOrEmpty()
+
+/** Puts the license texts of what is in the app into the APK, from the repository's own files. */
+abstract class LicenseAssets : DefaultTask() {
+    /** Each file's name in the APK's licenses folder, and the file. */
+    @get:Input
+    abstract val names: ListProperty<String>
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val files: ListProperty<RegularFile>
+
+    /** QuickJS's table header, which opens with the Unicode license. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val unicodeHeader: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = out.get().asFile.resolve("licenses")
+        dir.deleteRecursively()
+        dir.mkdirs()
+        names.get().zip(files.get()).forEach { (name, file) -> file.asFile.copyTo(dir.resolve(name)) }
+        val header = unicodeHeader.get().asFile.readText().replace("\r\n", "\n")
+        val license = header.substringAfter("/*\nUNICODE LICENSE", "").substringBefore("\n*/", "")
+        check(license.isNotEmpty()) { "No Unicode license at the top of ${unicodeHeader.get().asFile}" }
+        dir.resolve("Unicode-3.0.txt").writeText("UNICODE LICENSE$license\n")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val root = rootProject.layout.projectDirectory
+        val task = tasks.register<LicenseAssets>("${variant.name}LicenseAssets") {
+            listOf(
+                "THIRD_PARTY_NOTICES.md" to "THIRD_PARTY_NOTICES.md",
+                "LICENSE" to "LICENSE",
+                "licenses/Apache-2.0.txt" to "Apache-2.0.txt",
+                "licenses/OFL-1.1.txt" to "OFL-1.1.txt",
+                "solver/src/main/cpp/quickjs/LICENSE" to "QuickJS.txt",
+            ).forEach { (path, name) ->
+                names.add(name)
+                files.add(root.file(path))
+            }
+            unicodeHeader.set(root.file("solver/src/main/cpp/quickjs/libunicode-table.h"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, LicenseAssets::out)
+    }
+}
 
 android {
     namespace = "io.github.grapedjuice.ytmrs"

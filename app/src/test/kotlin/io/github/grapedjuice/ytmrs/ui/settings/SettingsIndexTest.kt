@@ -64,6 +64,7 @@ class SettingsIndexTest {
         "ComputerPage.kt" to listOf("stringResource(status)", "PlaceIcons.Computer"), // link_page, link_pair
         "ContentPage.kt" to listOf("stringResource(title)"), // each ListToggle's own
         "HeadphonesPage.kt" to listOf("h.name"), // headphone_presets
+        "LicensesPage.kt" to listOf("Icons.Shield"), // licenses: the license texts' rows
         "OwnPresets.kt" to listOf("p.name"), // save_preset
         "UpdatesGroup.kt" to listOf("if (new != null) stringResource(R.string.update_name"), // check_for_updates
     )
