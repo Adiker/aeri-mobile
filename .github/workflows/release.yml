@@ -92,7 +92,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       # Also checks the Gradle wrapper jar against Gradle's published checksums.
       # No build cache: a release is built from scratch, so nothing a cache held can end

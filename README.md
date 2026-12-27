@@ -169,7 +169,7 @@ Tap your picture at the top of Home to open **Settings**. The search box there f
 
 ## Building from source
 
-You need JDK 17 or newer and the Android SDK, with platform 37.2 and NDK 27.3.13750724.
+You need JDK 21 or newer and the Android SDK, with platform 37.2 and NDK 27.3.13750724.
 
 ```sh
 git clone https://github.com/grapedjuice/aeri-mobile.git
