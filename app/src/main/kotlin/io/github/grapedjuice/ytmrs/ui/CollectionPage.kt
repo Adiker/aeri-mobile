@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.clearText
@@ -69,7 +68,6 @@ import io.github.grapedjuice.ytmrs.player.PlaySource
 import io.github.grapedjuice.ytmrs.player.SourceKind
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.glass.glassPane
-import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 import io.github.grapedjuice.ytmrs.ui.transfer.exportAction
 
@@ -285,6 +283,7 @@ fun CollectionScreen(
     val tintFrom = coverUrl(knownThumbs.ifEmpty { thumbs }.ifEmpty { if (c?.tintFromSongs == true) c.tracks.firstOrNull { it.thumbs.isNotEmpty() }?.thumbs.orEmpty() else emptyList() }, 256)
     YtmTheme(rememberCoverTokens(tintFrom, app = Ytm.theme.to)) {
         val list = rememberLazyListState()
+        val pull = rememberTopPull(list)
         val state by ui.player.state.collectAsState()
         // The song playing, to mark its row: by its id, or the same song under another id.
         val queue by ui.player.queue.collectAsState()
@@ -352,14 +351,14 @@ fun CollectionScreen(
             if (cc != null) startRadio(ui, cc.radio, cc.tracks.firstOrNull(), cc.title)
         }
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
+            PulledList(list, pull) {
                 item(key = "header") {
                     Box(Modifier.fillMaxWidth().onPlaced {
                         playAnchor.item = it
                         titleAnchor.item = it
                     }) {
                         // A cover the app draws itself has none to blur.
-                        CoverHead(thumbs, c?.art, tintFrom.takeIf { c?.art == null }, list, shade, Modifier.matchParentSize())
+                        CoverHead(thumbs, c?.art, tintFrom.takeIf { c?.art == null }, list, pull, shade, Modifier.matchParentSize())
                         Header(title, c, load is Load.Loading, arrival, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
                     }
                 }
@@ -442,7 +441,7 @@ fun CollectionScreen(
                 },
             )
             if (tools && c != null && c.sortId != null) {
-                PinnedTools(list, barPx, onHeight = { toolsPx = it }) {
+                PinnedTools(list, barPx, onHeight = { toolsPx = it }, pull = pull) {
                     ListTools(
                         find, kind.find, kind.orders, sort,
                         // Songs are added to a list of one's own at its end, and Liked songs has the last one first.
