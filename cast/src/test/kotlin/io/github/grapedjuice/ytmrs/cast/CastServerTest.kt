@@ -22,6 +22,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -529,24 +530,44 @@ class CastServerTest {
             FakeSource("a" to FakeSong(100_000, gate = gate)), loopback, { true }, maxConnections = 1, maxPerPeer = 100,
         ).also { servers += it; it.start() }
         val held = get(server.url("a"))
-        // Each is refused and then waited on for a moment, since it never closes; twelve of them one
-        // after another took the accept loop three seconds.
-        val silent = List(12) { Socket("127.0.0.1", server.boundPort) }
+        // Each is refused and then waited on for 250 ms, since it never closes; forty of them one
+        // after another take the accept loop ten seconds. Timed from the first of them, as the
+        // socket's backlog is short and a loop that slow holds up the connecting too.
+        val started = System.nanoTime()
+        val silent = List(40) { connectWhenRoom(server.boundPort, started + 20_000_000_000L) }
         try {
             Thread.sleep(200)
             gate.countDown()
             held.use { assertEquals(100_000, it.body!!.bytes().size) }
-            val started = System.nanoTime()
+            // A try refused while the refusing thread is still busy can wait several seconds for its
+            // answer, or be closed without one, so each is given up on soon and made again.
+            val hasty = client.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
             var code = 0
-            while (code != 200 && System.nanoTime() - started < 5_000_000_000L) {
-                code = get(server.url("a")).use { it.code }
+            while (code != 200 && System.nanoTime() - started < 20_000_000_000L) {
+                code = try {
+                    hasty.newCall(Request.Builder().url(server.url("a")).build()).execute().use { it.code }
+                } catch (e: IOException) {
+                    0
+                }
                 if (code != 200) Thread.sleep(20)
             }
             val elapsedMs = (System.nanoTime() - started) / 1_000_000
             assertEquals(200, code)
-            assertTrue("answered after $elapsedMs ms", elapsedMs < 1_500)
+            assertTrue("answered after $elapsedMs ms", elapsedMs < 5_000)
         } finally {
             silent.forEach { runCatching { it.close() } }
+        }
+    }
+
+    /** Connects, trying again while the backlog is full, which some systems answer with a refusal. */
+    private fun connectWhenRoom(port: Int, deadline: Long): Socket {
+        while (true) {
+            try {
+                return Socket("127.0.0.1", port)
+            } catch (e: ConnectException) {
+                if (System.nanoTime() > deadline) throw e
+                Thread.sleep(20)
+            }
         }
     }
 
