@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player
 
 import io.github.grapedjuice.ytmrs.innertube.update.Update
+import io.github.grapedjuice.ytmrs.innertube.update.UpdateChannel
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateProblem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,6 +14,17 @@ class UpdateRulesTest {
     private val two = Update("1.2.0", "https://github.com/b.apk", size = 200)
 
     private fun after(from: UpdateState, vararg events: UpdateEvent): UpdateState = events.fold(from) { s, e -> UpdateRules.next(s, e) }
+
+    @Test
+    fun theChannelIsNightlyWhileStableIsNotAvailable() {
+        for (picked in listOf(null, "Stable", "Nightly", "junk")) {
+            assertEquals(UpdateChannel.Nightly, UpdateRules.channel(picked, stableAvailable = false), picked)
+        }
+        assertEquals(UpdateChannel.Stable, UpdateRules.channel("Stable", stableAvailable = true))
+        for (picked in listOf(null, "Nightly", "junk")) {
+            assertEquals(UpdateChannel.Nightly, UpdateRules.channel(picked, stableAvailable = true), picked)
+        }
+    }
 
     @Test
     fun fromTheCheckToTheInstall() {

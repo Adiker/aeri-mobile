@@ -112,7 +112,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.grapedjuice.ytmrs"
+        applicationId = "app.aerimusic.android"
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode

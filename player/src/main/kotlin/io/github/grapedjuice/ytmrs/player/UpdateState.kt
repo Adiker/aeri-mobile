@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player
 
 import io.github.grapedjuice.ytmrs.innertube.update.Update
+import io.github.grapedjuice.ytmrs.innertube.update.UpdateChannel
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateProblem
 
 /** Where updating stands, for Settings › Updates. */
@@ -57,12 +58,16 @@ sealed interface UpdateEvent {
     data object Stopped : UpdateEvent
     data class Broke(val problem: UpdateProblem) : UpdateEvent
 
-    /** The release is not offered any more: skipped, or no test builds wanted. */
+    /** The release is not offered any more: skipped, or the channel was changed. */
     data object Dropped : UpdateEvent
 }
 
 /** The one order things can happen in: an event that does not fit where updating stands changes nothing. */
 object UpdateRules {
+    /** The channel in use: the one [picked] and stored, or Nightly when none was or Stable isn't available. */
+    fun channel(picked: String?, stableAvailable: Boolean): UpdateChannel =
+        if (stableAvailable && picked == UpdateChannel.Stable.name) UpdateChannel.Stable else UpdateChannel.Nightly
+
     fun next(s: UpdateState, e: UpdateEvent): UpdateState {
         val u = s.update
         // A download or an install under way is not disturbed by what a check says.

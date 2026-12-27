@@ -103,6 +103,8 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 
 ## Installation
 
+Aeri for Android is in alpha, so expect bugs, and report them on the [issues page](https://github.com/grapedjuice/aeri-mobile/issues).
+
 Downloads are on the [releases page](https://github.com/grapedjuice/aeri-mobile/releases). Aeri needs Android 8.0 or later on a 64-bit ARM phone.
 
 <details open>
@@ -119,11 +121,11 @@ The `.sha256` file beside the APK holds its checksum, if you want to check the d
 <details>
 <summary><b>Updates</b></summary>
 
-Once installed, Aeri checks for a new version once a day, downloads it on Wi-Fi and tells you when it's ready to install. The first update asks you to allow Aeri to install apps. You can turn automatic updates off, let them use mobile data, or get test builds in **Settings › Updates**.
+Once installed, Aeri checks for a new version once a day, downloads it on Wi-Fi and tells you when it's ready to install. The first update asks you to allow Aeri to install apps. You can turn automatic updates off, let them use mobile data, and see the update channel in **Settings › Updates**. For now it is Nightly, and Stable isn't available yet.
 
 Before installing, Aeri checks the download against the release's checksum, and makes sure it is this app, newer, and signed with the same key.
 
-Updates install over the version you have and keep your data. The package name is still `io.github.grapedjuice.ytmrs`, from before the app was called Aeri, so that they install over older builds too.
+Updates install over the version you have and keep your data. The package name is `app.aerimusic.android`. Test builds from before 0.0.1 had another one, so this installs beside them; to move over, back up in the old app and restore in the new one.
 
 </details>
 
@@ -232,10 +234,10 @@ Official releases have an access key for the lyrics proxy (`lyrics.aerimusic.app
 <summary><b>How a release is made</b></summary>
 
 1. Set `appVersion` in `app/build.gradle.kts` to the new version and commit it.
-2. Push a tag named for it, such as `v0.0.2`. The Release workflow builds the signed APK and creates a draft release with the APK, a SHA-256 checksum, and a build provenance attestation while the repository is public.
+2. Push a tag named for it, such as `v0.0.2`. The Release workflow builds the signed APK and creates a draft release, marked as a pre-release, with the APK, a SHA-256 checksum, and a build provenance attestation while the repository is public.
 3. Review the draft, add the release notes, and publish it.
 
-The app updates itself from this repository's published releases. It reads the tag (`vX.Y.Z`, or a prerelease tagged like `v0.6.0-nightly.20261223` for people who get test builds), the release notes, the `aeri-mobile-<version>-arm64-v8a.apk` asset, and the `.sha256` file beside it (or GitHub's own digest of the APK when there is no such file). It reads them without signing in, so the repository has to be public for the app to see its releases; until then it finds nothing newer. Every release must be signed with the same key: Android and the app both refuse an update signed with another one.
+The app updates itself from this repository's published releases. It reads the tag (`vX.Y.Z`, or a pre-release tagged like `v0.6.0-nightly.20261223`; the Nightly channel takes pre-releases of both kinds, Stable takes none), the release notes, the `aeri-mobile-<version>-arm64-v8a.apk` asset, and the `.sha256` file beside it (or GitHub's own digest of the APK when there is no such file). It reads them without signing in, so the repository has to be public for the app to see its releases; until then it finds nothing newer. Every release must be signed with the same key: Android and the app both refuse an update signed with another one.
 
 The build takes these repository secrets:
 

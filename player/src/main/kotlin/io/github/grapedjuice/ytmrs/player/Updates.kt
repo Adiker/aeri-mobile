@@ -11,6 +11,7 @@ import io.github.grapedjuice.ytmrs.innertube.defaultHttpClient
 import io.github.grapedjuice.ytmrs.innertube.update.Checksum
 import io.github.grapedjuice.ytmrs.innertube.update.RateLimited
 import io.github.grapedjuice.ytmrs.innertube.update.Update
+import io.github.grapedjuice.ytmrs.innertube.update.UpdateChannel
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateCheck
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateDownload
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateError
@@ -48,7 +49,7 @@ class Updates private constructor(context: Context, val version: String) {
 
     private val _auto = MutableStateFlow(true)
     private val _wifiOnly = MutableStateFlow(true)
-    private val _testBuilds = MutableStateFlow(false)
+    private val _channel = MutableStateFlow(UpdateChannel.Nightly)
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     private val _confirm = MutableStateFlow<Intent?>(null)
 
@@ -58,8 +59,8 @@ class Updates private constructor(context: Context, val version: String) {
     /** Download by itself on unmetered networks only (on unless switched off). */
     val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
 
-    /** Take test builds too. */
-    val testBuilds: StateFlow<Boolean> = _testBuilds.asStateFlow()
+    /** The releases that are offered. Nightly while [STABLE_AVAILABLE] is off. */
+    val channel: StateFlow<UpdateChannel> = _channel.asStateFlow()
 
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
@@ -77,7 +78,9 @@ class Updates private constructor(context: Context, val version: String) {
     private val loaded: Job = scope.launch {
         _auto.value = prefs.getBoolean(AUTO, true)
         _wifiOnly.value = prefs.getBoolean(WIFI_ONLY, true)
-        _testBuilds.value = prefs.getBoolean(TEST_BUILDS, false)
+        _channel.value = UpdateRules.channel(prefs.getString(CHANNEL, null), STABLE_AVAILABLE)
+        // The switch there was before the channels.
+        if (prefs.contains(OLD_TEST_BUILDS)) prefs.edit { remove(OLD_TEST_BUILDS) }
         val kept = kept()
         if (kept != null && UpdateCheck.wanted(kept.version, version)) {
             move(UpdateEvent.Kept(kept, isHere(kept)))
@@ -129,19 +132,20 @@ class Updates private constructor(context: Context, val version: String) {
         }
     }
 
-    /** Takes test builds from here on, or no longer. Asks at once, as what was found may not count any more. */
-    fun setTestBuilds(on: Boolean) {
-        _testBuilds.value = on
+    /** Takes updates from [to] from here on. Asks at once, as what was found may not count any more. */
+    fun setChannel(to: UpdateChannel) {
         launch {
-            prefs.edit { putBoolean(TEST_BUILDS, on) }
-            val found = _state.value.update
-            if (!on && found != null && UpdateCheck.isNightly(found.version)) drop()
+            if (to == _channel.value || UpdateRules.channel(to.name, STABLE_AVAILABLE) != to) return@launch
+            _channel.value = to
+            prefs.edit { putString(CHANNEL, to.name) }
+            // What was found doesn't say which channel offers it.
+            if (_state.value.update != null) drop()
             check()
         }
     }
 
     private suspend fun ask(): Update? =
-        UpdateCheck.check(http, version, nightly = _testBuilds.value, abis = Build.SUPPORTED_ABIS.toList())
+        UpdateCheck.check(http, version, channel = _channel.value, abis = Build.SUPPORTED_ABIS.toList())
 
     /** Asks now. */
     fun check() {
@@ -364,10 +368,14 @@ class Updates private constructor(context: Context, val version: String) {
     }
 
     companion object {
+        /** Whether the Stable channel can be picked yet. */
+        const val STABLE_AVAILABLE = false
+
         private const val TAG = "aeri"
         private const val AUTO = "auto"
         private const val WIFI_ONLY = "wifiOnly"
-        private const val TEST_BUILDS = "testBuilds"
+        private const val CHANNEL = "channel"
+        private const val OLD_TEST_BUILDS = "testBuilds"
         private const val CHECKED_AT = "checkedAt"
 
         /** The newer version the last check found. */

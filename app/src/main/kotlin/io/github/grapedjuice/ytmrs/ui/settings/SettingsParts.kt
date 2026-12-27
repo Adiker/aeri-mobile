@@ -192,12 +192,12 @@ internal fun Toggle(title: String, detail: String?, on: Boolean, enabled: Boolea
     }
 }
 
-/** A choice of a few: equal buttons on the overlay color, the chosen one in the chip colors. */
+/** A choice of a few: equal buttons on the overlay color, the chosen one in the chip colors. Those in [disabled] are dimmed and can't be picked. */
 @Composable
-internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+internal fun Segmented(labels: List<String>, selected: Int, disabled: Set<Int> = emptySet(), onPick: (Int) -> Unit) {
     when (LocalSpec.current.style) {
-        LookStyle.Glass -> return GlassSegmented(labels, selected, onPick)
-        LookStyle.Material -> return MaterialSegmented(labels, selected, onPick)
+        LookStyle.Glass -> return GlassSegmented(labels, selected, disabled, onPick)
+        LookStyle.Material -> return MaterialSegmented(labels, selected, disabled, onPick)
         else -> {}
     }
     Row(Modifier.fillMaxWidth().clip(Ytm.corners.panel(16)).background(Ytm.surface2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -205,7 +205,8 @@ internal fun Segmented(labels: List<String>, selected: Int, onPick: (Int) -> Uni
             val on = i == selected
             Box(
                 Modifier.weight(1f).height(38.dp).clip(Ytm.corners.panel(12)).background(if (on) Ytm.chipSelBg else Color.Transparent)
-                    .selectable(selected = on, role = Role.RadioButton) { onPick(i) },
+                    .selectable(selected = on, enabled = i !in disabled, role = Role.RadioButton) { onPick(i) }
+                    .graphicsLayer { alpha = if (i in disabled) 0.38f else 1f },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(l, color = if (on) Ytm.chipSelFg else Ytm.dim, style = tight(13.sp, FontWeight.SemiBold), maxLines = 1)

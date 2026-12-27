@@ -3,8 +3,10 @@
     <!-- Settings > Updates (more of its text is in strings.xml). -->
     <string name="update_wifi_only">Download on Wi-Fi only</string>
     <string name="update_wifi_only_detail">Automatic downloads wait for Wi-Fi. Update now uses any connection.</string>
-    <string name="test_builds">Get test builds</string>
-    <string name="test_builds_detail">New features sooner, with more rough edges.</string>
+    <string name="update_channel">Update channel</string>
+    <string name="update_channel_detail">Nightly gets every new alpha build. Stable isn\'t available yet.</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_nightly">Nightly</string>
     <!-- A newer version as a row's title, with one of the lines below under it. -->
     <string name="update_name">Aeri %1$s</string>
     <string name="update_out">A new version is out.</string>

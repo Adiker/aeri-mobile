@@ -188,7 +188,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Updates, R.string.check_for_updates, "new version upgrade download install what's new skip"),
     SettingEntry(SettingsPage.Updates, R.string.automatic_updates, "new version upgrade download"),
     SettingEntry(SettingsPage.Updates, R.string.update_wifi_only, "wifi updates mobile data cellular"),
-    SettingEntry(SettingsPage.Updates, R.string.test_builds, "beta nightly preview updates"),
+    SettingEntry(SettingsPage.Updates, R.string.update_channel, "beta nightly preview test builds channel stable alpha updates"),
 
     // About
     SettingEntry(SettingsPage.About, R.string.version, "app number build"),

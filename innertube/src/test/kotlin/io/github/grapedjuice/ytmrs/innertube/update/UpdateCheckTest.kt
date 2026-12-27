@@ -73,7 +73,7 @@ class UpdateCheckTest {
     fun theNewestStableReleaseIsPicked() {
         // Not the draft, the nightly or the test build, and 2.0.3 counts as older.
         assertEquals("v0.4.1", UpdateCheck.pickRelease(feed)["tag_name"].str)
-        assertEquals("v0.5.0-nightly.20261210", UpdateCheck.pickRelease(feed, nightly = true)["tag_name"].str)
+        assertEquals("v0.5.0-nightly.20261210", UpdateCheck.pickRelease(feed, UpdateChannel.Nightly)["tag_name"].str)
         assertNull(UpdateCheck.pickRelease(JsonArray(emptyList())))
         // A single release is taken as it is.
         assertEquals("v9", UpdateCheck.pickRelease(parse("""{"tag_name":"v9"}"""))["tag_name"].str)
@@ -123,17 +123,50 @@ class UpdateCheckTest {
 
     @Test
     fun testBuildsAreOfferedToThoseWhoWantThem() {
-        val u = UpdateCheck.update(feed, "0.4.1", nightly = true)
+        val u = UpdateCheck.update(feed, "0.4.1", UpdateChannel.Nightly)
         assertEquals("0.5.0-nightly.20261210", u?.version)
         assertNull(u?.sumUrl)
         assertNull(u?.digest)
         // The stable release it led up to is newer than the last test build.
         val out = parse("[${release("v0.5.0", "aeri-0.5.0.apk")},${release("v0.5.0-nightly.20261210", "aeri-n.apk", prerelease = true)}]")
-        assertEquals("0.5.0", UpdateCheck.update(out, "0.5.0-nightly.20261210", nightly = true)?.version)
+        assertEquals("0.5.0", UpdateCheck.update(out, "0.5.0-nightly.20261210", UpdateChannel.Nightly)?.version)
     }
 
-    private fun release(tag: String, vararg files: String, prerelease: Boolean = false) =
-        """{"tag_name":"$tag","prerelease":$prerelease,"assets":[${files.joinToString(",") { """{"name":"$it","browser_download_url":"https://github.com/$tag/$it"}""" }}]}"""
+    private fun release(tag: String, vararg files: String, prerelease: Boolean = false, draft: Boolean = false) =
+        """{"tag_name":"$tag","draft":$draft,"prerelease":$prerelease,"assets":[${files.joinToString(",") { """{"name":"$it","browser_download_url":"https://github.com/$tag/$it"}""" }}]}"""
+
+    private fun offered(channel: UpdateChannel, vararg releases: String) =
+        UpdateCheck.update(parse(releases.joinToString(",", "[", "]")), "0.0.1", channel)?.version
+
+    private fun alpha(tag: String, draft: Boolean = false) = release(tag, "aeri.apk", prerelease = true, draft = draft)
+
+    @Test
+    fun stableTakesNoPrereleases() {
+        val stable = release("v0.0.2", "aeri.apk")
+        assertEquals("0.0.2", offered(UpdateChannel.Stable, alpha("v0.0.3"), stable, alpha("v0.0.4-nightly.20261226")))
+        for (tag in listOf("v0.0.3", "v0.0.3-nightly.20261226", "v0.0.3-beta.1")) {
+            assertNull(offered(UpdateChannel.Stable, alpha(tag)), tag)
+        }
+        assertNull(offered(UpdateChannel.Stable, release("v0.0.3", "aeri.apk", draft = true)))
+    }
+
+    @Test
+    fun nightlyTakesPlainAndNightlyPrereleases() {
+        val nightly = UpdateChannel.Nightly
+        assertEquals("0.0.2", offered(nightly, alpha("v0.0.2")))
+        assertEquals("0.0.2-nightly.20261226", offered(nightly, alpha("v0.0.2-nightly.20261226")))
+        // The newest wins, whichever kind it is.
+        assertEquals("0.0.3", offered(nightly, release("v0.0.2", "aeri.apk"), alpha("v0.0.3")))
+        assertEquals("0.0.3", offered(nightly, alpha("v0.0.2"), release("v0.0.3", "aeri.apk")))
+        assertEquals("0.0.3-nightly.20261226", offered(nightly, alpha("v0.0.2"), alpha("v0.0.3-nightly.20261226")))
+        assertEquals("0.0.3", offered(nightly, alpha("v0.0.3"), alpha("v0.0.3-nightly.20261226")))
+        // Other prerelease tags and drafts are never picked.
+        for (tag in listOf("v0.1.0-beta.1", "test", "v1", "v0.1.0.", "v0.1.0 ")) {
+            assertNull(offered(nightly, alpha(tag)), tag)
+        }
+        assertNull(offered(nightly, alpha("v0.0.4", draft = true)))
+        assertNull(offered(nightly, release("v0.0.4", "aeri.apk", draft = true)))
+    }
 
     @Test
     fun releasesWithoutAPackageArePassedOver() {

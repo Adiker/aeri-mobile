@@ -227,6 +227,7 @@ jobs:
 
       # --draft: never published from here. --verify-tag: the tag must already exist, so
       # no tag is made. It fails if a release for this tag already exists.
+      # --prerelease: releases are marked as pre-releases while Aeri is in alpha.
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -234,4 +235,4 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$TAG" dist/* --draft --verify-tag --title "Aeri mobile $VERSION" --notes ""
+          gh release create "$TAG" dist/* --draft --verify-tag --prerelease --title "Aeri mobile $VERSION" --notes ""

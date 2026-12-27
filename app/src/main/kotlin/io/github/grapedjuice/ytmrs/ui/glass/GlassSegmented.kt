@@ -88,7 +88,7 @@ private val Tall = 38.dp
  * swells, and what it slides over bends at its rim.
  */
 @Composable
-internal fun GlassSegmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+internal fun GlassSegmented(labels: List<String>, selected: Int, disabled: Set<Int> = emptySet(), onPick: (Int) -> Unit) {
     val motion = LocalMotion.current
     val rtl = rightToLeft()
     val knob = rememberKnobMotion()
@@ -110,7 +110,8 @@ internal fun GlassSegmented(labels: List<String>, selected: Int, onPick: (Int) -
     Box(Modifier.fillMaxWidth().background(Ytm.surface2, Ytm.corners.button(23)).holdsKnob(knob)) {
         Row(Modifier.fillMaxWidth().padding(Pad), horizontalArrangement = Arrangement.spacedBy(Gap)) {
             labels.forEachIndexed { i, l ->
-                Label(l, Ytm.dim, Modifier.selectable(selected = i == selected, interactionSource = null, indication = null, role = Role.RadioButton) { onPick(i) })
+                val press = Modifier.selectable(selected = i == selected, enabled = i !in disabled, interactionSource = null, indication = null, role = Role.RadioButton) { onPick(i) }
+                Label(l, Ytm.dim, press.alpha(if (i in disabled) 0.38f else 1f))
             }
         }
         // The same words in the color they have on the thumb: seen only where that is.

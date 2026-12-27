@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
@@ -137,7 +138,7 @@ internal fun MaterialCheckRow(label: String, on: Boolean, onClick: () -> Unit) {
 
 /** A choice of a few: connected buttons, the chosen one a pill in the accent. A pressed one gets squarer. */
 @Composable
-internal fun MaterialSegmented(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+internal fun MaterialSegmented(labels: List<String>, selected: Int, disabled: Set<Int> = emptySet(), onPick: (Int) -> Unit) {
     val motion = LocalMotion.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         labels.forEachIndexed { i, l ->
@@ -148,7 +149,9 @@ internal fun MaterialSegmented(labels: List<String>, selected: Int, onPick: (Int
             val back by animateColorAsState(if (on) Ytm.accent else Ytm.surface2, motion.fadeTween(180), label = "segmentBack")
             Box(
                 // Drawn 40 high, 48 to touch.
-                Modifier.weight(1f).height(48.dp).selectable(selected = on, interactionSource = press, indication = null, role = Role.RadioButton) { onPick(i) },
+                Modifier.weight(1f).height(48.dp)
+                    .selectable(selected = on, enabled = i !in disabled, interactionSource = press, indication = null, role = Role.RadioButton) { onPick(i) }
+                    .alpha(if (i in disabled) 0.38f else 1f),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

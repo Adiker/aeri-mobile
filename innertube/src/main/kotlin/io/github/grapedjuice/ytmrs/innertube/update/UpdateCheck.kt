@@ -52,6 +52,9 @@ data class Update(
     }
 }
 
+/** Which releases are offered: the stable ones, or those and the nightly ones. */
+enum class UpdateChannel { Stable, Nightly }
+
 /** GitHub is limiting how often this network may ask; try again in [minutes]. */
 class RateLimited(val minutes: Int) : IOException("rate limited for $minutes min")
 
@@ -65,6 +68,9 @@ object UpdateCheck {
     const val REPO = "grapedjuice/aeri-mobile"
     const val RELEASES_API = "https://api.github.com/repos/$REPO/releases"
     private const val NIGHTLY = "-nightly."
+
+    /** A tag that is a version and nothing more. */
+    private val PLAIN = Regex("""v?\d+(\.\d+)+""")
 
     fun isNightly(version: String): Boolean = NIGHTLY in version
 
@@ -104,15 +110,17 @@ object UpdateCheck {
     }
 
     /**
-     * The release to update to from what the feed returned: the newest stable one, or with
-     * [nightly] the newest stable or nightly one. Drafts and other prereleases are never picked.
+     * The release to update to from what the feed returned: the newest one [channel] offers.
+     * Stable offers releases that aren't prereleases; Nightly those, and prereleases tagged
+     * with a plain version (like "v0.0.1") or a nightly one. Drafts and other prereleases are
+     * never picked.
      */
-    fun pickRelease(feed: JsonElement, nightly: Boolean = false): JsonElement? {
+    fun pickRelease(feed: JsonElement, channel: UpdateChannel = UpdateChannel.Stable): JsonElement? {
         if (feed !is JsonArray) return feed
         fun tag(r: JsonElement) = r["tag_name"].str.orEmpty()
         return feed
             .filter { it["draft"].bool != true }
-            .filter { if (it["prerelease"].bool == true) nightly && isNightly(tag(it)) else true }
+            .filter { it["prerelease"].bool != true || channel == UpdateChannel.Nightly && (PLAIN.matches(tag(it)) || isNightly(tag(it))) }
             .reduceOrNull { best, r -> if (newer(tag(r), tag(best))) r else best }
     }
 
@@ -149,12 +157,12 @@ object UpdateCheck {
 
     /**
      * What to offer from [feed] to someone on [current]: the newest release that has a package
-     * for this phone ([abis]), if it is newer. Releases without one are passed over. With
-     * [nightly], test builds count too.
+     * for this phone ([abis]), if it is newer. Releases without one are passed over. Which
+     * releases count is up to [channel].
      */
-    fun update(feed: JsonElement, current: String, nightly: Boolean = false, abis: List<String> = ABIS): Update? {
+    fun update(feed: JsonElement, current: String, channel: UpdateChannel = UpdateChannel.Stable, abis: List<String> = ABIS): Update? {
         val packaged = if (feed is JsonArray) JsonArray(feed.filter { apkAsset(it, abis) != null }) else feed
-        val release = pickRelease(packaged, nightly) ?: return null
+        val release = pickRelease(packaged, channel) ?: return null
         val tag = release["tag_name"].str.orEmpty()
         if (!wanted(tag, current)) return null
         val apk = apkAsset(release, abis) ?: return null
@@ -195,7 +203,7 @@ object UpdateCheck {
     suspend fun check(
         http: OkHttpClient,
         current: String,
-        nightly: Boolean = false,
+        channel: UpdateChannel = UpdateChannel.Stable,
         abis: List<String> = ABIS,
         nowSec: Long = System.currentTimeMillis() / 1000,
     ): Update? {
@@ -214,7 +222,7 @@ object UpdateCheck {
             } catch (_: Exception) {
                 null
             } ?: throw IOException("GitHub did not answer with its releases")
-            return update(feed, current, nightly, abis)
+            return update(feed, current, channel, abis)
         }
     }
 }

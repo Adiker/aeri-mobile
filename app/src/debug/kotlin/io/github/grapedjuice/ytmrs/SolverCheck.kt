@@ -23,7 +23,7 @@ import okhttp3.Request
  * the first KiB of the stream. The result is one log line (tag `YtmSolverCheck`, no URL in it):
  *
  * ```
- * adb shell am broadcast -a io.github.grapedjuice.ytmrs.SOLVER_CHECK -p io.github.grapedjuice.ytmrs [--es videoId <id>]
+ * adb shell am broadcast -a io.github.grapedjuice.ytmrs.SOLVER_CHECK -p app.aerimusic.android [--es videoId <id>]
  * adb logcat -s YtmSolverCheck YtmSolver
  * ```
  */
