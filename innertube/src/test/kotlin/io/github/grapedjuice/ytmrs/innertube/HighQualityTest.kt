@@ -131,6 +131,76 @@ class HighQualityTest {
         assertEquals(Want.Play, r.want)
     }
 
+    private fun FakeHttp.webPlayerAsks() = requests.count { it.url.encodedPath == "/youtubei/v1/player" && it.header("User-Agent") == PlayerClient.WEB_UA }
+
+    @Test
+    fun aPremiumUploadGetsTheWebPlayersHighestStream() = runBlocking {
+        val res = resolver(server(premium = true))
+        res.wantNow = { Want.High }
+        val r = res.resolve("up", uploaded = true) as Resolved.File
+        assertEquals(774, r.stream.itag)
+        assertEquals(Source.WebMusicSignedIn, r.source)
+        assertEquals(Want.High, r.want)
+        // A fresh URL after a 403 is the same file again.
+        assertEquals(774, res.refresh("up", r.source, r.stream.size, r.want).itag)
+    }
+
+    @Test
+    fun anUploadWithoutPremiumPlaysTheTvsStandard() = runBlocking {
+        val http = server(premium = false)
+        val r = resolver(http).resolveFile("up", Want.High, uploaded = true)
+        assertEquals(251, r.stream.itag)
+        assertEquals(Source.TvSignedIn, r.source)
+        assertEquals(Want.Play, r.want)
+        assertEquals(0, http.webPlayerAsks())
+    }
+
+    @Test
+    fun anUploadInStandardQualityAsksTheTvAndNothingAboutPremium() = runBlocking {
+        val http = server(premium = true)
+        val r = resolver(http).resolveFile("up", Want.Play, uploaded = true)
+        assertEquals(Source.TvSignedIn, r.source)
+        assertTrue(http.requests.none { it.url.encodedPath == "/youtubei/v1/browse" })
+        assertEquals(0, http.webPlayerAsks())
+    }
+
+    @Test
+    fun anUploadTheWebPlayerFailsFallsBackToTheTv() = runBlocking {
+        val http = server(premium = true, webFails = true)
+        val r = resolver(http).resolveFile("up", Want.High, uploaded = true)
+        assertEquals(251, r.stream.itag)
+        assertEquals(Source.TvSignedIn, r.source)
+        assertEquals(Want.Play, r.want)
+        assertEquals(1, http.webPlayerAsks())
+    }
+
+    @Test
+    fun anUploadTheWebPlayerRefusedLatelyGoesToTheTv() = runBlocking {
+        val http = server(premium = true)
+        val res = resolver(http)
+        res.noteRefusal("up", Source.WebMusicSignedIn)
+        val r = res.resolveFile("up", Want.High, uploaded = true)
+        assertEquals(Source.TvSignedIn, r.source)
+        assertEquals(Want.Play, r.want)
+        assertEquals(0, http.webPlayerAsks())
+    }
+
+    @Test
+    fun theFirstUploadWaitsForThePlayerScriptAndIsHighQuality() = runBlocking {
+        val r = resolver(server(premium = true), warmed = false).resolveFile("up", Want.High, uploaded = true)
+        assertEquals(774, r.stream.itag)
+        assertEquals(Source.WebMusicSignedIn, r.source)
+    }
+
+    @Test
+    fun aPlayerScriptThatCantBePreparedIsTriedOnceForAnUpload() = runBlocking {
+        val http = FakeHttp { req ->
+            if (req.url.encodedPath == "/youtubei/v1/browse") 200 to premiumAnswer(true) else if (req.isPage()) 200 to page else 500 to ""
+        }
+        assertFailsWith<java.io.IOException> { resolver(http, warmed = false).resolveFile("up", Want.High, uploaded = true) }
+        assertEquals(1, http.requests.count { it.url.toString() == PlayerScript.IFRAME_API })
+    }
+
     @Test
     fun aFailedPremiumCheckIsAskedAgainAfterFiveMinutes() = runBlocking {
         var now = 0L

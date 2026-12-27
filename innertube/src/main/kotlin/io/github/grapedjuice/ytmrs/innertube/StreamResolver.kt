@@ -84,7 +84,8 @@ class NeedsAccount(val refused: Refused) : IOException("sign in to play this son
  * before giving up, and the account's own uploads are asked for that way from the start:
  * as the Samsung TV and the Cobalt TV (their URLs solved with the player script, with
  * [scripts]), visionOS, iOS Producer, then the embedded web player and YouTube Music's web
- * player.
+ * player. With Premium and high quality on, every song, uploads too, is asked for as
+ * YouTube Music's web player before all of these.
  */
 class StreamResolver(
     private val api: InnerTube,
@@ -145,6 +146,8 @@ class StreamResolver(
         // Only the account that uploaded a song may play it: no use asking signed out.
         if (uploaded) {
             if (api.account == null) throw NeedsAccount(Refused("LOGIN_REQUIRED", "an upload plays only for the account it belongs to"))
+            // Every client that serves an upload needs the player script: skipping the high one while it isn't ready would save nothing.
+            high(videoId, asked, prepare = true)?.let { return it }
             return signedIn(videoId, want, uploaded = true) ?: throw IOException("the account's upload couldn't be resolved")
         }
         high(videoId, asked)?.let { return it }
@@ -186,13 +189,14 @@ class StreamResolver(
      * The 256 kbps stream of YouTube Music's web player for a Premium account, when [asked] wants
      * it: null (standard quality) signed out, without Premium (a plain account's web files stop
      * after about 1 MiB), while the player script is not prepared yet (it is, in the background,
-     * so the next song has it), for a song that player refused lately, or when it fails.
+     * so the next song has it; with [prepare], it is waited for instead), for a song that player
+     * refused lately, or when it fails.
      */
-    private suspend fun high(videoId: String, asked: Want): Resolved.File? {
+    private suspend fun high(videoId: String, asked: Want, prepare: Boolean = false): Resolved.File? {
         if (!asked.high) return null
         val session = api.account ?: return null
         val scripts = scripts ?: return null
-        if (!scripts.ready) {
+        if (!prepare && !scripts.ready) {
             if (warming.compareAndSet(false, true)) background.launch { try { scripts.warm() } finally { warming.set(false) } }
             return null
         }
