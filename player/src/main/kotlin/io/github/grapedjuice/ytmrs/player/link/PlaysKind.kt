@@ -3,9 +3,9 @@ package io.github.grapedjuice.ytmrs.player.link
 import io.github.grapedjuice.ytmrs.jam.JamWire
 import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkKind
-import io.github.grapedjuice.ytmrs.link.LinkLedger
 import io.github.grapedjuice.ytmrs.link.SyncItem
 import io.github.grapedjuice.ytmrs.link.Taken
+import io.github.grapedjuice.ytmrs.player.ListenLog
 import io.github.grapedjuice.ytmrs.player.Play
 import io.github.grapedjuice.ytmrs.player.PlayJson
 import kotlinx.coroutines.flow.StateFlow
@@ -13,12 +13,15 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.JsonElement
 
 /**
- * The plays of the listening history, kept the same with a computer: what was played on either
- * counts in both's statistics. A play is told apart by when it started and its song, so each
- * goes in once whatever device it was heard on. Nothing deleted on one side goes from the other:
- * what was played there stays there, and clearing the history only clears it there.
+ * The plays of the listening history, kept the same with a computer they are shared with: what
+ * was played on either counts in both's statistics. A play is told apart by when it started and
+ * its song, so each goes in once whatever device it was heard on. Nothing deleted on one side
+ * goes from the other: what was played there stays there, and clearing the history only clears
+ * it there.
  */
 internal class PlaysKind(
+    /** Keep listening history: while it's off, none is shared and none comes in. */
+    private val keep: StateFlow<Boolean>,
     private val changed: StateFlow<Int>,
     private val plays: suspend () -> List<Play>,
     private val merge: suspend (List<Play>) -> Int,
@@ -26,7 +29,12 @@ internal class PlaysKind(
     override val name = LinkCaps.PLAYS
     override val deletions = false
     override val settles = false
-    override val limit = LinkLedger.MAX_PLAYS
+
+    /** No more than the log holds: a longer history from a computer must not push this phone's own plays out of it. */
+    override val limit = ListenLog.MAX_PLAYS
+
+    /** The history isn't kept, so nothing of it is shared: what came in would not be kept here either. */
+    override val ready: Boolean get() = keep.value
 
     override val changes = changed.drop(1)
 
@@ -48,8 +56,14 @@ internal class PlaysKind(
     override suspend fun prepare(items: List<SyncItem>) = came.clear()
 
     override suspend fun take(id: String, data: JsonElement?, first: Boolean): Taken {
-        // The play has to be the one its id names, or it's no use here.
-        val play = data?.let(PlayJson::decode)?.takeIf { playId(it.startedMs, it.song.id) == id } ?: return Taken.Unusable
+        // The history isn't kept: nothing comes in now, but it is asked for again once it is.
+        if (!keep.value) return Taken.Later
+        // The play has to be the one its id names, of a song on YouTube, or it's no use here;
+        // a cover from anywhere else is dropped, as one that isn't from YouTube's own image hosts.
+        val play = data?.let(PlayJson::decode)
+            ?.takeIf { playId(it.startedMs, it.song.id) == id && JamWire.isVideoId(it.song.id) }
+            ?.let { it.copy(song = it.song.copy(thumbs = it.song.thumbs.filter { t -> JamWire.youtubeImage(t.url) })) }
+            ?: return Taken.Unusable
         came[id] = play
         return Taken.Yes
     }

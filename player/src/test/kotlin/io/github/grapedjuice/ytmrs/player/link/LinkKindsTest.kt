@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player.link
 
 import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
@@ -19,6 +20,7 @@ import io.github.grapedjuice.ytmrs.link.Taken
 import io.github.grapedjuice.ytmrs.player.EqSound
 import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.HiddenArtist
+import io.github.grapedjuice.ytmrs.player.ListenLog
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.Play
 import io.github.grapedjuice.ytmrs.player.PlayEnd
@@ -115,9 +117,12 @@ class LinkKindsTest {
 
     @Test
     fun `plays go over by when they started and their song`() = runBlocking {
+        val keep = MutableStateFlow(true)
         val changes = MutableStateFlow(0)
         val log = mutableListOf(play(), play(other))
-        val kind = PlaysKind(changes, { log.toList() }, { log.addAll(it); it.size })
+        val kind = PlaysKind(keep, changes, { log.toList() }, { log.addAll(it); it.size })
+        assertTrue(kind.ready)
+        assertEquals(ListenLog.MAX_PLAYS, kind.limit)
         assertEquals(setOf("p:5:$song", "p:5:$other"), kind.items().keys)
         // The line is the one the computer's own export writes, and what it reads back.
         assertEquals(PlayJson.encode(play()), kind.data("p:5:$song"))
@@ -133,6 +138,40 @@ class LinkKindsTest {
         // What came is one of the phone's own from then on, once what changed is noted.
         changes.value++
         assertEquals(setOf("p:5:$song", "p:5:$other", "p:6:$song"), kind.items().keys)
+    }
+
+    @Test
+    fun `a play of a song that is not on YouTube is no use here, and a cover from elsewhere is dropped`() = runBlocking {
+        val keep = MutableStateFlow(true)
+        val log = mutableListOf<Play>()
+        val kind = PlaysKind(keep, MutableStateFlow(0), { log.toList() }, { log.addAll(it); it.size })
+        // Not one of a song on YouTube: no use here, and not asked for again.
+        assertEquals(listOf(Taken.Unusable), kind.message(SyncItem("p:5:not a video", 5, PlayJson.encode(play("not a video")))))
+        assertTrue(log.isEmpty())
+        // A cover that isn't from YouTube's own image hosts doesn't come in; the play does, without it.
+        val covered = play().let { it.copy(song = it.song.copy(thumbs = listOf(Thumb("http://not.ours/x.jpg", 120, 120)))) }
+        assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:5:$song", 5, PlayJson.encode(covered))))
+        assertEquals(listOf(play()), log)
+        // One of YouTube's own hosts stays.
+        val fit = play().let { it.copy(song = it.song.copy(thumbs = listOf(Thumb("https://i.ytimg.com/vi/a/maxresdefault.jpg", 1200, 1200)))) }
+        assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:6:$song", 5, PlayJson.encode(fit.copy(startedMs = 6)))))
+        assertEquals(listOf(play(), fit.copy(startedMs = 6)), log)
+    }
+
+    @Test
+    fun `while the history is not kept nothing of it is shared or taken in`() = runBlocking {
+        val keep = MutableStateFlow(false)
+        val log = mutableListOf(play())
+        val kind = PlaysKind(keep, MutableStateFlow(0), { log.toList() }, { log.addAll(it); it.size })
+        // Not ready: none is offered to a computer, as nothing would be kept here.
+        assertFalse(kind.ready)
+        // What a computer sends anyway waits, and is asked for again once the history is kept.
+        assertEquals(Taken.Later, kind.take("p:6:$song", PlayJson.encode(play(at = 6)), false))
+        assertEquals(listOf(play()), log)
+        keep.value = true
+        assertTrue(kind.ready)
+        assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:6:$song", 5, PlayJson.encode(play(at = 6)))))
+        assertEquals(listOf(play(), play(at = 6)), log)
     }
 
     // ------------------------------------------------------------------ sources

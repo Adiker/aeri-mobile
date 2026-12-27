@@ -206,19 +206,26 @@ class ListenLog(private val dir: () -> File, private val maxBytes: Long = MAX_BY
         false
     }
 
-    /** Past [maxBytes], keeps the newest three quarters, from the start of a line. */
+    /**
+     * Past [maxBytes], keeps the newest three quarters, from the start of a line. The line that
+     * says everything before it was cleared is written again in front: without it, a copy on
+     * another device could bring back what was cleared here.
+     */
     private fun trim() {
         val size = file.length()
         if (size <= maxBytes) return
         val from = size - maxBytes * 3 / 4
         val tmp = temp()
         RandomAccessFile(file, "r").use { f ->
+            // The first line, if the whole history was cleared before this: it is the only place it is said.
+            val cleared = f.readLine()?.let { l -> TrackJson.read(l)?.takeIf { it[CLEARED].long != null }?.let(TrackJson::write) }
             f.seek(from)
             while (true) {
                 val b = f.read()
                 if (b < 0 || b == '\n'.code) break
             }
             java.io.FileOutputStream(tmp).use { out ->
+                cleared?.let { out.write((it + "\n").encodeToByteArray()) }
                 val buf = ByteArray(1 shl 16)
                 while (true) {
                     val n = f.read(buf)
@@ -261,6 +268,10 @@ class ListenLog(private val dir: () -> File, private val maxBytes: Long = MAX_BY
 
         /** About 40,000 plays, two years or more of listening all day. */
         const val MAX_BYTES = 16L * 1024 * 1024
+
+        /** About as many plays as [MAX_BYTES] holds: the most Aeri Link asks a computer for, so that what comes in must not push this phone's own plays out of the log. */
+        const val MAX_PLAYS = 40_000L
+
         private const val TAIL = 16 * 1024L
         private const val REMOVED = "removed_ms"
         private const val CLEARED = "cleared_ms"

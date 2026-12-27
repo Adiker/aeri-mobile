@@ -116,7 +116,7 @@ private fun ComputerPage(model: AppModel) {
     }
 }
 
-/** One paired computer: how it stands, what is kept the same, sharing the sources with it, and forgetting it. */
+/** One paired computer: how it stands, what is kept the same, sharing the sources and the history with it, and forgetting it. */
 @Composable
 private fun ComputerGroup(model: AppModel, c: ComputerState) {
     val ui = LocalUi.current
@@ -125,6 +125,7 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
     val name = c.computer.name
     val addresses = c.computer.addresses
     val sources by model.services.sources.list.list.collectAsState()
+    val keep by model.services.listening.keep.collectAsState()
     Group(name) {
         val status = if (c.on) R.string.link_connected else if (c.trying) R.string.link_connecting else R.string.link_off
         val trouble = computerTrouble(c).takeIf { !c.on && !c.trying }
@@ -156,6 +157,22 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
         )
         Box(Modifier.found(stringResource(R.string.find_share_sources))) {
             Toggle(stringResource(R.string.link_share_sources, name), words.joinToString(" "), c.computer.shareSources) { link.shareSources(id, it) }
+        }
+        Divider()
+        Box(Modifier.found(stringResource(R.string.find_share_plays))) {
+            Toggle(
+                stringResource(R.string.link_share_plays, name),
+                listOfNotNull(
+                    stringResource(R.string.link_share_plays_detail, name),
+                    when {
+                        !keep -> stringResource(R.string.link_share_plays_keep_off)
+                        !c.computer.sharePlays -> stringResource(R.string.link_share_plays_off, name)
+                        c.on && LinkCaps.PLAYS !in c.caps -> stringResource(R.string.link_share_plays_there, name)
+                        else -> null
+                    },
+                ).joinToString(" "),
+                c.computer.sharePlays,
+            ) { link.sharePlays(id, it) }
         }
         Divider()
         NavRow(Icons.Trash, stringResource(R.string.link_forget), null, chevron = false) {

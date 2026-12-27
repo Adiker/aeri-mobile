@@ -26,6 +26,12 @@ class LinkLedger(saved: JsonElement? = null) {
 
     private val kinds = HashMap<String, MutableMap<String, Mark>>()
 
+    /**
+     * How many items of each kind are held (not gone), counted as they are marked: [takes] is
+     * asked with every item of a message, so a big first sync must not count them all each time.
+     */
+    private val held = HashMap<String, Long>()
+
     /** The number each kind was saved with last ([stamped]). */
     private val stamps = HashMap<String, Long>()
 
@@ -42,6 +48,20 @@ class LinkLedger(saved: JsonElement? = null) {
         val hash = m["h"].str
         val at = (m["at"].long ?: 0).coerceAtLeast(0)
         return if (gone || bad || hash != null) Mark(hash.takeIf { !gone && !bad }, at, gone, bad, m["n"].long ?: at) else null
+    }
+
+    /** How many items of [kind] are held: what a kind's [limit] is counted against. */
+    private fun holds(kind: String): Long =
+        held[kind] ?: kinds[kind].orEmpty().values.count { !it.gone }.toLong().also { held[kind] = it }
+
+    /** Notes [m] as item [id] of [kind], keeping how many are held. */
+    private fun note(kind: String, id: String, m: Mark) {
+        val was = kinds.getOrPut(kind) { LinkedHashMap() }.put(id, m)
+        held[kind] = holds(kind) + when {
+            m.gone -> if (was != null && !was.gone) -1 else 0
+            was == null || was.gone -> 1
+            else -> 0
+        }
     }
 
     /**
@@ -77,13 +97,15 @@ class LinkLedger(saved: JsonElement? = null) {
     fun settle(kind: String, values: Map<String, String>, how: SavedAs, now: Long): Set<String> {
         val marks = kinds[kind] ?: return emptySet()
         if (how == SavedAs.Same) return emptySet()
+        // The count of what is held is taken again: this goes over them all.
+        held -= kind
         marks.entries.removeAll { (id, m) -> !m.gone && !m.bad && id !in values }
         if (how == SavedAs.Newer) return emptySet()
         for ((id, value) in values) {
             val hash = hash(value)
             val was = marks[id]
-            if (how == SavedAs.Restored) marks[id] = Mark(hash, after(was, now), gone = false, noted = now)
-            else if (was?.hash != hash) marks[id] = Mark(hash, 0, gone = false)
+            if (how == SavedAs.Restored) note(kind, id, Mark(hash, after(was, now), gone = false, noted = now))
+            else if (was?.hash != hash) note(kind, id, Mark(hash, 0, gone = false))
         }
         return if (how == SavedAs.Restored) values.keys.toSet() else emptySet()
     }
@@ -91,6 +113,7 @@ class LinkLedger(saved: JsonElement? = null) {
     /** Nothing is known of [kind] any more: the next look is the first again. */
     fun forget(kind: String) {
         kinds -= kind
+        held -= kind
         stamps -= kind
     }
 
@@ -116,13 +139,13 @@ class LinkLedger(saved: JsonElement? = null) {
             val hash = hash(value)
             val was = marks[id]
             if (was?.hash == hash) continue
-            marks[id] = Mark(hash, if (first) 0 else after(was, now), gone = false, noted = now)
+            note(kind, id, Mark(hash, if (first) 0 else after(was, now), gone = false, noted = now))
             changed += id
         }
         for ((id, m) in marks.entries.toList()) {
             if (id in values) continue
             if (!m.gone && !m.bad) {
-                marks[id] = Mark(null, after(m, now), gone = true, noted = now)
+                note(kind, id, Mark(null, after(m, now), gone = true, noted = now))
                 changed += id
             } else if (m.gone && deletions && now - m.at > FORGET_MS) {
                 marks -= id
@@ -164,7 +187,7 @@ class LinkLedger(saved: JsonElement? = null) {
         // A deleted one doesn't take room: a history that was cleared or trimmed must not keep
         // what was played since from coming over.
         val marks = kinds[kind].orEmpty()
-        var room = limit - marks.values.count { !it.gone }
+        var room = limit - holds(kind)
         return times.filter { (id, signed) ->
             val gone = signed < 0
             val at = sane(if (gone) -signed else signed, now)
@@ -189,7 +212,7 @@ class LinkLedger(saved: JsonElement? = null) {
      */
     fun takes(kind: String, id: String, at: Long, now: Long, gone: Boolean, coming: Int = 0, deletions: Boolean = true, since: Long = 0, limit: Long = MAX_ITEMS.toLong()): Boolean {
         val marks = kinds[kind].orEmpty()
-        val mine = marks[id] ?: return !gone && marks.values.count { !it.gone } + coming < limit
+        val mine = marks[id] ?: return !gone && holds(kind) + coming < limit
         if (gone && mine.bad) return false
         val own = mine.counts(since, deletions) ?: return !gone
         val theirs = sane(at, now)
@@ -215,12 +238,12 @@ class LinkLedger(saved: JsonElement? = null) {
      * here. The clock [at] is from is [ahead] of this phone's.
      */
     fun put(kind: String, id: String, value: String?, at: Long, now: Long, ahead: Long = 0) {
-        kinds.getOrPut(kind) { LinkedHashMap() }[id] = Mark(value?.let(::hash), sane(at, now), value == null, noted = minOf(now, at - ahead))
+        note(kind, id, Mark(value?.let(::hash), sane(at, now), value == null, noted = minOf(now, at - ahead)))
     }
 
     /** The other side's [id] as of [at] can't be used here, where there is none. */
     fun bad(kind: String, id: String, at: Long, now: Long) {
-        kinds.getOrPut(kind) { LinkedHashMap() }[id] = Mark(null, sane(at, now), gone = false, bad = true)
+        note(kind, id, Mark(null, sane(at, now), gone = false, bad = true))
     }
 
     /** What to keep of [kind], or of all but [without]. */
@@ -252,9 +275,6 @@ class LinkLedger(saved: JsonElement? = null) {
 
         /** No more items of one kind are taken from a computer than make this many. The computer has the same limit. */
         const val MAX_ITEMS = 20_000
-
-        /** No more plays than that: a year or more of listening is more than [MAX_ITEMS] of anything else. The computer has the same limit. */
-        const val MAX_PLAYS = 100_000L
 
         /** A clock may be this far ahead; a later time counts as now. */
         const val AHEAD_MS = 10L * 60 * 1000

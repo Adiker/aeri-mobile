@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The listening history kept on this phone, for the History page and the statistics: the
- * setting that keeps it, and the plays themselves ([ListenLog]). Nothing in it is sent anywhere.
+ * setting that keeps it, and the plays themselves ([ListenLog]). Nothing in it goes anywhere
+ * but over Aeri Link, to the computers the history is shared with.
  */
 class Listening(context: Context, private val recent: History) {
     private val app = context.applicationContext
