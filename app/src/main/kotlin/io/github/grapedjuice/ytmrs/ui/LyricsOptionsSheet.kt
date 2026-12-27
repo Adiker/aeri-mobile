@@ -255,7 +255,7 @@ internal fun LyricsProvider.family(): Int = when (this) {
     LyricsProvider.LegatoSynced -> R.string.source_legato
     LyricsProvider.OriginalRetimed -> R.string.source_original
     LyricsProvider.LrclibSynced, LyricsProvider.LrclibPlain -> R.string.source_lrclib
-    LyricsProvider.YoutubePlain -> R.string.source_youtube
+    LyricsProvider.YoutubeSynced, LyricsProvider.YoutubePlain -> R.string.source_youtube
     LyricsProvider.NeteaseWord, LyricsProvider.NeteaseSynced, LyricsProvider.NeteasePlain -> R.string.source_netease
     LyricsProvider.LocalSynced, LyricsProvider.LocalPlain -> R.string.source_file
 }
