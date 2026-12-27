@@ -249,8 +249,34 @@ class InnerTube(
         for ((k, v) in session.headers(origin, clock() / 1000)) b.header(k, v)
     }
 
+    /** What files are sent with ([uploadClient]). */
+    internal val uploadHttp: OkHttpClient by lazy { uploadClient(http) }
+
+    /**
+     * The headers of a request as the signed-in website makes it, still without an address, and the
+     * session it is signed with. Only as [who]: with another account signed in by then it fails
+     * with [OtherAccount].
+     */
+    internal suspend fun requestAsWho(who: Who): Pair<Request.Builder, Session> {
+        val w = web(fresh = false)
+        if (unavailable) throw Unavailable()
+        val session = account ?: throw NotSignedIn()
+        if (session.who != who) throw OtherAccount()
+        val visitor = session.visitorData ?: w.visitorData
+        val req = Request.Builder()
+            .header("User-Agent", WEB_UA)
+            .header("Origin", ORIGIN)
+            .header("X-Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", w.version)
+        if (visitor.isNotEmpty()) req.header("X-Goog-Visitor-Id", visitor)
+        sign(req, session, ORIGIN)
+        return req to session
+    }
+
     /** Takes in the cookies Google replaced while answering [from], and has the session saved. They don't go to another account. */
-    private fun keep(setCookies: List<String>, from: Session) {
+    internal fun keep(setCookies: List<String>, from: Session) {
         if (setCookies.isEmpty()) return
         synchronized(this) {
             val cur = account ?: return

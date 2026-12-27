@@ -84,6 +84,9 @@ class YtmServices private constructor(context: Context) {
     /** New releases from the artists the account follows. */
     val releases: Releases by lazy { Releases(context, this) }
 
+    /** Songs from this phone on their way to the account's uploads. */
+    val uploader: Uploader by lazy { Uploader(context, this) }
+
     /** Songs downloaded for offline play. */
     val offline: Offline = Offline(context, this)
 

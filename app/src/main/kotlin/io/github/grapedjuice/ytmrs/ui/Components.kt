@@ -219,11 +219,11 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, size: TextUnit = 
 
 /** A pill button on the translucent surface (Edit, Clear all, More). */
 @Composable
-fun PillButton(label: String, onClick: () -> Unit, background: Color = Ytm.surface2, padding: Dp = 14.dp, fontSize: TextUnit = 13.sp) {
+fun PillButton(label: String, onClick: () -> Unit, background: Color = Ytm.surface2, padding: Dp = 14.dp, fontSize: TextUnit = 13.sp, modifier: Modifier = Modifier) {
     // Drawn 32 tall (taller with large text); taps land in 48.
     val press = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier.minTouchTarget().clickable(interactionSource = press, indication = null, onClick = onClick),
+        modifier = modifier.minTouchTarget().clickable(interactionSource = press, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val shape = Ytm.corners.button(16)
