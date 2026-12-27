@@ -198,7 +198,7 @@ private fun LyricsLookSheet(ui: Ui) {
             }
             Column {
                 SmallLabel(stringResource(R.string.lyrics_motion))
-                Segmented(lyricsMotions().mapIndexed { i, l -> l to i }, o.motion.ordinal) { v -> set { it.copy(motion = LyricsMotion.entries[v]) } }
+                Segmented(lyricsMotions().mapIndexed { i, l -> l to LyricsLook.MOTIONS[i] }, LyricsLook.offered(o.motion)) { v -> set { it.copy(motion = v) } }
             }
             FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.lyrics_dim_far), o.dimFar) { set { it.copy(dimFar = !it.dimFar) } }
@@ -225,7 +225,7 @@ internal fun lyricsWeights(): List<String> = listOf(R.string.lyrics_weight_mediu
 internal fun lyricsSpacings(): List<String> = listOf(R.string.lyrics_spacing_tight, R.string.lyrics_spacing_normal, R.string.lyrics_spacing_wide).map { stringResource(it) }
 
 @Composable
-internal fun lyricsMotions(): List<String> = listOf(R.string.lyrics_motion_glide, R.string.lyrics_motion_spring, R.string.lyrics_motion_fade).map { stringResource(it) }
+internal fun lyricsMotions(): List<String> = LyricsLook.MOTIONS.map { stringResource(if (it == LyricsMotion.Fade) R.string.lyrics_motion_fade else R.string.lyrics_motion_glide) }
 
 /** A source's name; with the kind of timing after it when the same site gives more than one. */
 @Composable

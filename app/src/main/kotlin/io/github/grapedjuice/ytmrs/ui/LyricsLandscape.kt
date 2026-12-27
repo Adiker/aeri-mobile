@@ -96,7 +96,10 @@ internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: P
                 val side = Modifier.weight(1f).fillMaxHeight()
                 GlassOver(under) {
                     CoverSide(ui, state, queue.current?.item?.toTrack(), side)
-                    LyricsPane(ui, song, sync, options, clock, sheetOpen = false, follow = follow, modifier = side)
+                    LyricsPane(
+                        song, sync, options, clock, state.isPlaying, state.jumps, sheetOpen = false,
+                        follow = follow, seekTo = player::seekTo, modifier = side, margin = 0.dp,
+                    )
                 }
             }
             Box(
