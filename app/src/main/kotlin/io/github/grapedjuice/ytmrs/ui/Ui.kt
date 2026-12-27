@@ -31,9 +31,6 @@ import kotlin.math.sqrt
 /** A song's cover flying from its row ([from], in the root) into the queue badge. */
 class Fly(val id: Long, val url: String?, val from: Rect)
 
-/** A message at the bottom, with a button that does [act] when that is set: Undo, or whatever [label] says. */
-class ToastMessage(val id: Long, val text: String, val act: (() -> Unit)?, @param:StringRes val label: Int = R.string.undo)
-
 enum class Sheet { None, Queue, Menu, Sleep, LyricsOptions, Actions, AddTo, Name, Choice, Confirm, Jam, SongInfo, Related, EditPlaylist, Notes, Custom }
 
 /** One option of a [ChoiceMenu]. */
@@ -202,9 +199,8 @@ class Ui(
 
     /** What Back does on the page shown before it leaves it (songs are being picked: stop that); null for nothing. */
     var pageBack by mutableStateOf<(() -> Unit)?>(null)
-    var toast by mutableStateOf<ToastMessage?>(null)
-        private set
-    private var toastIds = 0L
+    internal val toasts = Toasts()
+    val toast: ToastMessage? get() = toasts.now
 
     /** How far over the screen's bottom Now Playing's title block ends, in px: messages go there, above the controls. */
     var npToastRoom by mutableFloatStateOf(0f)
@@ -411,16 +407,16 @@ class Ui(
     }
 
     fun toast(text: String, undo: (() -> Unit)? = null) {
-        toast = ToastMessage(++toastIds, text, undo)
+        toasts.toast(text, undo)
     }
 
     /** The same with another button than Undo: [label] on it, and what it does. */
     fun toast(text: String, @StringRes label: Int, act: () -> Unit) {
-        toast = ToastMessage(++toastIds, text, act, label)
+        toasts.toast(text, label, act)
     }
 
     fun dismissToast(id: Long) {
-        if (toast?.id == id) toast = null
+        toasts.dismiss(id)
     }
 
     /** Opens "Add to playlist" for [track] (over Up next when that is up). */

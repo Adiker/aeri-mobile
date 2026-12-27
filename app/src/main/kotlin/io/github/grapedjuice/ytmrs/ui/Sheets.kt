@@ -47,8 +47,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -198,23 +201,42 @@ internal fun toastTimeoutMs(context: Context, hasAction: Boolean): Long {
     return toastTimeoutMs(recommended, hasAction, am.isEnabled)
 }
 
+/** A running value in a toast (the volume) is read out once it has not changed for this long. */
+internal const val TOAST_SAID_MS = 500L
+
 /**
  * The toast: fades and rises in over 250 ms, stays 4.1 s (longer when the accessibility
  * settings ask for it, see [toastTimeoutMs]), fades out over 400 ms. Screen readers announce
  * it as it appears. [bottom] is how far above the screen's bottom edge it sits. In the Material You
  * look it has the colors and the small corners of a snackbar.
+ *
+ * While a running value changes (see [Toasts.running]) the popup stays, its time starting over
+ * with each change; screen readers read the newest value when the changes pause.
  */
 @Composable
 fun ToastHost(ui: Ui, bottom: Dp) {
-    val t = ui.toast ?: return
+    ToastPopup(ui.toast, bottom, overSheet = ui.sheet != Sheet.None, dismiss = ui::dismissToast)
+}
+
+/** [ToastHost]'s drawing of [t]; [dismiss] gets its id once it is done with. */
+@Composable
+internal fun ToastPopup(t: ToastMessage?, bottom: Dp, overSheet: Boolean, dismiss: (Long) -> Unit) {
+    if (t == null) return
     val motion = LocalMotion.current
     val context = LocalContext.current
-    val shown = remember(t.id) { Animatable(0f) }
+    val shown = remember(t.popup) { Animatable(0f) }
     LaunchedEffect(t.id) {
         shown.animateTo(1f, motion.fadeTween(250, Settle))
         delay(toastTimeoutMs(context, t.act != null))
         shown.animateTo(0f, motion.fadeTween(400, Settle))
-        ui.dismissToast(t.id)
+        dismiss(t.id)
+    }
+    var said by remember(t.popup) { mutableStateOf(t.text) }
+    LaunchedEffect(t.id) {
+        if (said != t.text) {
+            delay(TOAST_SAID_MS)
+            said = t.text
+        }
     }
     val material = LocalSpec.current.style == LookStyle.Material
     val colors = MaterialTheme.colorScheme
@@ -236,19 +258,36 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                 .then(
                     if (glass) {
                         // A sheet is not in the picture under it: over one it shows hardly anything.
-                        Modifier.glass(Ytm.corners.bar(20), strength = if (ui.sheet == Sheet.None) TOAST else 0.94f) { it.toastBg }
+                        Modifier.glass(Ytm.corners.bar(20), strength = if (overSheet) 0.94f else TOAST) { it.toastBg }
                     } else {
                         Modifier.clip(shape).background(if (material) colors.inverseSurface else Ytm.toastBg)
                     },
                 )
-                .semantics { liveRegion = LiveRegionMode.Polite }
+                .then(if (t.topic == null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
                 .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                t.text, color = if (material) colors.inverseOnSurface else Ytm.toastText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-            )
+            // A running value is read from this box, not from the text in it: the box is the live
+            // region that owns the words, and they change only when the value has stopped.
+            val words = said
+            Box(
+                Modifier.weight(1f).padding(vertical = 8.dp).then(
+                    if (t.topic == null) {
+                        Modifier
+                    } else {
+                        Modifier.clearAndSetSemantics {
+                            liveRegion = LiveRegionMode.Polite
+                            text = AnnotatedString(words)
+                        }
+                    },
+                ),
+                propagateMinConstraints = true,
+            ) {
+                Text(
+                    t.text, color = if (material) colors.inverseOnSurface else Ytm.toastText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
             val act = t.act
             if (act != null) {
                 Spacer(Modifier.width(10.dp))
@@ -257,7 +296,7 @@ fun ToastHost(ui: Ui, bottom: Dp) {
                     Modifier.heightIn(min = 48.dp).clip(Ytm.corners.panel(8))
                         .clickable(role = Role.Button) {
                             act()
-                            ui.dismissToast(t.id)
+                            dismiss(t.id)
                         }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
