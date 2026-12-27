@@ -28,12 +28,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +66,7 @@ import io.github.grapedjuice.ytmrs.ui.glass.TOAST
 import io.github.grapedjuice.ytmrs.ui.glass.glass
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -140,6 +144,20 @@ fun BottomSheet(
         )
     }
 
+    // A tall sheet of glass is solid while it is on its way or under a finger: it would blur nearly the
+    // whole screen anew on every frame. Once it rests at a stop, what is under it fades in.
+    val openNow by rememberUpdatedState(open)
+    val atRest = remember { derivedStateOf { openNow && height > 0f && (offset.value == 0f || offset.value == height * 0.44f) } }
+    val seen = remember { Animatable(0f) }
+    // With Reduce motion it does not slide.
+    val solidMoving = tall && !motion.still
+    if (solidMoving) {
+        LaunchedEffect(motion) {
+            snapshotFlow { atRest.value }.collectLatest { if (it) seen.animateTo(1f, motion.fadeTween(180, ColorEase)) else seen.snapTo(0f) }
+        }
+    }
+    val clear: () -> Float = remember(solidMoving) { { if (!solidMoving) 1f else if (atRest.value) seen.value else 0f } }
+
     Box(Modifier.fillMaxSize()) {
         // The scrim: dims what is under the sheet and closes it when tapped.
         Box(
@@ -160,7 +178,7 @@ fun BottomSheet(
                         // Reduce motion: the sheet does not slide; it fades with its scrim.
                         if (motion.still) alpha = scrim
                     }
-                    .sheetFace(shape, tall),
+                    .sheetFace(shape, tall, clear),
             ) {
                 SheetGround {
                     SheetHandle(drag)
