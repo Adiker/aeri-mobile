@@ -27,6 +27,7 @@ import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
 import io.github.grapedjuice.ytmrs.ui.settings.FoundSetting
 import io.github.grapedjuice.ytmrs.ui.settings.SettingsTips
 import io.github.grapedjuice.ytmrs.ui.steps.FirstSteps
+import io.github.grapedjuice.ytmrs.ui.transfer.SpotifyModel
 import io.github.grapedjuice.ytmrs.ui.transfer.importerFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -142,6 +143,9 @@ class AppModel private constructor(context: Context) {
 
     /** Playlists brought in from other services. */
     val importer: Importer by lazy { importerFor(context, this) }
+
+    /** Being signed in to Spotify, to bring in one's own playlists. */
+    internal val spotify = SpotifyModel(services, scope, notices) { importer }
 
     /** The tabs and their back stacks. */
     val nav = Nav()

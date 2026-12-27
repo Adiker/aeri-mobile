@@ -1,5 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -209,6 +212,11 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     val online by model.services.online.collectAsState()
     val downloaded by ui.offline.index.entries.collectAsState()
     val uploads by lib.uploads.collectAsState()
+    // The progress is read where it is drawn; here only what comes and goes.
+    val uploading = lib.uploader.state.collectAsState()
+    val arrivals = lib.arrivals.collectAsState()
+    val uploadRows by remember { derivedStateOf { UploadRows(uploading.value, arrivals.value) } }
+    val songFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { ui.upload(it) }
     // Opened on a chip from outside (the app icon's shortcut).
     LaunchedEffect(Unit) {
         model.libraryChip.collect { c ->
@@ -310,6 +318,10 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                         if (chip == LibChip.Playlists) {
                             val said = stringResource(R.string.import_playlists)
                             HeadPill(Icons.PlaylistAdd, stringResource(R.string.import_short), Modifier.semantics { contentDescription = said; role = Role.Button }) { ui.go(Route.Import) }
+                        }
+                        if (chip == LibChip.Uploads) {
+                            val said = stringResource(R.string.upload_songs)
+                            HeadPill(Icons.Upload, stringResource(R.string.upload_short), Modifier.semantics { contentDescription = said; role = Role.Button }) { ui.pickUploads { songFiles.launch(SONG_FILES) } }
                         }
                     }
                     if (!chip.songs) {
@@ -421,11 +433,15 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
             }
             LibChip.Uploads -> {
                 val load = uploads ?: Load.Loading
+                names.first += uploadRows.size
+                uploadRows.addTo(this, lib, uploading)
                 items(songs.size, key = { "u-" + songs[it].id }, contentType = { "song" }) { i ->
                     val t = songs[i]
                     Box(Modifier.cascade(cascade, i)) { Glow(glow, i); SongRow(t, t.id == state.mediaId, onClick = { ui.player.play(songs, i, source) }, pick = pick(t), onSelect = { picks.start(t.id) }) }
                 }
-                if (songs.isEmpty() && load is Load.Ready) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads_yet), stringResource(R.string.no_uploads), action = stringResource(R.string.check_again)) { lib.loadUploads(again = true) } else notFound() }
+                // With songs on their way or being processed it isn't empty.
+                val coming = uploadRows.busy || uploadRows.arriving > 0
+                if (songs.isEmpty() && load is Load.Ready && !(coming && q.isEmpty())) item(key = "none") { if (q.isEmpty()) EmptyPage(Icons.Upload, stringResource(R.string.no_uploads_yet), stringResource(R.string.no_uploads), action = stringResource(R.string.check_again)) { lib.loadUploads(again = true) } else notFound() }
                 loadState(load, songs = true) { lib.loadUploads(again = true) }
             }
             LibChip.Albums -> {
@@ -459,8 +475,12 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
         letter = if (sort == LibSort.Name) ({ i -> names.at(i)?.let { Flight.letter(it) } }) else null,
     )
     DockFade()
-    // In a chip of songs, whose rows start after the title (and Downloaded's own head).
-    val firstSong = if (chip == LibChip.Downloaded && downloaded.isNotEmpty()) 2 else 1
+    // In a chip of songs, whose rows start after the title (and Downloaded's own head, or what is being uploaded).
+    val firstSong = when {
+        chip == LibChip.Downloaded && downloaded.isNotEmpty() -> 2
+        chip == LibChip.Uploads -> 1 + uploadRows.size
+        else -> 1
+    }
     val playingRow = remember(songs, state.mediaId) { songs.indexOfFirst { it.id == state.mediaId } }
     GoToPlaying(
         list, firstSong until firstSong + songs.size, if (chip.songs) playingRow else -1, playingRow, glow, statusTop(),
@@ -478,7 +498,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     )
 }
 
-/** A pill over the list: the order, Import. */
+/** A pill over the list: the order, Import, Upload. */
 @Composable
 private fun HeadPill(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // Drawn 34 tall, taps land in 48; the press shows on the drawn pill.
