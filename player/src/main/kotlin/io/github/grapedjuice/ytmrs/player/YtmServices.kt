@@ -148,6 +148,18 @@ class YtmServices private constructor(context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
+    /** High quality for a Premium account that never picked one. Used in [scope] only. */
+    private val premiumQuality = PremiumQuality(
+        scope,
+        account = { api.account },
+        wanted = {
+            playbackPrefs.loaded.await()
+            playbackPrefs.qualityNeverPicked
+        },
+        ask = { resolver.isPremium(it) },
+        put = { playbackPrefs.setPremium(it) },
+    )
+
     /** Each resolved song's loudness against YouTube's target, in dB (for normalization). */
     val loudness = ConcurrentHashMap<String, Float>()
 
@@ -255,6 +267,7 @@ class YtmServices private constructor(context: Context) {
                 }
                 accountUnread = false
                 api.account = s
+                premiumQuality.follow()
                 if (s != null && accountLoaded.isCompleted) _accountFound.value++
                 true
             }
@@ -265,7 +278,11 @@ class YtmServices private constructor(context: Context) {
 
     /** The app came into view: saved sign-ins, and the list of sources, are tried again if they could not be read. */
     fun retrySignIns() {
-        scope.launch { readAccount() }
+        scope.launch {
+            readAccount()
+            // And a Premium check that failed: the resolver says when it is time to ask again.
+            premiumQuality.follow()
+        }
         scrobbler.retry()
         sources.list.retry()
     }
@@ -314,6 +331,7 @@ class YtmServices private constructor(context: Context) {
         accountUnread = false
         api.account = s
         api.signedOutSeen = false
+        premiumQuality.follow()
         saved
     }
 
@@ -322,6 +340,7 @@ class YtmServices private constructor(context: Context) {
         accountUnread = false
         api.account = null
         api.signedOutSeen = false
+        premiumQuality.follow()
         vault.clear()
     }
 
