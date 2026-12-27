@@ -164,3 +164,29 @@ object LyricsTiming {
         return out
     }
 }
+
+/**
+ * The place in the song as the lyrics show it: it doesn't step back when the player corrects itself.
+ * A seek or another song does move it back.
+ */
+class SteadyPlace {
+    private var mediaId: String? = null
+    private var jumps = 0
+    private var shown: Long? = null
+
+    /** The place to show when the player says [playerMs], in the song [mediaId] after [jumps] jumps. */
+    fun at(playerMs: Long, mediaId: String?, jumps: Int): Long {
+        val same = mediaId == this.mediaId && jumps == this.jumps
+        this.mediaId = mediaId
+        this.jumps = jumps
+        // A little behind is a correction: stand still until the player has caught up. Further is a seek
+        // or a new song whose news isn't here yet.
+        val held = shown?.takeIf { same && playerMs < it && it - playerMs < JUMP_MS }
+        return (held ?: playerMs).also { shown = it }
+    }
+
+    private companion object {
+        /** The limit Aeri Link too tells a jump from a correction by. */
+        const val JUMP_MS = 1_000L
+    }
+}

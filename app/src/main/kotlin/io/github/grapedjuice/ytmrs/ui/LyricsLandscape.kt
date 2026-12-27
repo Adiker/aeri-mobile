@@ -77,7 +77,7 @@ internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: P
     val options = song?.shown ?: LyricsOptions()
     val lyrics = song?.lyrics
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
-    val clock = lyricsClock(ui, state, state.isPlaying && sync != LyricsSync.None)
+    val clock = lyricsClock(state, state.isPlaying && sync != LyricsSync.None, ui.player::positionMs)
     val follow = remember(song?.track?.id, lyrics?.provider) { Follow() }
     KeepScreenOn(options.keepScreenOn)
     var touches by remember { mutableIntStateOf(0) }
