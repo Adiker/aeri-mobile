@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -74,7 +73,6 @@ import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.ui.glass.glassPane
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
-import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import io.github.grapedjuice.ytmrs.ui.home.pinAction
 
 /**
@@ -100,6 +98,7 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
     }
     YtmTheme(rememberCoverTokens(page?.banner?.let { coverUrl(it, 120) }, app = Ytm.theme.to)) {
         val list = rememberLazyListState()
+        val pull = rememberTopPull(list)
         val state by ui.player.state.collectAsState()
         val name = page?.name ?: route.name.orEmpty()
         val playAnchor = remember { Anchor() }
@@ -125,9 +124,9 @@ fun ArtistScreen(entry: Entry, route: Route.Artist, model: AppModel) {
         val own = Ytm.light
         val shade = remember(behind, own) { behind?.let { BarShade.of(it, own) } }
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = pageEndPadding()) {
+            PulledList(list, pull) {
                 item(key = "hero") {
-                    Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, shade, nameAnchor, playAnchor, onPhoto = { photoIn = true }, onPlay = play)
+                    Hero(page, load is Load.Loading, arrival, name, route.thumbs, list, pull, shade, nameAnchor, playAnchor, onPhoto = { photoIn = true }, onPlay = play)
                 }
                 when {
                     page != null -> artistBody(shown ?: page, latest, history, state.mediaId, ui, filter.forArtist(page), arrival)
@@ -172,7 +171,7 @@ private val PHOTO = 510.dp
 private const val PHOTO_LEAN = -0.4f
 
 @Composable
-private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: String, thumbs: List<Thumb>, list: LazyListState, shade: BarShade?, nameAnchor: Anchor, playAnchor: Anchor, onPhoto: () -> Unit, onPlay: () -> Unit) {
+private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: String, thumbs: List<Thumb>, list: LazyListState, pull: TopPull, shade: BarShade?, nameAnchor: Anchor, playAnchor: Anchor, onPhoto: () -> Unit, onPlay: () -> Unit) {
     val ui = LocalUi.current
     val top = statusTop()
     val theme = Ytm.theme
@@ -183,7 +182,7 @@ private fun Hero(page: ArtistPage?, loading: Boolean, arrival: Cascade, name: St
         // The fade into the page belongs to the hero, which stays put: the photo slides under it,
         // so the hero's bottom is always faded out to the background, at any scroll.
         Box(
-            Modifier.fillMaxWidth().height(HERO).clipToBounds()
+            Modifier.growsWith(pull, HERO).fillMaxWidth().height(HERO).clipToBounds()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
