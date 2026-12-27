@@ -198,6 +198,9 @@ class AppModel private constructor(context: Context) {
     /** Whether Home's feed was asked for again and is not here yet. */
     val homeRefreshing: StateFlow<Boolean> = feed.refreshing
 
+    /** The mood whose feed [home] is or will be, or null for Home itself. */
+    internal val homeParams: StateFlow<String?> = feed.params
+
     /** Tells one of Home's feeds from the next. */
     internal val homeArrival: StateFlow<HomeArrival> = feed.arrival
 
