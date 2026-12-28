@@ -61,7 +61,7 @@ jobs:
       # The same tasks a release runs. --continue carries on past a failed task, so one run
       # shows both the failed tests and what lint found.
       - name: Unit tests and lint
-        run: ./gradlew --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug
+        run: ./gradlew --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug animalsnifferMain
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -70,6 +70,7 @@ jobs:
           path: |
             */build/reports/tests/
             */build/reports/lint-results-*.html
+            */build/reports/animalsniffer/
           if-no-files-found: ignore
           retention-days: 7
 
