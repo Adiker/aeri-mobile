@@ -189,10 +189,10 @@ Point Gradle at the SDK with `sdk.dir` in `local.properties` or the `ANDROID_HOM
 ./gradlew assembleRelease -PaeriAbi=armeabi-v7a
 ```
 
-The APKs are in `app/build/outputs/apk/`. To run the tests:
+The APKs are in `app/build/outputs/apk/`. To run the tests, and check that the plain Kotlin modules call nothing Android 8 lacks:
 
 ```sh
-./gradlew :innertube:test :jam:test :link:test :cast:test testDebugUnitTest
+./gradlew :innertube:test :jam:test :link:test :cast:test testDebugUnitTest animalsnifferMain
 ```
 
 <details>
