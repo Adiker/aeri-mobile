@@ -87,11 +87,11 @@ import io.github.grapedjuice.ytmrs.ui.lyrics.LyricDp
 import io.github.grapedjuice.ytmrs.ui.lyrics.LyricShare
 import io.github.grapedjuice.ytmrs.ui.lyrics.LyricSize
 import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsColumn
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsFont
 import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsStyle
 import io.github.grapedjuice.ytmrs.ui.lyrics.PlainLyrics
 import io.github.grapedjuice.ytmrs.ui.lyrics.edgeAlpha
 import io.github.grapedjuice.ytmrs.ui.lyrics.edgeZone
-import io.github.grapedjuice.ytmrs.ui.lyrics.lyricsFont
 import io.github.grapedjuice.ytmrs.ui.lyrics.rememberLaid
 import io.github.grapedjuice.ytmrs.ui.lyrics.rememberLyricsInk
 import io.github.grapedjuice.ytmrs.ui.lyrics.rememberLyricsStyle
@@ -474,7 +474,7 @@ private fun LyricsBody(
     } else {
         val translation = remember(options.translation, options.target) { { line: LyricLine -> if (options.translation) translationOf(line, options.target) else null } }
         PlainLyrics(
-            lyrics, LyricSize.plain(width.value, options.scale, LocalDensity.current.fontScale), FontWeight(LyricsLook.WEIGHTS[options.weight]), lyricsFont(), ink, margin,
+            lyrics, LyricSize.plain(width.value, options.scale, LocalDensity.current.fontScale), FontWeight(LyricsLook.WEIGHTS[options.weight]), LyricsFont, ink, margin,
             romanization = options.romanization, translation = translation, picked = picked, onLine = tap, onHold = pick,
             align = style.align, spacing = style.spacing, scroll = plain,
         )
