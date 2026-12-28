@@ -460,12 +460,13 @@ class AppModel private constructor(context: Context) {
     }
 
     /** A playlist's songs, as the player's queue gets them; null when it could not be read. */
-    suspend fun playlistTracks(playlistId: String): List<Track>? = try {
+    suspend fun playlistTracks(playlistId: String, failed: (Int) -> Unit = {}): List<Track>? = try {
         // A show has no queue of its own: its page is what lists the episodes.
         io { if (Podcasts.isShow(playlistId)) api.playlistStart(playlistId).tracks else api.queue(playlistId) }
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        failed(messageFor(e))
         null
     }
 

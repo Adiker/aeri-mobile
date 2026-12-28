@@ -108,7 +108,7 @@ class Ui(
     val offline: Offline,
     internal val scope: CoroutineScope,
     /** A playlist's or mix's songs as the player would queue them; null when they did not load. */
-    internal val tracksOf: suspend (String) -> List<Track>?,
+    internal val tracksOf: suspend (String, (Int) -> Unit) -> List<Track>?,
     /** Every song of a playlist (not only the first page), to download it; null when they did not load. */
     internal val allTracksOf: suspend (String) -> List<Track>?,
     /** Album and artist pages, loaded once and kept: a card's Play loads the page it would open. */
@@ -464,6 +464,11 @@ class Ui(
                 if (before != null) keepCovers((now - before).mapNotNull { offline.index[it]?.track })
             }
         }
+    }
+
+    init {
+        // A downloaded list's cover, to have it with no network.
+        scope.launch { offline.lists.covers.collect(::keepListCover) }
     }
 
     /** The card whose Play is loading what it plays (its button shows a spinner), or null. */
