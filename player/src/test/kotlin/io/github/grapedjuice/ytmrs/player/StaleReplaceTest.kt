@@ -6,6 +6,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.NoSampleRenderer
+import androidx.media3.exoplayer.RenderersFactory
 import io.github.grapedjuice.ytmrs.innertube.ChallengeSolver
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.PlayerClient
@@ -166,7 +168,15 @@ class StaleReplaceTest {
     @Test
     fun aProvisionalNextSongIsPreparedAgainInItsPlaceAndPlaysInHigh() {
         val services = services()
-        val exo = ExoPlayer.Builder(context).setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope)).build()
+        // No audio renderer, so the position goes by the test's clock. The fake audio track takes
+        // what it is given as played: on a slow machine the song is at its end at once.
+        val silent = object : NoSampleRenderer() {
+            override fun getName() = "silent"
+            override fun render(positionUs: Long, elapsedRealtimeUs: Long) {}
+        }
+        val exo = ExoPlayer.Builder(context, RenderersFactory { _, _, _, _, _ -> arrayOf(silent) })
+            .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope))
+            .build()
         player = exo
         val main = Handler(Looper.getMainLooper())
         val swap = SwapPlayer(exo, main)
@@ -179,8 +189,8 @@ class StaleReplaceTest {
         swap.setShuffleOrder(QueueShuffleOrder(intArrayOf(0, 1, 5, 2, 4, 3)))
         var moves = 0
         var stalls = 0
-        // Slowly, so that the song does not near its end however long the machine takes.
-        swap.setPlaybackSpeed(0.1f)
+        // So slowly that the song does not near its end however long the machine takes.
+        swap.setPlaybackSpeed(0.001f)
         swap.prepare()
         swap.play()
         until("the first song") { swap.playbackState == Player.STATE_READY && exo.stream(0) != null }
