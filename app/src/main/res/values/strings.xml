@@ -162,6 +162,7 @@
     <string name="close_lyrics">Close lyrics</string>
     <string name="lyrics_options">Lyrics options</string>
     <string name="done">Done</string>
+    <string name="sync_syllable">Syllable synced</string>
     <string name="sync_word">Word synced</string>
     <string name="sync_line">Line synced</string>
     <string name="sync_none">Not synced</string>
@@ -185,6 +186,7 @@
     <string name="sync_label">Sync</string>
     <string name="alignment_label">Alignment</string>
     <string name="timing_offset">Timing offset</string>
+    <string name="source_syllable">%1$s, syllable synced</string>
     <string name="source_word">%1$s, word synced</string>
     <string name="source_synced">%1$s, synced</string>
     <string name="source_plain">%1$s, plain</string>
