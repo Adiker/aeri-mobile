@@ -471,6 +471,52 @@ class HighQualityTest {
     }
 
     @Test
+    fun aSongCutOffSignedOutIsPlayedAsTheAccount() = runBlocking {
+        val res = resolver(server(premium = false))
+        assertEquals(Source.VisionOs, res.resolve("song1").source)
+        assertTrue(res.noteRefusal("song1", Source.VisionOs))
+        assertEquals(Source.IosProducer, res.resolve("song1").source)
+        assertTrue(res.noteRefusal("song1", Source.IosProducer))
+        val tv = res.resolve("song1") as Resolved.File
+        assertEquals(Source.TvSignedIn, tv.source)
+        assertTrue(tv.stream.opus)
+        assertTrue(res.noteRefusal("song1", Source.TvSignedIn))
+        assertFalse(res.noteRefusal("song1", Source.TvSignedIn), "known already")
+        assertEquals(Source.TvCobaltSignedIn, res.resolve("song1").source)
+        // Each client refuses it once at most: then there is nothing left to try.
+        for (client in StreamResolver.SIGNED_IN_ORDER) res.noteRefusal("song1", client.source)
+        assertFailsWith<java.io.IOException> { res.resolve("song1") }
+        assertEquals(Source.VisionOs, res.resolve("song2").source)
+    }
+
+    @Test
+    fun aSongCutOffSignedOutHasNowhereElseToGoWithoutAnAccount() = runBlocking {
+        val http = server(premium = false)
+        val res = resolver(http, signedIn = false)
+        res.noteRefusal("song1", Source.VisionOs)
+        res.noteRefusal("song1", Source.IosProducer)
+        assertFailsWith<java.io.IOException> { res.resolve("song1") }
+        assertTrue(http.requests.none { it.url.encodedPath == "/youtubei/v1/player" && it.header("Cookie") != null })
+    }
+
+    @Test
+    fun aSongOnlyIosProducerPlaysIsNotAskedForAgainOnceCutOff() = runBlocking {
+        val http = FakeHttp { req ->
+            when {
+                req.isPage() -> 200 to page
+                req.url.encodedPath != "/youtubei/v1/player" -> 404 to ""
+                req.header("User-Agent") == PlayerClient.IOS_PRODUCER_UA -> 200 to playerAnswer(140)
+                else -> 200 to """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"no"}}"""
+            }
+        }
+        val res = resolver(http, signedIn = false, warmed = false)
+        assertEquals(Source.IosProducer, res.resolve("song1").source)
+        assertTrue(res.noteRefusal("song1", Source.IosProducer))
+        assertFailsWith<Refused> { res.resolve("song1") }
+        assertEquals(1, http.requests.count { it.header("User-Agent") == PlayerClient.IOS_PRODUCER_UA })
+    }
+
+    @Test
     fun reportingAPlayPingsTheStatsUrlWithTheNonce() = runBlocking {
         val player = """{"playabilityStatus":{"status":"OK"},"playbackTracking":{
             "videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?docid=abc"},
