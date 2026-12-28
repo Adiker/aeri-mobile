@@ -81,8 +81,9 @@ class NeedsAccount(val refused: Refused) : IOException("sign in to play this son
 /**
  * Picks the stream for a song: visionOS's file first, iOS Producer for what visionOS calls
  * not available, and HLS for a while after file URLs were cut off on this network. Signed in, a
- * song refused signed out (Premium-only, age-restricted) is asked for again as the account
- * before giving up, and the account's own uploads are asked for that way from the start:
+ * song refused signed out (Premium-only, age-restricted, or its files cut off part way) is
+ * asked for again as the account before giving up, and the account's own uploads are asked
+ * for that way from the start:
  * as the Samsung TV and the Cobalt TV (their URLs solved with the player script, with
  * [scripts]), visionOS, iOS Producer, then the embedded web player and YouTube Music's web
  * player. With Premium and high quality on, every song, uploads too, is asked for as
@@ -120,10 +121,13 @@ class StreamResolver(
     /**
      * Remembers for ten minutes that [source] refused [videoId]'s stream. A refusal from
      * [Source.VisionOs] also puts every song on HLS first, for ten minutes from the latest one.
+     * True when it is news, so the next try is of another stream; false when it was remembered already.
      */
-    fun noteRefusal(videoId: String, source: Source) {
+    fun noteRefusal(videoId: String, source: Source): Boolean {
+        val news = !refused(videoId, source)
         refusals["$videoId|$source"] = clock()
         if (source == Source.VisionOs) visionosRefusedAt = clock()
+        return news
     }
 
     /** Whether songs are played over HLS first just now, where there is no Opus to be had. */
@@ -169,8 +173,17 @@ class StreamResolver(
             }
         }
         if (refused(videoId, Source.VisionOs)) {
-            if (refused(videoId, Source.IosProducer)) throw IOException("this song's stream was refused")
-            return Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
+            val failed = if (refused(videoId, Source.IosProducer)) {
+                IOException("this song's stream was refused")
+            } else {
+                try {
+                    return Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
+                } catch (e: IOException) {
+                    e
+                }
+            }
+            // Files cut off for someone signed out can still be whole for the account: the TVs' are.
+            return signedIn(videoId, want) ?: throw failed
         }
         return try {
             Resolved.File(visionOs(videoId, want, fresh = false), Source.VisionOs, want)
@@ -180,6 +193,7 @@ class StreamResolver(
                 // Gone, region-blocked, Made for Kids, or the account's own upload: as the
                 // account first, then iOS Producer, which plays Made for Kids songs.
                 e.notAvailable -> signedIn(videoId, want) ?: try {
+                    if (refused(videoId, Source.IosProducer)) throw e
                     Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
                 } catch (_: IOException) {
                     throw e

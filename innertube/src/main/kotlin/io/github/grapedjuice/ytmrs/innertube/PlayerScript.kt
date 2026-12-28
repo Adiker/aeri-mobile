@@ -188,7 +188,8 @@ data class StreamUrl(val url: String, val s: String?, val sp: String) {
                 dec(kv.substringBefore('=')) to dec(kv.substringAfter('=', ""))
             }
 
-        private fun dec(s: String): String = URLDecoder.decode(s, Charsets.UTF_8)
-        private fun enc(s: String): String = URLEncoder.encode(s, Charsets.UTF_8)
+        // The encoding by name: Android has these calls with a Charset only from 13 on.
+        private fun dec(s: String): String = URLDecoder.decode(s, "UTF-8")
+        private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
     }
 }
