@@ -403,8 +403,8 @@ fun CollectionScreen(
                         if (tools) item(key = TOOLS) { Spacer(Modifier.height(with(LocalDensity.current) { toolsPx.toDp() })) }
                         val pick = { i: Int -> if (picks.on) Pick(rowKeys[i] in picks.keys) { picks.toggle(rowKeys[i]) } else null }
                         val playRow = { i: Int ->
-                            if (partial) ui.toast(ui.string((load as? Load.Failed)?.message ?: R.string.loading))
-                            else ui.player.play(shown.songs, shown.order.indexOf(i), c.source)
+                            // Play exactly the snapshot the user tapped. Later pages must not restart it.
+                            ui.player.play(shown.songs, shown.order.indexOf(i), c.source)
                         }
                         if (ed != null) {
                             editableRows(shown, ed, state.mediaId, reorder, filter, arrival, pick, glow, playRow) { i -> picks.start(rowKeys[i]) }

@@ -1,7 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.TrackPage
 import kotlinx.coroutines.currentCoroutineContext
@@ -28,7 +27,9 @@ internal class LikedPages {
         preview: (List<Track>) -> Unit,
     ): Load<List<Track>> {
         // The header can report just the first page's size. Follow the actual continuation.
-        repeat(InnerTube.MAX_PLAYLIST_PAGES + 1) {
+        // Unlike a one-shot playlist, LM publishes progress as it goes. Allow large libraries
+        // past the usual 50 continuations, but bound even a server inventing fresh ids forever.
+        repeat(MAX_PAGES_PER_READ) {
             val result = fetch(token)
             currentCoroutineContext().ensureActive()
             when (result) {
@@ -37,12 +38,11 @@ internal class LikedPages {
                 is Load.Ready -> {
                     val page = result.value
                     val next = page.continuation
-                    // A broken or looping continuation must not replace the offline list.
-                    if (next != null && (next.isBlank() || next == token || next in consumed)) return Load.Failed(R.string.error_generic)
+                    if (next != null && next.isBlank()) return Load.Failed(R.string.error_generic)
                     val fresh = page.tracks.filter { seen.add(it.id) }
-                    if (next == null && token != null && fresh.isEmpty()) return Load.Failed(R.string.error_generic)
                     tracks = tracks + fresh.filterNot { it.id in edited }
-                    if (next == null) {
+                    // As in InnerTube.playlist, keep fresh songs even on a looping token.
+                    if (next == null || next == token || next in consumed || (token != null && fresh.isEmpty())) {
                         consumed.clear()
                         seen.clear()
                         edited.clear()
@@ -55,6 +55,10 @@ internal class LikedPages {
             }
         }
         // Keep the cursor for a manual retry instead of declaring a capped list complete.
-        return Load.Failed(R.string.error_generic)
+        return Load.Failed(R.string.liked_page_limit)
+    }
+
+    companion object {
+        const val MAX_PAGES_PER_READ = 500
     }
 }

@@ -47,33 +47,42 @@ class RemoteLibraryTest {
     }
 
     @Test
-    fun emptyAndRepeatedLikedPagesDoNotFinishAListWithMoreToCome() = runBlocking {
-        val pages = LikedPages()
+    fun emptyRepeatedAndLoopingContinuationsFinishOnce() = runBlocking {
         val a = Track("a", "First")
         val b = Track("b", "Second")
-        val shown = mutableListOf<List<Track>>()
-        val result = pages.read({ token ->
-            Load.Ready(when (token) {
-                null -> TrackPage(listOf(a, a), "1")
-                "1" -> TrackPage(emptyList(), "2")
-                "2" -> TrackPage(listOf(a), "3")
-                "3" -> TrackPage(listOf(b), "1")
-                else -> error("Unexpected token")
-            })
-        }) { shown += it }
-        assertTrue(result is Load.Failed)
-        assertEquals(listOf(a), shown.last())
-        for (broken in listOf(TrackPage(emptyList(), null), TrackPage(listOf(a), null), TrackPage(listOf(b), "3"))) {
-            val retry = pages.read({ assertEquals("3", it); Load.Ready(broken) }) { shown += it }
-            assertTrue(retry is Load.Failed)
+        for (last in listOf(
+            TrackPage(emptyList(), null), TrackPage(emptyList(), "3"),
+            TrackPage(listOf(a), null), TrackPage(listOf(a), "3"),
+            TrackPage(listOf(a, b, b), "2"), TrackPage(listOf(b), "1"),
+        )) {
+            val middle = Track("m", "Middle")
+            val pages = listOf(TrackPage(listOf(a, a), "1"), TrackPage(listOf(middle), "2"), last).iterator()
+            val result = LikedPages().read({ Load.Ready(pages.next()) }) {}
+            assertEquals(Load.Ready((listOf(a, middle) + last.tracks).distinct()), result)
         }
-        assertEquals(Load.Ready(listOf(a, b)), pages.read({ Load.Ready(TrackPage(listOf(b), null)) }) {})
         val edited = LikedPages()
         val lastRemoved = edited.read({ token ->
             Load.Ready(if (token == null) TrackPage(listOf(a), "next") else TrackPage(listOf(b), null))
         }) { edited.edit(b, false) }
         assertEquals(Load.Ready(listOf(a)), lastRemoved)
         assertEquals(Load.Ready(emptyList<Track>()), LikedPages().read({ Load.Ready(TrackPage(emptyList(), null)) }) {})
+    }
+
+    @Test
+    fun aRunawayServerPausesWithTheNextCursor() = runBlocking {
+        var requests = 0
+        val pages = LikedPages()
+        val limit = LikedPages.MAX_PAGES_PER_READ
+        val result = pages.read({
+            check(++requests <= limit)
+            Load.Ready(TrackPage(listOf(Track("$requests", "Song")), "$requests"))
+        }) {}
+        assertEquals(Load.Failed(io.github.grapedjuice.ytmrs.R.string.liked_page_limit), result)
+        val resumed = pages.read({ cursor ->
+            assertEquals("$limit", cursor)
+            Load.Ready(TrackPage(emptyList(), null))
+        }) {}
+        assertEquals(limit, (resumed as Load.Ready).value.size)
     }
 
     @Test

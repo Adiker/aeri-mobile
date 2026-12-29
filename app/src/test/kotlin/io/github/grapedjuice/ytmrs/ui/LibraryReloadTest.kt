@@ -557,24 +557,65 @@ class LibraryReloadTest {
     }
 
     @Test
-    fun thePageLimitLeavesTheAccountListOpenAndTheOfflineIdsAlone() {
+    fun aLongListContinuesPastFiftyContinuationsWithoutRetry() {
         server.paged = true
-        server.endless = true
+        server.extraPages = InnerTube.MAX_PLAYLIST_PAGES
+        openLoaded()
+        assertEquals(InnerTube.MAX_PLAYLIST_PAGES + 1, server.times("more/one"))
+        assertEquals(InnerTube.MAX_PLAYLIST_PAGES + 2, ids(remote.liked)?.size)
+        assertEquals(ids(remote.liked), keptLiked())
+    }
+
+    @Test
+    fun aRefusedLikeLetsTheNextPageSetTheHeart() {
+        server.paged = true
         server.hold("more/one")
         open()
         until("No continuation") { server.times("more/one") == 1 }
-        model.services.offline.likedIds.set(listOf("kept"))
+        val song = Track("one-first-last", "Last")
+        server.refused += "like"
+        ended(started(scopeOf(likes)) { library.toggleLike(song) {} })
+        assertTrue(!likes.isLiked(song.id))
         server.releaseAll()
         loaded("remoteJob")
-        assertEquals(InnerTube.MAX_PLAYLIST_PAGES, server.times("more/one"))
-        assertTrue(remote.liked is Load.Failed)
-        assertEquals(InnerTube.MAX_PLAYLIST_PAGES + 1, remote.likedPreview!!.size)
-        assertEquals(false, field(likes, "listed").get(likes))
-        assertEquals(listOf("kept"), keptLiked())
-        server.endless = false
-        library.retryFailed()
-        loaded("remoteJob")
-        assertEquals(InnerTube.MAX_PLAYLIST_PAGES + 2, keptLiked().size)
+        assertTrue(likes.isLiked(song.id))
+    }
+
+    @Test
+    fun twoRefusedEditsRestoreTheLastConfirmedState() {
+        openLoaded()
+        val song = Track("new", "New")
+        server.refused += "like"
+        server.hold("like/one")
+        val edits = started(scopeOf(likes)) {
+            library.toggleLike(song) {}
+            library.toggleLike(song) {}
+        }
+        server.releaseAll()
+        ended(edits)
+        assertTrue(!likes.isLiked(song.id))
+        likes.accountPage(listOf(song.id))
+        assertTrue(likes.isLiked(song.id))
+    }
+
+    @Test
+    fun aFailedLikeCannotUndoANewerDislikeOrLetAPageOverrideIt() {
+        openLoaded()
+        val song = Track("new", "New")
+        server.refused += "like"
+        server.hold("like/one", "dislike/one")
+        val edits = started(scopeOf(likes)) {
+            library.toggleLike(song) {}
+            library.toggleDislike(song, {})
+        }
+        server.release("like/one")
+        until("No dislike") { server.times("dislike/one") == 1 }
+        likes.accountPage(listOf(song.id))
+        assertTrue(likes.isDisliked(song.id) && !likes.isLiked(song.id))
+        server.releaseAll()
+        ended(edits)
+        likes.accountPage(listOf(song.id))
+        assertTrue(likes.isDisliked(song.id) && !likes.isLiked(song.id))
     }
 
     @Test
@@ -673,7 +714,7 @@ internal class MadeUpServer : Interceptor {
 
     @Volatile var paged = false
     @Volatile var offline = false
-    @Volatile var endless = false
+    @Volatile var extraPages = 0
     @Volatile var edition = "first"
 
     private val gates = ConcurrentHashMap<String, CountDownLatch>()
@@ -709,7 +750,7 @@ internal class MadeUpServer : Interceptor {
         }
         if (part == "more" && offline) throw java.net.ConnectException()
         val text = when {
-            part == "more" && endless -> {
+            part == "more" && times("more/$who") <= extraPages -> {
                 val n = times("more/$who")
                 """{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${row("song-$n")}],"continuations":[{"nextContinuationData":{"continuation":"liked-more-$n"}}]}}}"""
             }

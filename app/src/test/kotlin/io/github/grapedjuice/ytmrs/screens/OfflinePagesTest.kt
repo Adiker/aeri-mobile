@@ -1,5 +1,10 @@
 package io.github.grapedjuice.ytmrs.screens
 
+import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaController
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.Implementation
+import org.robolectric.shadow.api.Shadow
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
@@ -212,7 +217,56 @@ class OfflinePagesTest : OfflineScreens() {
     }
 
     @Test
-    fun theLikedPageWaitsForTheWholeQueueAndSelectAll() {
+    @Config(shadows = [RecordingController::class])
+    fun aTapPlaysBeforeTheSecondPageAndDoesNotRestartOnArrival() {
+        app(downloads = false)
+        online(true)
+        val server = MadeUpServer().apply { paged = true; hold("more/one") }
+        val api = InnerTube(server.client).apply { account = Session(cookie = "SAPISID=made-up") }
+        field(model.library, "api").set(model.library, api)
+        model.library.loadRemote()
+        until("No continuation") { server.times("more/one") == 1 }
+        val controller = Shadow.newInstanceOf(MediaController::class.java)
+        val recording = Shadow.extract<RecordingController>(controller)
+        model.nav.push(Route.Liked)
+        show { player ->
+            field(player, "controller").set(player, controller)
+            LikedPage(model.nav.top, model)
+        }
+        try {
+            screen.onNodeWithText("Play").assertIsNotEnabled()
+            assertEquals(0, downloadButtons())
+            screen.onNodeWithText("one-first-liked").performClick()
+            assertEquals(Load.Loading, model.library.remote.value.liked)
+            assertEquals(listOf(listOf("one-first-liked") to 0), recording.starts)
+        } finally {
+            server.releaseAll()
+        }
+        until("No last page") { model.library.remote.value.liked is Load.Ready }
+        settle()
+        assertEquals(1, recording.starts.size)
+        screen.onNodeWithText("one-first-last").performClick()
+        assertEquals(listOf("one-first-liked", "one-first-last") to 1, recording.starts.last())
+    }
+
+    @Implements(MediaController::class, isInAndroidSdk = false)
+    class RecordingController {
+        val starts = mutableListOf<Pair<List<String>, Int>>()
+        private lateinit var queue: Pair<List<String>, Int>
+
+        @Implementation
+        fun setMediaItems(items: List<MediaItem>, index: Int, position: Long) {
+            queue = items.map { it.mediaId } to index
+        }
+
+        @Implementation
+        fun play() { starts += queue }
+        @Implementation fun prepare() {}
+        @Implementation fun getShuffleModeEnabled() = false
+    }
+
+    @Test
+    fun theLikedPageWaitsForTheWholeListToSelectAll() {
         app(downloads = false)
         online(true)
         val remote = flow<RemoteLibrary>(model.library, "_remote")
@@ -225,8 +279,6 @@ class OfflinePagesTest : OfflineScreens() {
             LikedPage(model.nav.top, model)
         }
         val row = screen.onNodeWithText("First song")
-        row.performClick()
-        assertEquals(string(R.string.loading), ui.toast?.text)
         row.performTouchInput { longClick() }
         screen.runOnIdle { ui.menuSelect!!() }
         settle()
