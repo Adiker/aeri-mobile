@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.ui
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.TrackPage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -43,6 +44,36 @@ class RemoteLibraryTest {
         assertTrue("albums after $order", l.albums is Load.Ready)
         assertTrue("artists after $order", l.artists is Load.Ready)
         assertTrue("history after $order", l.history is Load.Ready)
+    }
+
+    @Test
+    fun emptyAndRepeatedLikedPagesDoNotFinishAListWithMoreToCome() = runBlocking {
+        val pages = LikedPages()
+        val a = Track("a", "First")
+        val b = Track("b", "Second")
+        val shown = mutableListOf<List<Track>>()
+        val result = pages.read({ token ->
+            Load.Ready(when (token) {
+                null -> TrackPage(listOf(a, a), "1")
+                "1" -> TrackPage(emptyList(), "2")
+                "2" -> TrackPage(listOf(a), "3")
+                "3" -> TrackPage(listOf(b), "1")
+                else -> error("Unexpected token")
+            })
+        }) { shown += it }
+        assertTrue(result is Load.Failed)
+        assertEquals(listOf(a), shown.last())
+        for (broken in listOf(TrackPage(emptyList(), null), TrackPage(listOf(a), null), TrackPage(listOf(b), "3"))) {
+            val retry = pages.read({ assertEquals("3", it); Load.Ready(broken) }) { shown += it }
+            assertTrue(retry is Load.Failed)
+        }
+        assertEquals(Load.Ready(listOf(a, b)), pages.read({ Load.Ready(TrackPage(listOf(b), null)) }) {})
+        val edited = LikedPages()
+        val lastRemoved = edited.read({ token ->
+            Load.Ready(if (token == null) TrackPage(listOf(a), "next") else TrackPage(listOf(b), null))
+        }) { edited.edit(b, false) }
+        assertEquals(Load.Ready(listOf(a)), lastRemoved)
+        assertEquals(Load.Ready(emptyList<Track>()), LikedPages().read({ Load.Ready(TrackPage(emptyList(), null)) }) {})
     }
 
     @Test

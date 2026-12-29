@@ -1,5 +1,9 @@
 package io.github.grapedjuice.ytmrs.screens
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -23,6 +27,10 @@ import io.github.grapedjuice.ytmrs.ui.ArtistScreen
 import io.github.grapedjuice.ytmrs.ui.LikedPage
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.PlaylistPage
+import io.github.grapedjuice.ytmrs.ui.MadeUpServer
+import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.Session
+import io.github.grapedjuice.ytmrs.ui.RemoteLibrary
 import io.github.grapedjuice.ytmrs.ui.Route
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
@@ -140,6 +148,99 @@ class OfflinePagesTest : OfflineScreens() {
         screen.onAllNodesWithText("Small Engines").onLast().performClick()
         settle()
         assertEquals("MPRE2", (model.nav.top.route as Route.Album).id)
+    }
+
+    @Test
+    fun theLikedPagePlaysDownloadsOutsideThePreviewUntilRetrySucceeds() {
+        app()
+        online(true)
+        val saved = services.offline.likedIds.ids.value
+        val server = MadeUpServer().apply { paged = true; hold("more/one") }
+        val api = InnerTube(server.client).apply { account = Session(cookie = "SAPISID=made-up") }
+        field(model.library, "api").set(model.library, api)
+        model.library.loadRemote()
+        until("No continuation") { server.times("more/one") == 1 }
+        open(Route.Liked)
+        screen.onNodeWithText("one-first-liked").assertExists()
+        server.offline = true
+        online(false)
+        server.releaseAll()
+        until("No failed continuation") { model.library.remote.value.liked is Load.Failed }
+        settle()
+        inOrder("Slow Ferry", "Teapot Weather")
+        assertEquals(saved, services.offline.likedIds.ids.value)
+        screen.onNodeWithText(string(R.string.error_offline)).assertExists()
+        screen.onNodeWithText(retry).assertExists()
+        play()
+
+        online(true)
+        settle()
+        server.offline = false
+        screen.onNodeWithText(retry).performClick()
+        until("Retry did not finish") { model.library.remote.value.liked is Load.Ready }
+        settle()
+        inOrder("one-first-liked", "one-first-last")
+        assertTrue(!there("Slow Ferry") && !there(retry))
+        assertEquals(1, server.times("liked/one"))
+        play()
+    }
+
+    @Test
+    fun theLikedPageKeepsItsRowsWhileOfflineAndRetriesTheContinuation() {
+        app(downloads = false)
+        val server = MadeUpServer().apply { paged = true; offline = true }
+        val api = InnerTube(server.client).apply { account = Session(cookie = "SAPISID=made-up") }
+        field(model.library, "api").set(model.library, api)
+        model.library.loadRemote()
+        until("No failed continuation") { model.library.remote.value.liked is Load.Failed }
+        open(Route.Liked)
+        screen.onNodeWithText("one-first-liked").assertExists()
+        screen.onNodeWithText(string(R.string.error_offline)).assertExists()
+        screen.onNodeWithText("Play").assertIsNotEnabled()
+        assertEquals(0, downloadButtons())
+        online(true)
+        settle()
+        screen.onNodeWithText(string(R.string.error_offline)).assertExists()
+        server.offline = false
+        screen.onNodeWithText(retry).performClick()
+        until("Retry did not finish") { model.library.remote.value.liked is Load.Ready }
+        settle()
+        inOrder("one-first-liked", "one-first-last")
+        assertEquals(1, server.times("liked/one"))
+        assertEquals(1, downloadButtons())
+        play()
+    }
+
+    @Test
+    fun theLikedPageWaitsForTheWholeQueueAndSelectAll() {
+        app(downloads = false)
+        online(true)
+        val remote = flow<RemoteLibrary>(model.library, "_remote")
+        val first = listOf(Track("a", "First song"), Track("b", "Second song"))
+        remote.value = RemoteLibrary(likedPreview = first)
+        model.nav.push(Route.Liked)
+        lateinit var ui: Ui
+        show {
+            ui = LocalUi.current
+            LikedPage(model.nav.top, model)
+        }
+        val row = screen.onNodeWithText("First song")
+        row.performClick()
+        assertEquals(string(R.string.loading), ui.toast?.text)
+        row.performTouchInput { longClick() }
+        screen.runOnIdle { ui.menuSelect!!() }
+        settle()
+        row.assertIsSelected()
+        screen.onNodeWithText("Second song").performClick()
+        settle()
+        screen.onNodeWithText("Second song").assertIsSelected()
+        screen.onNodeWithText(string(R.string.select_all)).assertDoesNotExist()
+        screen.onNodeWithText(string(R.string.select_none)).assertDoesNotExist()
+        remote.value = RemoteLibrary(liked = Load.Ready(first + Track("c", "Last song")))
+        settle()
+        screen.onNodeWithText(string(R.string.select_all)).performClick()
+        settle()
+        screen.onNodeWithText(string(R.string.select_none)).assertExists()
     }
 
     @Test
