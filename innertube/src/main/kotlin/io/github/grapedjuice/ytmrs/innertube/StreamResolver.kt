@@ -106,6 +106,8 @@ class StreamResolver(
     private val log: (String) -> Unit = {},
     /** How long a song about to play waits for the Premium check and the player script together. */
     private val scriptWaitMs: Long = SCRIPT_WAIT_MS,
+    /** What [scriptWaitMs] is measured with. */
+    private val timer: TimeSource = TimeSource.Monotonic,
 ) {
     val players = PlayerApi(api)
 
@@ -226,7 +228,7 @@ class StreamResolver(
 
         suspend fun on(job: Job, inFull: Boolean = full) {
             if (inFull) return job.join()
-            val from = TimeSource.Monotonic.markNow()
+            val from = timer.markNow()
             withTimeoutOrNull(leftMs) { job.join() }
             leftMs = (leftMs - from.elapsedNow().inWholeMilliseconds).coerceAtLeast(0)
         }

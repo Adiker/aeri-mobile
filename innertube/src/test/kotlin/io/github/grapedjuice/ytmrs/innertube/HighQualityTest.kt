@@ -16,9 +16,10 @@ import okio.Buffer
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,10 +28,18 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** High quality audio (Premium's 256 kbps), the play report and the account's queue, against canned answers. */
 class HighQualityTest {
+    private companion object {
+        /** A wait no fake answer outlasts, for where the wait itself is not what is tested. */
+        const val UNHURRIED_MS = 60_000L
+    }
+
     private fun fixture(name: String) = HighQualityTest::class.java.getResource("/fixtures/$name")!!.readText()
 
     /** Preparing a player waits for [gate], when there is one. */
@@ -43,7 +52,8 @@ class HighQualityTest {
     }
 
     private class FakeHttp(val answer: (Request) -> Pair<Int, String>) {
-        val requests = Collections.synchronizedList(mutableListOf<Request>())
+        /** Counted while late requests of a dropped Premium check may still be added. */
+        val requests = CopyOnWriteArrayList<Request>()
         val client: OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
             val req = chain.request()
             requests += req
@@ -102,21 +112,34 @@ class HighQualityTest {
 
     private fun premium(http: FakeHttp) = runBlocking { InnerTube(http.client).isPremium(session) }
 
-    /** Premium's web player has 774; the other clients only the usual ones. */
-    private fun server(premium: Boolean, webFails: Boolean = false, webItags: IntArray = intArrayOf(774, 141, 251, 140)) = FakeHttp { req ->
-        when {
-            req.isPage() -> 200 to page
-            req.url.toString() == PlayerScript.IFRAME_API -> 200 to fixture("iframe_api.js")
-            req.url.encodedPath.endsWith("player_script.js") || req.url.encodedPath.endsWith("tv-player-ias.js") -> 200 to fixture("player_script.js")
-            req.url.encodedPath == "/youtubei/v1/browse" -> 200 to premiumAnswer(premium)
-            req.isMenu() -> 200 to if (premium) menuAnswer(membershipsLink) else menuAnswer(offerLink)
-            req.url.encodedPath == "/youtubei/v1/player" ->
-                if (req.header("User-Agent") == PlayerClient.WEB_UA) {
-                    if (webFails) 200 to """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"no"}}""" else 200 to playerAnswer(*webItags)
-                } else {
-                    200 to playerAnswer(251, 140, 139)
+    /**
+     * Premium's web player has 774; the other clients only the usual ones. The account menu
+     * answers once the logo was asked: the first yes ends the Premium check, and a logo request
+     * still on its way then would not be counted yet.
+     */
+    private fun server(premium: Boolean, webFails: Boolean = false, webItags: IntArray = intArrayOf(774, 141, 251, 140)): FakeHttp {
+        val logoAsked = CountDownLatch(1)
+        return FakeHttp { req ->
+            when {
+                req.isPage() -> 200 to page
+                req.url.toString() == PlayerScript.IFRAME_API -> 200 to fixture("iframe_api.js")
+                req.url.encodedPath.endsWith("player_script.js") || req.url.encodedPath.endsWith("tv-player-ias.js") -> 200 to fixture("player_script.js")
+                req.url.encodedPath == "/youtubei/v1/browse" -> {
+                    logoAsked.countDown()
+                    200 to premiumAnswer(premium)
                 }
-            else -> 404 to ""
+                req.isMenu() -> {
+                    logoAsked.await(30, TimeUnit.SECONDS)
+                    200 to if (premium) menuAnswer(membershipsLink) else menuAnswer(offerLink)
+                }
+                req.url.encodedPath == "/youtubei/v1/player" ->
+                    if (req.header("User-Agent") == PlayerClient.WEB_UA) {
+                        if (webFails) 200 to """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"no"}}""" else 200 to playerAnswer(*webItags)
+                    } else {
+                        200 to playerAnswer(251, 140, 139)
+                    }
+                else -> 404 to ""
+            }
         }
     }
 
@@ -125,7 +148,7 @@ class HighQualityTest {
         if (signedIn) api.account = Session("SAPISID=abc123", visitorData = "VISITOR")
         val scripts = PlayerScript(http.client, FakeSolver())
         if (warmed) runBlocking { scripts.current() }
-        return StreamResolver(api, scripts = scripts)
+        return StreamResolver(api, scripts = scripts, scriptWaitMs = UNHURRIED_MS)
     }
 
     @Test
@@ -436,22 +459,27 @@ class HighQualityTest {
     @Test
     fun theLogoAndTheMenuAreAskedAtOnce() {
         val menuAsked = CountDownLatch(1)
-        var together = false
+        val logoSawIt = CountDownLatch(1)
+        val together = AtomicBoolean()
         val http = FakeHttp { req ->
             when {
                 req.isPage() -> 200 to page
                 req.isMenu() -> {
                     menuAsked.countDown()
+                    // Not answered before the logo has seen it asked, so its yes can't come first.
+                    logoSawIt.await(30, TimeUnit.SECONDS)
                     200 to menuAnswer(membershipsLink)
                 }
                 else -> {
-                    together = menuAsked.await(10, TimeUnit.SECONDS)
+                    // Asked one after the other, the menu would not come while this waits.
+                    together.set(menuAsked.await(10, TimeUnit.SECONDS))
+                    logoSawIt.countDown()
                     200 to premiumAnswer(false)
                 }
             }
         }
         assertTrue(premium(http))
-        assertTrue(together || menuAsked.count == 0L)
+        assertTrue(together.get())
     }
 
     @Test
@@ -531,10 +559,17 @@ class HighQualityTest {
     }
 
     /** A resolver asked for High whose player script is prepared only once [gate] is done. */
-    private fun slow(http: FakeHttp, gate: CompletableDeferred<Unit>, waitMs: Long, log: (String) -> Unit = {}): StreamResolver {
+    private fun slow(
+        http: FakeHttp,
+        gate: CompletableDeferred<Unit>,
+        waitMs: Long,
+        log: (String) -> Unit = {},
+        scripts: PlayerScript = PlayerScript(http.client, FakeSolver(gate)),
+        timer: TimeSource = TimeSource.Monotonic,
+    ): StreamResolver {
         val api = InnerTube(http.client)
         api.account = Session("SAPISID=abc123", visitorData = "VISITOR")
-        val res = StreamResolver(api, scripts = PlayerScript(http.client, FakeSolver(gate)), log = log, scriptWaitMs = waitMs)
+        val res = StreamResolver(api, scripts = scripts, log = log, scriptWaitMs = waitMs, timer = timer)
         res.wantNow = { Want.High }
         return res
     }
@@ -559,13 +594,17 @@ class HighQualityTest {
         val gate = CompletableDeferred<Unit>()
         val said = mutableListOf<String>()
         val http = server(premium = true)
-        val res = slow(http, gate, waitMs = 2_000) { said += it }
+        val scripts = PlayerScript(http.client, FakeSolver(gate))
+        val res = slow(http, gate, waitMs = 2_000, log = { said += it }, scripts = scripts)
+        // Premium is answered already, so only the script is short of time, on any machine.
+        assertTrue(res.isPremium(session))
         val first = res.resolve("song1") as Resolved.File
         assertEquals(251, first.stream.itag)
         assertTrue(first.provisional)
         assertEquals(listOf("song1: standard quality instead of High: script not ready"), said)
         // The warm-up was not cancelled by the wait that was given up.
         gate.complete(Unit)
+        withTimeout(20_000) { while (!scripts.ready) delay(10) }
         val next = res.resolve("song2") as Resolved.File
         assertEquals(774, next.stream.itag)
         assertEquals(1, http.scriptAsks())
@@ -585,12 +624,16 @@ class HighQualityTest {
         val answered = CountDownLatch(1)
         val said = mutableListOf<String>()
         val http = held(premium = true) { answered.await(30, TimeUnit.SECONDS) }
-        val res = slow(http, CompletableDeferred(Unit), waitMs = 2_000) { said += it }
+        val scripts = PlayerScript(http.client, FakeSolver())
+        val res = slow(http, CompletableDeferred(Unit), waitMs = 2_000, log = { said += it }, scripts = scripts)
         val first = res.resolve("song1") as Resolved.File
         assertEquals(251, first.stream.itag)
         assertTrue(first.provisional)
         assertEquals(listOf("song1: standard quality instead of High: Premium check not answered yet"), said)
         answered.countDown()
+        // The next song comes once both are there, however long the machine takes.
+        assertTrue(res.isPremium(session))
+        scripts.current()
         assertEquals(774, (res.resolve("song2") as Resolved.File).stream.itag)
         assertEquals(1, http.logoAsks(), "the check that was given up on was not made again")
     }
@@ -598,11 +641,19 @@ class HighQualityTest {
     @Test
     fun thePremiumCheckAndThePlayerScriptShareOneWait() = runBlocking {
         val said = mutableListOf<String>()
-        val res = slow(held(premium = true) { Thread.sleep(5_000) }, CompletableDeferred(), waitMs = 8_000) { said += it }
-        val from = TimeSource.Monotonic.markNow()
-        assertEquals(251, (res.resolve("song1") as Resolved.File).stream.itag)
-        // Each with a wait of its own would take 13 s.
-        assertTrue(from.elapsedNow() < 11_000.milliseconds)
+        // A clock of its own: the Premium check takes up the whole wait by it, and no real time.
+        val time = TestTimeSource()
+        val waiting = CountDownLatch(1)
+        val timer = object : TimeSource {
+            override fun markNow(): TimeMark = time.markNow().also { waiting.countDown() }
+        }
+        val http = held(premium = true) {
+            waiting.await(30, TimeUnit.SECONDS)
+            synchronized(time) { time += 60.seconds }
+        }
+        val res = slow(http, CompletableDeferred(), waitMs = 60_000, log = { said += it }, timer = timer)
+        // With a wait of its own the script would be waited for 60 s.
+        assertEquals(251, (withTimeout(20_000) { res.resolve("song1") } as Resolved.File).stream.itag)
         assertEquals(listOf("song1: standard quality instead of High: script not ready"), said)
     }
 
@@ -691,7 +742,7 @@ class HighQualityTest {
         }
         val scripts = PlayerScript(http.client, solver)
         scripts.current()
-        val res = StreamResolver(api, scripts = scripts)
+        val res = StreamResolver(api, scripts = scripts, scriptWaitMs = UNHURRIED_MS)
         res.wantNow = { Want.High }
         val r = res.resolve("song1") as Resolved.File
         assertEquals(251, r.stream.itag)
@@ -841,7 +892,7 @@ class HighQualityTest {
         api.account = Session("SAPISID=abc123", visitorData = "VISITOR")
         val scripts = PlayerScript(http.client, FakeSolver()) { now }
         scripts.current()
-        val res = StreamResolver(api, scripts = scripts)
+        val res = StreamResolver(api, scripts = scripts, scriptWaitMs = UNHURRIED_MS)
         res.wantNow = { Want.High }
         hold = true
         now = PlayerScript.CHECK_EVERY_MS + 1
@@ -893,7 +944,7 @@ class HighQualityTest {
     fun withoutPremiumThePlayerScriptIsNeitherWaitedForNorFetched() = runBlocking {
         val said = mutableListOf<String>()
         val http = server(premium = false)
-        val res = slow(http, CompletableDeferred(), waitMs = 30_000) { said += it }
+        val res = slow(http, CompletableDeferred(), waitMs = 30_000, log = { said += it })
         res.warmHigh()
         val r = res.resolve("song1") as Resolved.File
         assertEquals(251, r.stream.itag)

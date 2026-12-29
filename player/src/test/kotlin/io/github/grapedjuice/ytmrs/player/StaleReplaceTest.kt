@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -39,7 +40,7 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.time.Duration
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -63,7 +64,7 @@ class StaleReplaceTest {
     private val held = CountDownLatch(1)
 
     /** Each request for a song's stream or file: the song, and who asked or which itag. */
-    private val asked = Collections.synchronizedList(mutableListOf<String>())
+    private val asked = CopyOnWriteArrayList<String>()
     private var player: ExoPlayer? = null
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
@@ -119,7 +120,10 @@ class StaleReplaceTest {
             override suspend fun prepare(playerId: String, source: String, sts: Int) {}
             override suspend fun solve(playerId: String, n: String?, sig: String?) = Solved(n, sig)
         }
-        val resolver = StreamResolver(api, scripts = PlayerScript(http, solver))
+        // The script is there before the first song, which would else give up on it on a slow machine.
+        val scripts = PlayerScript(http, solver)
+        runBlocking { scripts.current() }
+        val resolver = StreamResolver(api, scripts = scripts)
         resolver.premiumByHand = { true }
         resolver.wantNow = { Want.High }
         set(services, "http", http)
