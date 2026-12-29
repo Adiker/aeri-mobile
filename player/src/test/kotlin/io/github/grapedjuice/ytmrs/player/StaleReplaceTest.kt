@@ -178,8 +178,15 @@ class StaleReplaceTest {
             override fun getName() = "silent"
             override fun render(positionUs: Long, elapsedRealtimeUs: Long) {}
         }
+        // The player calls itself stuck when its position hasn't moved for so long by the test's
+        // clock. That clock jumps, and a slow machine's playback thread has not reported one yet.
+        val never = Int.MAX_VALUE
         val exo = ExoPlayer.Builder(context, RenderersFactory { _, _, _, _, _ -> arrayOf(silent) })
             .setMediaSourceFactory(ResolvingMediaSource.Factory(services, scope))
+            .setStuckPlayingDetectionTimeoutMs(never)
+            .setStuckPlayingNotEndingTimeoutMs(never)
+            .setStuckBufferingDetectionTimeoutMs(never)
+            .setStuckSuppressedDetectionTimeoutMs(never)
             .build()
         player = exo
         val main = Handler(Looper.getMainLooper())
