@@ -15,6 +15,7 @@ import androidx.media3.common.util.NotificationUtil
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
@@ -118,7 +119,7 @@ class Offline internal constructor(private val context: Context, private val ser
         @MainThread get() = managerMade ?: makeManager().also { managerMade = it }
 
     private fun makeManager(): DownloadManager {
-        val m = DownloadManager(context, DefaultDownloadIndex(db), DownloaderFactory { request -> ResolvingDownloader(request, this, services) })
+        val m = DownloadManager(context, DefaultDownloadIndex(db), DownloaderFactory { request -> FailsAlone(ResolvingDownloader(request, this, services)) })
         m.maxParallelDownloads = AT_ONCE
         m.minRetryCount = 3
         m.requirements = requirements(services.playbackPrefs.wifiOnly.value)
@@ -357,6 +358,24 @@ class Offline internal constructor(private val context: Context, private val ser
 }
 
 /**
+ * Downloads a song through [song] so that one that breaks fails alone: Media3 catches exceptions
+ * only, and an [Error] (out of memory, a stack too deep) would end the app, and again at every
+ * start, with the song still unfinished.
+ */
+@OptIn(UnstableApi::class)
+internal class FailsAlone(private val song: Downloader) : Downloader by song {
+    override fun download(progressListener: Downloader.ProgressListener?) {
+        try {
+            song.download(progressListener)
+        } catch (e: Error) {
+            // Not an IOException, so the manager fails it now instead of retrying. The message names
+            // what broke: our own log line has only that.
+            throw IllegalStateException("the download broke: $e", e)
+        }
+    }
+}
+
+/**
  * Downloads one song: resolves its file (never HLS), then reads it in ranged pieces through
  * [ChunkedDataSource], the reader playback uses (403s refresh the URL), into the downloads
  * cache under the video id. A download that resumes gets a fresh URL: the file must be the
@@ -409,12 +428,19 @@ internal class ResolvingDownloader(
     /** Reads all of [source] into the cache as [id]'s file, after what is there of it already. */
     private fun keep(id: String, source: DataSource, progressListener: Downloader.ProgressListener?) {
         val spec = DataSpec.Builder().setUri(ChunkedDataSource.uriFor(id)).setKey(id).build()
-        val w = CacheWriter(CacheDataSource(offline.cache, source), spec, null) { length, cached, _ ->
+        val into = CacheDataSource(offline.cache, source)
+        val w = CacheWriter(into, spec, null) { length, cached, _ ->
             progressListener?.onProgress(length, cached, if (length > 0) cached * 100f / length else C.PERCENTAGE_UNSET.toFloat())
         }
         writer = w
         if (cancelled) throw InterruptedException()
-        w.cache()
+        try {
+            w.cache()
+        } catch (e: Error) {
+            // The writer closes it after exceptions only: left open, the song's place in the cache stays locked.
+            DataSourceUtil.closeQuietly(into)
+            throw e
+        }
     }
 
     /**
